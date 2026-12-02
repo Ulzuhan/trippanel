@@ -19,7 +19,7 @@ FIXTURES = ROOT / "fixtures"
 REPLAY = json.loads((FIXTURES / "replay-viaje.json").read_text())
 VISITS = {"restaurant": "Restaurante", "activity": "Actividad"}
 TIMED_INTERVALS = {"car", *VISITS}
-KINDS = {"flight", "ferry", "stay", "transfer", "train", *TIMED_INTERVALS}
+KINDS = {"flight", "ferry", "cruise", "stay", "transfer", "train", *TIMED_INTERVALS}
 
 
 class Problem(Exception):
@@ -296,6 +296,23 @@ def initialize(db):
                 AND NOT EXISTS (SELECT 1 FROM json_each(NEW.kinds) WHERE value=json_extract(bookings.data,'$.visitKind')));
         END;
     """)
+    # An older scheduler reads these rows as ferries. Keep each channel's opt-in
+    # effective across a rollback, including reminders queued before an opt-out.
+    for channel in ("email", "push"):
+        db.executescript(f"""
+            CREATE TRIGGER IF NOT EXISTS {channel}_cruise_opt_in BEFORE INSERT ON {channel}_outbox
+            WHEN NEW.kind='reminder' AND EXISTS (
+                SELECT 1 FROM {channel}_subscriptions s JOIN bookings b ON b.trip=s.trip AND b.id=NEW.booking
+                WHERE s.id=NEW.subscription AND json_extract(b.data,'$.transportMode')='cruise'
+                AND NOT EXISTS (SELECT 1 FROM json_each(s.kinds) WHERE value='cruise')
+            ) BEGIN SELECT RAISE(IGNORE); END;
+            CREATE TRIGGER IF NOT EXISTS {channel}_cruise_opt_out AFTER UPDATE OF kinds ON {channel}_subscriptions
+            WHEN OLD.kinds!=NEW.kinds AND NOT EXISTS (SELECT 1 FROM json_each(NEW.kinds) WHERE value='cruise')
+            BEGIN
+                DELETE FROM {channel}_outbox WHERE subscription=NEW.id AND kind='reminder' AND state='queued'
+                AND booking IN (SELECT id FROM bookings WHERE trip=NEW.trip AND json_extract(data,'$.transportMode')='cruise');
+            END;
+        """)
 
 
 def field(data, name, *, limit=160, required=False):
@@ -434,6 +451,8 @@ def stored_booking(fields):
     # Previous releases understand transfers and preserve additional fields on edits.
     if booking["kind"] in ("train", "car"):
         booking.update(kind="transfer", transportMode="rail" if fields["kind"] == "train" else "rental")
+    elif booking["kind"] == "cruise":
+        booking.update(kind="ferry", transportMode="cruise")
     elif booking["kind"] in VISITS:
         place = booking["location"]
         booking.update({"visitKind": booking["kind"], "kind": "transfer", "from": place, "to": place})
@@ -457,6 +476,8 @@ def read_booking(data):
     booking = json.loads(data)
     if booking.get("transportMode") in ("rail", "rental") and booking["kind"] == "transfer":
         booking["kind"] = "train" if booking.pop("transportMode") == "rail" else "car"
+    elif booking["kind"] == "ferry" and booking.get("transportMode") == "cruise":
+        booking["kind"] = booking.pop("transportMode")
     elif booking.get("visitKind") in VISITS and booking["kind"] == "transfer":
         booking["kind"] = booking.pop("visitKind")
         del booking["from"], booking["to"]
@@ -466,7 +487,10 @@ def read_booking(data):
 def validate_arrival(db, trip, booking):
     if booking["kind"] == "car" and not booking.get("arrive"):
         raise Problem(400, "Indica la hora de devolución del coche.")
-    if booking["kind"] in TIMED_INTERVALS:
+    strict_interval = booking["kind"] in TIMED_INTERVALS or booking["kind"] == "cruise"
+    if booking["kind"] == "cruise" and not booking.get("arrive"):
+        raise Problem(400, "Indica la hora de llegada al puerto.")
+    if strict_interval:
         zone = db.execute("SELECT zone FROM trips WHERE id=?", (trip,)).fetchone()[0]
         for day, clock in ((booking["date"], booking["depart"]),
                            (booking.get("arriveDate") or booking["date"], booking.get("arrive"))):
@@ -475,7 +499,7 @@ def validate_arrival(db, trip, booking):
     if not booking.get("arrive") or not booking.get("depart"):
         return
     arrival = (booking.get("arriveDate") or booking["date"], booking["arrive"])
-    if booking["kind"] in TIMED_INTERVALS and arrival <= (booking["date"], booking["depart"]):
+    if strict_interval and arrival <= (booking["date"], booking["depart"]):
         raise Problem(400, "El final debe ser posterior al inicio de la reserva.")
     if arrival < (booking["date"], booking["depart"]):
         raise Problem(400, "Comprueba la fecha y la hora de llegada.")
@@ -565,6 +589,9 @@ def booking_fields(db, trip, member, people, data, source, attachment):
         )
         if booking["bagDropCloses"] > booking["depart"]:
             raise Problem(400, "El equipaje debe cerrar antes de la salida.")
+    if kind == "cruise":
+        booking["ship"] = field(data, "ship")
+        private["cabin"] = field(data, "cabin")
     if kind == "train":
         booking.update(trainNumber=field(data, "trainNumber"), platform=field(data, "platform"))
         private["seat"] = field(data, "seat")
@@ -618,6 +645,9 @@ def new_booking(db, trip, member, data, *, source="manual", attachment=None, pla
         prior = previous.get("depart") or previous.get("checkIn")
         if booking["date"] < previous["date"] or (booking["date"] == previous["date"] and start and prior and start < prior):
             raise Problem(400, "Ordena los tramos por fecha de inicio.")
+        if previous["kind"] == booking["kind"] == "cruise" and (
+                booking["date"], start) < (previous.get("arriveDate") or previous["date"], previous["arrive"]):
+            raise Problem(400, "La siguiente etapa del crucero sale antes de llegar a puerto.")
         bookings.append(booking)
 
     request = field(data, "requestId") if source == "manual" else ""
@@ -830,6 +860,8 @@ def approve(db, trip, member, change_id):
             409, "La reserva ha cambiado. Revisa el horario y crea una propuesta nueva."
         )
     booking.update(json.loads(change["patch"]))
+    if booking.get("transportMode") == "cruise":
+        validate_arrival(db, trip, {**booking, "kind": "cruise"})
     db.execute(
         "UPDATE bookings SET data=?, revision=revision+1, updated=? WHERE trip=? AND id=?",
         (json.dumps(booking), now(), trip, row["id"]),
@@ -860,6 +892,20 @@ def pending_imports(db, trip, member, page=None):
     return result[:25] if more else result, more
 
 
+def add_port_calls(bookings):
+    stages = {(b["multiLeg"]["id"], b["multiLeg"]["position"]): b for b in bookings
+              if b["kind"] == "cruise" and b.get("multiLeg")}
+    for (group, position), arrival in stages.items():
+        onward = stages.get((group, position + 1))
+        if not onward or arrival["to"].casefold() != onward["from"].casefold():
+            continue
+        if arrival.get("ship") and onward.get("ship") and arrival["ship"].casefold() != onward["ship"].casefold():
+            continue
+        arrival["portCall"] = {"next": onward["id"], "date": onward["date"], "depart": onward["depart"],
+                               "overlap": bool(arrival.get("arrive") and (onward["date"], onward["depart"]) <
+                                               (arrival.get("arriveDate") or arrival["date"], arrival["arrive"]))}
+
+
 def trip_view(db, trip, member=None, *, include_travelers=False, first_drafts=False):
     info = db.execute("SELECT * FROM trips WHERE id=?", (trip,)).fetchone()
     bookings = []
@@ -886,6 +932,7 @@ def trip_view(db, trip, member=None, *, include_travelers=False, first_drafts=Fa
             if not include_travelers:
                 b.pop("travelers", None)
         bookings.append(dict(b, revision=row["revision"], updated=row["updated"]))
+    add_port_calls(bookings)
     for b in bookings:
         private = b.get("private", {})
         if private.get("attachment") and private.get("documentId", b["id"]) in changed_tickets:

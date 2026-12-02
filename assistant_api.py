@@ -99,6 +99,8 @@ BOOKING_FIELDS = {
     "arrive": string("Hora de llegada o fin de la reserva HH:MM"),
     "arriveDate": string("Fecha de llegada o fin si cambia el día"),
     "flightNumber": string("Número de vuelo"),
+    "ship": string("Nombre del barco del crucero"),
+    "cabin": string("Camarote privado de esta etapa"),
     "trainNumber": string("Número o servicio de tren"),
     "platform": string("Andén de salida"),
     "seat": string("Coche y asiento privados"),

@@ -17,8 +17,8 @@ MAX_ENTRIES = 200
 COLUMNS = {
     "id": ("uid", "id"),
     "kind": ("tipo", "kind", "type"), "date": ("fecha", "date", "fecha de recogida", "pickup date"),
-    "from": ("origen", "from", "oficina de recogida", "pickup location"),
-    "to": ("destino", "to", "oficina de devolucion", "return location"),
+    "from": ("origen", "from", "oficina de recogida", "pickup location", "puerto de salida", "departure port"),
+    "to": ("destino", "to", "oficina de devolucion", "return location", "puerto de llegada", "arrival port"),
     "depart": ("salida", "depart", "departure", "inicio", "start", "hora de recogida", "pickup time"),
     "arrive": ("llegada", "arrive", "arrival", "fin", "end", "hora de devolucion", "return time"),
     "arriveDate": ("fecha de llegada", "arrivedate", "fecha de fin", "end date", "fecha de devolucion", "return date"),
@@ -27,6 +27,7 @@ COLUMNS = {
     "returnInstructions": ("instrucciones de devolucion", "return instructions", "returninstructions"),
     "trainNumber": ("numero de tren", "trainnumber"), "platform": ("anden", "platform"),
     "seat": ("asiento", "seat"),
+    "ship": ("barco", "ship"), "cabin": ("camarote", "cabin"),
     "address": ("direccion", "address", "punto de encuentro", "meeting point"),
     "partySize": ("plazas", "comensales", "party size", "partysize"),
     "bagDropCloses": ("cierre de equipaje", "bagdropcloses"), "location": ("lugar", "location"),
@@ -35,7 +36,7 @@ COLUMNS = {
     "note": ("nota", "note"), "summary": ("resumen", "summary", "titulo"),
 }
 ALIASES = {alias: key for key, aliases in COLUMNS.items() for alias in aliases}
-KINDS = {"vuelo": "flight", "ferry": "ferry", "estancia": "stay", "hotel": "stay", "traslado": "transfer", "tren": "train",
+KINDS = {"vuelo": "flight", "ferry": "ferry", "crucero": "cruise", "estancia": "stay", "hotel": "stay", "traslado": "transfer", "tren": "train",
          "restaurante": "restaurant", "actividad": "activity", "coche": "car", "coche de alquiler": "car", "car rental": "car"}
 
 
@@ -213,7 +214,7 @@ def ics_entries(text, zone):
             category = event.get("CATEGORIES", [])
             groups = category if isinstance(category, list) else [category]
             tags = {str(tag).strip().lower() for group in groups for tag in getattr(group, "cats", [])}
-            kinds = {KINDS.get(tag, tag) for tag in tags} & store.TIMED_INTERVALS
+            kinds = {KINDS.get(tag, tag) for tag in tags} & (store.TIMED_INTERVALS | {"cruise"})
             fields = capture.suggest(summary + "\n" + description, kind_hint=kinds.pop() if len(kinds) == 1 else None)
             fields["summary"] = summary
             fields["date"] = start.strftime("%Y-%m-%d")
@@ -238,6 +239,11 @@ def ics_entries(text, zone):
                     fields.setdefault("address", place)
                 fields.pop("checkOutDate", None)
                 fields.pop("checkIn", None)
+            elif fields.get("kind") == "cruise":
+                if event.get("LOCATION"):
+                    fields.setdefault("from", str(event["LOCATION"]))
+                fields.pop("checkIn", None)
+                fields.pop("checkOutDate", None)
             elif fields.get("kind") == "car":
                 place = str(event.get("LOCATION", ""))
                 if place and place != fields.get("from"):

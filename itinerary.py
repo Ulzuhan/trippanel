@@ -13,7 +13,7 @@ from document_work import document_slot
 
 STYLES = Path(__file__).with_name("web") / "itinerary-print.css"
 KINDS = {"flight": "Vuelo", "ferry": "Ferry", "train": "Tren", "transfer": "Traslado", "stay": "Alojamiento",
-         "car": "Coche de alquiler", **store.VISITS}
+         "cruise": "Crucero", "car": "Coche de alquiler", **store.VISITS}
 
 
 def end_label(kind):
@@ -34,9 +34,20 @@ def day_label(day):
     return date.fromisoformat(day).strftime("%d/%m/%Y")
 
 
-def booking_html(b, members, show_private, connection):
-    label = [KINDS[b["kind"]], b.get("flightNumber") or b.get("trainNumber"), b.get("provider")]
+def port_call_label(b, visible):
+    call = b.get("portCall")
+    if not call or call["next"] not in visible:
+        return ""
+    departure = f"{call['date']} {call['depart']}"
+    text = f"Escala en {b['to']} · siguiente salida {departure}"
+    return text + " · Horarios solapados" if call["overlap"] else text
+
+
+def booking_html(b, members, show_private, connection, visible):
+    label = [KINDS[b["kind"]], b.get("flightNumber") or b.get("trainNumber") or b.get("ship"), b.get("provider")]
     facts = []
+    if call := port_call_label(b, visible):
+        facts.append(call)
     if group := b.get("multiLeg"):
         facts.append(f"Tramo {group['position']} de {group['count']}")
     if b.get("platform"):
@@ -54,7 +65,7 @@ def booking_html(b, members, show_private, connection):
     if show_private:
         private = b.get("private", {})
         rows.extend([("Localizador", private.get("locator")), ("Localizador común", private.get("groupLocator")),
-                     ("Coche y asiento", private.get("seat")),
+                     ("Coche y asiento", private.get("seat")), ("Camarote", private.get("cabin")),
                      ("Instrucciones de recogida", private.get("pickupInstructions")),
                      ("Instrucciones de devolución", private.get("returnInstructions")),
                      ("Nota privada", private.get("note")), ("Dirección o punto de encuentro", private.get("address")),
@@ -76,10 +87,11 @@ def print_html(view, scope, show_private, connections):
     members = {m["id"]: m["name"] for m in view["members"]}
     bookings = sorted((b for b in view["bookings"] if scope == "group" or view["me"] in b["travelers"]),
                       key=lambda b: (b["date"], hour(b) or "99"))
+    visible = {b["id"] for b in bookings}
     by_departure = {c["departing"]: c for c in connections}
     sections = []
     for day, group in groupby(bookings, key=lambda b: b["date"]):
-        entries = "".join(booking_html(b, members, show_private, by_departure.get(b["id"])) for b in group)
+        entries = "".join(booking_html(b, members, show_private, by_departure.get(b["id"]), visible) for b in group)
         sections.append(f'<section><h2>{day_label(day)}</h2>{entries}</section>')
     generated = datetime.now(ZoneInfo(view["timezone"])).strftime("%d/%m/%Y %H:%M")
     audience = "Todo el grupo" if scope == "group" else "Para " + members[view["me"]]

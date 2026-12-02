@@ -64,6 +64,11 @@ jobs:
           mkdir "$RUNNER_TEMP/before-import-batches"
           git archive 0015e28972a4849e32862876dde36104eb8837f6 | tar -x -C "$RUNNER_TEMP/before-import-batches"
           /usr/bin/python3 tests/batch_rollback.py --previous "$RUNNER_TEMP/before-import-batches"
+      - name: Restaurar un crucero tras cambiar la escala en la versión anterior
+        run: |
+          mkdir "$RUNNER_TEMP/before-cruises"
+          git archive 7fdb2f411a85c2d7b095f7664691dff587a2d10e | tar -x -C "$RUNNER_TEMP/before-cruises"
+          /usr/bin/python3 tests/cruise_rollback.py --previous "$RUNNER_TEMP/before-cruises"
       - name: Comprobar los scripts de la interfaz y el mapa sin conexión
         run: |
           for script in web/*.js; do node --check "$script"; done

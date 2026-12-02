@@ -126,6 +126,17 @@ async def check(base):
             returned = next(b for b in view if b["id"] == car)
             assert (returned["kind"], returned["to"], returned["arrive"]) == ("car", "Puerto", "17:00")
             assert "CAJA-PRIVADA" not in str(returned)
+            cruise = {"kind": "cruise", "date": "2027-02-08", "from": "Cebú", "to": "Coron", "depart": "17:30",
+                      "arrive": "08:00", "arriveDate": "2027-02-09", "ship": "Aurora", "travelers": ["sam"]}
+            request = {**cruise, "requestId": "smoke-cruise", "cabin": "CAM-PRIV-83", "additionalLegs": [
+                {**cruise, "date": "2027-02-09", "arriveDate": "2027-02-10", "from": "Coron", "to": "Manila"}]}
+            saved = (await author.call_tool("add_booking", request)).structuredContent
+            assert saved == (await author.call_tool("add_booking", request)).structuredContent
+            ports = (await reviewer.call_tool("get_itinerary", {})).structuredContent["bookings"]
+            assert len(ports) == len(view) + 2
+            first = next(b for b in ports if b["id"] == saved["id"])
+            assert first["ship"] == "Aurora" and first["portCall"]["next"] == saved["legIds"][1]
+            assert "CAM-PRIV-83" not in str(ports)
             connecting = {**data, "requestId": "smoke-legs", "additionalLegs": [
                 {"kind": "train", "date": "2027-02-07", "depart": "09:30", "from": "Norte", "to": "Sur",
                  "travelers": ["sam"], "seat": "PRIVADO-230"}]}
@@ -135,7 +146,7 @@ async def check(base):
             result = (await author.call_tool("add_booking", connecting)).structuredContent
             assert (await author.call_tool("add_booking", connecting)).structuredContent == result
             legs = (await reviewer.call_tool("get_itinerary", {})).structuredContent["bookings"]
-            assert len(legs) == len(view) + 2
+            assert len(legs) == len(ports) + 2
             group = [b for b in legs if b.get("multiLeg", {}).get("id") == result["id"]]
             assert [b["id"] for b in group] == result["legIds"] and len(group) == 2
             assert [b["travelers"] for b in group] == [["alex", "sam"], ["sam"]]

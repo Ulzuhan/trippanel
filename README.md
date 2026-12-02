@@ -188,6 +188,14 @@ En **Añadir reserva**, elige **Restaurante** o **Actividad**. Introduce el nomb
 
 La agenda y el calendario compartido muestran el nombre y el horario vigente. Desde el detalle puedes proponer un cambio de inicio o de fin. Para recibir un aviso antes del inicio, selecciona la categoría en **Mis avisos por correo**. La importación CSV admite `lugar`, `inicio`, `fin`, `fecha de fin`, `dirección` y `plazas`. En un evento ICS de categoría `RESTAURANT` o `ACTIVITY`, el título identifica la reserva y una ubicación distinta se propone como dirección privada. [Prueba de aceptación](docs/prueba-de-aceptacion.md#cena-y-actividad-nocturna)
 
+## Organizar un crucero con escalas
+
+En **Añadir reserva**, elige **Crucero**. Introduce el puerto y la hora de salida, el puerto de llegada y la fecha y hora de llegada de la primera etapa. Usa la zona horaria del viaje, que aparece junto al formulario. Puedes añadir el nombre del barco, el camarote y el billete.
+
+Pulsa **Añadir etapa del crucero**. La siguiente etapa recoge el barco, el puerto de llegada y la fecha desde la que puedes continuar. Indica la salida real de la escala y elige sus viajeros. El camarote es privado por etapa. Un PDF compartido puede abrirse entero desde cualquiera de las etapas a las que tenga acceso el viajero.
+
+En **Viaje**, selecciona un día para ver si estás navegando o en puerto. El detalle muestra la llegada y la siguiente salida de cada escala. Si un cambio aprobado deja una salida antes de la llegada, las dos horas quedan visibles con un aviso. El calendario publica un evento por etapa. La copia HTML incluye el mapa del puerto si has guardado sus coordenadas y elegido incluir el mapa. [Caso de aceptación en Filipinas](docs/prueba-de-aceptacion.md#crucero-de-cebú-a-manila)
+
 ## Guardar un billete con varios tramos
 
 En **Añadir reserva**, introduce el primer trayecto y pulsa **Añadir otro tramo** para cada salida o estancia del mismo billete. Ordénalos por fecha y hora y marca quién viaja en cada uno. Si el proveedor da un localizador para todo el billete y otro para un tramo, puedes guardar ambos. Una confirmación pegada, un PDF o un correo con secciones numeradas como `Tramo 1` y `Tramo 2` prepara los tramos para revisarlos antes de guardarlos.

@@ -25,6 +25,7 @@ EMAIL = re.compile(r"[A-Za-z0-9_'%+.-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+")
 TYPES = {
     "flight": "vuelo",
     "ferry": "ferry",
+    "cruise": "crucero",
     "train": "tren",
     "car": "coche de alquiler",
     "transfer": "traslado",

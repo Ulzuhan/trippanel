@@ -101,3 +101,15 @@ test("El fondo de distribución contiene las islas de la demo", () => {
   );
   assert.ok(islands.length > 0);
 });
+
+test("Sitúa la escala en puerto solo durante la estancia de los viajeros que continúan", () => {
+  const first = { id: "a", kind: "cruise", from: "Cebú", to: "Coron", date: "2027-02-08",
+    depart: "18:00", arriveDate: "2027-02-10", arrive: "07:00", portCall: { next: "b", date: "2027-02-12" } };
+  const second = { id: "b", kind: "cruise", from: "Coron", to: "Manila", date: "2027-02-12", depart: "17:00" };
+  const places = { a: { to: { lat: 12, lon: 120 } } };
+  const stops = atlas.bookingStops([first, second], places);
+  const [dock] = atlas.stopsOnDay(stops, "2027-02-11");
+  assert.deepEqual([dock.name, dock.type, dock.lat, dock.lon, dock.editable], ["Coron", "Escala", 12, 120, false]);
+  assert.equal(atlas.stopsOnDay(stops, "2027-02-09").length, 0);
+  assert.equal(atlas.stopsOnDay(atlas.bookingStops([first], places), "2027-02-11").length, 0);
+});

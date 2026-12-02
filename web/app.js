@@ -6,6 +6,7 @@ const toolsBar = document.querySelector("#tools");
 const types = {
   flight: "Vuelo",
   ferry: "Ferry",
+  cruise: "Crucero",
   train: "Tren",
   car: "Coche de alquiler",
   stay: "Estancia",
@@ -181,20 +182,26 @@ function welcome() {
     <div class="row"><time>15:40</time><div class="row-body"><h3>Vuelo a Coron</h3><small>Desde Cebú</small></div></div>
     <div class="row"><time>16:00</time><div class="row-body"><h3>Entrada al alojamiento</h3><small>Coron</small></div></div></div></section>`;
 }
-function inProgress(b, day) {
+function inPort(b, day, visibleIds) {
+  return b.portCall && !b.portCall.overlap && visibleIds?.has(b.portCall.next) &&
+    (b.arriveDate || b.date) < day && day < b.portCall.date;
+}
+function inProgress(b, day, visibleIds) {
   return Boolean(day && b.date < day && ((b.kind === "stay" && day <= b.checkOutDate) ||
-    ((TripAtlas.visits[b.kind] || b.kind === "car") && day < b.arriveDate)));
+    ((TripAtlas.visits[b.kind] || b.kind === "car" || b.kind === "cruise") && day < b.arriveDate) ||
+    inPort(b, day, visibleIds)));
 }
 function agenda(bookings, selectedDay = "") {
+  const visibleIds = new Set(bookings.map(b => b.id));
   const schedule = bookings.filter((b) =>
     !selectedDay || b.date === selectedDay || b.arriveDate === selectedDay ||
-    inProgress(b, selectedDay)
+    inProgress(b, selectedDay, visibleIds)
   );
   const isArrival = (b) =>
     Boolean(
       selectedDay && b.arriveDate === selectedDay && b.date !== selectedDay,
     );
-  const ongoing = (b) => inProgress(b, selectedDay);
+  const ongoing = (b) => inProgress(b, selectedDay, visibleIds);
   const dayOf = (b) =>
     ongoing(b) ? selectedDay : isArrival(b) ? b.arriveDate : b.date;
   const timeOf = (b) => ongoing(b) ? "" : isArrival(b) ? b.arrive : hourOf(b);
@@ -218,10 +225,11 @@ function agenda(bookings, selectedDay = "") {
           ? "Salida del alojamiento"
           : b.kind === "car" && !ongoing(b) ? "Recogida del coche" : types[b.kind]),
       b.kind === "stay" && b.checkOutDate && "Hasta el " + b.checkOutDate,
-      b.flightNumber || b.trainNumber,
+      b.flightNumber || b.trainNumber || b.ship,
+      b.kind === "cruise" && ongoing(b) && (inPort(b, selectedDay, visibleIds) ? "En puerto" : "Día de navegación"),
       legLabel(b),
       b.platform && "Andén " + b.platform,
-      b.arrive &&
+      b.arrive && !inPort(b, selectedDay, visibleIds) &&
       `${b.kind === "car" ? "Devolución" : TripAtlas.visits[b.kind] ? "Termina" : "Llega"} ${
         b.arriveDate && b.arriveDate !== b.date ? b.arriveDate + " " : ""
       }a las ${b.arrive}`,
@@ -229,7 +237,7 @@ function agenda(bookings, selectedDay = "") {
     ].filter(Boolean);
     return `${day}<div class="row"><time>${
       esc(timeOf(b) || "—")
-    }</time><div class="row-body"><h3>${esc(titleOf(b))}</h3><small>${
+    }</time><div class="row-body"><h3>${esc(inPort(b, selectedDay, visibleIds) ? "Escala en " + b.to : titleOf(b))}</h3><small>${
       esc(meta.join(" · "))
     }</small></div>${button("detail", "Ver", "text-btn", b.id)}</div>`;
   }).join("");
@@ -293,7 +301,8 @@ function today() {
   const stamp = localStamp();
   const next = upcoming(personal, stamp);
   const day = stamp.slice(0, 10);
-  const agendaDay = personal.some((b) => b.date === day || b.arriveDate === day || inProgress(b, day))
+  const assigned = new Set(personal.map(b => b.id));
+  const agendaDay = personal.some((b) => b.date === day || b.arriveDate === day || inProgress(b, day, assigned))
     ? day
     : next?.day || day;
   const recent = trip.changes.filter((c) =>
@@ -557,6 +566,8 @@ function detail(id) {
     ["Fuente", sources[b.source]],
     ["Proveedor", b.provider],
     ["Vuelo", b.flightNumber],
+    ["Barco", b.ship],
+    ["Camarote", b.private?.cabin],
     ["Número de tren", b.trainNumber],
     ["Andén de salida", b.platform],
     ["Coche y asiento", b.private?.seat],
@@ -615,6 +626,13 @@ function newTrip() {
   );
 }
 function bookingFields(kind) {
+  if (kind === "cruise") {
+    return control("from", "Puerto de salida", "text", "", true) + control("to", "Puerto de llegada", "text", "", true) +
+      control("depart", "Hora de salida", "time", "", true) + control("arrive", "Hora de llegada", "time", "", true) +
+      control("arriveDate", "Fecha de llegada (si cambia el día)", "date") +
+      control("ship", "Nombre del barco") + control("cabin", "Camarote privado") +
+      '<p class="full muted">Introduce los horarios en la zona del viaje (' + esc(trip.timezone) + ').</p>';
+  }
   if (kind === "car") {
     return control("from", "Oficina de recogida", "text", "", true) + control("to", "Oficina de devolución", "text", "", true) +
       control("depart", "Hora de recogida", "time", "", true) + control("arrive", "Hora de devolución", "time", "", true) +

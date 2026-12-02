@@ -10,7 +10,7 @@ import store
 
 
 SCHEDULE = ("kind", "from", "to", "location", "date", "depart", "arrive", "arriveDate",
-            "checkIn", "checkOutDate", "flightNumber", "trainNumber")
+            "checkIn", "checkOutDate", "flightNumber", "trainNumber", "ship")
 SECTIONS = ("itinerary", "ideas", "checklist", "notes")
 
 
@@ -22,8 +22,10 @@ def shifted(day, days):
 
 
 def planned(db, trip):
-    return [dict(store.read_booking(row["fields"]), id=row["id"]) for row in db.execute(
+    result = [dict(store.read_booking(row["fields"]), id=row["id"]) for row in db.execute(
         "SELECT id,fields FROM planned_bookings WHERE trip=? AND booking IS NULL AND discarded=0 ORDER BY rowid", (trip,))]
+    store.add_port_calls(result)
+    return result
 
 
 def copy_schedules(db, source, destination, days):

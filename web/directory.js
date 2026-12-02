@@ -55,6 +55,8 @@ function bookingDirectory(filters = {}) {
         booking.provider,
         booking.flightNumber,
         booking.trainNumber,
+        booking.ship,
+        booking.private?.cabin,
         booking.platform,
         travelers,
         booking.private?.locator,
@@ -86,7 +88,7 @@ function bookingDirectory(filters = {}) {
     root.querySelector("ul").innerHTML = found.map(({ booking, travelers }) => {
       const info = [
         types[booking.kind],
-        booking.flightNumber || booking.trainNumber,
+        booking.flightNumber || booking.trainNumber || booking.ship,
         booking.multiLeg && legLabel(booking),
         booking.date,
         hourOf(booking),
