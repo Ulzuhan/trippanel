@@ -5,15 +5,18 @@ import base64
 import html
 import json
 import logging
+import re
 from contextlib import closing
 from datetime import datetime, time, timezone
-from http.cookies import SimpleCookie
+from functools import lru_cache
+from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 from zoneinfo import ZoneInfo
 
 import assistant_api
 import capture
+import identity
 import inbound
 import planning
 import store
@@ -172,6 +175,38 @@ def calendar(view):
     return b"\r\n".join(output) + b"\r\n"
 
 
+@lru_cache(maxsize=5)
+def public_example(step):
+    labels = [
+        "Reservas iniciales",
+        "Billete reenviado",
+        "Oferta de cambio",
+        "Reprogramación aprobada",
+        "Aviso contradictorio",
+    ]
+    with closing(store.connect(":memory:")) as db:
+        store.initialize(db)
+        db.execute("INSERT INTO sessions VALUES('example')")
+        trip = store.create_trip(db, "example", {}, demo=True)
+        member = store.get_member(db, trip, "example")
+        for n in range(1, step + 1):
+            store.import_demo_message(db, trip, member, "m0" + str(n))
+            if n == 3:
+                store.approve(db, trip, member, "m03")
+        view = store.trip_view(db, trip)
+    controls = " · ".join(
+        f'<a href="/demo?paso={n}">{ESC(label)}</a>'
+        if n != step
+        else f"<strong>{ESC(label)}</strong>"
+        for n, label in enumerate(labels)
+    )
+    intro = f"<section><p>Viaje ficticio de Filipinas</p><h2>{ESC(labels[step])}</h2><nav>{controls}</nav>"
+    if step >= 3:
+        intro += "<p>El grupo de Alex tiene 25 minutos entre el ferry y el cierre de equipaje. El vuelo de Luz sigue a las 15:40.</p>"
+    intro += '<p><a href="/demo/billete-ferry.pdf">Abrir el billete de ferry de ejemplo</a> · <a href="/">Volver a TripPanel</a></p></section>'
+    return itinerary_html(view).replace("<ul>", intro + "<ul>", 1)
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         # Shared links are bearer credentials and must stay out of access logs.
@@ -203,17 +238,138 @@ class Handler(BaseHTTPRequestHandler):
                 "Set-Cookie",
                 f"tp_session={self.new_token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000",
             )
+        for name, value in getattr(self, "response_headers", []):
+            self.send_header(name, value)
         self.end_headers()
         self.wfile.write(body)
 
-    def session(self, db, create=False):
+    @property
+    def provider(self):
+        return getattr(self.server, "provider", None)
+
+    def cookie_value(self, name):
         jar = SimpleCookie()
-        jar.load(self.headers.get("Cookie", ""))
-        item = jar.get("tp_session")
-        sid = store.digest(item.value) if item else ""
+        try:
+            jar.load(self.headers.get("Cookie", ""))
+        except CookieError:
+            return ""
+        return jar[name].value if name in jar else ""
+
+    def account_cookie(self, name, token, ttl):
+        cfg = self.provider.cfg
+        secure = "; Secure" if cfg.origin.startswith("https://") else ""
+        self.response_headers.append(
+            (
+                "Set-Cookie",
+                f"{cfg.cookie(name)}={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age={ttl}{secure}",
+            )
+        )
+
+    def check_origin(self):
+        value = self.headers.get("Origin")
+        if self.provider:
+            if value is not None and value != self.provider.cfg.origin:
+                raise store.Problem(403, "Origen no permitido.")
+        elif value and urlsplit(value).netloc != self.headers.get("Host"):
+            raise store.Problem(403, "Origen no permitido.")
+
+    def account_route(self, db, path, write):
+        provider = self.provider
+        if not provider:
+            raise store.Problem(404, "Account no está configurado.")
+        cfg = provider.cfg
+        if write and path == "/api/auth/login":
+            data = self.body()
+            invite = store.field(data, "invite", limit=100)
+            if invite and not re.fullmatch(r"[a-zA-Z0-9_-]{16,100}", invite):
+                raise store.Problem(400, "Invitación no válida.")
+            continuation = (
+                "/#invite=" + invite
+                if invite
+                else "/?crear=1"
+                if data.get("create") is True
+                else "/"
+            )
+            url, browser = provider.start(db, continuation)
+            db.commit()
+            self.account_cookie("login", browser, 600)
+            self.send(200, json.dumps({"url": url}), "application/json")
+            return
+        if not write and path == identity.CALLBACK:
+            params = parse_qs(urlsplit(self.path).query, max_num_fields=16)
+            if len(params.get("state", [])) != 1 or len(params.get("code", [])) > 1:
+                raise store.Problem(400, "Respuesta de acceso no válida.")
+            token, ttl, destination = provider.finish(
+                db,
+                params["state"][0],
+                self.cookie_value(cfg.cookie("login")),
+                params.get("code", [""])[0] if "error" not in params else "",
+            )
+            db.commit()
+            self.account_cookie("login", "", 0)
+            self.account_cookie("account", token, ttl)
+            self.response_headers.append(("Location", destination))
+            self.send(303, "", "text/plain")
+            return
+        if write and path == "/api/auth/logout":
+            self.body()
+            token = self.cookie_value(cfg.cookie("account"))
+            db.execute(
+                "DELETE FROM account_sessions WHERE token=? AND binding=?",
+                (store.digest(token), cfg.binding),
+            )
+            pending = self.cookie_value(cfg.cookie("login"))
+            db.execute(
+                "DELETE FROM login_attempts WHERE browser=? AND binding=?",
+                (store.digest(pending), cfg.binding),
+            )
+            db.commit()
+            self.account_cookie("login", "", 0)
+            self.account_cookie("account", "", 0)
+            self.send(200, "{}", "application/json")
+            return
+        if write and path == "/api/auth/backchannel":
+            if self.headers.get_content_type() != "application/x-www-form-urlencoded":
+                raise store.Problem(415, "Se requiere un aviso de Account.")
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if not 0 < length <= 65536:
+                    raise ValueError()
+                form = parse_qs(
+                    self.rfile.read(length).decode("ascii"), max_num_fields=2
+                )
+                if len(form.get("logout_token", [])) != 1:
+                    raise ValueError()
+            except (ValueError, UnicodeError):
+                raise store.Problem(400, "Aviso de cierre no válido.")
+            provider.backchannel(db, form["logout_token"][0])
+            db.commit()
+            self.send(200, "{}", "application/json")
+            return
+        raise store.Problem(404, "Ruta de acceso desconocida.")
+
+    def session(self, db, create=False):
+        if self.provider:
+            cfg = self.provider.cfg
+            token = self.cookie_value(cfg.cookie("account"))
+            row = (
+                db.execute(
+                    "SELECT principal FROM account_sessions WHERE token=? AND binding=? AND expires>unixepoch()",
+                    (store.digest(token), cfg.binding),
+                ).fetchone()
+                if token
+                else None
+            )
+            if row:
+                return row["principal"]
+            if create:
+                return None
+            raise store.Problem(401, "Inicia sesión con KaiCorp Account.")
+        item = self.cookie_value("tp_session")
+        sid = store.digest(item) if item else ""
         if sid and db.execute("SELECT 1 FROM sessions WHERE id=?", (sid,)).fetchone():
             if create:
-                self.new_token = item.value
+                self.new_token = item
             return sid
         if not create:
             raise store.Problem(401, "Abre TripPanel para iniciar una sesión local.")
@@ -223,9 +379,7 @@ class Handler(BaseHTTPRequestHandler):
         return sid
 
     def body(self):
-        origin = self.headers.get("Origin")
-        if origin and urlsplit(origin).netloc != self.headers.get("Host"):
-            raise store.Problem(403, "Origen no permitido.")
+        self.check_origin()
         if self.headers.get_content_type() != "application/json":
             raise store.Problem(415, "Se requiere JSON.")
         try:
@@ -243,6 +397,17 @@ class Handler(BaseHTTPRequestHandler):
         write = data is not None
         parts = path.strip("/").split("/")
         if not write:
+            if path == "/demo":
+                step = parse_qs(urlsplit(self.path).query).get("paso", ["0"])[0]
+                if step not in ("0", "1", "2", "3", "4"):
+                    raise store.Problem(400, "Paso no válido.")
+                return public_example(int(step)), "text/html; charset=utf-8", None
+            if path == "/demo/billete-ferry.pdf":
+                return (
+                    (store.FIXTURES / "billete-ferry.pdf").read_bytes(),
+                    "application/pdf",
+                    "ejemplo-ferry.pdf",
+                )
             if path in ASSETS:
                 file, mime = ASSETS[path]
                 return (
@@ -279,7 +444,12 @@ class Handler(BaseHTTPRequestHandler):
                     (sid,),
                 )
             ]
-            return {"trips": trips}
+            return {
+                "trips": trips,
+                "mode": "account" if self.provider else "local",
+                "authenticated": bool(sid),
+                "accountUrl": self.provider.cfg.account_url if self.provider else "",
+            }
         if write and path in ("/api/demo", "/api/trips"):
             return {"id": store.create_trip(db, sid, data, demo=path == "/api/demo")}
         if write and path == "/api/join":
@@ -429,23 +599,40 @@ class Handler(BaseHTTPRequestHandler):
 
     def handle_request(self, write):
         try:
-            if urlsplit("//" + self.headers.get("Host", "")).hostname not in (
-                "127.0.0.1",
-                "localhost",
-                "::1",
-            ):
-                raise store.Problem(403, "Usa la dirección local de TripPanel.")
-            data = self.body() if write else None
+            self.response_headers = []
             path = urlsplit(self.path).path
+            host = self.headers.get("Host", "")
+            loopback = re.fullmatch(
+                r"(localhost|127\.0\.0\.1|\[::1\])(:[0-9]{1,5})?", host, re.IGNORECASE
+            )
+            if self.provider:
+                if host.lower() != urlsplit(
+                    self.provider.cfg.origin
+                ).netloc.lower() and not (
+                    loopback and path == "/healthz" and not write
+                ):
+                    raise store.Problem(
+                        403, "Usa el origen configurado para TripPanel."
+                    )
+            elif not loopback:
+                raise store.Problem(403, "Usa la dirección local de TripPanel.")
             with closing(store.connect(self.server.db_path)) as db:
+                if path.startswith("/api/auth/"):
+                    self.account_route(db, path, write)
+                    return
+                data = self.body() if write else None
                 db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
                 if path == "/mcp":
-                    origin = self.headers.get("Origin")
-                    if origin and urlsplit(origin).netloc != self.headers.get("Host"):
-                        raise store.Problem(403, "Origen no permitido.")
+                    self.check_origin()
                     member, scopes = assistant_api.authenticate(
                         db, self.headers.get("Authorization", "")
                     )
+                    if self.provider and not identity.active_grant(
+                        db, member, self.provider.cfg
+                    ):
+                        raise store.Problem(
+                            401, "Vuelve a acreditar el acceso con Account."
+                        )
                     if not write:
                         raise store.Problem(
                             405, "Este servicio MCP recibe solicitudes por POST."
@@ -476,7 +663,18 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 self.send(200, json.dumps(result), "application/json")
         except store.Problem as exc:
-            self.send(exc.status, json.dumps({"error": str(exc)}), "application/json")
+            if urlsplit(self.path).path == identity.CALLBACK:
+                self.send(
+                    exc.status,
+                    '<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Acceso a TripPanel</title><main><h1>Acceso a TripPanel</h1><p>'
+                    + ESC(str(exc))
+                    + '</p><a href="/">Volver a TripPanel</a></main></html>',
+                    "text/html; charset=utf-8",
+                )
+            else:
+                self.send(
+                    exc.status, json.dumps({"error": str(exc)}), "application/json"
+                )
         except (BrokenPipeError, ConnectionResetError):
             return
         except Exception:
@@ -495,11 +693,14 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def serve(path, port, listen="127.0.0.1"):
+    cfg = identity.Config.environment()
+    provider = identity.Provider(cfg) if cfg else None
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     with closing(store.connect(path)) as db:
         store.initialize(db)
     with ThreadingHTTPServer((listen, port), Handler) as server:
         server.db_path = path
+        server.provider = provider
         print(f"TripPanel en http://{listen}:{server.server_port}", flush=True)
         server.serve_forever()
 

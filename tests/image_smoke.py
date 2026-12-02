@@ -56,6 +56,27 @@ def check(args):
         return cli("image", "inspect", "--format", "{{.Id}}", ref)
 
     candidate = image(args.candidate)
+    with Path(__file__).with_name("test_account.py").open("rb") as contract:
+        subprocess.run(
+            [
+                *engine,
+                "run",
+                "--rm",
+                "-i",
+                "--pull=never",
+                "--network=none",
+                "--read-only",
+                "--cap-drop=ALL",
+                "--security-opt=no-new-privileges",
+                "--tmpfs",
+                "/tmp:rw,nosuid,nodev,noexec,size=96m",
+                candidate,
+                "python3",
+                "-",
+            ],
+            stdin=contract,
+            check=True,
+        )
     if args.previous and not re.fullmatch(
         r"[a-z0-9./_-]+@sha256:[a-f0-9]{64}", args.previous
     ):

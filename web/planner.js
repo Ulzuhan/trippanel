@@ -13,6 +13,7 @@ function resetMap() {
   mapZoom = 1;
 }
 function resetPlanner() {
+  visibleStops = [];
   planDay = "";
   planMode = "bookings";
   mapOpen = false;

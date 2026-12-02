@@ -22,7 +22,7 @@ def validate(db):
         raise ValueError("La copia contiene referencias inválidas.")
 
 
-def copy_database(source, destination):
+def copy_database(source, destination, *, restore=False):
     source_uri = source.resolve(strict=True).as_uri() + "?mode=ro"
     # Never mix a restored database with a journal left by another SQLite writer.
     for path in (
@@ -41,6 +41,15 @@ def copy_database(source, destination):
             original.backup(copy, pages=256)
             copy.execute("PRAGMA journal_mode=DELETE")
             validate(copy)
+            if restore:
+                for table in ("account_sessions", "login_attempts"):
+                    exists = copy.execute(
+                        "SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?",
+                        (table,),
+                    ).fetchone()
+                    if exists:
+                        copy.execute("DELETE FROM " + table)
+                copy.commit()
         os.fsync(temporary.fileno())
         # Link publishes an entire verified database and refuses concurrent replacement.
         os.link(temporary.name, destination)
@@ -70,7 +79,7 @@ def main():
             copy_database(args.db, args.output)
             print("Copia verificada y guardada.")
         else:
-            copy_database(args.backup, args.db)
+            copy_database(args.backup, args.db, restore=True)
             print("Base restaurada y verificada.")
     except (OSError, sqlite3.Error, ValueError) as exc:
         print(exc, file=sys.stderr)

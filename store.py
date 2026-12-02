@@ -48,6 +48,19 @@ def initialize(db):
     db.executescript("""
         PRAGMA journal_mode=WAL;
         CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY);
+        CREATE TABLE IF NOT EXISTS account_identities (
+            issuer TEXT, subject TEXT, principal TEXT NOT NULL UNIQUE REFERENCES sessions, PRIMARY KEY(issuer,subject));
+        CREATE TABLE IF NOT EXISTS account_sessions (
+            token TEXT PRIMARY KEY, principal TEXT NOT NULL REFERENCES sessions, binding TEXT NOT NULL,
+            sid TEXT NOT NULL, issued INTEGER NOT NULL, expires INTEGER NOT NULL);
+        CREATE INDEX IF NOT EXISTS account_sessions_principal ON account_sessions(principal,binding,expires);
+        CREATE TABLE IF NOT EXISTS login_attempts (
+            state TEXT PRIMARY KEY,browser TEXT NOT NULL,binding TEXT NOT NULL,nonce TEXT NOT NULL,
+            verifier TEXT NOT NULL,continuation TEXT NOT NULL,expires INTEGER NOT NULL,
+            claimed INTEGER NOT NULL DEFAULT 0);
+        CREATE TABLE IF NOT EXISTS account_revocations (
+            issuer TEXT,client TEXT,jti TEXT,subject TEXT NOT NULL,sid TEXT NOT NULL,issued INTEGER NOT NULL,
+            received INTEGER NOT NULL,PRIMARY KEY(issuer,client,jti));
         CREATE TABLE IF NOT EXISTS trips (
             id TEXT PRIMARY KEY, title TEXT NOT NULL, day TEXT NOT NULL, zone TEXT NOT NULL,
             demo INTEGER NOT NULL, owner TEXT NOT NULL, share TEXT UNIQUE);
