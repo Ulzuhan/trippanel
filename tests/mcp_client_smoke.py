@@ -96,6 +96,15 @@ async def check(base):
             flight = next(b for b in view["bookings"] if b["id"] == booking)
             assert flight["depart"] == "13:00" and flight["revision"] == 1
             assert "private" not in flight
+            rail = {"requestId": "smoke-rail", "kind": "train", "date": "2027-02-08", "from": "Norte",
+                    "to": "Puerto", "depart": "16:15", "trainNumber": "R82", "platform": "3",
+                    "seat": "COCHE-PRIVADO", "travelers": ["alex"]}
+            added = (await author.call_tool("add_booking", rail)).structuredContent
+            assert (await author.call_tool("add_booking", rail)).structuredContent == added
+            bookings = (await reviewer.call_tool("get_itinerary", {})).structuredContent["bookings"]
+            train = next(b for b in bookings if b["id"] == added["id"])
+            assert (train["kind"], train["trainNumber"], train["platform"]) == ("train", "R82", "3")
+            assert "private" not in train and "COCHE-PRIVADO" not in str(train)
     print(
         "MCP OK: dos sesiones del SDK oficial, aportación, propuesta, aprobación y lectura."
     )

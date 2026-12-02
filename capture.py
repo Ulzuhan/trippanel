@@ -255,6 +255,7 @@ def suggest(text):
     for kind, pattern in (
         ("flight", r"\b(vuelo|flight|boarding pass)\b"),
         ("ferry", r"\b(ferry|ferri)\b"),
+        ("train", r"\b(tren|train|rail ticket)\b"),
         ("stay", r"\b(hotel|alojamiento|estancia)\b"),
         ("transfer", r"\b(traslado|transfer)\b"),
     ):
@@ -278,9 +279,20 @@ def suggest(text):
         match = re.search(pattern, text, re.IGNORECASE | re.MULTILINE)
         if match:
             fields[name] = match[1].strip()[:160]
+    if fields.get("kind") == "train":
+        for name, label in (("trainNumber", r"n[uú]mero de tren|train number|tren|train"),
+                            ("platform", r"and[eé]n(?: de salida)?|(?:departure )?platform"),
+                            ("seat", r"asiento|coche y asiento|seat|coach and seat")):
+            match = re.search(r"^(?:" + label + r")[ \t]*:[ \t]*([^\r\n]+)", text, re.IGNORECASE | re.MULTILINE)
+            if match:
+                fields[name] = match[1].strip()[:160]
+        if "trainNumber" not in fields:
+            service = re.search(r"\b(?i:tren|train)[ \t]+((?:[A-Z]{1,5}[- ]?)?\d{1,6}[A-Z]?)\b", text)
+            if service:
+                fields["trainNumber"] = service[1]
     for i, line in enumerate(lines):
         if re.fullmatch(
-            r"(?:billete de (?:vuelo|ferry)|(?:flight|ferry) ticket)",
+            r"(?:billete de (?:vuelo|ferry|tren)|(?:flight|ferry|train|rail) ticket)",
             line,
             re.IGNORECASE,
         ) and i + 1 < len(lines):
