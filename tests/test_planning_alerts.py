@@ -253,6 +253,42 @@ class Alerts(unittest.TestCase):
         self.assertIn("Inicio", body)
         self.assertNotIn("PUNTO-PRIVADO", body)
 
+    def test_rental_pickup_and_corrected_return_are_independent(self):
+        pref = self.subscribe(self.alex, "alex@example.invalid")
+        data = {"kind": "car", "date": "2027-03-02", "depart": "09:00", "arriveDate": "2027-03-04",
+                "arrive": "10:00", "from": "Oficina Norte", "to": "Oficina Sur", "travelers": ["alex"],
+                "returnInstructions": "CAJA-PRIVADA"}
+        bid = self.alex.post(self.root + "/bookings", data)["id"]
+        def due(day, clock):
+            return int(store.local_instant(day, clock, "Asia/Manila").timestamp()) - 1800
+        pickup, original = due(data["date"], data["depart"]), due(data["arriveDate"], data["arrive"])
+        self.alex.post(self.endpoint, {**pref, "action": "preferences", "changes": False, "kinds": ["transfer"]})
+        self.tick(pickup)
+        self.assertEqual(len(self.mail.messages), 1)
+        self.alex.post(self.endpoint, {**pref, "action": "preferences", "changes": False, "kinds": ["car"]})
+        self.tick(pickup)
+        self.tick(pickup)
+        self.assertIn("Recogida a las 09:00", self.mail.messages[-1][1].get_content())
+        with closing(store.connect(self.path)) as db:
+            notifications.schedule(db, original, "local")
+            # An older scheduler attempts to enqueue the rental as a transfer.
+            db.execute("""INSERT OR IGNORE INTO email_outbox(subscription,kind,ref,booking,deadline)
+                          SELECT id,'reminder','old-transfer',?,? FROM email_subscriptions WHERE trip=?""",
+                       (bid, original + 1800, self.trip))
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM email_outbox WHERE booking=? AND state='queued'", (bid,)).fetchone()[0], 1)
+            db.commit()
+        self.alex.post(self.root + "/proposals", {"booking": bid, "time": "09:00", "arrive": "11:20", "reason": "Prórroga"})
+        change, = (c["id"] for c in self.alex.get(self.root)["changes"] if c["booking"] == bid)
+        self.alex.post(self.root + "/changes/" + change + "/approve")
+        self.tick(original)
+        self.assertEqual(len(self.mail.messages), 2)
+        self.tick(due(data["arriveDate"], "11:20"))
+        self.tick(due(data["arriveDate"], "11:20"))
+        self.assertEqual(len(self.mail.messages), 3)
+        final = self.mail.messages[-1][1].get_content()
+        self.assertIn("Devolución a las 11:20", final)
+        self.assertNotIn("CAJA-PRIVADA", final)
+
     def test_reminders_use_deadline_zone_preferences_and_latest_schedule(self):
         pref = self.subscribe(self.alex, "alex@example.invalid")
 

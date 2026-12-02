@@ -2,6 +2,8 @@
 
 **Un solo itinerario para el grupo, aunque cada persona reserve por su cuenta.** Vuelos, trenes, ferries, alojamientos, traslados, restaurantes y actividades aparecen en la misma agenda. Los viajeros de una cena o excursión pueden consultar el localizador, el punto de encuentro y el número de plazas. El grupo ve el nombre y el horario confirmado. La aplicación propia ya se puede ejecutar en local. La versión alojada está en preparación. En **Viaje** se pueden revisar noches y traslados por completar. Una instalación con SMTP puede enviar a cada viajero sus cambios y recordatorios por correo. [Configuración de los avisos](../README.md#recibir-avisos-por-correo)
 
+Los coches de alquiler tienen dos citas en el mapa y un solo bono. La recogida y la devolución pueden hacerse en oficinas distintas. Durante el alquiler, TripPanel tiene en cuenta qué viajeros disponen del coche al señalar traslados pendientes. Las noches siguen sujetas a las estancias confirmadas. [Cómo añadir un alquiler](../README.md#añadir-un-coche-de-alquiler)
+
 # Cómo se arma un viaje
 
 Alex aporta el vuelo que reservó para tres personas. Sam sube el PDF del ferry y Rai añade el traslado y la estancia a mano. Luz tiene otro billete para el mismo vuelo. Cada persona ve los tramos que le corresponden y puede consultar las horas que el grupo comparte. Si la aerolínea recoloca solo a los pasajeros de Alex, Luz conserva su itinerario. [Probar con el viaje de ejemplo](prueba-de-aceptacion.md)

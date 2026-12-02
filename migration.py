@@ -16,10 +16,15 @@ MAX_BYTES = 512 * 1024
 MAX_ENTRIES = 200
 COLUMNS = {
     "id": ("uid", "id"),
-    "kind": ("tipo", "kind", "type"), "date": ("fecha", "date"),
-    "from": ("origen", "from"), "to": ("destino", "to"),
-    "depart": ("salida", "depart", "departure", "inicio", "start"), "arrive": ("llegada", "arrive", "arrival", "fin", "end"),
-    "arriveDate": ("fecha de llegada", "arrivedate", "fecha de fin", "end date"), "flightNumber": ("numero de vuelo", "flightnumber"),
+    "kind": ("tipo", "kind", "type"), "date": ("fecha", "date", "fecha de recogida", "pickup date"),
+    "from": ("origen", "from", "oficina de recogida", "pickup location"),
+    "to": ("destino", "to", "oficina de devolucion", "return location"),
+    "depart": ("salida", "depart", "departure", "inicio", "start", "hora de recogida", "pickup time"),
+    "arrive": ("llegada", "arrive", "arrival", "fin", "end", "hora de devolucion", "return time"),
+    "arriveDate": ("fecha de llegada", "arrivedate", "fecha de fin", "end date", "fecha de devolucion", "return date"),
+    "flightNumber": ("numero de vuelo", "flightnumber"),
+    "pickupInstructions": ("instrucciones de recogida", "pickup instructions", "pickupinstructions"),
+    "returnInstructions": ("instrucciones de devolucion", "return instructions", "returninstructions"),
     "trainNumber": ("numero de tren", "trainnumber"), "platform": ("anden", "platform"),
     "seat": ("asiento", "seat"),
     "address": ("direccion", "address", "punto de encuentro", "meeting point"),
@@ -31,7 +36,7 @@ COLUMNS = {
 }
 ALIASES = {alias: key for key, aliases in COLUMNS.items() for alias in aliases}
 KINDS = {"vuelo": "flight", "ferry": "ferry", "estancia": "stay", "hotel": "stay", "traslado": "transfer", "tren": "train",
-         "restaurante": "restaurant", "actividad": "activity"}
+         "restaurante": "restaurant", "actividad": "activity", "coche": "car", "coche de alquiler": "car", "car rental": "car"}
 
 
 def folded(value):
@@ -205,7 +210,11 @@ def ics_entries(text, zone):
                 raise ValueError
             summary = str(event.get("SUMMARY", ""))
             description = str(event.get("DESCRIPTION", ""))
-            fields = capture.suggest(summary + "\n" + description)
+            category = event.get("CATEGORIES", [])
+            groups = category if isinstance(category, list) else [category]
+            tags = {str(tag).strip().lower() for group in groups for tag in getattr(group, "cats", [])}
+            kinds = {KINDS.get(tag, tag) for tag in tags} & store.TIMED_INTERVALS
+            fields = capture.suggest(summary + "\n" + description, kind_hint=kinds.pop() if len(kinds) == 1 else None)
             fields["summary"] = summary
             fields["date"] = start.strftime("%Y-%m-%d")
             if isinstance(start, datetime):
@@ -220,11 +229,6 @@ def ics_entries(text, zone):
                     fields["checkOutDate"] = end.strftime("%Y-%m-%d")
                     if isinstance(end, datetime):
                         fields["arriveDate"] = fields["checkOutDate"]
-            category = event.get("CATEGORIES", [])
-            groups = category if isinstance(category, list) else [category]
-            kinds = {str(tag).lower() for group in groups for tag in getattr(group, "cats", [])} & store.VISITS.keys()
-            if len(kinds) == 1:
-                fields["kind"] = kinds.pop()
             if fields.get("kind") in store.VISITS:
                 # Use the event title for the shared name. LOCATION may identify a private pickup.
                 if summary:
@@ -234,6 +238,12 @@ def ics_entries(text, zone):
                     fields.setdefault("address", place)
                 fields.pop("checkOutDate", None)
                 fields.pop("checkIn", None)
+            elif fields.get("kind") == "car":
+                place = str(event.get("LOCATION", ""))
+                if place and place != fields.get("from"):
+                    fields.setdefault("pickupInstructions", place)
+                fields.pop("checkIn", None)
+                fields.pop("checkOutDate", None)
             elif event.get("LOCATION"):
                 fields.setdefault("location", str(event["LOCATION"]))
             if event.get("URL"):

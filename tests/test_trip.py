@@ -442,6 +442,103 @@ class TripPanel(unittest.TestCase):
             self.alex.post(path + "/bookings", {"kind": "activity", "location": "Paseo", "travelers": [traveler],
                            "date": day, "depart": "01:00", "arrive": "02:15"}, 400)
 
+    def test_car_rental_voucher_permissions_calendar_changes_and_copy(self):
+        noa = self.invite("noa")
+        offices = ("Terminal Norte", "Puerto Sur")
+        private = ("LLAVES-31", "BUZON-87", "VALE-FICTICIO")
+        rental = {"kind": "car", "date": "2027-02-08", "from": offices[0], "to": offices[1], "depart": "08:30",
+                  "arriveDate": "2027-02-10", "arrive": "09:45", "travelers": ["alex"],
+                  "pickupInstructions": private[0], "returnInstructions": private[1], "locator": private[2]}
+        path = self.path + "/bookings"
+        for invalid in ({"depart": ""}, {"arrive": ""}, {"to": ""}, {"arriveDate": "2027-02-07"},
+                        {"arriveDate": "", "arrive": "08:30"}, {"returnInstructions": "x" * 501}):
+            self.alex.post(path, {**rental, **invalid}, 400)
+        noa.post(path, rental, 403)
+        same_office = self.alex.post(path, {**rental, "to": offices[0], "arriveDate": "", "travelers": ["sam"]})["id"]
+        pdf = (store.FIXTURES / "billete-ferry.pdf").read_bytes()
+        bid = self.alex.post(path, {**rental, "pdf": base64.b64encode(pdf).decode()})["id"]
+        self.assertEqual(self.alex.get(self.path + "/documents/" + bid), pdf)
+        noa.get(self.path + "/documents/" + bid, 404)
+        for slot, lon in (("from", 123), ("to", 124)):
+            self.alex.post(path + "/" + bid + "/place", {"slot": slot, "version": 0, "lat": 10, "lon": lon})
+        token = self.alex.post(self.path + "/share")["share"]
+        share = "/s/" + token
+        def event():
+            body = noa.get(share + "/calendar.ics").decode().replace("\r\n ", "")
+            return next(e for e in body.split("BEGIN:VEVENT") if f"UID:{self.trip_id}.{bid}@trippanel" in e)
+        self.assertIn("DTEND:20270210T014500Z", event())
+        proposal = {"booking": bid, "time": "08:30", "date": "2027-02-09", "reason": "Ampliación confirmada", "arrive": "10:15",
+                    "arriveDate": "2027-02-11"}
+        self.alex.post(self.path + "/proposals", {**proposal, "date": "2027-02-12"}, 400)
+        self.alex.post(self.path + "/proposals", {**proposal, "date": "2027-02-31"}, 400)
+        self.alex.post(self.path + "/proposals", {**proposal, "arrive": "", "arriveDate": ""}, 400)
+        self.alex.post(self.path + "/proposals", proposal)
+        change, = (c for c in self.alex.get(self.path)["changes"] if c["booking"] == bid)
+        self.assertEqual(change["patch"], {"date": "2027-02-09", "arrive": "10:15", "arriveDate": "2027-02-11"})
+        self.alex.post(self.path + "/changes/" + change["id"] + "/approve")
+        current = event()
+        for value in ("CATEGORIES:CAR", "DTSTART:20270209T003000Z", "DTEND:20270211T021500Z", "SEQUENCE:1", *offices):
+            self.assertIn(value, current)
+        snapshot = self.alex.get(self.path)
+        booked = next(b for b in snapshot["bookings"] if b["id"] == bid)
+        self.assertEqual(booked["private"]["pickupInstructions"], private[0])
+        self.assertEqual(set(snapshot["places"][bid]), {"from", "to"})
+        self.assertNotIn(bid, noa.get(self.path)["places"])
+        for output in (current, noa.get(share).decode(), json.dumps(noa.get(self.path)),
+                       self.alex.get(self.path + "/offline?map=1").decode()):
+            for secret in private:
+                self.assertNotIn(secret, output)
+        for person, allowed in ((self.alex, True), (noa, False)):
+            document = person.get(self.path + "/itinerary.pdf?scope=group&private=1")
+            text = subprocess.run(["pdftotext", "-", "-"], input=document, capture_output=True, check=True).stdout.decode()
+            self.assertIn("Devolución", text)
+            with zipfile.ZipFile(io.BytesIO(person.get(self.path + "/export.zip"))) as archive:
+                data = archive.read("viaje.json").decode()
+            for secret in private:
+                self.assertEqual(secret in text, allowed)
+                self.assertEqual(secret in data, allowed)
+        dest = self.alex.post(self.path + "/duplicate/solicitud-alquiler", {
+            "title": "Copia", "date": "2027-03-06", "sections": ["itinerary"]})["id"]
+        plans = self.alex.get("/api/trips/" + dest)["planned"]
+        planned, = (b for b in plans if b.get("to") == offices[1])
+        self.assertEqual((planned["kind"], planned["date"], planned["arriveDate"]), ("car", "2027-03-09", "2027-03-11"))
+        self.assertNotIn("private", planned)
+        self.assertNotIn(same_office, json.dumps(plans))
+
+    def test_car_rental_imports_and_traveler_gaps(self):
+        self.assertIsNone(store.local_instant("0001-01-01", "00:00", "Etc/GMT-8"))
+        text = ("Car rental\nReturn: 2027-02-11 07:45\nPickup: 2027-02-08 09:30\nPickup location: Hotel Bay\n"
+                "Return location: Terminal Sur\nReturn instructions: BUZON-92")
+        csv = ("tipo,fecha de recogida,oficina de recogida,oficina de devolución,hora de recogida,fecha de devolución,"
+               "hora de devolución,instrucciones de devolución\ncoche,2027-02-08,Hotel Bay,Terminal Sur,09:30,2027-02-11,07:45,BUZON-92")
+        ics = ("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:alquiler-externo\r\nSUMMARY:Reserva en Filipinas\r\n"
+               "CATEGORIES:CAR\r\nDTSTART:20270208T013000Z\r\nDTEND:20270210T234500Z\r\nLOCATION:PRIVADO H9\r\n"
+               "DESCRIPTION:Oficina de recogida: Hotel Bay\\nOficina de devolución: Terminal Sur\\n"
+               "Instrucciones de devolución: BUZON-92\r\nEND:VEVENT\r\nEND:VCALENDAR")
+        drafts = [self.alex.post(self.path + "/pastes", {"text": text})["fields"]]
+        message = self.upload_mail(self.email("Car rental", text))
+        drafts.append(self.alex.get(self.path + "/mail/" + message["id"] + "/draft")["fields"])
+        voucher = subprocess.run(["weasyprint", "-", "-"], input=("<pre>" + text + "</pre>").encode(),
+                                 check=True, capture_output=True).stdout
+        drafts.append(self.alex.post(self.path + "/imports", {"file": base64.b64encode(voucher).decode()})["fields"])
+        for fmt, src in (("csv", csv), ("ics", ics)):
+            row, = self.alex.post(self.path + "/migrations", {"format": fmt, "text": src})["entries"]
+            drafts.append(self.alex.get(self.path + "/pastes/" + row["id"])["fields"])
+        for draft in drafts:
+            self.assertEqual(tuple(draft[k] for k in ("kind", "date", "from", "to", "depart", "arriveDate", "arrive", "returnInstructions")),
+                             ("car", "2027-02-08", "Hotel Bay", "Terminal Sur", "09:30", "2027-02-11", "07:45", "BUZON-92"))
+        self.assertEqual(drafts[-1]["pickupInstructions"], "PRIVADO H9")
+        car = dict(drafts[0], travelers=["alex"], id="car")
+        def visit(day, place, clock):
+            return {"kind": "activity", "id": place, "date": day, "location": place, "depart": clock, "travelers": ["alex", "sam"]}
+        stops = [visit("2027-02-08", "Muelle", "08:00"), visit("2027-02-09", "Museo", "12:00"),
+                 visit("2027-02-11", "Mercado", "09:00")]
+        gaps = server.planning.itinerary_gaps([car, *stops])
+        transfers = {(g["from"], g["to"], tuple(g["travelers"])) for g in gaps if g["kind"] == "transfer"}
+        self.assertEqual(transfers, {("Muelle", "Hotel Bay", ("alex",)), ("Terminal Sur", "Mercado", ("alex",)),
+                                     ("Muelle", "Museo", ("sam",)), ("Museo", "Mercado", ("sam",))})
+        self.assertEqual(list(server.planning.lodging_gaps([car])), [{"kind": "lodging", "start": car["date"], "end": car["arriveDate"]}])
+
     def test_csv_migration_receipt_confirmation_and_reimport(self):
         route = self.path + "/migrations"
         sam, noa = self.invite("sam"), self.invite("noa")

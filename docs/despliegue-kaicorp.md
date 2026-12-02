@@ -124,11 +124,13 @@ El repositorio público ejecuta la CI en cada push a `main` y en las pull reques
 
 En el ensayo local de la entrega `47239be`, la candidata recibió una confirmación de hotel y guardó una segunda aportación pendiente. Al volver a la imagen anterior con el mismo volumen, el titular recuperó la estancia. Al reactivar la candidata, se recuperaron el texto y el enlace privados, el borrador y el resultado de repetir la aportación. El lector ajeno a la estancia recibió HTTP 404 al solicitar la fuente. La prueba corrió en ARM64 y AMD64 emulado con el límite habitual de 384 MiB. La restauración independiente de SQLite también conservó la evidencia y los permisos. [Ensayo de imagen](../tests/image_smoke.py) · [Restauración](../tests/test_recovery.py)
 
-### Retorno con trenes, restaurantes y actividades
+### Retorno con trenes, restaurantes, actividades y coches de alquiler
 
 El ensayo usa dos procesos de servidor y la misma base SQLite. La candidata crea un viaje con un billete ferroviario y la revisión `3833877`, anterior al soporte para trenes, lo abre como traslado con las estaciones y la hora. Desde esa revisión se descarga el mismo PDF y se aprueba un cambio de salida. Al arrancar de nuevo la candidata se recuperan el tipo Tren, el número de servicio, el andén, el asiento privado y la nueva hora. El evento de calendario conserva su UID durante el recorrido. Para repetirlo, extrae el commit anterior con `git archive` y pasa su directorio a `python3 tests/train_rollback.py --previous DIRECTORIO`. [Ensayo de retorno](../tests/train_rollback.py) · [Verificación por arquitectura](../.github/workflows/ci.yml)
 
 El ensayo anterior también crea un restaurante y una actividad nocturna con billete. Durante el retorno, la versión antigua los abre como traslados, permite descargar el original y aprobar un cambio de inicio. Al recuperar la candidata se comprueban las categorías, las plazas, la dirección privada, la nueva hora y la identidad de ambos eventos en el calendario. Estas categorías se guardan en la base de TripPanel y usan el proceso web y el relay existentes. [Comprobaciones reproducibles](../tests/train_rollback.py)
+
+La reserva de coche utiliza la misma base y el mismo proceso de avisos de TripPanel. El ensayo de retorno crea un alquiler de varios días, descarga su bono con la revisión `3833877` y cambia la hora de recogida desde esa revisión, que lo presenta como traslado entre las dos oficinas. Al recuperar la candidata se comprueban el tipo de reserva, la recogida modificada, la devolución, las instrucciones privadas y el bono. [Ensayo con la revisión anterior](../tests/train_rollback.py) · [Ensayo en las imágenes](../tests/image_smoke.py)
 
 ### Duplicación de viajes y plantillas
 

@@ -1,4 +1,4 @@
-"""Ensaya trenes, restaurantes y actividades con un servidor anterior a esas categorías."""
+"""Ensaya trenes, restaurantes, actividades y alquileres con un servidor anterior a esas categorías."""
 
 import argparse
 import base64
@@ -40,6 +40,11 @@ def check(previous, db):
             "trainNumber": "IC 82", "platform": "4A", "seat": "PRIV-C2", "pdf": base64.b64encode(ticket).decode(),
         })[1]["id"]
         visits = {}
+        car = request(url, path + "/bookings", cookie=alex, data={
+            "kind": "car", "date": "2027-02-08", "from": "Oficina Norte", "to": "Oficina Sur",
+            "depart": "09:00", "arrive": "10:00", "arriveDate": "2027-02-10", "travelers": ["alex"],
+            "returnInstructions": "CAJA-PRIVADA", "pdf": base64.b64encode(ticket).decode(),
+        })[1]["id"]
         for kind, name in (("activity", "Observatorio"), ("restaurant", "Casa Lila")):
             visits[kind] = request(url, path + "/bookings", cookie=alex, data={
                 "kind": kind, "location": name, "date": "2027-02-10", "depart": "23:15", "arrive": "01:00",
@@ -55,6 +60,7 @@ def check(previous, db):
         assert f"UID:{trip}.{bid}@trippanel" in result and "PRIV-C2" not in result
         assert all(f"UID:{trip}.{vid}@trippanel" in result for vid in visits.values())
         assert "PUERTA-PRIVADA" not in result
+        assert f"UID:{trip}.{car}@trippanel" in result and "CAJA-PRIVADA" not in result
         return result
 
     with running(previous, db) as url:
@@ -66,7 +72,10 @@ def check(previous, db):
             old = booking(url, vid)
             assert old["kind"] == "transfer" and old["from"] == old["to"] == old["location"]
             assert request(url, path + "/documents/" + vid, cookie=alex)[1] == ticket
-        for booking_id, clock in ((bid, "21:10"), (visits["activity"], "23:25")):
+        old_car = booking(url, car)
+        assert (old_car["kind"], old_car["from"], old_car["to"]) == ("transfer", "Oficina Norte", "Oficina Sur")
+        assert request(url, path + "/documents/" + car, cookie=alex)[1] == ticket
+        for booking_id, clock in ((bid, "21:10"), (visits["activity"], "23:25"), (car, "09:30")):
             request(url, path + "/proposals", cookie=alex, data={
                 "booking": booking_id, "time": clock, "reason": "Cambio confirmado",
             })
@@ -76,6 +85,10 @@ def check(previous, db):
 
     with running(ROOT, db) as url:
         train = booking(url, bid)
+        rental = booking(url, car)
+        assert rental["kind"] == "car" and rental["private"]["returnInstructions"] == "CAJA-PRIVADA"
+        assert (rental["depart"], rental["arriveDate"], rental["arrive"]) == ("09:30", "2027-02-10", "10:00")
+        assert request(url, path + "/documents/" + car, cookie=alex)[1] == ticket
         assert (train["kind"], train["trainNumber"], train["platform"], train["private"]["seat"]) == (
             "train", "IC 82", "4A", "PRIV-C2")
         assert (train["depart"], train["revision"]) == ("21:10", 1)

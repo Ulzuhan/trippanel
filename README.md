@@ -156,6 +156,14 @@ En **Añadir reserva**, elige **Restaurante** o **Actividad**. Introduce el nomb
 
 La agenda y el calendario compartido muestran el nombre y el horario vigente. Desde el detalle puedes proponer un cambio de inicio o de fin. Para recibir un aviso antes del inicio, selecciona la categoría en **Mis avisos por correo**. La importación CSV admite `lugar`, `inicio`, `fin`, `fecha de fin`, `dirección` y `plazas`. En un evento ICS de categoría `RESTAURANT` o `ACTIVITY`, el título identifica la reserva y una ubicación distinta se propone como dirección privada. [Prueba de aceptación](docs/prueba-de-aceptacion.md#cena-y-actividad-nocturna)
 
+## Añadir un coche de alquiler
+
+En **Añadir reserva → Coche de alquiler**, introduce la fecha, la hora y la oficina de recogida. Indica también la oficina y la hora de devolución. Si lo devuelves otro día, completa la fecha de devolución. Las oficinas pueden coincidir. Marca a los viajeros que tendrán el coche disponible y guarda las indicaciones para recoger o entregar las llaves en sus campos privados. También puedes adjuntar el bono del proveedor.
+
+En **Viaje** puedes elegir cualquier día del alquiler. El mapa sitúa cada oficina en el día correspondiente. El grupo ve las oficinas y los horarios. El aportante y los viajeros asignados pueden consultar el bono, el localizador y las indicaciones privadas. Desde el detalle puedes proponer nuevas fechas y horas. Si activas **Coche de alquiler** en **Mis avisos por correo**, recibirás un recordatorio antes de la recogida y otro antes de la devolución.
+
+El CSV admite `fecha de recogida`, `hora de recogida`, `oficina de recogida` y sus equivalentes de devolución. El calendario compartido conserva un evento desde la recogida hasta la devolución. Al duplicar el viaje se trasladan las oficinas y los horarios al nuevo itinerario. [Prueba de aceptación del alquiler](docs/prueba-de-aceptacion.md#coche-de-alquiler-en-cebú)
+
 ## Pegar una confirmación o un enlace
 
 En **Añadir reserva → Pegar texto o enlace**, pega la confirmación, su enlace web o ambos. TripPanel sugiere los campos que reconoce en el texto. Si tienes solo el enlace, completa el tipo, la fecha y los datos de la reserva. Puedes consultar la web del proveedor pulsando **Consultar enlace original**. La revisión funciona en local y cargar el borrador no abre esa página.

@@ -3,6 +3,11 @@
 // Coordinates belong to a specific end of a booking, even when two places have the same name.
 const TripAtlas = (() => {
   const visits = { restaurant: "Restaurante", activity: "Actividad" };
+  function timeLabels(kind) {
+    if (kind === "car") return { date: "Fecha de recogida", depart: "Recogida", arrive: "Devolución", arriveDate: "Fecha de devolución" };
+    if (visits[kind]) return { depart: "Inicio", arrive: "Fin", arriveDate: "Fecha de fin" };
+    return { depart: "Salida", arrive: "Llegada", arriveDate: "Fecha de llegada" };
+  }
   function bookingStops(bookings, places) {
     const stops = [];
     for (const b of bookings) {
@@ -18,7 +23,8 @@ const TripAtlas = (() => {
           address: slot === "location" ? b.private?.address : "",
           day: isEnd ? b.arriveDate || b.date : b.date,
           hour: isEnd ? b.arrive || "" : b.depart || b.checkIn || "",
-          type: slot === "from" ? "Salida" : isEnd ? "Destino" : visits[b.kind] || "Estancia",
+          type: b.kind === "car" ? (isEnd ? "Devolución" : "Recogida")
+            : slot === "from" ? "Salida" : isEnd ? "Destino" : visits[b.kind] || "Estancia",
           lat: point?.lat ?? null,
           lon: point?.lon ?? null,
           version: point?.version ?? 0,
@@ -217,5 +223,5 @@ const TripAtlas = (() => {
       return { rings, west, east, north, south };
     });
   }
-  return { visits, bookingStops, markers, longitudeSpan, draw, prepare };
+  return { visits, timeLabels, bookingStops, markers, longitudeSpan, draw, prepare };
 })();

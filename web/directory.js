@@ -59,6 +59,8 @@ function bookingDirectory(filters = {}) {
         travelers,
         booking.private?.locator,
         booking.private?.address,
+        booking.private?.pickupInstructions,
+        booking.private?.returnInstructions,
         booking.private?.attachment,
       ].filter(Boolean).join(" "),
     );

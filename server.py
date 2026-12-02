@@ -34,7 +34,7 @@ import planning
 import routing
 import store
 import trip_copy
-from itinerary import hour, print_html, render_pdf, title
+from itinerary import end_label, hour, print_html, render_pdf, title
 
 ROOT = store.ROOT
 LOG = logging.getLogger(__name__)
@@ -134,9 +134,10 @@ h1{{font:3rem Georgia;margin:.4em 0}}h2{{font-size:1.12rem;margin:.3em 0}}li{{bo
                 (
                     b.get("flightNumber"),
                     store.VISITS.get(b["kind"]),
+                    "Coche de alquiler · Recogida" if b["kind"] == "car" else "",
                     " ".join(filter(None, ("Tren", b.get("trainNumber")))) if b["kind"] == "train" else "",
                     "Andén " + b["platform"] if b.get("platform") else "",
-                    f"{'Fin' if b['kind'] in store.VISITS else 'Llegada'} {b.get('arriveDate') or b['date']} · {b['arrive']}"
+                    f"{end_label(b['kind'])} {b.get('arriveDate') or b['date']} · {b['arrive']}"
                     if b.get("arrive")
                     else "",
                     "Salida del alojamiento " + b["checkOutDate"]
@@ -286,11 +287,15 @@ def calendar(view):
         if b["kind"] in store.VISITS:
             summary = store.VISITS[b["kind"]] + ": " + title(b)
             details.extend(["LOCATION:" + ics_text(b["location"]), "CATEGORIES:" + b["kind"].upper()])
+        if b["kind"] == "car":
+            summary = "Coche de alquiler: " + title(b)
+            offices = f"Oficina de recogida: {b['from']}\nOficina de devolución: {b['to']}"
+            details.extend(["CATEGORIES:CAR", "LOCATION:" + ics_text(b["from"]), "DESCRIPTION:" + ics_text(offices)])
         if b["kind"] == "train":
             summary = " ".join(filter(None, ("Tren", b.get("trainNumber"), title(b))))
             if b.get("platform"):
                 details.append("DESCRIPTION:" + ics_text("Andén " + b["platform"]))
-        if (b["kind"] == "train" or b["kind"] in store.VISITS) and b.get("arrive"):
+        if (b["kind"] == "train" or b["kind"] in store.TIMED_INTERVALS) and b.get("arrive"):
             end = store.local_instant(b.get("arriveDate") or b["date"], b["arrive"], view["timezone"])
             if end and end > dt.astimezone(timezone.utc):
                 details.append(f"DTEND:{end:%Y%m%dT%H%M%SZ}")

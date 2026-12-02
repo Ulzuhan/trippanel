@@ -47,7 +47,9 @@ function planFilter() {
   if (planMode === "checklist") dates = preparations.map((i) => i.day).filter(Boolean);
   if (planMode === "planned") dates = trip.planned.flatMap(b => [b.date, b.arriveDate, b.checkOutDate].filter(Boolean));
   const days = Array.from(new Set([trip.date, ...dates])).sort();
-  if (planDay && !days.includes(planDay)) planDay = "";
+  const intervals = planMode === "bookings" ? bookings : planMode === "planned" ? trip.planned : [];
+  const rentalCalendar = intervals.some(b => b.kind === "car" && b.arriveDate > b.date);
+  if (planDay && !days.includes(planDay) && !(rentalCalendar && days[0] <= planDay && planDay <= days.at(-1))) planDay = "";
   const items = ideas.filter((i) => !planDay || i.day === planDay);
   const stops = planMode === "bookings"
     ? TripAtlas.bookingStops(bookings, trip.places)
@@ -63,7 +65,7 @@ function planFilter() {
   visibleStops = TripAtlas.markers(
     stops.filter((s) => !planDay || s.day === planDay),
   );
-  return { bookings, ideas: items, days, preparations: preparations.filter((i) => !planDay || i.day === planDay) };
+  return { bookings, ideas: items, days, rentalCalendar, preparations: preparations.filter((i) => !planDay || i.day === planDay) };
 }
 function coordinatesFields(p) {
   return control(
@@ -392,7 +394,7 @@ function plannedList() {
     inProgress(b, planDay))
     .sort((a, b) => a.date.localeCompare(b.date) || hourOf(a).localeCompare(hourOf(b)));
   return items.map(b => `<article class="change"><small>${esc(types[b.kind])} · ${esc(longDate(b.date))}</small>
-    <h3>${esc(titleOf(b))}</h3><p>${esc([hourOf(b), b.flightNumber || b.trainNumber, b.arrive && (TripAtlas.visits[b.kind] ? "Fin " : "Llegada ") +
+    <h3>${esc(titleOf(b))}</h3><p>${esc([hourOf(b), b.flightNumber || b.trainNumber, b.arrive && TripAtlas.timeLabels(b.kind).arrive + " " +
       [b.arriveDate, b.arrive].filter(Boolean).join(" "), b.checkOutDate && "Salida " + b.checkOutDate].filter(Boolean).join(" · "))}</p>
     <div class="actions">${me().role !== "viewer" ? button("confirm-planned", "Confirmar reserva", "", b.id) : ""}
     ${me().role === "reviewer" ? button("discard-planned", "Quitar del plan", "text-btn", b.id) : ""}</div></article>`).join("") ||
@@ -401,7 +403,7 @@ function plannedList() {
 function journey() {
   if (!trip.checklist && planMode === "checklist") planMode = "bookings";
   if (!trip.planned?.length && planMode === "planned") planMode = "bookings";
-  const { bookings, ideas, days, preparations } = planFilter();
+  const { bookings, ideas, days, rentalCalendar, preparations } = planFilter();
   const lists = planMode === "checklist";
   const proposed = planMode === "planned";
   const dateOptions = days.map((day) =>
@@ -428,7 +430,10 @@ function journey() {
     trip.planned?.length ? button("plan-mode", "Por confirmar (" + trip.planned.length + ")", proposed ? "active" : "", "planned") : ""
   }${
     trip.checklist ? button("plan-mode", "Preparativos", lists ? "active" : "", "checklist") : ""
-  }</div><label>Día del viaje<select id="plan-day"><option value="">Todos los días</option>${dateOptions}</select></label>${
+  }</div><label>Día del viaje${
+    rentalCalendar ? `<input id="plan-day" type="date" min="${esc(days[0])}" max="${esc(days.at(-1))}" value="${esc(planDay)}">` :
+      `<select id="plan-day"><option value="">Todos los días</option>${dateOptions}</select>`
+  }</label>${rentalCalendar && planDay ? button("all-days", "Todos los días", "text-btn") : ""}${
     planMode === "bookings" ? button("directory", "Reservas y billetes") : ""
   }${
     narrowMap.matches && !lists && !proposed

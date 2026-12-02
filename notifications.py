@@ -26,6 +26,7 @@ TYPES = {
     "flight": "vuelo",
     "ferry": "ferry",
     "train": "tren",
+    "car": "coche de alquiler",
     "transfer": "traslado",
     "stay": "alojamiento",
     **{kind: label.lower() for kind, label in store.VISITS.items()},
@@ -198,6 +199,12 @@ def update(db, trip, member, cfg, smtp, data):
     return settings(db, trip, member, cfg, smtp)
 
 
+def timed_reminder(day, clock, label, zone):
+    dt = store.local_instant(day, clock, zone)
+    if dt is not None:
+        return int(dt.timestamp()), f"{label} a las {clock} del {day} ({zone})."
+
+
 def milestone(booking, zone):
     for key, label in (
         ("bagDropCloses", "Cierre de equipaje"),
@@ -205,14 +212,23 @@ def milestone(booking, zone):
         ("checkIn", "Entrada"),
     ):
         if booking.get(key):
-            dt = store.local_instant(booking["date"], booking[key], zone)
-            if dt is None:
-                return None
-            return (
-                int(dt.timestamp()),
-                f"{label} a las {booking[key]} del {booking['date']} ({zone}).",
-            )
+            return timed_reminder(booking["date"], booking[key], label, zone)
     return None
+
+
+def reminders(booking, zone):
+    if booking["kind"] == "car":
+        for action, day, clock, label in (
+            ("pickup", booking["date"], booking["depart"], "Recogida"),
+            ("return", booking.get("arriveDate") or booking["date"], booking["arrive"], "Devolución"),
+        ):
+            event = timed_reminder(day, clock, label, zone)
+            if event:
+                yield f"{booking['id']}:{action}:{event[0]}", *event
+    else:
+        event = milestone(booking, zone)
+        if event:
+            yield f"{booking['id']}:{event[0]}", *event
 
 
 def schedule(db, now, scope):
@@ -229,14 +245,13 @@ def schedule(db, now, scope):
             row["kinds"]
         ):
             continue
-        event = milestone(b, row["zone"])
-        if event and event[0] - row["lead"] * 60 <= now < event[0]:
-            ref = row["booking"] + ":" + str(event[0])
-            db.execute(
-                """INSERT OR IGNORE INTO email_outbox(subscription,kind,ref,booking,deadline)
-                           VALUES(?,'reminder',?,?,?)""",
-                (row["id"], ref, row["booking"], event[0]),
-            )
+        for ref, deadline, _ in reminders(b, row["zone"]):
+            if deadline - row["lead"] * 60 <= now < deadline:
+                db.execute(
+                    """INSERT OR IGNORE INTO email_outbox(subscription,kind,ref,booking,deadline)
+                               VALUES(?,'reminder',?,?,?)""",
+                    (row["id"], ref, row["booking"], deadline),
+                )
 
 
 def message(row, text, smtp):
@@ -274,21 +289,12 @@ def pending_text(row, now):
                 + ". Abre Cambios en TripPanel para consultar el horario vigente."
             )
         return None
-    event = milestone(b, row["zone"])
-    if (
-        b["kind"] not in json.loads(row["kinds"])
-        or not event
-        or row["deadline"] != event[0]
-    ):
+    if b["kind"] not in json.loads(row["kinds"]):
         return None
-    if now < event[0] - row["lead"] * 60:
-        return None
-    return (
-        event[1]
-        + " Abre Hoy en TripPanel para consultar tu reserva de "
-        + TYPES[b["kind"]]
-        + "."
-    )
+    for ref, deadline, text in reminders(b, row["zone"]):
+        if row["ref"] == ref and row["deadline"] == deadline and now >= deadline - row["lead"] * 60:
+            return f"{text} Abre Hoy en TripPanel para consultar tu reserva de {TYPES[b['kind']]}."
+    return None
 
 
 DELIVERY = """SELECT q.*,s.address,s.verified,s.member,s.changes,s.kinds,s.lead,m.session,t.zone,b.data
