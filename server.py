@@ -2,11 +2,17 @@
 
 import argparse
 import base64
+import errno
+import hashlib
 import html
+import io
 import json
 import logging
 import re
-from contextlib import closing
+import shutil
+import tempfile
+import zipfile
+from contextlib import ExitStack, closing
 from datetime import datetime, time, timezone
 from functools import lru_cache
 from http.cookies import CookieError, SimpleCookie
@@ -137,6 +143,48 @@ h1{{font:3rem Georgia;margin:.4em 0}}h2{{font-size:1.12rem;margin:.3em 0}}li{{bo
 <ul>{"".join(lines) or "<li>Aún no hay reservas.</li>"}</ul>{connections_html}{offline_map(view["bookings"], places) if places is not None else ""}</main></html>"""
 
 
+def write_trip_zip(output, db, trip, member, selected, include_places):
+    view = store.trip_view(db, trip, member)
+    plan = planning.member_view(db, trip, member)
+    manifest = {
+        "schemaVersion": 1,
+        "exportedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "trip": {key: view[key] for key in ("id", "title", "date", "timezone")},
+        "memberId": member["id"],
+        "members": [{key: person[key] for key in ("id", "name", "role")} for person in view["members"]],
+        "bookings": [],
+        "changes": view["changes"],
+        "connections": planning.connections(db, view, member),
+        "ideas": plan["ideas"],
+        "attachments": [],
+    }
+    for booking in view["bookings"]:
+        entry = {key: value for key, value in booking.items() if key not in ("canPropose", "private")}
+        if "private" in booking:
+            entry["private"] = {key: value for key, value in booking["private"].items()
+                                if key not in ("allowedMembers", "attachment")}
+        manifest["bookings"].append(entry)
+    if include_places:
+        manifest["places"] = plan["places"]
+    else:
+        for idea in manifest["ideas"]:
+            idea.pop("lat", None)
+            idea.pop("lon", None)
+    with zipfile.ZipFile(output, "w") as archive:
+        for index, bid in enumerate(dict.fromkeys(selected), 1):
+            row = store.document(db, trip, member, bid)
+            content = row["content"]
+            ext = row["name"].rsplit(".", 1)[-1]
+            path = f"adjuntos/{index:04d}.{ext}"
+            archive.writestr(path, content)
+            manifest["attachments"].append({
+                "bookingId": bid, "path": path, "name": row["name"], "mediaType": capture.FORMATS[ext],
+                "bytes": len(content), "sha256": hashlib.sha256(content).hexdigest(),
+            })
+        archive.writestr("viaje.json", json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
+                         compress_type=zipfile.ZIP_DEFLATED)
+
+
 def ics_text(value):
     return (
         value.replace("\\", "\\\\")
@@ -235,11 +283,21 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def send(self, status, body, mime, filename=None):
+        if isinstance(body, io.IOBase):
+            size = body.seek(0, io.SEEK_END)
+            body.seek(0)
+            self.response_head(status, size, mime, filename)
+            shutil.copyfileobj(body, self.wfile)
+            return
         if isinstance(body, str):
             body = body.encode()
+        self.response_head(status, len(body), mime, filename)
+        self.wfile.write(body)
+
+    def response_head(self, status, size, mime, filename):
         self.send_response(status)
         self.send_header("Content-Type", mime)
-        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Content-Length", str(size))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
@@ -263,7 +321,6 @@ class Handler(BaseHTTPRequestHandler):
         for name, value in getattr(self, "response_headers", []):
             self.send_header(name, value)
         self.end_headers()
-        self.wfile.write(body)
 
     @property
     def provider(self):
@@ -415,7 +472,7 @@ class Handler(BaseHTTPRequestHandler):
             raise store.Problem(400, "Se requiere un objeto JSON.")
         return data
 
-    def route(self, db, path, data):
+    def route(self, db, path, data, downloads):
         write = data is not None
         parts = path.strip("/").split("/")
         if not write:
@@ -593,12 +650,23 @@ class Handler(BaseHTTPRequestHandler):
                     capture.FORMATS[row["ext"]],
                     "original." + row["ext"],
                 )
-            if action == ["offline"]:
+            if action in (["offline"], ["export.zip"]):
                 query = parse_qs(urlsplit(self.path).query)
                 selected = query.get("doc", [])
+                include_places = query.get("map") == ["1"]
+                if action == ["export.zip"]:
+                    # Write attachments one by one to a temporary file on the data volume.
+                    try:
+                        output = downloads.enter_context(tempfile.TemporaryFile(dir=store.Path(self.server.db_path).parent))
+                        write_trip_zip(output, db, trip, member, selected, include_places)
+                    except OSError as exc:
+                        if exc.errno in (errno.ENOSPC, errno.EDQUOT):
+                            raise store.Problem(507, "Espacio insuficiente para generar la exportación.") from exc
+                        raise
+                    return output, "application/zip", "viaje.zip"
                 places = (
                     planning.member_view(db, trip, member)["places"]
-                    if query.get("map") == ["1"]
+                    if include_places
                     else None
                 )
                 files = {
@@ -668,7 +736,7 @@ class Handler(BaseHTTPRequestHandler):
                     )
             elif not loopback:
                 raise store.Problem(403, "Usa la dirección local de TripPanel.")
-            with closing(store.connect(self.server.db_path)) as db:
+            with ExitStack() as downloads, closing(store.connect(self.server.db_path)) as db:
                 if path.startswith("/api/auth/"):
                     self.account_route(db, path, write)
                     return
@@ -708,12 +776,12 @@ class Handler(BaseHTTPRequestHandler):
                         "application/json",
                     )
                     return
-                result = self.route(db, path, data)
+                result = self.route(db, path, data, downloads)
                 db.commit()
-            if isinstance(result, tuple):
-                self.send(200, *result)
-            else:
-                self.send(200, json.dumps(result), "application/json")
+                if isinstance(result, tuple):
+                    self.send(200, *result)
+                else:
+                    self.send(200, json.dumps(result), "application/json")
         except store.Problem as exc:
             if urlsplit(self.path).path == identity.CALLBACK:
                 self.send(

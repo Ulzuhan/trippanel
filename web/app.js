@@ -900,10 +900,10 @@ function inviteDialog() {
 function offlineDialog() {
   const docs = trip.bookings.filter((b) => b.private?.attachment);
   modal(
-    "Guardar para consultar offline",
+    "Guardar copia del viaje",
     `<form method="get" action="${
       route("/offline")
-    }"><p>La copia incluye la agenda actual. Selecciona los billetes que quieres guardar en este dispositivo.</p>
+    }"><p>El HTML abre la agenda sin conexión. El ZIP contiene los datos del viaje en JSON, incluidos tus cambios e ideas visibles. Elige qué billetes y coordenadas guardar en este dispositivo.</p>
     ${
       docs.length
         ? `<fieldset class="tall"><legend>Billetes</legend>${
@@ -914,7 +914,9 @@ function offlineDialog() {
           ).join("")
         }</fieldset>`
         : ""
-    }<label class="check tall"><input type="checkbox" name="map" value="1">Incluir mapa de las reservas y coordenadas autorizadas</label><div class="actions-end"><button class="primary">Descargar copia HTML</button></div></form>`,
+    }<label class="check tall"><input type="checkbox" name="map" value="1">Incluir coordenadas y el mapa de la copia HTML</label><div class="actions"><button class="primary">Descargar copia HTML</button><button formaction="${
+      route("/export.zip")
+    }">Descargar ZIP con JSON</button></div></form>`,
   );
 }
 async function runAction(action, id) {
