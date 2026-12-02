@@ -18,6 +18,7 @@ from datetime import datetime, time, timezone
 from functools import lru_cache
 from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from itertools import chain
 from urllib.parse import parse_qs, urlsplit
 from zoneinfo import ZoneInfo
 
@@ -26,6 +27,7 @@ import capture
 import checklist
 import costs
 import identity
+import idea_changes
 import inbound
 import migration
 import notifications
@@ -116,7 +118,7 @@ def offline_map(bookings, places):
         <script>{(web / "atlas.js").read_text()}</script><script>{(web / "offline-map.js").read_text()}</script></section>"""
 
 
-def iter_itinerary_html(view, *, places=None, connections=(), extra_sections="", note_sections=(), selected=(), load_document=None):
+def iter_itinerary_html(view, *, places=None, connections=(), extra_sections="", sections=(), selected=(), load_document=None):
     """Produce fragmentos de una página autónoma, en el orden de la agenda."""
     updated = datetime.now(ZoneInfo(view["timezone"])).strftime("%d/%m/%Y %H:%M")
     yield f"""<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -183,7 +185,7 @@ h1{{font:3rem Georgia;margin:.4em 0}}h2{{font-size:1.12rem;margin:.3em 0}}li{{bo
     )
     connections_html = f"<section><h2>Mis conexiones</h2><ul>{transfers}</ul></section>" if transfers else ""
     yield "</ul>" + connections_html + extra_sections
-    yield from note_sections
+    yield from sections
     if places is not None:
         yield offline_map(view["bookings"], places)
     yield "</main></html>"
@@ -205,8 +207,8 @@ def attachment_html(original, revision):
     yield f'" download="billete.{ext}">{caption}</a></p>'
 
 
-def write_trip_html(output, db, trip, member, selected, include_places, cost_data, note_scope="none"):
-    places = planning.member_view(db, trip, member)["places"] if include_places else None
+def write_trip_html(output, db, trip, member, selected, include_places, cost_data, note_scope="none", idea_scope="none"):
+    places = planning.member_places(db, trip, member) if include_places else None
     view = store.trip_view(db, trip, member)
     extra = checklist.offline_html(view, checklist.visible(db, trip, member), member["role"] != "viewer")
     planned = sorted(trip_copy.planned(db, trip), key=lambda b: (b["date"], hour(b)))
@@ -217,7 +219,10 @@ def write_trip_html(output, db, trip, member, selected, include_places, cost_dat
         extra += costs.offline_html(cost_data, view["members"], {b["id"]: title(b) for b in view["bookings"]})
     parts = iter_itinerary_html(view, places=places, connections=planning.connections(db, view, member),
                                 extra_sections=extra, selected=selected,
-                                note_sections=notes.offline_html(db, trip, member, note_scope) if note_scope != "none" else (),
+                                sections=chain(
+                                    notes.offline_html(db, trip, member, note_scope) if note_scope != "none" else (),
+                                    idea_changes.offline_html(db, trip, member, idea_scope, include_places, view["date"])
+                                    if idea_scope != "none" else ()),
                                 load_document=lambda bid: store.document(db, trip, member, bid))
     for part in parts:
         output.write(part.encode())
@@ -702,6 +707,8 @@ class Handler(BaseHTTPRequestHandler):
             and action[2] == "place"
         ):
             return planning.save_place(db, trip, member, action[1], data)
+        if write and action in (["ideas", "review"], ["ideas", "apply"]):
+            return idea_changes.reconcile(db, trip, member, data, apply=action[1] == "apply")
         if write and len(action) == 3 and action[0] == "ideas" and action[2] == "vote":
             return planning.vote(db, trip, member, action[1], data)
         if (
@@ -859,8 +866,11 @@ class Handler(BaseHTTPRequestHandler):
                         write_trip_zip(output, db, trip, member, selected, include_places, cost_data, note_scope[0])
                         mime, filename = "application/zip", "viaje.zip"
                     else:
+                        ideas = query.get("ideas", ["none"])
+                        if len(ideas) != 1 or ideas[0] not in ("none", "personal", "shared", "all"):
+                            raise store.Problem(400, "Selecciona las ideas que quieres incluir.")
                         output = downloads.enter_context(tempfile.SpooledTemporaryFile(max_size=128 * 1024, dir=directory))
-                        write_trip_html(output, db, trip, member, selected, include_places, cost_data, note_scope[0])
+                        write_trip_html(output, db, trip, member, selected, include_places, cost_data, note_scope[0], ideas[0])
                         mime, filename = "text/html; charset=utf-8", "viaje.html"
                     output.flush()
                     return output, mime, filename

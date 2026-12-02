@@ -561,7 +561,8 @@ def check(args):
         base = start(candidate)
         summaries = request(base, notes_trip + "/notes", cookie=alex)[1]
         assert len(summaries["items"]) == 25 and not any("body" in row for row in summaries["items"])
-        assert body not in json.dumps(request(base, notes_trip, cookie=alex)[1])
+        notes_state = request(base, notes_trip, cookie=alex)[1]
+        assert body not in json.dumps(notes_state)
         html = request(base, notes_trip + "/offline?notes=personal", cookie=alex)[1]
         assert html.count(body.encode()) == 128
         raw = request(base, notes_trip + "/export.zip?notes=all", cookie=alex)[1]
@@ -573,6 +574,26 @@ def check(args):
         events = dict(line.split() for line in cli("exec", name, "cat", "/sys/fs/cgroup/memory.events").splitlines())
         assert events["oom_kill"] == "0", events
         print(f"{args.arch} · 256 notas · {len(body.encode()) * 256} bytes de texto · página de 25, HTML de 128 y ZIP de 256"
+              f" · pico del contenedor {cli('exec', name, 'cat', '/sys/fs/cgroup/memory.peak')} bytes")
+        idea_note = "Puesto de artesanía. " * 45
+        for i in range(256):
+            request(base, notes_trip + f"/ideas/idea-de-excursion-{i:04d}", cookie=alex, data={
+                "name": f"Visita {i}", "day": "2027-02-03", "note": idea_note, "shared": i % 2 == 0,
+                "lat": 0, "lon": 120.123456, "version": 0})
+        base = start(candidate)
+        html = request(base, notes_trip + "/offline?ideas=personal", cookie=alex)[1]
+        assert html.count(idea_note.strip().encode()) == 128 and b"120.123456" not in html
+        assert html.count(b'data-version="1"') == 128
+        patch = {"format": "trippanel-idea-v1", "trip": notes_state["id"], "member": notes_state["me"],
+            "id": "idea-de-excursion-0001", "version": 1, "base": {"day": "2027-02-03"}, "edits": {"day": "2027-02-04"}}
+        preview = request(base, notes_trip + "/ideas/review", cookie=alex, data={"patch": patch})[1]
+        assert len(preview["changes"]) == 1 and not preview["changes"][0]["conflict"]
+        result = request(base, notes_trip + "/ideas/apply", cookie=alex, data={"patch": patch, "reviewVersion": 1})[1]
+        assert result["version"] == 2
+        assert cli("exec", name, "cat", "/sys/fs/cgroup/memory.swap.max") == "0"
+        events = cli("exec", name, "cat", "/sys/fs/cgroup/memory.events")
+        assert dict(line.split() for line in events.splitlines())["oom_kill"] == "0"
+        print(f"{args.arch} · 128 de 256 ideas en HTML · {len(html)} bytes · revisión de un cambio"
               f" · pico del contenedor {cli('exec', name, 'cat', '/sys/fs/cgroup/memory.peak')} bytes")
         mode = (
             "retorno a " + args.previous

@@ -70,6 +70,12 @@ El perfil inicial de KaiCorp usa la aplicación con un límite de 384 MiB, el ma
 
 El fondo regional se distribuye con TripPanel. Usa los polígonos terrestres de Natural Earth a escala 1:50 millones. Las calles, los tiempos de conducción y los cambios de tráfico requieren otro nivel de detalle. Para reproducir el archivo, descarga la fuente versionada y ejecuta `python3 scripts/build_land.py ne_50m_land.geojson web/land.json`. El script comprueba el SHA-256 de entrada. [Datos originales](https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_50m_land.geojson) · [Condiciones de Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/)
 
+### Crear y editar ideas sin cobertura
+
+En **Viaje → Guardar para consultar offline**, elige las ideas personales, compartidas o ambas para la copia HTML. Marca **Incluir coordenadas** si quieres llevar los puntos y editarlos. Abre el archivo en el móvil. Puedes leer las ideas seleccionadas, editar las tuyas y crear ideas personales incluso con el teléfono en modo avión. Pulsa **Guardar archivo de la idea** antes de cerrar la copia.
+
+Al volver a tener red, entra con el mismo perfil en **Viaje → Ideas → Importar idea editada**. Verás los cambios de nombre, día, nota o coordenadas antes de aplicarlos. Si también cambiaste ese dato desde otra sesión, elige qué valor conservar. La posición se revisa como un par de coordenadas. Los demás campos y la visibilidad vigente se conservan. Al cambiar una idea compartida, el grupo puede volver a votar. [Prueba de aceptación](docs/prueba-de-aceptacion.md#ideas-editadas-en-modo-avión)
+
 ### Descargar el itinerario en PDF
 
 En **Hoy → Guardar copia → Itinerario en PDF**, elige **Todo el grupo** para llevar los horarios de todos o **Para mí** para incluir tus reservas y el margen de tus conexiones. Las reservas se ordenan por día y hora. La copia indica cuándo se generó y qué zona horaria utiliza. Si cambia un horario, vuelve a descargarla.

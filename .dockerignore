@@ -10,6 +10,7 @@
 !store.py
 !trip_copy.py
 !planning.py
+!idea_changes.py
 !checklist.py
 !costs.py
 !routing.py

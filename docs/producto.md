@@ -22,6 +22,8 @@ Con **Añadir reserva → Pegar texto o enlace**, un viajero puede copiar los da
 | **Viaje** | ¿Cómo encajan todos los planes? | Ver agenda y mapa por días, alternar **Para mí / Todo el grupo** y consultar direcciones, localizadores, equipaje y horarios. Si hay un proveedor de calles configurado, **Mostrar calles** sitúa en la propia web las paradas visibles. |
 | **Cambios** | ¿Qué cambió de verdad y a quién afecta? | Comparar antes y después, revisar la fuente y ver qué traslado, check-in o viajero queda afectado. |
 
+En el ferry, Sam puede anotar un plan sin cobertura o corregir la ubicación de una idea propia. Al volver a conectarse, elige entre el valor del archivo y el del viaje si cambió el mismo dato en el otro dispositivo. La nueva idea empieza como personal. [Crear y editar ideas sin cobertura](../README.md#crear-y-editar-ideas-sin-cobertura)
+
 Alex guarda las indicaciones del muelle como nota del viaje. Puede compartirlas con el grupo y llevar el texto en el móvil. Si corrige el punto de encuentro sin cobertura, podrá comparar su edición con la que encuentre al volver a conectarse. [Notas del viaje](../README.md#notas-del-viaje)
 
 # Qué pasa cuando llega otro correo

@@ -1002,6 +1002,7 @@ function offlineDialog() {
     <form method="get" action="${
       route("/offline")
     }"><p>El HTML guarda la agenda y los preparativos que puedes ver. El ZIP también incluye tus cambios e ideas visibles en JSON. Elige qué billetes y coordenadas guardar en este dispositivo.</p>
+    <label class="tall">Ideas para la copia HTML<select name="ideas"><option value="none">Ninguna</option><option value="personal">Solo personales</option><option value="shared">Solo compartidas</option><option value="all">Personales y compartidas</option></select></label>
     <label class="tall">Notas del viaje que incluir<select name="notes"><option value="none">Ninguna</option><option value="personal">Solo personales</option><option value="shared">Solo compartidas</option><option value="all">Personales y compartidas</option></select></label>
     ${
       docs.length
@@ -1166,6 +1167,10 @@ async function runAction(action, id) {
       return modal("Importar nota editada", form("note-import",
         '<label class="full">Archivo de la nota editada sin conexión<input type="file" name="file" accept=".json,application/json" required></label>',
         "Revisar texto"));
+    case "import-idea":
+      return modal("Importar idea editada", form("idea-import",
+        '<label class="full">Archivo de la idea sin conexión<input type="file" name="file" accept=".json,application/json" required></label>',
+        "Revisar idea"));
     case "costs":
       await refresh();
       return costList(id);
@@ -1403,6 +1408,20 @@ async function submitForm(formElement) {
       return notesDialog();
     case "note-import":
       return reviewNoteFile(data.file);
+    case "idea-import":
+      return importIdeaFile(data.file);
+    case "idea-apply": {
+      const { patch, version } = formElement.ideaReview;
+      try {
+        await api(route("/ideas/apply"), { patch, reviewVersion: version, choices: data });
+      } catch (error) {
+        if (error.status === 409) return reviewIdeaChanges(patch);
+        throw error;
+      }
+      planDay = "";
+      await refresh();
+      break;
+    }
     case "note-apply": {
       const version = Number(data.version);
       try {
