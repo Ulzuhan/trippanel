@@ -614,6 +614,26 @@ class TripPanel(unittest.TestCase):
         noa.get(inbox, 403)
         noa.post(inbox + "/import", {"file": ""}, 403)
 
+    def test_mail_review_large_cmyk_jpeg_preserves_original(self):
+        from PIL import Image
+
+        ticket = subprocess.check_output([
+            "pdftoppm", "-singlefile", "-scale-to-x", "1500", "-scale-to-y", "1000",
+            "-png", str(store.FIXTURES / "billete-ferry.pdf"),
+        ])
+        encoded = io.BytesIO()
+        with Image.open(io.BytesIO(ticket)) as preview:
+            preview.resize((6000, 4000)).convert("CMYK").save(encoded, format="JPEG", quality=80)
+        original = encoded.getvalue()
+        message = self.email("Mi billete de ferry", "Adjuntamos el billete.")
+        message.add_attachment(original, maintype="image", subtype="jpeg", filename="billete.jpg")
+        receipt = self.upload_mail(message)
+        source = self.path + "/mail/" + receipt["id"]
+
+        fields = self.alex.get(source + "/draft?file=0")["fields"]
+        self.assertEqual((fields["kind"], fields["depart"]), ("ferry", "09:50"))
+        self.assertEqual(self.alex.get(source + "/files/0"), original)
+
     def test_mail_review_attachments_manual_link_and_discard(self):
         path = (
             "/api/trips/"
