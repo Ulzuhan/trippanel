@@ -132,6 +132,21 @@ En **Añadir reserva → Pegar texto o enlace**, pega la confirmación, su enlac
 
 La revisión indica qué campos faltan para el tipo de reserva elegido. Corrige los datos y marca a quienes viajan. Puedes cerrar el borrador y recuperarlo durante 24 horas desde **Cambios → Importaciones por revisar**. Al confirmar, quien aportó la reserva y los viajeros asignados pueden consultar **Ver aportación original** en el detalle. Si corriges el enlace, **Abrir enlace de la reserva** usa el nuevo y la aportación conserva el original. Volver a pegar la misma confirmación en el mismo viaje y con la misma cuenta abre la reserva guardada. El formulario manual también admite un enlace privado.
 
+## Importar un calendario ICS o un CSV
+
+Abre **Añadir reserva → Importar ICS o CSV** y selecciona un archivo UTF-8 de hasta 512 KiB y 200 entradas. El resultado identifica cada fila o evento y permite abrir su borrador. En **Cambios** puedes retomar los borradores durante 24 horas. Corrige los campos y marca a quienes viajan antes de confirmar. El original de la entrada queda disponible en el detalle para el aportante y los viajeros asignados.
+
+El calendario admite eventos individuales con hora UTC, zona IANA o una hora local sin zona, que se interpreta en la del viaje. Una cita de día completo conserva la fecha y pide completar la hora. Para una estancia de varios días, la fecha final del calendario corresponde a la salida. El recibo señala los eventos cancelados, las series recurrentes y las zonas desconocidas. Los avisos y asistentes del calendario se omiten al preparar los campos de la reserva. [Formato iCalendar](https://www.rfc-editor.org/rfc/rfc5545.html)
+
+El CSV admite coma, punto y coma o tabulación, comillas dobles y campos multilínea. Usa fechas `AAAA-MM-DD` y horas `HH:MM`. Las cabeceras admitidas incluyen `id`, `tipo`, `fecha`, `origen`, `destino`, `salida`, `llegada`, `fecha de llegada`, `número de vuelo`, `cierre de equipaje`, `lugar`, `entrada`, `fecha de salida del alojamiento`, `proveedor`, `enlace`, `localizador`, `nota` y `resumen`. Los nombres internos en inglés también se admiten. [Equivalencias](migration.py)
+
+```csv
+id,tipo,fecha,origen,destino,salida
+F1,ferry,2027-02-09,Bohol,Leyte,10:35
+```
+
+Al volver a cargar el archivo desde la misma cuenta y viaje, TripPanel reconoce el UID de calendario o el identificador de la fila. Para un CSV sin identificador, compara sus columnas y valores. Si cambia una entrada con el mismo identificador, el recibo conserva la versión anterior y te permite revisarla. El calendario exportado por el propio viaje reconoce las reservas existentes. En una instalación con Python directo, instala `icalendar` en el entorno del servidor para leer ICS. La imagen incluye la dependencia y la carga cuando se importa un calendario.
+
 ## Extracción de documentos
 
 La extracción se ejecuta en el equipo que aloja TripPanel. Instala Poppler y Tesseract con `brew install poppler tesseract` en macOS o `sudo apt install poppler-utils tesseract-ocr tesseract-ocr-eng` en Debian y Ubuntu. El formulario manual también funciona sin estas herramientas. Para usar español e inglés en el OCR, instala los datos de idioma correspondientes y configura `TRIPPANEL_OCR_LANG=spa+eng`.

@@ -395,12 +395,15 @@ def confirm(db, trip, member, row, data):
 
 
 def pasted_view(row):
-    lines = [line for line in row["original"].splitlines() if not re.match(r"^https?://", line.strip(), re.I)]
-    fields = suggest("\n".join(lines))
+    if row["suggestions"] is None:
+        lines = [line for line in row["original"].splitlines() if not re.match(r"^https?://", line.strip(), re.I)]
+        fields = suggest("\n".join(lines))
+    else:
+        fields = json.loads(row["suggestions"])
     if row["url"]:
         fields["url"] = row["url"]
     return {
-        "id": row["id"], "channel": "paste", "booking": row["booking"],
+        "id": row["id"], "channel": "paste", "format": row["format"] or "paste", "booking": row["booking"],
         "text": row["original"], "url": row["url"], "fields": fields,
     }
 
@@ -409,7 +412,8 @@ def pasted_draft(db, trip, member, draft_id):
     if member["role"] == "viewer":
         raise store.Problem(403, "Necesitas permiso de aportación.")
     row = db.execute(
-        """SELECT * FROM pasted_sources WHERE trip=? AND member=? AND id=?
+        """SELECT p.*,m.format,m.fields AS suggestions FROM pasted_sources p
+           LEFT JOIN migration_fields m ON m.source=p.id WHERE trip=? AND member=? AND id=?
            AND (booking IS NOT NULL OR created >= unixepoch()-86400)""",
         (trip, member["id"], draft_id),
     ).fetchone()
@@ -443,15 +447,15 @@ def paste(db, trip, member, data):
         """INSERT INTO pasted_sources(id,trip,member,sha,original,url) VALUES(?,?,?,?,?,?)
            ON CONFLICT(trip,member,sha) DO NOTHING""", (store.key(), *identity, original if text else "", url),
     )
-    row = db.execute("SELECT * FROM pasted_sources WHERE trip=? AND member=? AND sha=?", identity).fetchone()
-    return pasted_view(row)
+    row = db.execute("SELECT id FROM pasted_sources WHERE trip=? AND member=? AND sha=?", identity).fetchone()
+    return pasted_view(pasted_draft(db, trip, member, row["id"]))
 
 
 def confirm_paste(db, trip, member, row, data):
     if row["booking"]:
         return row["booking"]
     fields = {"url": row["url"], **data}
-    booking = store.new_booking(db, trip, member, fields, source="paste")
+    booking = store.new_booking(db, trip, member, fields, source=row["format"] or "paste")
     db.execute("UPDATE pasted_sources SET booking=? WHERE id=?", (booking, row["id"]))
     return booking
 

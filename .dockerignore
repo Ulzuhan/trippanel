@@ -13,6 +13,7 @@
 !routing.py
 !assistant_api.py
 !capture.py
+!migration.py
 !inbound.py
 !reconciliation.py
 !recovery.py

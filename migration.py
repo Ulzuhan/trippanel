@@ -1,0 +1,280 @@
+"""Importación inicial de reservas desde calendarios y tablas de viajeros."""
+
+import csv
+import hashlib
+import io
+import json
+import re
+import unicodedata
+from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
+
+import capture
+import store
+
+MAX_BYTES = 512 * 1024
+MAX_ENTRIES = 200
+COLUMNS = {
+    "id": ("uid", "id"),
+    "kind": ("tipo", "kind", "type"), "date": ("fecha", "date"),
+    "from": ("origen", "from"), "to": ("destino", "to"),
+    "depart": ("salida", "depart", "departure"), "arrive": ("llegada", "arrive", "arrival"),
+    "arriveDate": ("fecha de llegada", "arrivedate"), "flightNumber": ("numero de vuelo", "flightnumber"),
+    "bagDropCloses": ("cierre de equipaje", "bagdropcloses"), "location": ("lugar", "location"),
+    "checkIn": ("entrada", "checkin"), "checkOutDate": ("fecha de salida del alojamiento", "checkoutdate"),
+    "provider": ("proveedor", "provider"), "url": ("enlace", "url"), "locator": ("localizador", "locator"),
+    "note": ("nota", "note"), "summary": ("resumen", "summary", "titulo"),
+}
+ALIASES = {alias: key for key, aliases in COLUMNS.items() for alias in aliases}
+KINDS = {"vuelo": "flight", "ferry": "ferry", "estancia": "stay", "hotel": "stay", "traslado": "transfer"}
+
+
+def folded(value):
+    return "".join(c for c in unicodedata.normalize("NFKD", value.strip().lower()) if not unicodedata.combining(c))
+
+
+def csv_entries(text):
+    header = text.partition("\n")[0]
+    if len(header) > 4096:
+        raise store.Problem(400, "La cabecera CSV supera los 4.096 caracteres.")
+    try:
+        delimiter = csv.Sniffer().sniff(header, delimiters=",;\t").delimiter
+    except csv.Error:
+        delimiter = ","
+    stream = csv.reader(io.StringIO(text, newline=""), delimiter=delimiter, strict=True)
+    try:
+        headers = next(stream, [])
+        keys = [ALIASES.get(folded(h)) for h in headers]
+        known = [k for k in keys if k]
+        if not known or set(known) <= {"id"} or len(known) != len(set(known)):
+            raise store.Problem(400, "Comprueba las cabeceras del CSV. Debe haber columnas de reserva sin repetir.")
+        for values in stream:
+            if not any(v.strip() for v in values):
+                continue
+            label = f"Fila {stream.line_num}"
+            if len(values) != len(headers):
+                yield label, None, "La fila tiene un número distinto de columnas."
+                continue
+            row = {k: v.strip() for k, v in zip(keys, values) if k and v.strip()}
+            original = "\n".join(f"{h}: {v}" for h, v in zip(headers, values) if v)
+            if len(original) > capture.MAX_TEXT or not (row.keys() - {"id"}):
+                yield label, None, "Comprueba las columnas de reserva y el máximo de 24.000 caracteres por fila."
+                continue
+            uid = row.pop("id", "")
+            summary = row.pop("summary", "")
+            fields = capture.suggest(summary) if summary else {}
+            fields.update(row)
+            if summary:
+                fields["summary"] = summary
+            if "kind" in fields:
+                kind = fields.pop("kind").lower()
+                if kind in store.KINDS or kind in KINDS:
+                    fields["kind"] = KINDS.get(kind, kind)
+            # A column order change must not duplicate a row without a stable ID.
+            fingerprint = hashlib.sha256(json.dumps(sorted(zip(headers, values))).encode()).hexdigest()
+            key = "id:" + uid if uid else "row:" + fingerprint
+            yield label, (key, original, fields, fingerprint), None
+    except csv.Error:
+        raise store.Problem(400, "No se pudo leer el CSV. Revisa las comillas y el separador.")
+
+
+def event_blocks(text):
+    stack, lines, events = [], [], []
+    method = ""
+    complete = False
+    for line in text.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+        if not line:
+            continue
+        upper = line.upper()
+        if upper.startswith("BEGIN:"):
+            component = upper[6:]
+            if not stack and (component != "VCALENDAR" or complete):
+                raise store.Problem(400, "Selecciona un archivo con un calendario VCALENDAR.")
+            stack.append(component)
+            if len(stack) > 16:
+                raise store.Problem(400, "El calendario contiene demasiados componentes anidados.")
+            if stack == ["VCALENDAR", "VEVENT"]:
+                lines = []
+        if stack[:2] == ["VCALENDAR", "VEVENT"]:
+            lines.append(line)
+        if upper.startswith("END:"):
+            if not stack or stack[-1] != upper[4:]:
+                raise store.Problem(400, "El calendario contiene un componente incompleto.")
+            if stack == ["VCALENDAR", "VEVENT"]:
+                if len(events) >= MAX_ENTRIES:
+                    raise store.Problem(400, "Importa hasta 200 entradas por archivo.")
+                events.append("\r\n".join(lines))
+            stack.pop()
+            complete = not stack
+        elif stack == ["VCALENDAR"] and upper.startswith("METHOD:"):
+            method = upper[7:].strip()
+        elif not stack:
+            raise store.Problem(400, "Hay contenido fuera del calendario.")
+    if stack or not complete:
+        raise store.Problem(400, "Falta el final del calendario.")
+    if method not in ("", "PUBLISH", "REQUEST"):
+        raise store.Problem(400, "Solo se pueden revisar eventos publicados o invitaciones.")
+    return events
+
+
+def calendar_time(prop, zone):
+    value = prop.dt
+    if isinstance(value, datetime):
+        tzid = prop.params.get("TZID")
+        if tzid:
+            source_zone = ZoneInfo(str(tzid))
+            value = value.replace(tzinfo=source_zone)
+        return value.replace(tzinfo=value.tzinfo or zone)
+    if isinstance(value, date):
+        return value
+    raise ValueError
+
+
+def duration_end(start, duration, original):
+    # A calendar day can be 23 or 25 hours. Preserve the units from the VEVENT
+    # because icalendar exposes P1D and PT24H as the same timedelta.
+    depth = 0
+    for line in re.sub(r"\r\n[ \t]", "", original).split("\r\n"):
+        name, _, value = line.partition(":")
+        prop = name.partition(";")[0].upper()
+        if prop == "BEGIN":
+            depth += 1
+        elif prop == "END":
+            depth -= 1
+        elif depth == 1 and prop == "DURATION":
+            match = re.fullmatch(r"\+?P(?:(\d+)W|(\d+)D)?(?:T[0-9HMS]+)?", value.upper())
+            if not match or duration <= timedelta(0):
+                raise ValueError
+            days = 7 * int(match[1] or 0) + int(match[2] or 0)
+            end = start + timedelta(days=days)
+            elapsed = duration - timedelta(days=days)
+            if isinstance(start, datetime):
+                return end.astimezone(timezone.utc) + elapsed
+            if elapsed:
+                raise ValueError
+            return end
+    raise ValueError
+
+
+def ics_entries(text, zone):
+    try:
+        from icalendar import Event
+    except ImportError:
+        raise store.Problem(503, "Instala icalendar en el servidor para importar calendarios.")
+    for number, original in enumerate(event_blocks(text), 1):
+        label = f"Evento {number}"
+        if len(original) > capture.MAX_TEXT:
+            yield label, None, "El evento supera los 24.000 caracteres."
+            continue
+        try:
+            event = Event.from_ical(original)
+            uid = str(event.get("UID", "")).strip()
+            if event.errors or not uid or isinstance(event.get("UID"), list):
+                raise ValueError
+            if str(event.get("STATUS", "")).upper() == "CANCELLED":
+                yield label, None, "Evento cancelado."
+                continue
+            if any(k in event for k in ("RRULE", "RDATE", "EXDATE", "RECURRENCE-ID", "EXRULE")):
+                yield label, None, "Serie recurrente. Exporta la cita individual."
+                continue
+            start = calendar_time(event["DTSTART"], zone)
+            end = calendar_time(event["DTEND"], zone) if "DTEND" in event else None
+            if "DURATION" in event:
+                if end is not None:
+                    raise ValueError
+                end = duration_end(start, event["DURATION"].dt, original)
+            if end is not None and type(end) is not type(start):
+                raise ValueError
+            if isinstance(start, datetime):
+                if end is not None and end.astimezone(timezone.utc) <= start.astimezone(timezone.utc):
+                    raise ValueError
+                start = start.astimezone(zone)
+                end = end.astimezone(zone) if end is not None else None
+            elif end is not None and end <= start:
+                raise ValueError
+            summary = str(event.get("SUMMARY", ""))
+            description = str(event.get("DESCRIPTION", ""))
+            fields = capture.suggest(summary + "\n" + description)
+            fields["summary"] = summary
+            fields["date"] = start.strftime("%Y-%m-%d")
+            if isinstance(start, datetime):
+                fields["depart"] = fields["checkIn"] = start.strftime("%H:%M")
+            else:
+                for key in ("depart", "checkIn", "arrive", "bagDropCloses"):
+                    fields.pop(key, None)
+            if end is not None:
+                if isinstance(end, datetime):
+                    fields["arrive"] = end.strftime("%H:%M")
+                if end.strftime("%Y-%m-%d") != fields["date"]:
+                    fields["checkOutDate"] = end.strftime("%Y-%m-%d")
+                    if isinstance(end, datetime):
+                        fields["arriveDate"] = fields["checkOutDate"]
+            if event.get("LOCATION"):
+                fields.setdefault("location", str(event["LOCATION"]))
+            if event.get("URL"):
+                fields["url"] = str(event["URL"])
+            yield label, (uid, original, fields, hashlib.sha256(original.encode()).hexdigest()), None
+        except (AttributeError, KeyError, TypeError, ValueError, OverflowError):
+            yield label, None, "Comprueba el UID, las fechas y la zona horaria IANA del evento."
+
+
+def review_file(db, trip, member, data):
+    if member["role"] == "viewer":
+        raise store.Problem(403, "Necesitas permiso de aportación.")
+    fmt, text = data.get("format"), data.get("text")
+    if fmt not in ("csv", "ics") or not isinstance(text, str) or not text.strip():
+        raise store.Problem(400, "Selecciona un archivo CSV o ICS en UTF-8.")
+    if len(text) > MAX_BYTES or re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff]", text) or len(text.encode()) > MAX_BYTES:
+        raise store.Problem(400, "El archivo debe ser texto UTF-8 de hasta 512 KiB.")
+    zone = ZoneInfo(db.execute("SELECT zone FROM trips WHERE id=?", (trip,)).fetchone()[0])
+    db.commit()
+    text = text.removeprefix("\ufeff")
+    parsed = []
+    for entry in (csv_entries(text) if fmt == "csv" else ics_entries(text, zone)):
+        if len(parsed) == MAX_ENTRIES:
+            raise store.Problem(400, "Importa hasta 200 entradas por archivo.")
+        parsed.append(entry)
+    if not parsed:
+        raise store.Problem(400, "El archivo no contiene reservas.")
+    db.execute("BEGIN IMMEDIATE")
+    member = store.get_member(db, trip, member["session"])
+    if member["role"] == "viewer":
+        raise store.Problem(403, "Necesitas permiso de aportación.")
+    db.execute("DELETE FROM pasted_sources WHERE booking IS NULL AND created < unixepoch()-86400")
+    receipt = []
+    for label, entry, error in parsed:
+        item = {"label": label}
+        receipt.append(item)
+        if error:
+            item["error"] = error
+            continue
+        key, original, fields, fingerprint = entry
+        detail = fields.pop("summary", "") or fields.get("location") or " → ".join(filter(None, (fields.get("from"), fields.get("to"))))
+        item["label"] = " · ".join(filter(None, (label, fields.get("date", "")[:10], detail[:100])))
+        try:
+            url = store.booking_url(fields.get("url", ""))
+        except store.Problem as exc:
+            item["error"] = str(exc)
+            continue
+        if fmt == "ics" and key.startswith(trip + ".") and key.endswith("@trippanel"):
+            booking = key[len(trip) + 1:-len("@trippanel")]
+            if db.execute("SELECT 1 FROM bookings WHERE trip=? AND id=?", (trip, booking)).fetchone():
+                item.update(state="existing", booking=booking)
+                continue
+        digest = hashlib.sha256((fmt + "\0" + key).encode()).hexdigest()
+        identity = (trip, member["id"], digest)
+        row = db.execute("""SELECT p.id,p.booking,m.fingerprint FROM pasted_sources p
+                            JOIN migration_fields m ON m.source=p.id WHERE trip=? AND member=? AND sha=?""",
+                         identity).fetchone()
+        if row:
+            item.update(id=row["id"], booking=row["booking"], state="saved" if row["booking"] else "pending")
+            if row["fingerprint"] != fingerprint:
+                item["state"] = "changed"
+            continue
+        source_id = store.key()
+        db.execute("INSERT INTO pasted_sources(id,trip,member,sha,original,url) VALUES(?,?,?,?,?,?)",
+                   (source_id, *identity, original, url))
+        db.execute("INSERT INTO migration_fields(source,format,label,fields,fingerprint) VALUES(?,?,?,?,?)",
+                   (source_id, fmt, item["label"], json.dumps(fields), fingerprint))
+        item.update(id=source_id, state="new")
+    return {"entries": receipt}

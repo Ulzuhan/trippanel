@@ -364,6 +364,11 @@ def check(args):
                              data={**paste["fields"], "travelers": ["alex"]})[1]["id"]
         pending = request(base, path + "/pastes", cookie=alex, data={"text": "Texto pendiente del viajero"})[1]["id"]
         evidence_path = path + "/bookings/" + booking_id + "/source"
+        table = {"format": "csv", "text": "id,tipo,fecha,lugar,entrada\nA,estancia,2027-02-18,Panay,15:10"}
+        csv_id = request(base, path + "/migrations", cookie=alex, data=table)[1]["entries"][0]["id"]
+        cal = {"format": "ics", "text": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:kaicorp-test\r\n"
+               "DTSTART:20270220T020500Z\r\nSUMMARY:Ferry\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"}
+        ics_id = request(base, path + "/migrations", cookie=alex, data=cal)[1]["entries"][0]["id"]
         before = verify(base)
         base = start(previous)
         assert verify(base) == before
@@ -374,6 +379,13 @@ def check(args):
         request(base, evidence_path, cookie=noa, status=404)
         assert request(base, path + "/pastes/" + pending, cookie=alex)[1]["text"] == "Texto pendiente del viajero"
         assert request(base, path + "/pastes", cookie=alex, data=pasted)[1]["booking"] == booking_id
+        csv_draft = request(base, path + "/pastes/" + csv_id, cookie=alex)[1]
+        assert (csv_draft["format"], csv_draft["fields"]["location"]) == ("csv", "Panay")
+        new_stay = request(base, path + "/pastes/" + csv_id + "/confirm", cookie=alex,
+                           data={**csv_draft["fields"], "travelers": ["alex"]})[1]["id"]
+        assert request(base, path + "/migrations", cookie=alex, data=table)[1]["entries"][0]["booking"] == new_stay
+        request(base, path + "/bookings/" + new_stay + "/source", cookie=noa, status=404)
+        assert request(base, path + "/pastes/" + ics_id, cookie=alex)[1]["fields"]["depart"] == "10:05"
         preparation, = request(base, path, cookie=alex)[1]["checklist"]
         assert (preparation["name"], preparation["done"], preparation["version"]) == ("Guardar pasaporte", True, 2)
         assert not request(base, path, cookie=noa)[1]["checklist"]
@@ -427,6 +439,22 @@ def check(args):
         assert dict(line.split() for line in events.splitlines())["oom_kill"] == "0", events
         proc = dict(line.split(":", 1) for line in cli("exec", name, "cat", "/proc/1/status").splitlines() if ":" in line)
         print(f"{args.arch} · HTML con doce billetes · {size} bytes · pico RSS del servidor {proc['VmHWM'].strip()}"
+              f" · pico del contenedor {cli('exec', name, 'cat', '/sys/fs/cgroup/memory.peak')} bytes")
+        base = start(candidate)
+        calendar_file = "\r\n".join(["BEGIN:VCALENDAR", "VERSION:2.0", *(
+            f"BEGIN:VEVENT\r\nUID:qa-{i}\r\nSUMMARY:Hotel {i}\r\nDTSTART:20270220T020500Z\r\n"
+            f"DESCRIPTION:{'Información de la estancia. ' * 75}\r\nEND:VEVENT"
+            for i in range(200)
+        ), "END:VCALENDAR"])
+        batch = {"format": "ics", "text": calendar_file}
+        first = request(base, path + "/migrations", cookie=alex, data=batch, timeout=30)[1]["entries"]
+        retry = request(base, path + "/migrations", cookie=alex, data=batch, timeout=30)[1]["entries"]
+        assert len(first) == 200 and all(row["state"] == "new" for row in first)
+        assert [(r["state"], r["id"]) for r in retry] == [("pending", r["id"]) for r in first]
+        memory = cli("exec", name, "cat", "/sys/fs/cgroup/memory.events")
+        assert dict(line.split() for line in memory.splitlines())["oom_kill"] == "0"
+        assert cli("exec", name, "cat", "/sys/fs/cgroup/memory.swap.max") == "0"
+        print(f"{args.arch} · ICS de 200 eventos y reimportación · {len(calendar_file.encode())} bytes"
               f" · pico del contenedor {cli('exec', name, 'cat', '/sys/fs/cgroup/memory.peak')} bytes")
         mode = (
             "retorno a " + args.previous
