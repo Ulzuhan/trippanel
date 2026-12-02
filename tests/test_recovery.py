@@ -10,6 +10,7 @@ from pathlib import Path
 
 import recovery
 import checklist
+import costs
 import store
 
 
@@ -54,6 +55,10 @@ class Recovery(unittest.TestCase):
                     "kind": "packing", "name": "Pasaporte personal", "shared": False, "version": 0,
                 })
                 checklist.set_done(db, trip, alex, "guardar-pasaporte", {"done": True, "version": 1})
+                costs.save(db, trip, alex, "coste-alojamiento", {
+                    "name": "Estancia", "day": "2027-02-06", "currency": "EUR", "amount": "250.30",
+                    "shared": False, "version": 0,
+                })
                 pdf = store.document(db, trip, alex, "flight-a")["content"]
                 run("backup", "--db", source, "--output", snapshot)
                 store.import_demo_message(db, trip, alex, "m04")
@@ -75,6 +80,8 @@ class Recovery(unittest.TestCase):
                 item, = checklist.visible(db, trip, alex)
                 self.assertEqual((item["name"], item["done"], item["version"]), ("Pasaporte personal", True, 2))
                 self.assertEqual(checklist.visible(db, trip, noa), [])
+                self.assertEqual(costs.view(db, trip, alex)["totals"]["personal"], {"EUR": "250.30"})
+                self.assertEqual(costs.view(db, trip, noa)["entries"], [])
                 self.assertEqual(
                     [c["id"] for c in recovered["changes"]], ["m03", "m02", "m01"]
                 )

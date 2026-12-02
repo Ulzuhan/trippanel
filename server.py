@@ -24,6 +24,7 @@ from zoneinfo import ZoneInfo
 import assistant_api
 import capture
 import checklist
+import costs
 import identity
 import inbound
 import notifications
@@ -38,6 +39,8 @@ ASSETS = {
     "/": ("index.html", "text/html"),
     "/planner.js": ("planner.js", "text/javascript"),
     "/checklist.js": ("checklist.js", "text/javascript"),
+    "/costs.js": ("costs.js", "text/javascript"),
+    "/currencies.json": ("currencies.json", "application/json"),
     "/atlas.js": ("atlas.js", "text/javascript"),
     "/street-map.js": ("street-map.js", "text/javascript"),
     "/land.json": ("land.json", "application/json"),
@@ -107,7 +110,7 @@ def offline_map(bookings, places):
         <script>{(web / "atlas.js").read_text()}</script><script>{(web / "offline-map.js").read_text()}</script></section>"""
 
 
-def itinerary_html(view, files=None, places=None, connections=(), preparations=""):
+def itinerary_html(view, files=None, places=None, connections=(), extra_sections=""):
     """Una página autónoma que también funciona como copia descargada."""
     lines = []
     for b in sorted(
@@ -159,10 +162,10 @@ def itinerary_html(view, files=None, places=None, connections=(), preparations="
 body{{font:16px/1.5 system-ui;color:#193d34;background:#f7f6f0;max-width:46rem;margin:3rem auto;padding:0 1.2rem}}
 h1{{font:3rem Georgia;margin:.4em 0}}h2{{font-size:1.12rem;margin:.3em 0}}li{{border-top:1px solid #ccd2c5;padding:1rem 0;list-style:none}}ul{{padding:0}}p{{margin:.3em 0}}a{{color:#185943}}</style>
 <main><strong>TripPanel</strong><h1>{ESC(view["title"])}</h1><p>Actualizado el {updated} · {ESC(view["timezone"])}</p>
-<ul>{"".join(lines) or "<li>Aún no hay reservas.</li>"}</ul>{connections_html}{preparations}{offline_map(view["bookings"], places) if places is not None else ""}</main></html>"""
+<ul>{"".join(lines) or "<li>Aún no hay reservas.</li>"}</ul>{connections_html}{extra_sections}{offline_map(view["bookings"], places) if places is not None else ""}</main></html>"""
 
 
-def write_trip_zip(output, db, trip, member, selected, include_places):
+def write_trip_zip(output, db, trip, member, selected, include_places, cost_data=None):
     view = store.trip_view(db, trip, member)
     plan = planning.member_view(db, trip, member)
     manifest = {
@@ -178,6 +181,8 @@ def write_trip_zip(output, db, trip, member, selected, include_places):
         "checklist": checklist.visible(db, trip, member),
         "attachments": [],
     }
+    if cost_data is not None:
+        manifest["costs"] = cost_data
     for booking in view["bookings"]:
         entry = {key: value for key, value in booking.items() if key not in ("canPropose", "private")}
         if "private" in booking:
@@ -562,6 +567,9 @@ class Handler(BaseHTTPRequestHandler):
         trip = parts[2]
         member = store.get_member(db, trip, sid)
         action = parts[3:]
+        if write and action[:1] == ["costs"]:
+            if len(action) == 2 or (len(action) == 3 and action[2] == "remove"):
+                return costs.save(db, trip, member, action[1], data, remove=len(action) == 3)
         if write and action[:1] == ["checklist"]:
             if action[1:] in (["review"], ["reconcile"]):
                 return checklist.reconcile(db, trip, member, data, preview=action[1] == "review")
@@ -643,6 +651,7 @@ class Handler(BaseHTTPRequestHandler):
                     "gaps": planning.itinerary_gaps(view["bookings"]),
                     "connections": planning.connections(db, view, member),
                     "checklist": checklist.visible(db, trip, member),
+                    "costs": costs.view(db, trip, member),
                     "routingAvailable": getattr(self.server, "router", None) is not None,
                     "streetMap": getattr(self.server, "street_map", None),
                     **planning.member_view(db, trip, member),
@@ -698,11 +707,15 @@ class Handler(BaseHTTPRequestHandler):
                 query = parse_qs(urlsplit(self.path).query)
                 selected = query.get("doc", [])
                 include_places = query.get("map") == ["1"]
+                scope = query.get("costs", ["none"])
+                if len(scope) != 1 or scope[0] not in ("none", "personal", "shared", "all"):
+                    raise store.Problem(400, "Selecciona los costes que quieres incluir.")
+                cost_data = costs.view(db, trip, member, scope[0]) if scope != ["none"] else None
                 if action == ["export.zip"]:
                     # Write attachments one by one to a temporary file on the data volume.
                     try:
                         output = downloads.enter_context(tempfile.TemporaryFile(dir=store.Path(self.server.db_path).parent))
-                        write_trip_zip(output, db, trip, member, selected, include_places)
+                        write_trip_zip(output, db, trip, member, selected, include_places, cost_data)
                     except OSError as exc:
                         if exc.errno in (errno.ENOSPC, errno.EDQUOT):
                             raise store.Problem(507, "Espacio insuficiente para generar la exportación.") from exc
@@ -717,9 +730,11 @@ class Handler(BaseHTTPRequestHandler):
                     bid: store.document(db, trip, member, bid) for bid in set(selected)
                 }
                 view = store.trip_view(db, trip, member)
+                extra = checklist.offline_html(view, checklist.visible(db, trip, member), member["role"] != "viewer")
+                if cost_data is not None:
+                    extra += costs.offline_html(cost_data, view["members"], {b["id"]: title(b) for b in view["bookings"]})
                 return (
-                    itinerary_html(view, files, places, planning.connections(db, view, member),
-                                   checklist.offline_html(view, checklist.visible(db, trip, member), member["role"] != "viewer")),
+                    itinerary_html(view, files, places, planning.connections(db, view, member), extra),
                     "text/html; charset=utf-8",
                     "viaje.html",
                 )

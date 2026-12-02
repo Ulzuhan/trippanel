@@ -76,6 +76,14 @@ Quien crea un elemento puede editarlo, cambiar su visibilidad o eliminarlo. Los 
 
 Para marcar un preparativo sin cobertura, descarga la **copia HTML**, ábrela en el navegador y marca la casilla. Antes de cerrar el archivo, pulsa **Guardar cambios de preparativos**. Al volver a tener red, abre **Viaje → Preparativos → Importar cambios sin conexión** con el mismo perfil. Selecciona el JSON, revisa los cambios y aplícalos. TripPanel señala los elementos que cambiaron mientras estabas fuera o dejaron de estar disponibles. Puedes revisar su estado actual en la lista. El archivo de cambios contiene los identificadores, las versiones y las marcas de estado.
 
+### Costes por moneda
+
+En **Viaje → Costes del viaje**, abre **Personales** o **Compartidos** y añade un coste. Introduce el concepto, la fecha, la moneda y el importe. Puedes vincularlo a una reserva. Para anotar un reembolso, usa un importe negativo. Por ejemplo, un billete de 1.250,25 PHP se introduce como `1250,25`. Un reembolso de `-50,25` deja un total de 1.200,00 PHP.
+
+Cada lista suma los importes en su moneda original. Los personales solo son visibles para su autor. Los compartidos también los ven los miembros con permiso de lectura. Quien creó el coste puede editarlo, cambiar su visibilidad o retirarlo mientras tenga permiso de escritura. TripPanel valida los decimales de cada moneda con una copia local del catálogo ISO 4217 publicada el 17 de septiembre de 2026. [Catálogo de SIX, organismo de mantenimiento de ISO 4217](https://www.six-group.com/dam/download/financial-information/data-center/iso-currrency/lists/list-one.xml)
+
+En **Guardar copia**, la opción **Costes que incluir** empieza en **Ninguno**. Puedes añadir tus costes personales, los compartidos o ambos al HTML y al ZIP. Las copias ya descargadas conservan la visibilidad que elegiste al crearlas. En el ZIP, el campo opcional `costs` guarda los importes y totales como cadenas decimales exactas. El enlace público y el calendario quedan reservados para el itinerario.
+
 ### Exportar la agenda en JSON y los billetes originales
 
 En **Guardar copia**, selecciona los billetes que quieras llevarte y pulsa **Descargar ZIP con JSON**. El archivo `viaje.json` usa UTF-8 y `schemaVersion: 1`. Identifica el viaje, fecha, zona horaria y participantes. Incluye las reservas vigentes, los datos privados que puedes abrir, los cambios visibles, tus conexiones y las ideas que puedes consultar. Activa la casilla de coordenadas para incluir las paradas e ideas geolocalizadas. Guarda el archivo en un dispositivo de confianza.

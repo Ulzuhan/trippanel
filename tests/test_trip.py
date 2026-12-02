@@ -833,6 +833,84 @@ class TripPanel(unittest.TestCase):
             self.assertIn(f"Puerto {number:02d}", text)
         self.assertIn("Llegada 01:30 · 19/03/2027", pages[-1])
 
+    def test_costs_exact_amounts_refunds_and_concurrent_edits(self):
+        base = self.path + "/costs/"
+        def entry(amount, currency="EUR", **extra):
+            return {"name": "Coste", "day": "2027-02-06", "currency": currency,
+                    "amount": amount, "shared": False, "version": 0, **extra}
+
+        for n, (amount, code) in enumerate((("0,10", "EUR"), ("0.20", "eur"), ("-0.05", "EUR"),
+                                             ("99999999999999.99", "PHP"), ("0.01", "PHP"),
+                                             ("4.001", "KWD"), ("-1.000", "KWD"),
+                                             ("1499", "JPY"), ("0.0001", "CLF"))):
+            self.alex.post(base + f"coste-de-prueba-{n:02}", entry(amount, code))
+        report = self.alex.get(self.path)["costs"]
+        self.assertEqual(report["totals"], {"personal": {"EUR": "0.25", "PHP": "100000000000000.00",
+                                                         "KWD": "3.001", "JPY": "1499", "CLF": "0.0001"}, "shared": {}})
+        self.assertEqual(report["entries"][0]["amount"], "0.10")
+        key = "coste-de-prueba-00"
+        self.assertEqual(self.alex.post(base + key, entry("0.10")), {"version": 1})
+        for invalid in (entry("0.001"), entry("10.9", "JPY"), entry("1", "ZZZ"), entry("1", "XXX"),
+                        entry("1e4"), entry("1,20.00"), entry(7.5), entry("1", day="hoy"),
+                        entry("1", shared="true")):
+            self.alex.post(base + "otro-coste-invalido", invalid, 400)
+        self.alex.post(base + "otro-coste-invalido", entry("1", booking="de-otro-viaje"), 404)
+        barrier = threading.Barrier(2)
+        def edit(amount):
+            with closing(http.client.HTTPConnection("127.0.0.1", self.alex.port, timeout=8)) as conn:
+                barrier.wait(timeout=3)
+                conn.request("POST", base + key, json.dumps(entry(amount, version=1)),
+                             {"Content-Type": "application/json", "Cookie": self.alex.cookie})
+                return conn.getresponse().status
+        with ThreadPoolExecutor(2) as pool:
+            results = list(pool.map(edit, ("1.00", "2.00")))
+        self.assertCountEqual(results, [200, 409])
+        self.alex.post(base + key + "/remove", {"version": 1}, 409)
+        self.alex.post(base + key + "/remove", {"version": 2})
+        self.alex.post(base + key + "/remove", {"version": 2})
+        self.alex.post(base + key, entry("2.00"), 409)
+
+    def test_cost_visibility_and_optional_portable_exports(self):
+        sam, noa = self.invite("sam"), self.invite("noa")
+        base = self.path + "/costs/"
+        key = "reserva-del-ferry"
+        item = {"name": "Tarifa <ferry>", "day": "2027-02-06", "booking": "ferry-a", "currency": "PHP",
+                "amount": "1250.25", "shared": True, "version": 0}
+        self.alex.post(base + key, item)
+        personal = {**item, "shared": False, "name": "Recuerdo personal", "currency": "EUR", "amount": "9.80"}
+        self.alex.post(base + "recuerdo-privado", personal)
+        shared = self.alex.get(self.path)["costs"]["totals"]["shared"]
+        self.assertEqual(shared, {"PHP": "1250.25"})
+        for member in (sam, noa):
+            result = member.get(self.path)["costs"]
+            self.assertEqual([r["id"] for r in result["entries"]], [key])
+            self.assertEqual(result["totals"], {"shared": shared, "personal": {}})
+        sam.post(base + key, {**item, "name": "Modificado", "version": 1}, 404)
+        noa.post(base + "recuerdo-privado", personal, 403)
+        self.browser().get(self.path + "/export.zip?costs=all", 404)
+        share = "/s/" + self.alex.post(self.path + "/share")["share"]
+        for public in (share, share + "/calendar.ics"):
+            public_data = self.browser().get(public + "?costs=all")
+            for private_text in (b"1250.25", b"Tarifa", b"Recuerdo personal"):
+                self.assertNotIn(private_text, public_data)
+
+        def exported(member, scope=""):
+            with zipfile.ZipFile(io.BytesIO(member.get(self.path + "/export.zip" + scope))) as archive:
+                return json.loads(archive.read("viaje.json"))
+        self.assertNotIn("costs", exported(self.alex))
+        self.assertNotIn(b"Costes del viaje", self.alex.get(self.path + "/offline"))
+        for scope, ids in (("all", [key, "recuerdo-privado"]), ("shared", [key]), ("personal", ["recuerdo-privado"])):
+            rows = exported(self.alex, "?costs=" + scope)["costs"]["entries"]
+            self.assertEqual([r["id"] for r in rows], ids)
+        self.assertEqual(exported(noa, "?costs=personal")["costs"]["entries"], [])
+        html = noa.get(self.path + "/offline?costs=all")
+        self.assertIn(b"Tarifa &lt;ferry&gt;", html)
+        self.assertNotIn(b"Recuerdo personal", html)
+        self.alex.get(self.path + "/offline?costs=all&costs=shared", 400)
+        self.alex.post(base + key, {**item, "shared": False, "version": 1})
+        self.assertEqual(noa.get(self.path)["costs"]["entries"], [])
+        self.assertEqual(self.alex.get(self.path)["costs"]["totals"]["personal"], {"PHP": "1250.25", "EUR": "9.80"})
+
     def test_personal_and_assigned_preparations_permissions_and_exports(self):
         sam, noa = self.invite("sam"), self.invite("noa")
         share = "/s/" + self.alex.post(self.path + "/share")["share"]
