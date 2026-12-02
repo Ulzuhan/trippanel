@@ -69,6 +69,11 @@ jobs:
           mkdir "$RUNNER_TEMP/before-cruises"
           git archive 7fdb2f411a85c2d7b095f7664691dff587a2d10e | tar -x -C "$RUNNER_TEMP/before-cruises"
           /usr/bin/python3 tests/cruise_rollback.py --previous "$RUNNER_TEMP/before-cruises"
+      - name: Restaurar los pases personales tras un retorno y un cambio de horario
+        run: |
+          mkdir "$RUNNER_TEMP/before-wallet"
+          git archive 24f87356840b520d549dba0f01f6160957b568d9 | tar -x -C "$RUNNER_TEMP/before-wallet"
+          /usr/bin/python3 tests/wallet_rollback.py --previous "$RUNNER_TEMP/before-wallet"
       - name: Comprobar los scripts de la interfaz y el mapa sin conexión
         run: |
           for script in web/*.js; do node --check "$script"; done

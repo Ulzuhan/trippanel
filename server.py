@@ -40,6 +40,7 @@ import planning
 import routing
 import store
 import trip_copy
+import wallet
 from itinerary import end_label, hour, port_call_label, print_html, render_pdf, title
 
 ROOT = store.ROOT
@@ -708,6 +709,12 @@ class Handler(BaseHTTPRequestHandler):
         trip = parts[2]
         member = store.get_member(db, trip, sid)
         action = parts[3:]
+        if len(action) >= 3 and action[0] == "bookings" and action[2] == "wallet":
+            if not write:
+                return wallet.read(db, trip, member, action[1], action[3:])
+            if len(action) == 3:
+                return wallet.save(db, trip, member, action[1], data, self.session)
+            raise store.Problem(404, "Pase no disponible.")
         if write and len(action) == 3 and action[0] == "bookings" and action[2] == "flight-outcome":
             return flight_history.record(db, trip, member, action[1], data)
         if action[:1] == ["notes"]:
@@ -1011,7 +1018,7 @@ class Handler(BaseHTTPRequestHandler):
                 if path.startswith("/api/auth/"):
                     self.account_route(db, path, write)
                     return
-                if write and re.fullmatch(r"api/trips/[^/]+/import-batches/[^/]+/[0-9]{1,2}", path.strip("/")):
+                if write and re.fullmatch(r"api/trips/[^/]+/(?:import-batches/[^/]+/[0-9]{1,2}|bookings/[^/]+/wallet)", path.strip("/")):
                     if not import_batches.UPLOAD_SLOTS.acquire(blocking=False):
                         raise store.Problem(429, "Hay otros archivos en proceso. Puedes continuar el envío en un momento.")
                     downloads.callback(import_batches.UPLOAD_SLOTS.release)

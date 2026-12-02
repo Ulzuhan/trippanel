@@ -196,6 +196,14 @@ Pulsa **Añadir etapa del crucero**. La siguiente etapa recoge el barco, el puer
 
 En **Viaje**, selecciona un día para ver si estás navegando o en puerto. El detalle muestra la llegada y la siguiente salida de cada escala. Si un cambio aprobado deja una salida antes de la llegada, las dos horas quedan visibles con un aviso. El calendario publica un evento por etapa. La copia HTML incluye el mapa del puerto si has guardado sus coordenadas y elegido incluir el mapa. [Caso de aceptación en Filipinas](docs/prueba-de-aceptacion.md#crucero-de-cebú-a-manila)
 
+## Guardar mi pase en la cartera
+
+Abre una reserva en la que figures como viajero y pulsa **Mi cartera**. Puedes guardar el archivo `.pkpass` original de hasta 4 MiB, el enlace a Google Wallet que te envió el operador, o ambos. En un crucero o un viaje con varias escalas, abre la etapa a la que corresponde el pase. Cada viajero gestiona su propia cartera, también quien tenga el rol de lectura en el viaje.
+
+**Abrir pase .pkpass** entrega el archivo firmado para abrirlo en un dispositivo compatible. **Abrir en Google Wallet** lleva al enlace original. Para disponer del pase sin cobertura, añádelo a la cartera de tu teléfono antes de salir y comprueba que abre. TripPanel conserva los pases personales fuera del itinerario compartido, del calendario y de las exportaciones. **Quitar** retira el pase de TripPanel. Las copias que ya guardaste en otros dispositivos se gestionan allí.
+
+En instalaciones directas de Python, la comprobación de la firma requiere el ejecutable `openssl`. La imagen de TripPanel lo incluye. [Formato y firma de Apple Wallet](https://developer.apple.com/library/archive/documentation/UserExperience/Conceptual/PassKit_PG/Creating.html) · [Formato de enlace de Google Wallet](https://developers.google.com/wallet/generic/web)
+
 ## Guardar un billete con varios tramos
 
 En **Añadir reserva**, introduce el primer trayecto y pulsa **Añadir otro tramo** para cada salida o estancia del mismo billete. Ordénalos por fecha y hora y marca quién viaja en cada uno. Si el proveedor da un localizador para todo el billete y otro para un tramo, puedes guardar ambos. Una confirmación pegada, un PDF o un correo con secciones numeradas como `Tramo 1` y `Tramo 2` prepara los tramos para revisarlos antes de guardarlos.

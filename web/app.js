@@ -598,6 +598,7 @@ function detail(id) {
     <div class="actions">${
       ticketLink(b, "button primary") + reservationLink(b.private?.url)
     }
+    ${b.travelers.includes(trip.me) ? button("wallet", "Mi cartera", "", id) : ""}
     ${b.canPropose ? button("propose", "Proponer horario", "", id) : ""}${
       b.kind === "flight" && b.private && me().role === "reviewer"
         ? button("mail-rule", "Regla de correo", "", id)
@@ -606,6 +607,31 @@ function detail(id) {
       history.map(change => changeCard(change, false)).join("") + "</section>" : ""}`,
   );
 }
+function walletFields(id, version, kind) {
+  return '<input type="hidden" name="id" value="' + esc(id) + '"><input type="hidden" name="version" value="' +
+    version + '"><input type="hidden" name="kind" value="' + kind + '">';
+}
+
+function renderWallet(id, state) {
+  const booking = trip.bookings.find(b => b.id === id);
+  const path = route("/bookings/" + encodeURIComponent(id) + "/wallet");
+  modal("Mi cartera", '<p>' + esc(titleOf(booking)) + ' · ' + esc(booking.date) +
+    '</p><p>Guarda el pase que te ha enviado el operador. Solo tú puedes abrirlo desde TripPanel.</p>' +
+    '<section><h3>Apple Wallet</h3>' + (state.apple ?
+      '<div class="actions"><a class="button" href="' + esc(path) + '/apple.pkpass">Abrir pase .pkpass</a>' +
+      button("wallet-remove-apple", "Quitar pase de Apple", "", id) + '</div>' : '') +
+    form("wallet-save", walletFields(id, state.version, "apple") +
+      '<label class="full">Archivo .pkpass (hasta 4 MiB)<input name="pass" type="file" accept=".pkpass,application/vnd.apple.pkpass" required></label>',
+      state.apple ? "Reemplazar pase de Apple" : "Guardar pase de Apple") +
+    '</section><section><h3>Google Wallet</h3><p>Al abrir el pase irás a Google Wallet.</p>' + (state.google ?
+      '<div class="actions">' + button("wallet-google", "Abrir en Google Wallet", "", id) +
+      button("wallet-remove-google", "Quitar enlace de Google", "", id) + '</div>' : '') +
+    form("wallet-save", walletFields(id, state.version, "google") +
+      control("url", "Enlace del operador a Google Wallet", "url", "", true, 'maxlength="32768" autocomplete="off"'),
+      state.google ? "Reemplazar enlace de Google" : "Guardar enlace de Google") + '</section>' +
+    button("detail", "Volver a la reserva", "", id));
+}
+
 function newTrip() {
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
   modal(
@@ -1081,6 +1107,27 @@ function offlineDialog() {
 async function runAction(action, id) {
   const back = dialog.open && dialog.querySelector("[data-batch-back]")?.returnToFile;
   switch (action) {
+    case "wallet": {
+      const previous = dialog.querySelector("header");
+      const state = await api(route("/bookings/" + encodeURIComponent(id) + "/wallet"));
+      if (previous?.isConnected && dialog.open) renderWallet(id, state);
+      break;
+    }
+    case "wallet-google": {
+      const previous = dialog.querySelector("header");
+      const { url } = await api(route("/bookings/" + encodeURIComponent(id) + "/wallet/google"));
+      if (previous?.isConnected && dialog.open) location.assign(url);
+      break;
+    }
+    case "wallet-remove-apple":
+    case "wallet-remove-google": {
+      const kind = action.endsWith("apple") ? "apple" : "google";
+      const version = Number(dialog.querySelector('[name="version"]').value);
+      modal("Quitar pase", form("wallet-remove", walletFields(id, version, kind) +
+        "<p>Se quitará de tu cartera de TripPanel el " + (kind === "apple" ? "archivo .pkpass" : "enlace de Google") +
+        " de esta reserva.</p>", "Confirmar retirada") + button("wallet", "Volver a mi cartera", "", id));
+      break;
+    }
     case "close":
       dialog.close();
       break;
@@ -1451,6 +1498,15 @@ async function submitForm(formElement) {
   const fields = new FormData(formElement), data = Object.fromEntries(fields);
   const back = dialog.querySelector("[data-batch-back]")?.returnToFile;
   switch (formElement.dataset.form) {
+    case "wallet-save":
+    case "wallet-remove": {
+      const path = route("/bookings/" + encodeURIComponent(data.id) + "/wallet");
+      const value = formElement.dataset.form === "wallet-remove" ? null :
+        data.kind === "apple" ? await asBase64(data.pass) : data.url.trim();
+      const state = await api(path, { version: Number(data.version), kind: data.kind, value });
+      if (formElement.isConnected && dialog.open) renderWallet(data.id, state);
+      return;
+    }
     case "note-save":
       await api(route("/notes/" + data.id), { title: data.title, day: data.day, body: data.body,
         version: Number(data.version), shared: fields.has("shared") });
