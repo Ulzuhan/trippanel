@@ -25,7 +25,8 @@ class OCIArtifact(unittest.TestCase):
                     "os": "linux",
                     "architecture": "arm64",
                     "config": {
-                        "Labels": {"org.opencontainers.image.revision": "a" * 40}
+                        "Labels": {"org.opencontainers.image.revision": "a" * 40,
+                                   "io.kaicorp.trippanel.component": "trippanel-routing"}
                     },
                 }
             )
@@ -65,6 +66,9 @@ class OCIArtifact(unittest.TestCase):
                 return verify(layout, digest, arch, revision, previous)
 
             self.assertEqual(check(), config["digest"])
+            self.assertEqual(verify(layout, digest, "arm64", "a" * 40, "", "trippanel-routing"), config["digest"])
+            with self.assertRaisesRegex(ValueError, "otro componente"):
+                verify(layout, digest, "arm64", "a" * 40, "", "trippanel")
             for args in (
                 ("amd64",),
                 ("arm64", "b" * 40),

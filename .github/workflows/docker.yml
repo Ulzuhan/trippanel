@@ -26,8 +26,17 @@ jobs:
   ci:
     needs: gate
     uses: ./.github/workflows/ci.yml
-  publish:
+  attest:
+    name: Atestar ${{ matrix.package }}
     needs: ci
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - package: trippanel
+            digest: ${{ needs.ci.outputs.digest }}
+          - package: trippanel-routing
+            digest: ${{ needs.ci.outputs.routing_digest }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -35,12 +44,12 @@ jobs:
       attestations: write
       id-token: write
     env:
-      DIGEST: ${{ needs.ci.outputs.digest }}
-      IMAGE: ghcr.io/ulzuhan/trippanel
+      DIGEST: ${{ matrix.digest }}
+      IMAGE: ghcr.io/ulzuhan/${{ matrix.package }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
-          name: trippanel-release-${{ github.run_id }}
+          name: ${{ matrix.package }}-release-${{ github.run_id }}
           path: ${{ runner.temp }}/transfer
       - run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends skopeo
       - name: Verificar los bytes tras transferir el artefacto
@@ -63,20 +72,34 @@ jobs:
           subject-name: ${{ env.IMAGE }}
           subject-digest: ${{ env.DIGEST }}
           push-to-registry: true
-      - name: Comprobar la atestación y promover la versión
+      - name: Comprobar la atestación del paquete
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh attestation verify "oci://$IMAGE@$DIGEST" --repo "$GITHUB_REPOSITORY" \
             --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/docker.yml" \
             --source-digest "$GITHUB_SHA" --source-ref "$GITHUB_REF" --deny-self-hosted-runners
-          version=${GITHUB_REF_NAME#v}
-          tags=$(skopeo list-tags "docker://$IMAGE")
-          if jq -e --arg tag "$version" '.Tags | index($tag) != null' <<<"$tags" >/dev/null; then
-            existing=$(skopeo inspect --raw "docker://$IMAGE:$version" | sha256sum | cut -d' ' -f1)
-            test "$DIGEST" = "sha256:$existing"
-          else
-            skopeo copy --all --preserve-digests "docker://$IMAGE@$DIGEST" "docker://$IMAGE:$version"
-          fi
-          actual=$(skopeo inspect --raw "docker://$IMAGE:$version" | sha256sum | cut -d' ' -f1)
-          test "$DIGEST" = "sha256:$actual"
+  publish:
+    needs: [ci, attest]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends skopeo
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Promover el motor y después la aplicación
+        env:
+          APP_DIGEST: ${{ needs.ci.outputs.digest }}
+          ROUTING_DIGEST: ${{ needs.ci.outputs.routing_digest }}
+        run: |
+          python3 -m scripts.promote_images --tag "$GITHUB_REF_NAME" \
+            --routing "ghcr.io/ulzuhan/trippanel-routing@$ROUTING_DIGEST" \
+            --application "ghcr.io/ulzuhan/trippanel@$APP_DIGEST"

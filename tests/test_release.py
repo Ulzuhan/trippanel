@@ -6,13 +6,81 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
+from scripts.promote_images import promote
+from scripts.release_gate import last_published, release_version
 from scripts.verify_oci import verify
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 
 
 class Release(unittest.TestCase):
+    def test_baseline_skips_failed_publications_and_waits_for_unresolved_tags(self):
+        commit = "a" * 40
+        def run(tag, status, conclusion):
+            return {"head_sha": commit, "path": ".github/workflows/docker.yml", "head_branch": tag,
+                    "event": "push", "head_repository": {"full_name": "Ulzuhan/trippanel"},
+                    "status": status, "conclusion": conclusion}
+
+        tags = ["v0.1.2", "v0.1.3"]
+        prior = run(tags[0], "completed", "success")
+        failed = run(tags[1], "completed", "failure")
+        def check(*rows):
+            with patch("scripts.release_gate.subprocess.check_output",
+                       return_value=json.dumps([{"workflow_runs": list(rows)}]).encode()):
+                return last_published(tags, lambda *_: commit)
+
+        self.assertEqual(check(prior, failed), (tags[0], commit))
+        self.assertIsNone(check(failed, {**prior, "conclusion": "cancelled"}))
+        for unresolved in ([], [{**failed, "status": "in_progress", "conclusion": None}],
+                           [{**failed, "head_repository": {"full_name": "other/trippanel"}}]):
+            with self.assertRaisesRegex(ValueError, "pendiente"):
+                check(prior, *unresolved)
+        self.assertEqual(check(prior, failed, run(tags[1], "completed", "success")), (tags[1], commit))
+
+    def test_two_package_promotion_retries_and_preflights_a_conflicting_tag(self):
+        def digest(raw):
+            return "sha256:" + hashlib.sha256(raw).hexdigest()
+
+        engine, app = "host/trippanel-routing", "host/trippanel"
+        refs = [engine + "@" + digest(b"engine"), app + "@" + digest(b"app")]
+        manifests = dict(zip(refs, (b"engine", b"app")))
+        copied = []
+
+        def read(cmd):
+            ref = cmd[-1].removeprefix("docker://")
+            if cmd[1] == "list-tags":
+                return json.dumps({"Tags": [k[len(ref) + 1:] for k in manifests if k.startswith(ref + ":")]}).encode()
+            self.assertEqual(cmd[:3], ["skopeo", "inspect", "--raw"])
+            return manifests[ref]
+
+        def copy(cmd, check):
+            self.assertTrue(check)
+            self.assertEqual(cmd[:4], ["skopeo", "copy", "--all", "--preserve-digests"])
+            src, dst = [arg.removeprefix("docker://") for arg in cmd[-2:]]
+            manifests[dst] = manifests[src]
+            copied.append(dst)
+
+        with patch("scripts.promote_images.subprocess.check_output", side_effect=read), \
+             patch("scripts.promote_images.subprocess.run", side_effect=copy):
+            manifests[app + ":1.0.0"] = b"different"
+            with self.assertRaises(ValueError):
+                promote("v1.0.0", *refs)
+            self.assertEqual(copied, [])
+            del manifests[app + ":1.0.0"]
+            promote("v1.0.0", *refs)
+            self.assertEqual(copied, [engine + ":1.0.0", app + ":1.0.0"])
+            copied.clear()
+            promote("v1.0.0", *refs)
+            self.assertEqual(copied, [])
+            del manifests[app + ":1.0.0"]
+            promote("v1.0.0", *refs)
+            self.assertEqual(copied, [app + ":1.0.0"])
+        self.assertEqual(release_version("v9999.0.0"), (9999, 0, 0))
+        with self.assertRaises(ValueError):
+            release_version("v10000.0.0")
+
     def test_merge_preserves_both_native_layers_and_subjects(self):
         with tempfile.TemporaryDirectory() as td:
             temp = Path(td)
@@ -144,10 +212,8 @@ class Release(unittest.TestCase):
                 sha,
             ]
             subprocess.run(args, cwd=repo, check=True, capture_output=True)
-            policy.write_text('{"deploy":"auto"}')
-            self.assertNotEqual(
-                subprocess.run(
-                    args, cwd=repo, check=False, capture_output=True
-                ).returncode,
-                0,
-            )
+            for invalid in ({"deploy": "auto"}, {"deploy": "manual", "reason": 17},
+                            {"deploy": "manual", "reason": "x" * 301},
+                            {"deploy": "manual", "reason": "Alta", "mode": "otra"}):
+                policy.write_text(json.dumps(invalid))
+                self.assertNotEqual(subprocess.run(args, cwd=repo, capture_output=True).returncode, 0, invalid)

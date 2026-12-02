@@ -42,6 +42,8 @@ El buzón de ejemplo permite repetir el ensayo con los cuatro mensajes ficticios
 
 En **Estimar traslado**, el viajero puede guardar un intervalo con su fuente. Si la conexión tiene ambas coordenadas y el operador ha configurado OSRM, **Calcular en coche con el motor de rutas** consulta el grafo privado. La respuesta incluye distancia, minutos de conducción y región o edición del mapa. **Usar este tiempo** rellena los minutos para que el viajero los revise y guarde. Los horarios de las reservas y el calendario conservan su identidad. [Ensayo y configuración de OSRM](docs/despliegue-kaicorp.md#motor-de-rutas-autoalojado)
 
+La imagen de rutas se publica como paquete opcional en el flujo de release. Para prepararla en KaiCorp, el operador verifica su digest firmado y lo asocia a la edición del grafo que vaya a servir. [Publicación y admisión del motor](docs/despliegue-kaicorp.md#publicación-y-admisión-del-motor-opcional)
+
 ## Agenda, mapa e ideas
 
 En **Viaje** selecciona un día y alterna **Para mí** y **Todo el grupo**. Las llegadas nocturnas aparecen en el día de destino. En el móvil, **Mostrar mapa** abre las paradas del mismo filtro. Los puntos numerados indican lugares y las líneas unen los extremos conocidos de una reserva. Puedes centrar un punto y acercar la vista. Para situar una parada, abre **Ubicar** e introduce latitud y longitud. Las coordenadas precisas están limitadas a las personas con acceso a esa reserva.
