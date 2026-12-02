@@ -1,0 +1,92 @@
+{
+  "fictional": true,
+  "title": "Filipinas · escenario sintético",
+  "timezone": "Asia/Manila",
+  "date": "2027-02-06",
+  "members": [
+    {
+      "id": "alex",
+      "role": "reviewer"
+    },
+    {
+      "id": "sam",
+      "role": "contributor"
+    },
+    {
+      "id": "rai",
+      "role": "contributor"
+    },
+    {
+      "id": "noa",
+      "role": "viewer"
+    }
+  ],
+  "bookings": [
+    {
+      "id": "flight-a",
+      "kind": "flight",
+      "provider": "Aerolínea de prueba",
+      "source": "assistant",
+      "contributor": "alex",
+      "travelers": [
+        "alex",
+        "sam",
+        "rai"
+      ],
+      "from": "Cebú",
+      "to": "Coron",
+      "depart": "15:40",
+      "bagDropCloses": "14:55"
+    },
+    {
+      "id": "ferry-a",
+      "kind": "ferry",
+      "provider": "Naviera de prueba",
+      "source": "pdf",
+      "contributor": "sam",
+      "arrive": "11:50",
+      "from": "Tagbilaran",
+      "to": "Cebú"
+    },
+    {
+      "id": "stay-a",
+      "kind": "stay",
+      "source": "manual",
+      "contributor": "rai",
+      "location": "Coron",
+      "checkIn": "16:00"
+    }
+  ],
+  "events": [
+    {
+      "id": "dup",
+      "kind": "reissue_unmodified",
+      "booking": "flight-a"
+    },
+    {
+      "id": "offer",
+      "kind": "optional_offer",
+      "booking": "flight-a",
+      "proposedDepart": "13:00"
+    },
+    {
+      "id": "confirmed",
+      "kind": "confirmed_reschedule",
+      "booking": "flight-a",
+      "depart": "13:00",
+      "bagDropCloses": "12:15",
+      "expectedGrossConnectionMinutes": 25
+    },
+    {
+      "id": "conflict",
+      "kind": "unresolved_conflict",
+      "booking": "flight-a",
+      "claimedDepart": "13:50"
+    },
+    {
+      "id": "separate",
+      "kind": "separate_booking_same_flight",
+      "booking": "flight-b"
+    }
+  ]
+}
