@@ -62,6 +62,8 @@ El recordatorio usa el cierre de equipaje cuando lo hay, la salida para el resto
 
 ### Configurar el envío
 
+La versión alojada usará el relay de KaiCorp Labs. La plantilla configura STARTTLS, el puerto 587 y el usuario que utiliza la plataforma. La clave específica y la comprobación en el host corresponden al alta. [Perfil del relay de KaiCorp](deploy/kaicorp-smtp.env.example) · [Procedimiento de alta](docs/despliegue-kaicorp.md#alta-del-correo-saliente-en-kaicorp)
+
 El proceso web gestiona la cola de SQLite y comprueba los envíos cada 30 segundos. Para habilitarlo, el operador configura el relay en el entorno del servicio y lo reinicia. La instalación local funciona también con el envío desactivado.
 
 | Variable | Uso |
@@ -97,7 +99,7 @@ TRIPPANEL_MAIL_DOMAIN=entradas.example python3 inbound.py \
 
 El destinatario procede del sobre SMTP que recibió el MTA. El código de salida 0 confirma la entrega, 67 indica una dirección desconocida o revocada, 65 indica un mensaje incompatible y 75 indica un fallo temporal. En modo Account, el agente y el proceso web deben recibir la misma configuración de identidad. Si han caducado todas las sesiones del titular del buzón, el agente devuelve 75 para que el MTA conserve el mensaje en su cola hasta el próximo intento.
 
-La aprobación automática de un vuelo requiere que un revisor habilite **Regla de correo** en esa reserva y autorice un remitente. El MTA puede pasar `--verified-sender` únicamente cuando su propia verificación acredita esa dirección. Derivar ese argumento de cabeceras aportadas por el usuario anularía la verificación. Un correo reenviado dentro de otro o subido como EML se revisa manualmente. La regla actual reconoce el asunto **Reprogramación confirmada** con cuerpo de texto plano y los campos `Localizador`, `Fecha`, `Vuelo anterior`, `Salida anterior` y `Nueva salida`, cada uno en su propia línea. Puede incluir `Nuevo vuelo` y `Cierre de equipaje`. El horario y la reserva anteriores deben coincidir. El dominio MX y el proveedor de KaiCorp están pendientes de elección y alta.
+La aprobación automática de un vuelo requiere que un revisor habilite **Regla de correo** en esa reserva y autorice un remitente. El MTA puede pasar `--verified-sender` únicamente cuando su propia verificación acredita esa dirección. Derivar ese argumento de cabeceras aportadas por el usuario anularía la verificación. Un correo reenviado dentro de otro o subido como EML se revisa manualmente. La regla actual reconoce el asunto **Reprogramación confirmada** con cuerpo de texto plano y los campos `Localizador`, `Fecha`, `Vuelo anterior`, `Salida anterior` y `Nueva salida`, cada uno en su propia línea. Puede incluir `Nuevo vuelo` y `Cierre de equipaje`. El horario y la reserva anteriores deben coincidir. El dominio MX y el proveedor de recepción de reservas de KaiCorp están pendientes de elección y alta.
 
 ## Aportar desde un asistente
 

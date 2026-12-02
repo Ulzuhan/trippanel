@@ -1,3 +1,4 @@
+import base64
 import email
 import json
 import os
@@ -29,16 +30,44 @@ import store
 class CaptureSMTP(socketserver.StreamRequestHandler):
     """Servidor SMTP de loopback. El buzón permanece en memoria."""
 
+    def finish(self):
+        try:
+            super().finish()
+        finally:
+            if self.connection is not self.request:
+                self.connection.close()
+
     def handle(self):
         def reply(line):
             self.wfile.write((line + "\r\n").encode())
 
         reply("220 localhost ready")
         rcpt = ""
+        tls = getattr(self.server, "tls", None)
+        encrypted = authenticated = False
         while raw := self.rfile.readline():
             line = raw.decode().strip()
             command = line.split(" ", 1)[0].upper()
-            if command in ("EHLO", "HELO", "MAIL", "RSET"):
+            if command == "EHLO" and tls:
+                reply("250-localhost")
+                reply("250 AUTH PLAIN" if encrypted else "250 STARTTLS")
+            elif command == "STARTTLS" and tls and not encrypted:
+                reply("220 Ready for TLS")
+                self.rfile.close()
+                self.wfile.close()
+                self.connection = tls.wrap_socket(self.request, server_side=True)
+                self.rfile = self.connection.makefile("rb")
+                self.wfile = self.connection.makefile("wb", buffering=0)
+                encrypted = True
+            elif command == "AUTH" and encrypted:
+                expected = base64.b64encode(
+                    b"\0resend\0" + self.server.password.encode()
+                ).decode()
+                authenticated = line == "AUTH PLAIN " + expected
+                reply("235 OK" if authenticated else "535 Invalid credentials")
+            elif command == "MAIL" and tls and not authenticated:
+                reply("530 Authentication required")
+            elif command in ("EHLO", "HELO", "MAIL", "RSET"):
                 reply("250 localhost")
             elif command == "RCPT":
                 rcpt = line.split("<")[1].split(">")[0]
