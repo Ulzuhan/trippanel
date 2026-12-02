@@ -12,6 +12,7 @@ const types = {
 const sources = {
   assistant: "Asistente",
   pdf: "PDF",
+  paste: "Texto o enlace",
   image: "Captura",
   manual: "Formulario",
   email: "Correo",
@@ -389,9 +390,10 @@ function changes() {
     const received = new Date(d.created * 1000).toLocaleString("es", {
       timeZone: trip.timezone,
     });
-    return `<div class="row"><span>${esc(d.ext.toUpperCase())} · ${
+    const pasted = d.ext === "paste";
+    return `<div class="row"><span>${pasted ? sources.paste : esc(d.ext.toUpperCase())} · ${
       esc(received)
-    }</span>${button("review-import", "Revisar", "", d.id)}</div>`;
+    }</span>${button(pasted ? "review-paste" : "review-import", "Revisar", "", d.id)}</div>`;
   }).join("");
   return `<div class="layout"><section class="panel"><div class="section-head"><h2>Historial de cambios</h2></div>${
     drafts
@@ -495,6 +497,10 @@ function ticketLink(b, css = "button") {
     "Descargar billete " + b.private.attachment.split(".").at(-1).toUpperCase();
   return `<a class="${css}" href="${esc(route("/documents/" + encodeURIComponent(b.id)))}">${esc(label)}</a>`;
 }
+function reservationLink(url, label = "Abrir enlace de la reserva") {
+  if (!/^https?:\/\//i.test(url || "")) return "";
+  return `<a class="button" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>`;
+}
 function detail(id) {
   const b = trip.bookings.find((b) => b.id === id);
   const fields = [
@@ -523,13 +529,13 @@ function detail(id) {
       ).join("")
     }</dl>
     <div class="actions">${
-      ticketLink(b, "button primary")
+      ticketLink(b, "button primary") + reservationLink(b.private?.url)
     }
     ${b.canPropose ? button("propose", "Proponer horario", "", id) : ""}${
       b.kind === "flight" && b.private && me().role === "reviewer"
         ? button("mail-rule", "Regla de correo", "", id)
         : ""
-    }</div>${history.length ? '<section class="tall"><h3>Historial de esta reserva</h3>' +
+    }</div>${b.source === "paste" && b.private ? button("pasted-source", "Ver aportación original", "", id) : ""}${history.length ? '<section class="tall"><h3>Historial de esta reserva</h3>' +
       history.map(change => changeCard(change, false)).join("") + "</section>" : ""}`,
   );
 }
@@ -572,7 +578,8 @@ function addBooking(draft = null, defaults = {}) {
   const fields = draft?.fields ?? defaults;
   const kind = fields.kind || (draft ? "" : "flight");
   const mail = draft?.channel === "mail";
-  const original = !draft
+  const pasted = draft?.channel === "paste";
+  const original = !draft || pasted
     ? ""
     : mail
     ? (draft.fileIndex === ""
@@ -581,21 +588,23 @@ function addBooking(draft = null, defaults = {}) {
     : route(`/imports/${draft.id}/document`);
   const evidence = draft
     ? `<section class="evidence"><h3>${
-      mail ? "Fuente del correo" : "Fuente del documento"
+      pasted ? "Aportación original" : mail ? "Fuente del correo" : "Fuente del documento"
     }</h3>
-    <p>Contrasta los campos antes de guardar y selecciona las personas que podrán ver el billete.</p>
-    <details open><summary>Texto extraído</summary><pre>${
+    <p>Revisa los campos y selecciona a los viajeros que podrán consultar los datos privados.</p>
+    ${pasted && !draft.text ? "" : `<details open><summary>${pasted ? "Texto pegado" : "Texto extraído"}</summary><pre>${
       esc(
         draft.text ||
           "No se ha reconocido texto. Puedes completar los campos a mano.",
       )
-    }</pre></details>
+    }</pre></details>`}
+    ${pasted && draft.url ? reservationLink(draft.url, "Consultar enlace original") : ""}
     ${
       original
         ? `<a href="${esc(original)}">Descargar original</a>`
         : ""
     }</section>`
-    : button("upload", "Importar PDF o captura");
+    : '<div class="actions">' + button("paste", "Pegar texto o enlace") +
+      button("upload", "Importar PDF o captura") + button("assistant", "Conectar por MCP") + "</div>";
   modal(
     draft ? "Revisar importación" : "Añadir reserva",
     evidence + form(
@@ -615,16 +624,16 @@ function addBooking(draft = null, defaults = {}) {
           `<label class="check"><input type="checkbox" name="travelers" value="${
             esc(m.id)
           }" ${
-            (defaults.travelers || [trip.me]).includes(m.id) ? "checked" : ""
+            (defaults.travelers || (pasted ? [] : [trip.me])).includes(m.id) ? "checked" : ""
           }>${esc(m.name)}</label>`
         ).join("")
       }</fieldset>
     ${control("provider", "Proveedor")}${
         control("locator", "Localizador privado")
-      }<label class="full">Nota privada<textarea name="note" maxlength="1000"></textarea></label>
+      }${control("url", "Enlace privado de la reserva", "url", "", false, 'maxlength="2048"')}<label class="full">Nota privada<textarea name="note" maxlength="1000"></textarea></label>
     ${
         draft
-          ? `<input type="hidden" name="${mail ? "mail" : "draft"}" value="${
+          ? `<input type="hidden" name="${mail ? "mail" : pasted ? "paste" : "draft"}" value="${
             esc(draft.id)
           }">${
             mail
@@ -646,7 +655,7 @@ function addBooking(draft = null, defaults = {}) {
     formElement.insertAdjacentHTML(
       "beforeend",
       button(
-        mail ? "mail-receipt" : "discard-import",
+        mail ? "mail-receipt" : pasted ? "discard-paste" : "discard-import",
         mail ? "Volver al correo" : "Descartar borrador",
         "text-btn",
         draft.id,
@@ -1105,11 +1114,27 @@ async function runAction(action, id) {
     case "upload":
       uploadDialog();
       break;
-    case "review-import":
-      addBooking(await api(route("/imports/" + id)));
+    case "paste":
+      modal("Pegar texto o enlace", form("paste",
+        '<label class="full">Texto de la reserva<textarea name="text" maxlength="24000" rows="6"></textarea></label>' +
+        control("url", "Enlace de la reserva", "url", "", false, 'maxlength="2048"') +
+        '<p class="muted full">Pega una confirmación, un enlace o ambos. Si solo tienes el enlace, podrás completar los horarios al revisar.</p>',
+        "Preparar borrador"));
       break;
+    case "pasted-source": {
+      const trigger = dialog.querySelector('[data-action="pasted-source"]');
+      const source = await api(route("/bookings/" + id + "/source"));
+      if (trigger?.isConnected && dialog.open) trigger.outerHTML =
+        `<section class="evidence"><h3>Aportación original</h3>${source.text ? "<pre>" + esc(source.text) + "</pre>" : ""}${reservationLink(source.url, "Consultar enlace original")}</section>`;
+      break;
+    }
+    case "review-paste":
+    case "review-import":
+      addBooking(await api(route((action === "review-paste" ? "/pastes/" : "/imports/") + id)));
+      break;
+    case "discard-paste":
     case "discard-import":
-      await api(route("/imports/" + id + "/discard"), {});
+      await api(route((action === "discard-paste" ? "/pastes/" : "/imports/") + id + "/discard"), {});
       await refresh();
       dialog.close();
       break;
@@ -1334,15 +1359,16 @@ async function submitForm(formElement) {
     case "trip":
       await loadTrip((await api("/api/trips", data)).id);
       break;
+    case "paste":
     case "upload": {
-      const draft = await api(route("/imports"), {
-        file: await asBase64(data.file),
-      });
+      const draft = formElement.dataset.form === "paste"
+        ? await api(route("/pastes"), data)
+        : await api(route("/imports"), { file: await asBase64(data.file) });
       if (!formElement.isConnected || !dialog.open) return;
       await refresh();
       if (draft.booking) {
         detail(draft.booking);
-        feedback("Este documento ya está guardado en la reserva.");
+        feedback("Esta aportación ya está guardada en la reserva.");
       } else {
         addBooking(draft);
       }
@@ -1356,6 +1382,8 @@ async function submitForm(formElement) {
         route(
           data.mail
             ? "/mail/" + data.mail + "/confirm"
+            : data.paste
+            ? "/pastes/" + data.paste + "/confirm"
             : data.draft
             ? "/imports/" + data.draft + "/confirm"
             : "/bookings",

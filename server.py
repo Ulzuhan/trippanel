@@ -625,6 +625,20 @@ class Handler(BaseHTTPRequestHandler):
             if write:
                 return notifications.update(db, trip, member, cfg, smtp, data)
             return notifications.settings(db, trip, member, cfg, smtp)
+        if action == ["pastes"] and write:
+            return capture.paste(db, trip, member, data)
+        if len(action) in (2, 3) and action[0] == "pastes":
+            row = capture.pasted_draft(db, trip, member, action[1])
+            if len(action) == 2 and not write:
+                return capture.pasted_view(row)
+            if action[2:] == ["confirm"] and write:
+                return {"id": capture.confirm_paste(db, trip, member, row, data)}
+            if action[2:] == ["discard"] and write and not row["booking"]:
+                db.execute("DELETE FROM pasted_sources WHERE id=?", (row["id"],))
+                return {}
+            raise store.Problem(404, "Importación no disponible.")
+        if len(action) == 3 and action[0] == "bookings" and action[2] == "source" and not write:
+            return capture.pasted_evidence(db, trip, member, action[1])
         if action[:1] == ["mail"]:
             if action == ["mail"] and not write:
                 return inbound.inbox(db, trip, member)
