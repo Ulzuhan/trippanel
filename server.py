@@ -52,6 +52,7 @@ ASSETS = {
     "/notes.js": ("notes.js", "text/javascript"),
     "/currencies.json": ("currencies.json", "application/json"),
     "/atlas.js": ("atlas.js", "text/javascript"),
+    "/day-route.js": ("day-route.js", "text/javascript"),
     "/street-map.js": ("street-map.js", "text/javascript"),
     "/land.json": ("land.json", "application/json"),
     "/app.js": ("app.js", "text/javascript"),
@@ -82,7 +83,7 @@ def street_map_config():
     return {"tiles": template, "origin": "https://" + url.netloc, "host": url.hostname}
 
 
-def offline_map(bookings, places):
+def offline_map(bookings, places, connections=()):
     if not any(
         p.get("lat") is not None for slots in places.values() for p in slots.values()
     ):
@@ -101,7 +102,8 @@ def offline_map(bookings, places):
         "checkOutDate",
     )
     safe_bookings = [{k: b[k] for k in fields if k in b} for b in bookings]
-    payload = json.dumps({"bookings": safe_bookings, "places": places}).replace(
+    windows = [{k: c[k] for k in ("arriving", "departing", "gross")} for c in connections]
+    payload = json.dumps({"bookings": safe_bookings, "places": places, "connections": windows}).replace(
         "<", r"\u003c"
     )
     days = sorted(
@@ -127,7 +129,8 @@ def iter_itinerary_html(view, *, places=None, connections=(), extra_sections="",
     yield f"""<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{ESC(view["title"])} · TripPanel</title><style>
 body{{font:16px/1.5 system-ui;color:#193d34;background:#f7f6f0;max-width:46rem;margin:3rem auto;padding:0 1.2rem}}
-h1{{font:3rem Georgia;margin:.4em 0}}h2{{font-size:1.12rem;margin:.3em 0}}li{{border-top:1px solid #ccd2c5;padding:1rem 0;list-style:none}}ul{{padding:0}}p{{margin:.3em 0}}a{{color:#185943}}</style>
+h1{{font:3rem Georgia;margin:.4em 0}}h2{{font-size:1.12rem;margin:.3em 0}}li{{border-top:1px solid #ccd2c5;padding:1rem 0;list-style:none}}ul{{padding:0}}p{{margin:.3em 0}}a{{color:#185943}}
+#offline-route form,#offline-route label:not([hidden]){{display:grid;gap:.35rem}}#offline-route select{{max-width:100%}}#offline-route label.check:not([hidden]){{display:block}}#offline-route ol li{{list-style:decimal}}</style>
 <main><strong>TripPanel</strong><h1>{ESC(view["title"])}</h1><p>Actualizado el {updated} · {ESC(view["timezone"])}</p>
 <ul>"""
     edit_schedule = edit_schedule and any(b.get("canPropose") for b in view["bookings"])
@@ -193,7 +196,9 @@ h1{{font:3rem Georgia;margin:.4em 0}}h2{{font-size:1.12rem;margin:.3em 0}}li{{bo
     yield "</ul>" + connections_html + extra_sections
     yield from sections
     if places is not None:
-        yield offline_map(view["bookings"], places)
+        yield offline_map(view["bookings"], places, connections)
+        yield ('<details id="offline-route"><summary>Ordenar paradas</summary><div></div></details><script>' +
+               (ROOT / "web" / "day-route.js").read_text(encoding="utf-8") + '</script>')
     if edit_schedule:
         yield (f'<script data-trip="{ESC(view["id"])}" data-member="{ESC(view["me"])}">' +
                (ROOT / "web" / "schedule.js").read_text(encoding="utf-8") + "</script>")
@@ -892,6 +897,13 @@ class Handler(BaseHTTPRequestHandler):
                     if exc.errno in (errno.ENOSPC, errno.EDQUOT):
                         raise store.Problem(507, "Espacio insuficiente para generar la exportación.") from exc
                     raise
+        elif action == ["day-route", "driving"]:
+            points = planning.route_points(db, trip, member, data)
+            router = getattr(self.server, "router", None)
+            if router is None:
+                raise store.Problem(503, "El motor de rutas no está configurado.")
+            db.commit()
+            return router.duration_table(points)
         elif action == ["connection-estimate"]:
             return planning.save_estimate(db, trip, member, data)
         elif action == ["bookings"]:

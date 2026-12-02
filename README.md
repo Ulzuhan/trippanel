@@ -76,6 +76,14 @@ En **Viaje → Guardar para consultar offline**, elige las ideas personales, com
 
 Al volver a tener red, entra con el mismo perfil en **Viaje → Ideas → Importar idea editada**. Verás los cambios de nombre, día, nota o coordenadas antes de aplicarlos. Si también cambiaste ese dato desde otra sesión, elige qué valor conservar. La posición se revisa como un par de coordenadas. Los demás campos y la visibilidad vigente se conservan. Al cambiar una idea compartida, el grupo puede volver a votar. [Prueba de aceptación](docs/prueba-de-aceptacion.md#ideas-editadas-en-modo-avión)
 
+### Ordenar las paradas de un día
+
+En **Viaje → Herramientas del viaje → Ordenar paradas**, elige el día, el punto de partida y el destino. Puedes salir del puerto al bajar del ferry, visitar hasta ocho ideas con coordenadas y terminar en el aeropuerto. Para hacer un circuito, elige el mismo punto como partida y destino. Los filtros **Para mí** y **Todo el grupo** determinan qué reservas e ideas puedes elegir. El recorrido conserva los extremos y las reservas confirmadas mantienen sus horarios.
+
+**Distancia en línea recta** busca el orden de menor distancia geográfica en tu navegador. Si el operador habilita el motor de rutas, quienes tengan permiso de aportación también pueden elegir **Tiempo de conducción**. TripPanel muestra el orden de menor tiempo estimado en coche, los minutos de cada tramo y el mapa utilizado. Si las dos reservas forman una conexión tuya, contrasta el recorrido con el margen hasta el cierre de equipaje o la siguiente salida. **Guardar recorrido en texto** descarga el resultado en tu dispositivo.
+
+Para usarlo en modo avión, descarga la copia HTML con **Incluir coordenadas y el mapa de la copia HTML** y selecciona las ideas que quieras llevar. En el archivo, abre **Ordenar paradas** para hacer el cálculo por distancia. [Ensayo con el ferry y el vuelo de Cebú](docs/prueba-de-aceptacion.md#recorrido-entre-el-ferry-y-el-vuelo-de-cebú)
+
 ### Proponer cambios de horario sin cobertura
 
 En **Viaje → Guardar para consultar offline**, marca **Preparar cambios de horario en la copia HTML**. Abre el archivo en el móvil y pulsa **Preparar cambio de horario** en la reserva. Puedes cambiar la salida y la llegada de un trayecto, las fechas de una estancia o el cierre de equipaje de un vuelo. Si el trayecto termina después de medianoche, indica la fecha de llegada. Añade el motivo y pulsa **Guardar archivo del horario**.

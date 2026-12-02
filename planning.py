@@ -46,10 +46,19 @@ def visible_place(booking, member):
     )
 
 
-def member_places(db, trip, member):
+def member_places(db, trip, member, booking_ids=None):
+    if booking_ids is not None and not booking_ids:
+        return {}
+    params = (trip, *(booking_ids or ()))
+    bookings = "SELECT data FROM bookings WHERE trip=?"
+    points = "SELECT * FROM booking_places WHERE trip=?"
+    if booking_ids is not None:
+        selected = "(" + ",".join("?" for _ in booking_ids) + ")"
+        bookings += " AND id IN " + selected
+        points += " AND booking IN " + selected
     demo = db.execute("SELECT demo FROM trips WHERE id=?", (trip,)).fetchone()[0]
     places = {}
-    for row in db.execute("SELECT data FROM bookings WHERE trip=?", (trip,)):
+    for row in db.execute(bookings, params):
         booking = json.loads(row["data"])
         if visible_place(booking, member):
             defaults = store.REPLAY["places"].get(booking["id"], {}) if demo else {}
@@ -57,12 +66,60 @@ def member_places(db, trip, member):
                 slot: {"lat": lat, "lon": lon, "version": 0}
                 for slot, (lat, lon) in defaults.items()
             }
-    for row in db.execute("SELECT * FROM booking_places WHERE trip=?", (trip,)):
+    for row in db.execute(points, params):
         if row["booking"] in places:
             places[row["booking"]][row["slot"]] = {
                 k: row[k] for k in ("lat", "lon", "version")
             }
     return places
+
+
+def route_points(db, trip, member, data):
+    """Resolve just the selected stops, using the same visibility as the member's map."""
+    check_writer(member)
+    day = idea_day(data)
+    stops = data.get("stops")
+    if not isinstance(stops, list) or not 2 <= len(stops) <= 10:
+        raise store.Problem(400, "Elige el inicio, el destino y hasta ocho visitas intermedias.")
+    keys = []
+    for stop in stops:
+        key = stop.get("key") if isinstance(stop, dict) else None
+        if not isinstance(key, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}/[A-Za-z0-9_-]{1,64}", key):
+            raise store.Problem(400, "Selecciona una parada del viaje.")
+        keys.append(tuple(key.split("/")))
+    unique = keys[:-1] if keys[-1] == keys[0] else keys
+    if len(set(unique)) != len(unique) or len(set(keys)) < 2 or any(k[0] != "idea" for k in keys[1:-1]):
+        raise store.Problem(400, "Las visitas intermedias deben ser ideas distintas del inicio y del destino.")
+    places = member_places(db, trip, member, {key for key, _ in keys if key != "idea"})
+    points = []
+    for (key, slot), stop in zip(keys, stops):
+        if key == "idea":
+            row = db.execute("""SELECT day,lat,lon FROM ideas WHERE trip=? AND id=? AND deleted=0
+                                AND (shared=1 OR owner=?)""", (trip, slot, member["id"])).fetchone()
+            if row is None:
+                raise store.Problem(404, "Parada no disponible.")
+            point, current_day = row, row["day"]
+        else:
+            if key not in places:
+                raise store.Problem(404, "Parada no disponible.")
+            row = store.booking_row(db, trip, key)
+            if type(stop.get("revision")) is not int or row["revision"] != stop["revision"]:
+                raise store.Problem(409, "El horario de una reserva ha cambiado. Vuelve a abrir el viaje.")
+            booking = store.read_booking(row["data"])
+            coordinate_slot = "location" if slot in ("checkout", "end") else slot
+            point = places[key].get(coordinate_slot)
+            current_day = booking["date"]
+            if slot == "to":
+                current_day = booking.get("arriveDate") or current_day
+            elif slot == "checkout":
+                current_day = booking.get("checkOutDate")
+            elif slot == "end":
+                current_day = booking.get("arriveDate") if booking["kind"] in store.VISITS else None
+        lat, lon = coordinates(stop)
+        if current_day != day or point is None or lat is None or (lat, lon) != (point["lat"], point["lon"]):
+            raise store.Problem(409, "Una parada ha cambiado. Actualiza el viaje antes de calcular la ruta.")
+        points.append({"lat": lat, "lon": lon})
+    return points
 
 
 def member_view(db, trip, member):

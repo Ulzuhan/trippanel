@@ -26,6 +26,26 @@ ROUTES = {
 }
 
 
+def cebu_tables(router):
+    # Ten distinct street locations in Cebu on the acceptance extract. Query in one batch.
+    cebu = [(10.293131, 123.905269), (10.2947, 123.9016), (10.2963, 123.9023),
+            (10.2994, 123.9003), (10.3032, 123.8985), (10.3098, 123.8930),
+            (10.3103, 123.8910), (10.3170, 123.9065), (10.3280, 123.9170), (10.318667, 123.978469)]
+    points = [{"lat": lat, "lon": lon} for lat, lon in cebu]
+
+    def query(_):
+        start = time.monotonic()
+        matrix = router.duration_table(points)["seconds"]
+        return matrix, round((time.monotonic() - start) * 1000, 2)
+
+    expected, cold_ms = query(0)
+    assert all(n is not None and n > 0 for i, row in enumerate(expected) for j, n in enumerate(row) if i != j)
+    with ThreadPoolExecutor(max_workers=4) as clients:
+        readings = list(clients.map(query, range(24)))
+    assert all(matrix == expected for matrix, _ in readings)
+    return {"cebu_table": {"stops": len(points), "cold_ms": cold_ms}}, sorted(ms for _, ms in readings)
+
+
 def benchmark(args):
     cli = ["podman"] + (["--connection", args.connection] if args.connection else [])
 
@@ -67,18 +87,22 @@ def benchmark(args):
                 if pod("inspect", "--format", "{{.State.Running}}", name) != "true" or time.monotonic() - started > 60:
                     raise
                 time.sleep(0.2)
-        first = {city: drive(city) for city in ROUTES}
-        baseline = {city: result for city, (result, _) in first.items()}
-        for city in ("Luzón", "Mindanao"):
-            assert baseline[city][1] > 100_000, (city, baseline[city])
-        subprocess.run([sys.executable, Path(__file__).with_name("philippines_routes.py"),
-                        "--port", str(port), "--dataset", "Filipinas"], check=True, stdout=subprocess.DEVNULL)
+        if args.day_route:
+            report, times = cebu_tables(router)
+        else:
+            first = {city: drive(city) for city in ROUTES}
+            baseline = {city: result for city, (result, _) in first.items()}
+            for city in ("Luzón", "Mindanao"):
+                assert baseline[city][1] > 100_000, (city, baseline[city])
+            subprocess.run([sys.executable, Path(__file__).with_name("philippines_routes.py"),
+                            "--port", str(port), "--dataset", "Filipinas"], check=True, stdout=subprocess.DEVNULL)
 
-        names = list(ROUTES) * 24
-        with ThreadPoolExecutor(max_workers=4) as clients:
-            readings = list(clients.map(drive, names))
-        assert all(result == baseline[city] for city, (result, _) in zip(names, readings))
-        times = sorted(elapsed for _, elapsed in readings)
+            names = list(ROUTES) * 24
+            with ThreadPoolExecutor(max_workers=4) as clients:
+                readings = list(clients.map(drive, names))
+            assert all(result == baseline[city] for city, (result, _) in zip(names, readings))
+            times = sorted(elapsed for _, elapsed in readings)
+            report = {"first_ms": {city: ms for city, (_, ms) in first.items()}, "routes_minutes_metres": baseline}
 
         def counter(filename):
             return pod("exec", name, "cat", "/sys/fs/cgroup/" + filename)
@@ -91,9 +115,9 @@ def benchmark(args):
         assert events["oom"] == events["oom_kill"] == 0
         print(json.dumps({
             "image": image, "memory_limit_mib": args.memory_mib,
-            "first_ms": {city: elapsed for city, (_, elapsed) in first.items()},
+            **report,
             "peak_bytes": peak, "resident_anon_bytes": stats["anon"], "resident_file_bytes": stats["file"],
-            "swap_bytes": 0, "events": events, "routes_minutes_metres": baseline, "requests": len(times),
+            "swap_bytes": 0, "events": events, "requests": len(times),
             "concurrency": 4, "p50_ms": statistics.median(times),
             "p95_ms": times[math.ceil(0.95 * len(times)) - 1], "max_ms": max(times)
         }, indent=2, ensure_ascii=False))
@@ -111,4 +135,5 @@ if __name__ == "__main__":
     parser.add_argument("--volume", required=True)
     parser.add_argument("--image", required=True)
     parser.add_argument("--memory-mib", type=int, default=128)
+    parser.add_argument("--day-route", action="store_true", help="mide tablas de diez paradas en Cebú")
     benchmark(parser.parse_args())

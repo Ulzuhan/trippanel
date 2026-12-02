@@ -89,6 +89,40 @@ class TripPanel(unittest.TestCase):
         self.browser().post("/api/join", {"token": token}, 404)
         return person
 
+    def test_day_route_resolves_authorized_current_points_before_contacting_router(self):
+        from unittest.mock import Mock
+        router = Mock()
+        router.duration_table.return_value = {"seconds": [[0, 12, 35], [8, 0, 2], [3, None, 0]], "dataset": "Cebú"}
+        endpoint = self.path + "/day-route/driving"
+        day = "2027-02-06"
+        source = {"key": "ferry-a/to", "lat": 10.29, "lon": 123.91, "revision": 0}
+        target = {"key": "flight-a/from", "lat": 10.31, "lon": 123.98, "revision": 0}
+        visit = {"key": "idea/visita-personal-alex", "lat": 0, "lon": 0}
+        idea = {"name": "Visita privada", "day": day, "note": "", "shared": False, "lat": 0, "lon": 0, "version": 0}
+        self.alex.post(self.path + "/ideas/visita-personal-alex", idea)
+        stops = [source, visit, target]
+        data = {"day": day, "stops": stops}
+        self.alex.post(endpoint, data, 503)
+        rai, noa, luz = self.invite("rai"), self.invite("noa"), self.invite("luz")
+        with patch.object(self.http, "router", router, create=True):
+            noa.post(endpoint, data, 403)
+            rai.post(endpoint, data, 404)
+            luz.post(endpoint, {"day": day, "stops": [source, target]}, 404)
+            for wrong, status in (([source], 400), ([source] * 11, 400), ([source, visit, visit, target], 400),
+                                  ([source, target, visit], 400), ([source, {**visit, "lon": 180}, target], 409),
+                                  ([{**source, "revision": 7}, target], 409),
+                                  ([source, {**visit, "key": "idea/nonexistent"}, target], 404)):
+                self.alex.post(endpoint, {**data, "stops": wrong}, status)
+            self.alex.post(endpoint, {**data, "day": "2027-02-07"}, 409)
+            router.duration_table.assert_not_called()
+            self.assertEqual(self.alex.post(endpoint, data), router.duration_table.return_value)
+            self.assertEqual(router.duration_table.call_args.args[0], [{"lat": s["lat"], "lon": s["lon"]} for s in stops])
+            self.alex.post(self.path + "/ideas/visita-personal-alex", {**idea, "shared": True, "version": 1})
+            rai.post(endpoint, {**data, "stops": [source, visit, source]})
+            self.alex.post(self.path + "/ideas/visita-personal-alex", {**idea, "shared": True, "version": 2, "lat": 1})
+            rai.post(endpoint, data, 409)
+            self.assertEqual(router.duration_table.call_count, 2)
+
     def test_street_map_provider_configuration(self):
         template = "https://tiles.example.test/{z}/{x}/{y}.png"
         self.assertIsNone(self.alex.get(self.path)["streetMap"])
