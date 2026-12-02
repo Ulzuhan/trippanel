@@ -69,8 +69,11 @@ La suite HTTP repite el guardado, comprueba permisos de lectura y escritura y re
 3. Introduce un ferry con salida a las 23:50 y llegada al día siguiente a las 00:30. Selecciona el segundo día. La agenda muestra la llegada a las 00:30 y el mapa sitúa el destino si tiene coordenadas.
 4. Guarda una idea privada con coordenadas. Selecciona **Ideas** para verla. Compártela y abre **Todo el grupo** con otra sesión. Vuelve a **Confirmado** y comprueba que añadir la idea no ha creado ninguna reserva, evento ICS ni aviso.
 5. Descarga el HTML con **Incluir mapa**. Cierra la aplicación, desconecta la red y abre el archivo descargado. Cambia el día y compara las paradas numeradas con la lista. El calendario público y una copia descargada sin marcar esa opción omiten las coordenadas.
+6. Con un proveedor de calles configurado, abre **Viaje** con las herramientas de red del navegador. La primera petición al proveedor debe coincidir con el clic en **Mostrar calles**. Compara los marcadores con la lista, filtra por día y abre una parada. Comprueba la atribución visible. Si falla el proveedor, **Volver al mapa sin conexión** debe recuperar el fondo local.
 
 `node --test tests/atlas.test.cjs` comprueba el cambio de día, el encuadre al cruzar el antimeridiano, los puntos coincidentes y la cartografía de la demo. La suite HTTP comprueba además el alcance de las coordenadas y las ideas, las ediciones simultáneas y qué datos se incluyen en cada exportación.
+
+Con Playwright y Chromium instalados, `python3 tests/street_map_browser.py` reproduce el ensayo de calles. Usa un viaje temporal y un proveedor simulado. Comprueba las cabeceras de las peticiones, los marcadores de ideas privadas por día, el acceso de un lector y la recuperación al fallar el proveedor. El flujo de CI instala y ejecuta esta prueba.
 
 ## Acceso alojado e invitaciones
 

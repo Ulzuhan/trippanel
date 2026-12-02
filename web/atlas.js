@@ -50,7 +50,7 @@ const TripAtlas = (() => {
     });
   }
 
-  function viewport(points, width, height, focus, zoom) {
+  function longitudeSpan(points) {
     // Fit the shortest longitude interval, including trips across the date line.
     const xs = points.map((p) => (p.lon + 360) % 360).sort((a, b) => a - b);
     let gap = -1, start = xs[0];
@@ -61,13 +61,17 @@ const TripAtlas = (() => {
         start = next % 360;
       }
     }
+    return { west: start > 180 ? start - 360 : start, width: 360 - gap };
+  }
+  function viewport(points, width, height, focus, zoom) {
+    const span = longitudeSpan(points);
     const ys = points.map((p) => p.lat);
     const bottom = Math.min(...ys), top = Math.max(...ys);
     const lat = focus?.lat ?? (bottom + top) / 2,
-      lon = focus?.lon ?? start + (360 - gap) / 2;
+      lon = focus?.lon ?? span.west + span.width / 2;
     const aspect = Math.max(.08, Math.cos(lat * Math.PI / 180));
     const scale = Math.min(
-      (width - 48) / Math.max(.15, (360 - gap) * aspect),
+      (width - 48) / Math.max(.15, span.width * aspect),
       (height - 48) / Math.max(.15, top - bottom),
     ) * zoom;
     return { lat, lon, scale, aspect };
@@ -208,5 +212,5 @@ const TripAtlas = (() => {
       return { rings, west, east, north, south };
     });
   }
-  return { bookingStops, markers, draw, prepare };
+  return { bookingStops, markers, longitudeSpan, draw, prepare };
 })();

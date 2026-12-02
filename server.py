@@ -8,6 +8,7 @@ import html
 import io
 import json
 import logging
+import os
 import re
 import shutil
 import tempfile
@@ -35,11 +36,34 @@ ASSETS = {
     "/": ("index.html", "text/html"),
     "/planner.js": ("planner.js", "text/javascript"),
     "/atlas.js": ("atlas.js", "text/javascript"),
+    "/street-map.js": ("street-map.js", "text/javascript"),
     "/land.json": ("land.json", "application/json"),
     "/app.js": ("app.js", "text/javascript"),
     "/style.css": ("style.css", "text/css"),
 }
+for name, mime in (
+    ("leaflet.js", "text/javascript"), ("leaflet.css", "text/css"), ("LICENSE", "text/plain"),
+    ("images/layers.png", "image/png"), ("images/layers-2x.png", "image/png"),
+    ("images/marker-icon.png", "image/png"), ("images/marker-icon-2x.png", "image/png"),
+    ("images/marker-shadow.png", "image/png"),
+):
+    path = "vendor/leaflet/" + name
+    ASSETS["/" + path] = (path, mime)
 ESC = html.escape
+
+
+def street_map_config():
+    template = os.getenv("TRIPPANEL_STREET_TILES", "").strip()
+    if not template:
+        return None
+    url = urlsplit(template)
+    coordinates = re.findall(r"\{[^{}]*\}", url.path)
+    if (url.scheme != "https" or not re.fullmatch(r"[a-zA-Z0-9.-]+(?::[0-9]+)?", url.netloc)
+            or not url.hostname or url.port == 0 or url.query or url.fragment
+            or sorted(coordinates) != ["{x}", "{y}", "{z}"]
+            or not re.fullmatch(r"[a-zA-Z0-9/_.~%-]+", re.sub(r"\{[xyz]\}", "0", url.path))):
+        raise ValueError("TRIPPANEL_STREET_TILES requiere una URL HTTPS con {z}, {x} e {y} en la ruta.")
+    return {"tiles": template, "origin": "https://" + url.netloc, "host": url.hostname}
 
 
 def title(b):
@@ -305,9 +329,11 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("WWW-Authenticate", 'Bearer realm="TripPanel"')
         if status == 405:
             self.send_header("Allow", "POST")
+        street_map = getattr(self.server, "street_map", None)
+        image_origins = " " + street_map["origin"] if street_map and urlsplit(self.path).path == "/" else ""
         self.send_header(
             "Content-Security-Policy",
-            "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+            f"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:{image_origins}; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
         )
         if filename:
             self.send_header(
@@ -491,7 +517,7 @@ class Handler(BaseHTTPRequestHandler):
                 file, mime = ASSETS[path]
                 return (
                     (ROOT / "web" / file).read_bytes(),
-                    mime + "; charset=utf-8",
+                    mime if mime.startswith("image/") else mime + "; charset=utf-8",
                     None,
                 )
             if path == "/healthz":
@@ -612,6 +638,7 @@ class Handler(BaseHTTPRequestHandler):
                     "gaps": planning.itinerary_gaps(view["bookings"]),
                     "connections": planning.connections(db, view, member),
                     "routingAvailable": getattr(self.server, "router", None) is not None,
+                    "streetMap": getattr(self.server, "street_map", None),
                     **planning.member_view(db, trip, member),
                 }
             if len(action) == 4 and action[0] == "connections" and action[3] == "driving":
@@ -817,11 +844,13 @@ def serve(path, port, listen="127.0.0.1"):
     provider = identity.Provider(cfg) if cfg else None
     smtp = notifications.SMTPConfig.environment()
     router = routing.Router.environment()
+    street_map = street_map_config()
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     with closing(store.connect(path)) as db:
         store.initialize(db)
     with ThreadingHTTPServer((listen, port), Handler) as server:
         server.router = router
+        server.street_map = street_map
         server.db_path = path
         server.provider = provider
         server.smtp = smtp

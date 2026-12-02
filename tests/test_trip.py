@@ -87,6 +87,25 @@ class TripPanel(unittest.TestCase):
         self.browser().post("/api/join", {"token": token}, 404)
         return person
 
+    def test_street_map_provider_configuration(self):
+        template = "https://tiles.example.test/{z}/{x}/{y}.png"
+        self.assertIsNone(self.alex.get(self.path)["streetMap"])
+        with patch.dict(os.environ, {"TRIPPANEL_STREET_TILES": ""}):
+            self.assertIsNone(server.street_map_config())
+        with patch.dict(os.environ, {"TRIPPANEL_STREET_TILES": template}):
+            self.assertEqual(server.street_map_config(), {
+                "tiles": template, "origin": "https://tiles.example.test", "host": "tiles.example.test",
+            })
+        for invalid in (
+            template.replace("https:", "http:"), template.replace("tiles.", "user@tiles."),
+            template + "?key=private", template + "#fragment", template + "{q}", template + "{{",
+            template.replace("{x}", "{z}"), template.replace("{y}", ""),
+            template.replace(".test/", ".test:65536/"),
+        ):
+            with self.subTest(invalid=invalid), patch.dict(os.environ, {"TRIPPANEL_STREET_TILES": invalid}):
+                with self.assertRaises(ValueError):
+                    server.street_map_config()
+
     def test_replay_concurrent_approval_and_retry(self):
         sam = self.invite("sam")
         for msg in ["m01", "m02", "m03"]:
