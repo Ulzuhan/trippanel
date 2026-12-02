@@ -137,6 +137,9 @@ def image_for_ocr(ext, content, source):
         with Image.open(source) as img:
             if img.size != (width, height):
                 raise store.Problem(422, "No se pudo comprobar el tamaño de la captura.")
+            if ext == "jpg":
+                # Let the JPEG decoder discard unused resolution before allocating pixels.
+                img.draft(img.mode, size)
             img.thumbnail(size, Image.Resampling.LANCZOS)
             if img.mode == "CMYK":
                 img = img.convert("RGB")
