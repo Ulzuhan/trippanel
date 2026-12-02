@@ -1,4 +1,4 @@
-# Ficha de producto
+# Ficha de producto de TripPanel
 
 **Un solo itinerario para el grupo, aunque cada persona reserve por su cuenta.** Vuelos, ferries, alojamientos y traslados, con horarios, direcciones, localizadores y billetes donde hacen falta. Es una propuesta de producto, no un servicio publicado.
 

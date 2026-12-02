@@ -1,4 +1,4 @@
-# Viajes compartidos · KaiCorp Labs
+# TripPanel · KaiCorp Labs
 
 **Cada persona reserva por su cuenta. Todo el grupo consulta el mismo plan.**
 
