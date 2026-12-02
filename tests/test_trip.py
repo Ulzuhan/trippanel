@@ -833,6 +833,71 @@ class TripPanel(unittest.TestCase):
             self.assertIn(f"Puerto {number:02d}", text)
         self.assertIn("Llegada 01:30 · 19/03/2027", pages[-1])
 
+    def test_personal_and_assigned_preparations_permissions_and_exports(self):
+        sam, noa = self.invite("sam"), self.invite("noa")
+        share = "/s/" + self.alex.post(self.path + "/share")["share"]
+        calendar = self.browser().get(share + "/calendar.ics")
+        base = self.path + "/checklist/"
+        task, pack = "reservar-traslado", "medicina-personal"
+        shared = {"kind": "task", "name": "Llamar al muelle", "shared": True, "assignee": "sam",
+                  "day": "2027-02-05", "version": 0}
+        private = {"kind": "packing", "name": "Bolsa <privada>", "shared": False, "version": 0}
+        self.assertEqual(self.alex.post(base + task, shared), self.alex.post(base + task, shared))
+        self.alex.post(base + pack, private)
+        self.assertEqual([i["id"] for i in noa.get(self.path)["checklist"]], [task])
+        own = self.alex.get(self.path)["checklist"]
+        self.assertEqual({i["assignee"] for i in own}, {"alex", "sam"})
+        sam.post(base + pack + "/status", {"done": True, "version": 1}, 404)
+        sam.post(base + task, {**shared, "name": "Otro nombre", "version": 1}, 404)
+        noa.post(base + task + "/status", {"done": True, "version": 1}, 403)
+        for invalid in ({"kind": "unknown"}, {"day": "ayer"}, {"assignee": "ajeno"}, {"shared": "sí"}):
+            self.alex.post(base + "otro-preparativo", {**shared, **invalid}, 400)
+        with ThreadPoolExecutor(2) as pool:
+            responses = list(pool.map(lambda actor: actor.post(base + task + "/status", {"done": True, "version": 1}), (sam, self.alex)))
+        self.assertEqual({r["status"] for r in responses}, {"applied", "unchanged"})
+        self.assertEqual([r["version"] for r in responses], [2, 2])
+        self.alex.post(base + task + "/remove", {"version": 1}, 409)
+        self.assertIn(b"Bolsa &lt;privada&gt;", self.alex.get(self.path + "/offline"))
+        reader_copy = noa.get(self.path + "/offline")
+        self.assertIn(b"Llamar al muelle", reader_copy)
+        self.assertNotIn(b"privada&gt;", reader_copy)
+        self.assertNotIn(b"save-checklist", reader_copy)
+        with zipfile.ZipFile(io.BytesIO(noa.get(self.path + "/export.zip"))) as archive:
+            self.assertEqual([i["id"] for i in json.loads(archive.read("viaje.json"))["checklist"]], [task])
+        self.assertNotIn(b"Llamar al muelle", self.browser().get(share))
+        self.assertEqual(calendar, self.browser().get(share + "/calendar.ics"))
+        self.browser().post(base + task + "/status", {"done": False, "version": 2}, 404)
+        self.alex.post(base + task + "/remove", {"version": 2})
+        self.alex.post(base + task + "/remove", {"version": 2})
+        self.alex.post(base + task, shared, 409)
+        self.assertEqual(noa.get(self.path)["checklist"], [])
+
+    def test_offline_preparations_merge_conflicts_retries_and_atomic_validation(self):
+        sam, noa = self.invite("sam"), self.invite("noa")
+        base = self.path + "/checklist/"
+        keys = ["preparativo-prueba-" + str(i) for i in range(4)]
+        entry = {"kind": "packing", "name": "Linterna", "shared": True, "version": 0}
+        for key in keys:
+            self.alex.post(base + key, entry)
+        self.alex.post(base + keys[1], {**entry, "name": "Dos linternas", "version": 1})
+        self.alex.post(base + keys[2] + "/status", {"done": True, "version": 1})
+        self.alex.post(base + keys[3], {**entry, "name": "Privado", "shared": False, "version": 1})
+        items = [{"id": key, "done": True, "version": 1} for key in keys]
+        batch = {"format": "trippanel-checklist-v1", "trip": self.trip_id, "member": "sam", "items": items}
+        for invalid in ({"trip": "otro"}, {"member": "alex"}, {"items": [items[0], items[0]]},
+                        {"items": [items[0], {**items[1], "version": "inválida"}]}):
+            sam.post(base + "reconcile", {**batch, **invalid}, 400)
+        noa.post(base + "reconcile", {**batch, "member": "noa"}, 403)
+        preview = sam.post(base + "review", batch)["items"]
+        self.assertEqual([r["status"] for r in preview], ["pending", "conflict", "unchanged", "unavailable"])
+        self.assertFalse(next(i["done"] for i in sam.get(self.path)["checklist"] if i["id"] == keys[0]))
+        outcomes = sam.post(base + "reconcile", batch)["items"]
+        self.assertEqual([r["status"] for r in outcomes], ["applied", "conflict", "unchanged", "unavailable"])
+        self.assertEqual(sam.post(base + "reconcile", batch)["items"][0]["status"], "unchanged")
+        result = {i["id"]: i for i in self.alex.get(self.path)["checklist"]}
+        self.assertEqual([result[key]["done"] for key in keys], [True, False, True, False])
+        self.assertEqual(result[keys[0]]["version"], 2)
+
     def test_portable_export_preserves_authorized_data_and_selected_originals(self):
         sam, noa = self.invite("sam"), self.invite("noa")
         share = self.alex.post(self.path + "/share")["share"]

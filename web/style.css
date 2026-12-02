@@ -637,6 +637,10 @@ summary {
 #dialog-body > button[data-action="upload"] {
   margin: 0 0 1rem;
 }
+.checklist-items { list-style:none; padding:0; }
+.checklist-items li { display:flex; align-items:center; justify-content:space-between; gap:.65rem; border-bottom:1px solid var(--line); padding:.55rem 0; }
+.checklist-items label { flex:1; min-width:0; overflow-wrap:anywhere; }
+.checklist-items small { display:block; color:var(--sub); font-weight:400; }
 .planner-controls {
   display: flex;
   align-items: end;

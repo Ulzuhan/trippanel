@@ -77,6 +77,13 @@ La suite HTTP repite el guardado, comprueba permisos de lectura y escritura y re
 
 Con Playwright y Chromium instalados, `python3 tests/street_map_browser.py` reproduce el ensayo de calles. Usa un viaje temporal y un proveedor simulado. Comprueba las cabeceras de las peticiones, los marcadores de ideas privadas por día, el acceso de un lector y la recuperación al fallar el proveedor. El flujo de CI instala y ejecuta esta prueba.
 
+## Tareas y equipaje sin cobertura
+
+1. En **Viaje → Preparativos**, Alex guarda un artículo de equipaje personal y una tarea compartida asignada a Sam. En el perfil de Sam, **Para mí** muestra la tarea. En el de Noa, **Todo el grupo** permite consultarla con permiso de lectura. El artículo personal aparece únicamente en el perfil de Alex y en sus exportaciones.
+2. Alex descarga **Guardar copia → Descargar copia HTML**. Desconecta la red, abre la copia, marca los dos elementos y guarda los cambios en JSON. En otra sesión de Alex, cambia el nombre de la tarea en la web. Importa el archivo, revisa las dos marcas y confirma. El equipaje queda listo y la tarea conserva la versión editada. Repite la importación y comprueba que el equipaje mantiene su versión. La consulta pública y el ICS conservan el contenido anterior.
+
+La suite HTTP comprueba permisos, reintentos, ediciones concurrentes, elementos retirados o hechos privados y la recuperación de una copia SQLite. Con Playwright y Chromium instalados, `python3 tests/web_browser.py` recorre la edición de la copia HTML descargada en un navegador desconectado y el regreso a la aplicación.
+
 ## Acceso alojado e invitaciones
 
 1. Abre `/demo` sin sesión, avanza hasta el aviso contradictorio y abre el PDF ficticio. La página debe mostrar el cambio a las 13:00 y el vuelo de Luz a las 15:40. Abre una URL privada de otro viaje en el mismo navegador y comprueba la denegación.

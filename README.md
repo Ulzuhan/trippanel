@@ -68,11 +68,21 @@ En **Hoy → Guardar copia → Itinerario en PDF**, elige **Todo el grupo** para
 
 Los localizadores y notas privadas solo se añaden si marcas la casilla y tienes acceso a la reserva. Los billetes originales se descargan con las opciones HTML y ZIP. La imagen del servicio incluye WeasyPrint y fuentes para imprimir destinos internacionales. Si arrancas directamente con Python, instala el ejecutable `weasyprint` en el entorno del servidor. En Debian y Ubuntu puedes usar `apt install weasyprint fonts-dejavu-core fonts-noto-cjk`. [Instalación de WeasyPrint en otros sistemas](https://doc.courtbouillon.org/weasyprint/stable/first_steps.html)
 
+### Tareas y equipaje
+
+En **Viaje → Preparativos**, añade una tarea o un artículo de equipaje. Por defecto es personal. Para coordinar algo con el grupo, elige una persona responsable o déjalo compartido sin asignar. La fecha es opcional. **Para mí** reúne lo que tienes asignado y tu lista personal. **Todo el grupo** añade los preparativos que el grupo comparte.
+
+Quien crea un elemento puede editarlo, cambiar su visibilidad o eliminarlo. Los miembros con permiso de aportación o revisión pueden marcar o desmarcar elementos compartidos. Quienes tienen acceso de lectura consultan su estado. El enlace público y el calendario solo muestran el itinerario.
+
+Para marcar un preparativo sin cobertura, descarga la **copia HTML**, ábrela en el navegador y marca la casilla. Antes de cerrar el archivo, pulsa **Guardar cambios de preparativos**. Al volver a tener red, abre **Viaje → Preparativos → Importar cambios sin conexión** con el mismo perfil. Selecciona el JSON, revisa los cambios y aplícalos. TripPanel señala los elementos que cambiaron mientras estabas fuera o dejaron de estar disponibles. Puedes revisar su estado actual en la lista. El archivo de cambios contiene los identificadores, las versiones y las marcas de estado.
+
 ### Exportar la agenda en JSON y los billetes originales
 
 En **Guardar copia**, selecciona los billetes que quieras llevarte y pulsa **Descargar ZIP con JSON**. El archivo `viaje.json` usa UTF-8 y `schemaVersion: 1`. Identifica el viaje, fecha, zona horaria y participantes. Incluye las reservas vigentes, los datos privados que puedes abrir, los cambios visibles, tus conexiones y las ideas que puedes consultar. Activa la casilla de coordenadas para incluir las paradas e ideas geolocalizadas. Guarda el archivo en un dispositivo de confianza.
 
 Cada elemento de `attachments` identifica su reserva mediante `bookingId` y contiene la ruta relativa dentro del ZIP, nombre original, tipo MIME, tamaño en bytes y SHA-256. Los originales seleccionados se encuentran en `adjuntos/`. Con la selección vacía se descarga solo el JSON. El ZIP sirve para llevar los datos a otra herramienta. La recuperación de una instalación completa usa la [copia de SQLite](docs/despliegue-kaicorp.md).
+
+El campo opcional `checklist` de `viaje.json` contiene las tareas y los artículos de equipaje visibles para quien descarga la copia. Cada entrada conserva el responsable, la fecha, el estado y la versión. Las exportaciones anteriores a esta función carecen del campo.
 
 ### Noches y traslados por completar
 
