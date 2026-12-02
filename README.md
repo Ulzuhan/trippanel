@@ -278,6 +278,12 @@ El destinatario procede del sobre SMTP que recibió el MTA. El código de salida
 
 La aprobación automática de un vuelo requiere que un revisor habilite **Regla de correo** en esa reserva y autorice un remitente. El MTA puede pasar `--verified-sender` únicamente cuando su propia verificación acredita esa dirección. Derivar ese argumento de cabeceras aportadas por el usuario anularía la verificación. Un correo reenviado dentro de otro o subido como EML se revisa manualmente. La regla actual reconoce el asunto **Reprogramación confirmada** con cuerpo de texto plano y los campos `Localizador`, `Fecha`, `Vuelo anterior`, `Salida anterior` y `Nueva salida`, cada uno en su propia línea. Puede incluir `Nuevo vuelo` y `Cierre de equipaje`. El horario y la reserva anteriores deben coincidir. El dominio MX y el proveedor de recepción de reservas de KaiCorp están pendientes de elección y alta.
 
+### Cuando el vuelo cambia de día
+
+Desde **Cambios → Abrir bandeja**, importa el aviso del operador. TripPanel reconoce los campos de salida y llegada en español e inglés. Por ejemplo, una nueva salida el 7 de febrero a las 23:30 puede tener una nueva llegada el 8 a la 01:10. La propuesta muestra ambas fechas, las horas, el número de vuelo y el cierre de equipaje que indique el aviso. El calendario y los avisos personales se actualizan al aprobar la propuesta.
+
+Usa la zona horaria del viaje. Las fechas pueden escribirse como `2027-02-07`, `7 de febrero de 2027` o `February 7, 2027`. Cuando cambia el día de salida y la reserva ya tiene una llegada o un cierre de equipaje, el aviso debe confirmar también esos datos. Una fecha ambigua, dos horas contradictorias o una cancelación dejan el horario vigente para que una persona lo contraste. Las ofertas quedan en su propia categoría. [Dos avisos equivalentes para probar](fixtures/reprogramaciones-es-en.json)
+
 ## Aportar desde un asistente
 
 En **Viaje → Conectar un asistente**, asigna un nombre y los permisos que necesite en ese viaje. Copia la URL y la cabecera `Authorization` en un cliente MCP con transporte Streamable HTTP y cabeceras personalizadas. En la instalación local el endpoint es `http://127.0.0.1:8765/mcp` y el cliente debe poder llegar a ese equipo. La credencial se muestra una vez, caduca en 30 días y se puede revocar desde la misma pantalla.

@@ -1424,11 +1424,12 @@ async function runAction(action, id) {
       return modal("Importar horario", form("schedule-import",
         '<label>Archivo del horario sin conexión<input name="file" type="file" accept=".json,application/json" required></label>',
         "Comparar horarios"));
-    case "approve":
-      await api(route(`/changes/${id}/approve`), {});
+    case "approve": {
+      const result = await api(route(`/changes/${id}/approve`), {});
       await refresh();
-      feedback("Cambio confirmado.");
+      feedback(result.status === "review" ? "Revisa el aviso actualizado en Cambios. La reserva conserva su horario." : "Cambio confirmado.");
       break;
+    }
     case "replay":
       await api(route(`/replay/${id}`), {});
       await refresh();

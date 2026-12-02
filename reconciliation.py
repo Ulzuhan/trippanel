@@ -1,5 +1,6 @@
 """Identificación y propuestas conservadoras para evidencias de cambios de horario."""
 
+from datetime import date
 import json
 import re
 
@@ -9,17 +10,44 @@ CLOCK = re.compile(
     re.IGNORECASE,
 )
 OPTIONAL = re.compile(
-    r"\b(?:oferta|opcional|ofrecemos|os interesa|si aceptas|si quieres|podéis cambiar|optional|offer|would you like|if you accept)\b",
+    r"\b(?:oferta|opcional|ofrecemos|os interesa|si aceptas|si quieres|podéis cambiar|optional|offer|would you like|if you accept|subject to your approval|si lo aceptas)\b",
     re.IGNORECASE,
 )
 UNCERTAIN = re.compile(
-    r"\b(?:pendiente|esperando|por confirmar|sin confirmar|no confirmad[oa]|cancelad[oa]|pending|awaiting|unconfirmed|not confirmed|cancelled)\b",
+    r"\b(?:pendiente|esperando|por confirmar|sin confirmar|no confirmad[oa]|no (?:se ha|ha sido) (?:re)?confirmad[oa]|no (?:se ha reprogramado|ha sido reprogramad[oa])|cancelad[oa]|cancelaci[oó]n|pending|awaiting|unconfirmed|not (?:yet |been |yet been )?(?:confirmed|rescheduled)|(?:hasn['’]t|isn['’]t) (?:been )?(?:confirmed|rescheduled)|cancel(?:l?ed|lation)|tentative|subject to confirmation)\b",
     re.IGNORECASE,
 )
+FLIGHT_CODE = re.compile(r"(?:[A-Z]{2,3}|[0-9][A-Z]|[A-Z][0-9])[ \t]*[0-9]{1,4}[A-Z]?", re.I)
 CONFIRMED = re.compile(
-    r"\b(?:reprogramaci[oó]n confirmada|hemos trasladado|ha sido reprogramad[oa]|confirmed reschedule|has been rescheduled)\b",
+    r"\b(?:reprogramaci[oó]n confirmada|cambio de horario confirmado|hemos trasladado|ha sido reprogramad[oa]|confirmed reschedule|confirmed schedule change|has been rescheduled)\b",
     re.IGNORECASE,
 )
+
+
+MONTHS = {
+    name: number
+    for names in ("enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre",
+                  "january february march april may june july august september october november december")
+    for number, name in enumerate(names.split(), 1)
+}
+MONTH = "(?:" + "|".join(MONTHS) + ")"
+ISO_DAY = re.compile(r"\b(20[0-9]{2}-[0-9]{2}-[0-9]{2})\b")
+DAY_FIRST = re.compile(r"\b([0-9]{1,2})\s+(?:de\s+)?(" + MONTH + r")\s+(?:de\s+)?(20[0-9]{2})\b", re.I)
+MONTH_FIRST = re.compile(r"\b(" + MONTH + r")\s+([0-9]{1,2}),?\s+(20[0-9]{2})\b", re.I)
+
+
+def travel_date(text, *, exact=False):
+    for pattern in (ISO_DAY, DAY_FIRST, MONTH_FIRST):
+        match = pattern.fullmatch(text) if exact else pattern.search(text)
+        if match:
+            try:
+                if pattern is ISO_DAY:
+                    return date.fromisoformat(match[1]).isoformat()
+                day, month = (match[1], match[2]) if pattern is DAY_FIRST else (match[2], match[1])
+                return date(int(match[3]), MONTHS[month.lower()], int(day)).isoformat()
+            except ValueError:
+                return None
+    return None
 
 
 def matches(rows, text):
@@ -32,8 +60,32 @@ def matches(rows, text):
     return result
 
 
-def values(pattern, text):
-    return set(re.findall(pattern, text, re.IGNORECASE))
+ORIGINAL_LABELS = {
+    "date": "fecha|date|fecha de salida anterior|previous departure date",
+    "arriveDate": "fecha de llegada anterior|previous arrival date", "arrive": "llegada anterior|previous arrival",
+    "flightNumber": "vuelo anterior|previous flight", "trainNumber": "número de tren|train number",
+    "from": "origen|from", "to": "destino|to", "depart": "salida anterior|previous departure",
+}
+
+
+def original_fields(body):
+    supplied = {}
+    for key, label in ORIGINAL_LABELS.items():
+        for value in re.findall(r"^[ \t]*(?:" + label + r")[ \t]*:[ \t]*([^\r\n]*)", body, re.I | re.M):
+            value = value.strip().casefold()
+            if key in ("from", "to") and "@" in value:
+                continue  # A forwarded email header identifies a mailbox, not an airport.
+            if key in ("date", "arriveDate"):
+                value = travel_date(value, exact=True)
+            elif key in ("depart", "arrive"):
+                value = clock_value(CLOCK.fullmatch(value))
+            supplied.setdefault(key, set()).add(value)
+    return supplied
+
+
+def matches_original(booking, fields):
+    actual = {**booking, "arriveDate": booking.get("arriveDate") or (booking["date"] if booking.get("arrive") else "")}
+    return all(values == {str(actual.get(key, "")).casefold()} for key, values in fields.items())
 
 
 def identify_leg(rows, candidates, body):
@@ -44,16 +96,8 @@ def identify_leg(rows, candidates, body):
     groups = {b.get("multiLeg", {}).get("id") for b in records}
     if None in groups or len(groups) != 1:
         return candidates
-    matches = records
-    for key, label in (("date", "fecha|date"), ("flightNumber", "vuelo anterior|previous flight"),
-                       ("trainNumber", "número de tren|train number"), ("from", "origen|from"), ("to", "destino|to"),
-                       ("depart", "salida anterior|previous departure")):
-        supplied = {v.strip().casefold() for v in re.findall(r"^(?:" + label + r"):[ \t]*([^\r\n]+)",
-                                                              body, re.I | re.M)}
-        if supplied:
-            if key == "depart":
-                supplied = {clock_value(CLOCK.fullmatch(v)) for v in supplied}
-            matches = [b for b in matches if supplied == {str(b.get(key, "")).casefold()}]
+    fields = original_fields(body)
+    matches = [b for b in records if matches_original(b, fields)]
     return {matches[0]["id"]} if len(matches) == 1 else candidates
 
 
@@ -75,10 +119,59 @@ def times_in(text):
     return [clock_value(match) for match in CLOCK.finditer(text)]
 
 
-def labeled_times(labels, text):
-    # Every occurrence must supply a readable time before proposing a change.
-    return {clock_value(CLOCK.match(text, label.end()))
-            for label in re.finditer(r"\b(?:" + labels + r")\b\s*:?\s*", text, re.IGNORECASE)}
+# Longer date labels are consumed before the clock labels that prefix them.
+NEW_FIELDS = re.compile(
+    r"\b(?:(?P<arriveDate>nueva fecha de llegada|fecha de la nueva llegada|new arrival date)"
+    r"|(?P<date>nueva fecha de salida|fecha de la nueva salida|nueva fecha|new departure date|new date)"
+    r"|(?P<depart>nueva (?:hora de )?salida|new departure(?: time)?|salida es a las|now departs at)"
+    r"|(?P<arrive>nueva (?:hora de )?llegada|new arrival(?: time)?|llegada es a las|now arrives at)"
+    r"|(?P<bagDropCloses>cierre de equipaje(?: a las)?|bag(?:gage)? drop closes(?: at)?|equipaje cierra a las))\b[ \t]*:?[ \t]*",
+    re.I,
+)
+RELATIVE_OR_ZONE = re.compile(
+    r"\b(?:tomorrow|next day|following day|ma[ñn]ana|d[ií]a siguiente|UTC|GMT|PHT|CET|CEST|JST|(?-i:[A-Z]{1,4}[SD]T))\b"
+    r"|(?<![0-9])[+-][0-9]{2}:?[0-9]{2}\b", re.I,
+)
+
+
+def scheduled_field(key, value):
+    if key in ("date", "arriveDate"):
+        return {key: travel_date(value.rstrip(" .;"), exact=True)}
+    times = list(CLOCK.finditer(value))
+    if len(times) != 1:
+        return {}
+    clock = times[0]
+    result = {key: clock_value(clock)}
+    before = value[:clock.start()].strip(" ,;")
+    after = value[clock.end():].strip(" .,;")
+    if before:
+        day = travel_date(re.sub(r"(?:,? (?:at|a las))$", "", before, flags=re.I), exact=True)
+        if not day or after:
+            return {}
+    else:
+        day = travel_date(re.sub(r"^(?:on|el|del) ", "", after, flags=re.I), exact=True)
+        if not day and (re.search(r"\d[-/]\d", after) or travel_date(after)):
+            return {}
+    if day:
+        if key == "bagDropCloses":
+            return {}  # The model attaches the cut-off to the flight's departure day.
+        result["date" if key == "depart" else "arriveDate"] = day
+    return result
+
+
+def new_schedule(evidence):
+    patch = {}
+    if RELATIVE_OR_ZONE.search(evidence):
+        return None
+    for line in evidence.splitlines():
+        labels = list(NEW_FIELDS.finditer(line))
+        for i, label in enumerate(labels):
+            end = labels[i + 1].start() if i + 1 < len(labels) else len(line)
+            fields = scheduled_field(label.lastgroup, line[label.end():end].strip())
+            if not fields or any(value is None or patch.get(k, value) != value for k, value in fields.items()):
+                return None
+            patch.update(fields)
+    return patch
 
 
 def classify(booking, subject, body, same_document=False):
@@ -90,52 +183,51 @@ def classify(booking, subject, body, same_document=False):
     if CONFIRMED.search(evidence):
         if booking["kind"] != "flight":
             return "conflict", {}
-        for name, label in (
-            ("date", "fecha|date"),
-            ("depart", "salida anterior|previous departure"),
-            ("flightNumber", "vuelo anterior|previous flight"),
-        ):
-            supplied = set(
-                re.findall(
-                    r"^(?:" + label + r"):[ \t]*([^\n]+)$",
-                    body,
-                    re.MULTILINE | re.IGNORECASE,
-                )
-            )
-            supplied = {v.strip().casefold() for v in supplied}
-            if name == "depart":
-                supplied = {clock_value(CLOCK.fullmatch(v)) for v in supplied}
-            if supplied and supplied != {
-                str(booking.get(name, "")).casefold()
-            }:
+        if not matches_original(booking, original_fields(body)):
+            return "conflict", {}
+        patch = new_schedule(evidence)
+        if not patch or not ("depart" in patch or "arrive" in patch):
+            return "conflict", {}
+        if ("date" in patch and "depart" not in patch) or ("arriveDate" in patch and "arrive" not in patch):
+            return "conflict", {}
+        moved = patch.get("date", booking["date"]) != booking["date"]
+        if moved and ((booking.get("arrive") and not {"arrive", "arriveDate"} <= patch.keys())
+                      or (booking.get("bagDropCloses") and "bagDropCloses" not in patch)):
+            return "conflict", {}
+        known_days = {booking["date"], booking.get("arriveDate"), patch.get("date"), patch.get("arriveDate")} - {None}
+        for pattern in (ISO_DAY, DAY_FIRST, MONTH_FIRST):
+            if any(travel_date(m[0], exact=True) not in known_days for m in pattern.finditer(evidence)):
                 return "conflict", {}
-        departures = labeled_times("nueva salida|new departure|salida es a las|now departs at", evidence)
-        closings = labeled_times("cierre de equipaje|bag drop closes|equipaje cierra a las", evidence)
-        numbers = values(
-            r"(?:nuevo vuelo:|new flight:|\bal)\s*([a-z]{2,3}\d{1,4}[a-z]?)\b", evidence
-        )
-        if None in departures or None in closings or len(departures) != 1 or len(closings) > 1 or len(numbers) > 1:
+        if re.search(r"(?<!\d)\d{1,2}/\d{1,2}/\d{2,4}\b", evidence):
             return "conflict", {}
-        depart = departures.pop()
-        closes = next(iter(closings), None)
-        number = next(iter(numbers), None)
-        if (closes or booking.get("bagDropCloses") or "") > depart:
+        explicit = re.findall(r"\b(?:nuevo vuelo|new flight)[ \t]*:[ \t]*([^\r\n]*)", evidence, re.I)
+        numbers = set()
+        for value in explicit:
+            number = FLIGHT_CODE.fullmatch(value.strip())
+            if not number:
+                return "conflict", {}
+            numbers.add("".join(number[0].upper().split()))
+        for number in re.finditer(r"\bal[ \t]+(" + FLIGHT_CODE.pattern + r")\b", evidence, re.I):
+            numbers.add("".join(number[1].upper().split()))
+        if len(numbers) > 1:
             return "conflict", {}
-        if (
-            booking.get("arrive")
-            and (booking.get("arriveDate") or booking["date"]) == booking["date"]
-            and depart > booking["arrive"]
-        ):
+        if numbers:
+            patch["flightNumber"] = numbers.pop()
+        updated = {**booking, **patch}
+        if (updated.get("bagDropCloses") or "") > updated["depart"]:
             return "conflict", {}
-        patch = {"depart": depart}
-        if closes:
-            patch["bagDropCloses"] = closes
-        if number:
-            patch["flightNumber"] = number.upper()
+        if updated.get("arrive") and (updated.get("arriveDate") or updated["date"], updated["arrive"]) < (
+                updated["date"], updated["depart"]):
+            return "conflict", {}
         if all(booking.get(k) == v for k, v in patch.items()):
             return "duplicate", {}
         return "proposal", patch
     if same_document:
+        if not matches_original(booking, original_fields(body)):
+            return "conflict", {}
+        reported = new_schedule(evidence)
+        if reported is None or any(booking.get(k) != v for k, v in reported.items()):
+            return "conflict", {}
         stated_times = set(times_in(evidence))
         active_times = {
             booking.get(k) for k in ("depart", "arrive", "checkIn", "bagDropCloses")

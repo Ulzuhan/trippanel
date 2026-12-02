@@ -16,6 +16,7 @@ import time
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
+from email.message import EmailMessage
 from pathlib import Path
 from threading import Barrier
 from urllib.error import HTTPError, URLError
@@ -23,11 +24,11 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 
-def request(base, path, *, cookie="", data=None, status=200, timeout=5):
+def request(base, path, *, cookie="", data=None, status=200, timeout=5, headers=None):
     message = Request(
         base + path,
         data=json.dumps(data).encode() if data is not None else None,
-        headers={"Cookie": cookie, "Content-Type": "application/json"},
+        headers={"Cookie": cookie, "Content-Type": "application/json", **(headers or {})},
     )
     try:
         response = urlopen(message, timeout=timeout)
@@ -112,6 +113,32 @@ def shared_wallets(base):
         headers, file = request(base, wallet + "/apple.pkpass", cookie=person)
         assert headers.get_content_type() == "application/vnd.apple.pkpass" and file == original
     return len(original)
+
+
+def rescheduled_flight(base):
+    alex = session(base)
+    trip = "/api/trips/" + request(base, "/api/demo", cookie=alex, data={})[1]["id"]
+    case = json.loads((Path(__file__).resolve().parents[1] / "fixtures/reprogramaciones-es-en.json").read_text())["en"]
+    def receive(body):
+        mail = EmailMessage()
+        mail["From"] = "reservas@operador.example"
+        mail["Subject"] = case["subject"]
+        mail.set_content(body)
+        return request(base, trip + "/mail/import", cookie=alex,
+                       data={"file": base64.b64encode(mail.as_bytes()).decode()})[1]
+    # The caveat follows the stored excerpt. Even linking this message by hand
+    # must not turn that excerpt into an approvable change.
+    truncated = receive(case["body"].replace("FICT-A7", "OTRA-REFERENCIA") + "\n" + "Datos del vuelo. " * 1600 + case["uncertain"])
+    linked = request(base, trip + "/mail/" + truncated["id"] + "/link", cookie=alex, data={"booking": "flight-a"})[1]
+    assert linked["state"] == "conflict"
+    proposal = receive(case["body"])
+    assert proposal["state"] == "proposal"
+    request(base, trip + "/changes/" + proposal["change_id"] + "/approve", cookie=alex, data={})
+    assert receive(case["body"])["state"] == "applied"
+    view = request(base, trip, cookie=alex)[1]
+    flights = {b["id"]: b for b in view["bookings"] if b["kind"] == "flight"}
+    assert (flights["flight-a"]["date"], flights["flight-a"]["arriveDate"]) == ("2027-02-07", "2027-02-08")
+    assert flights["flight-b"]["revision"] == 0 and view["notices"] == [proposal["change_id"]]
 
 
 def bulk_drafts(base):
@@ -764,6 +791,12 @@ def check(args):
         assert dict(line.split() for line in cli("exec", name, "cat", "/sys/fs/cgroup/memory.events").splitlines())["oom_kill"] == "0"
         print(f"{args.arch} · cartera de tres viajeros · una copia de {length} bytes"
               f" · pico del contenedor {cli('exec', name, 'cat', '/sys/fs/cgroup/memory.peak')} bytes · cero muertes OOM")
+        base = start(candidate)
+        rescheduled_flight(base)
+        assert cli("exec", name, "cat", "/sys/fs/cgroup/memory.swap.max") == "0"
+        assert dict(line.split() for line in cli("exec", name, "cat", "/sys/fs/cgroup/memory.events").splitlines())["oom_kill"] == "0"
+        print(f"{args.arch} · correo con cambio de día, reintento y aviso incompleto"
+              f" · pico del contenedor {cli('exec', name, 'cat', '/sys/fs/cgroup/memory.peak')} bytes")
         mode = (
             "retorno a " + args.previous
             if args.previous

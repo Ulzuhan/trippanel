@@ -991,8 +991,7 @@ class Handler(BaseHTTPRequestHandler):
             store.import_demo_message(db, trip, member, action[1])
             return {}
         elif len(action) == 3 and action[0] == "changes" and action[2] == "approve":
-            store.approve(db, trip, member, action[1])
-            return {}
+            return store.approve(db, trip, member, action[1]) or {}
         raise store.Problem(404, "Ruta desconocida.")
 
     def handle_request(self, write):

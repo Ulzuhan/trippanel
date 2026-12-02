@@ -1,0 +1,14 @@
+{
+  "es": {
+    "subject": "Reprogramación confirmada",
+    "body": "Localizador: FICT-A7\nFecha: 6 de febrero de 2027\nVuelo anterior: TPF204\nSalida anterior: 15:40\nNueva fecha de salida: 7 de febrero de 2027\nNueva salida: 23:30\nNueva fecha de llegada: 8 de febrero de 2027\nNueva llegada: 01:10\nNuevo vuelo: Q7 202\nCierre de equipaje: 22:45",
+    "offer": "Esta es una oferta opcional. Si aceptas, podrás cambiar de fecha.",
+    "uncertain": "El cambio aún no se ha confirmado."
+  },
+  "en": {
+    "subject": "Confirmed reschedule",
+    "body": "Booking reference: FICT-A7\nPrevious departure date: February 6, 2027\nPrevious flight: TPF204\nPrevious departure: 3:40 PM\nNew departure date: February 7, 2027\nNew departure: 11:30 PM\nNew arrival date: 8 February 2027\nNew arrival: 1:10 a.m.\nNew flight: Q7 202\nBag drop closes: 10:45 PM",
+    "offer": "Would you like to accept this offer?",
+    "uncertain": "Your change has not yet been confirmed."
+  }
+}

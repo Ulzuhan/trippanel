@@ -213,7 +213,9 @@ def automatic_match(mail, booking, patch):
     previous = booking.get("depart")
     locator = booking.get("private", {}).get("locator")
     if (
-        not previous
+        "depart" not in patch
+        or patch.keys() - {"depart", "flightNumber", "bagDropCloses"}
+        or not previous
         or not locator
         or mail["forwarded"]
         or not mail["complete"]
@@ -313,6 +315,15 @@ def record_change(db, trip, id, row, kind, subject, body, source, received, patc
     )
 
 
+def mail_change(db, trip, sha, booking):
+    original = "mail-" + hashlib.sha256((sha + "|" + booking).encode()).hexdigest()
+    row = db.execute("SELECT id,kind,status FROM changes WHERE trip=? AND id IN (?,?) ORDER BY id DESC LIMIT 1",
+                     (trip, original, original + "-revised")).fetchone()
+    if not row:
+        return original, None
+    return row["id"], "applied" if row["status"] == "applied" else row["kind"]
+
+
 def receive(db, trip, member, raw, verified_sender=""):
     writer(member)
     mail = parse(raw)
@@ -365,29 +376,23 @@ def receive(db, trip, member, raw, verified_sender=""):
         exact = {bid for bid, source in original.items() if source in matching_documents}
     candidates = reconciliation.identify_leg(all_rows, {r["id"] for r in found} | exact, mail["body"])
     booking_id = change_id = None
-    state = "review" if len(candidates) <= 1 and not conflict_id else "ambiguous"
+    unidentified = "review" if mail["complete"] and not conflict_id else "ambiguous"
+    state = unidentified if len(candidates) <= 1 else "ambiguous"
     if candidates and not candidates <= accessible:
         # A personal inbox must not disclose another member's reservations or their existence.
         candidates.clear()
-        state = "review"
+        state = unidentified
     if len(candidates) == 1:
         booking_id = candidates.pop()
         row = store.booking_row(db, trip, booking_id)
         booking = json.loads(row["data"])
-        kind, patch = reconciliation.classify(
-            booking, mail["subject"], mail["body"], booking_id in exact
+        kind, patch = store.classify_notice(
+            db, trip, booking, mail["subject"], mail["body"], booking_id in exact
         )
         if conflict_id or not mail["complete"]:
             kind, patch = "conflict", {}
-        change_id = (
-            "mail-" + hashlib.sha256((sha + "|" + booking_id).encode()).hexdigest()
-        )
-        previous = db.execute(
-            "SELECT kind,status FROM changes WHERE trip=? AND id=?", (trip, change_id)
-        ).fetchone()
-        if previous:
-            state = "applied" if previous["status"] == "applied" else previous["kind"]
-        else:
+        change_id, state = mail_change(db, trip, sha, booking_id)
+        if state is None:
             state = kind
             source = (mail["sender"] or "Remitente desconocido") + (
                 " · verificado" if verified else " · sin verificar"
@@ -486,28 +491,18 @@ def link(db, trip, member, mail, booking_id):
     booking = json.loads(row["data"])
     if not store.can_read(booking, member["id"]):
         raise store.Problem(404, "Reserva no disponible.")
-    kind, patch = reconciliation.classify(booking, mail["subject"], mail["body"])
+    kind, patch = store.classify_notice(db, trip, booking, mail["subject"], mail["body"])
     # Ambiguous evidence stays open for a reviewer to propose the right correction explicitly.
     if mail["state"] == "ambiguous":
         kind, patch = "conflict", {}
-    change_id = (
-        "mail-" + hashlib.sha256((mail["sha"] + "|" + booking_id).encode()).hexdigest()
-    )
-    record_change(
-        db,
-        trip,
-        change_id,
-        row,
-        kind,
-        mail["subject"] or "Correo recibido",
-        mail["body"],
-        mail["sender"] or "Remitente desconocido",
-        mail["received"],
-        patch,
-    )
+    change_id, state = mail_change(db, trip, mail["sha"], booking_id)
+    if state is None:
+        state = kind
+        record_change(db, trip, change_id, row, kind, mail["subject"] or "Correo recibido", mail["body"],
+                      mail["sender"] or "Remitente desconocido", mail["received"], patch)
     db.execute(
         "UPDATE mail_receipts SET booking=?,change_id=?,state=? WHERE id=?",
-        (booking_id, change_id, kind, mail["id"]),
+        (booking_id, change_id, state, mail["id"]),
     )
     return receipt_view(db, receipt(db, trip, member, mail["id"]))
 

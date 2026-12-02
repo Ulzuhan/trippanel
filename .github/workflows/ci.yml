@@ -74,6 +74,11 @@ jobs:
           mkdir "$RUNNER_TEMP/before-wallet"
           git archive 5dae2549aa4969ad6665a617a35d6a1cf872c420 | tar -x -C "$RUNNER_TEMP/before-wallet"
           /usr/bin/python3 tests/wallet_rollback.py --previous "$RUNNER_TEMP/before-wallet"
+      - name: Revisar una propuesta de correo creada con la versión anterior
+        run: |
+          mkdir "$RUNNER_TEMP/before-mail-dates"
+          git archive 9b80d6576fbb9a5d7679318a9b656c3c64b49882 | tar -x -C "$RUNNER_TEMP/before-mail-dates"
+          /usr/bin/python3 tests/mail_schedule_rollback.py --previous "$RUNNER_TEMP/before-mail-dates"
       - name: Comprobar los scripts de la interfaz y el mapa sin conexión
         run: |
           for script in web/*.js; do node --check "$script"; done
