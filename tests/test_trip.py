@@ -19,6 +19,7 @@ from unittest.mock import patch
 
 import server
 import store
+import document_work
 
 
 class Browser:
@@ -385,6 +386,46 @@ class TripPanel(unittest.TestCase):
             path, {"file": base64.b64encode(b"%PDF-not a readable file").decode()}, 422
         )
         self.assertEqual(len(self.alex.get(self.path)["bookings"]), 5)
+
+    def test_pdf_and_capture_share_a_bounded_queue_and_release_it_on_failure(self):
+        active = threading.Event()
+        queued = threading.Event()
+        release = threading.Event()
+        lock = threading.Lock()
+
+        class ObservedWorker:
+            def __enter__(self):
+                if lock.locked():
+                    queued.set()
+                lock.acquire()
+
+            def __exit__(self, *_):
+                lock.release()
+
+        def broken_ocr(*_):
+            active.set()
+            if not release.wait(timeout=5):
+                raise AssertionError("El ensayo no liberó el OCR")
+            raise store.Problem(422, "No se pudo leer la captura.")
+
+        payload = {"file": base64.b64encode((store.FIXTURES / "billete-ferry.pdf").read_bytes()).decode()}
+        with patch.object(document_work, "_worker", ObservedWorker()), patch("capture.run", side_effect=broken_ocr):
+            with ThreadPoolExecutor(2) as users:
+                failed = users.submit(self.alex.post, self.path + "/imports", payload, 422)
+                try:
+                    self.assertTrue(active.wait(3))
+                    printed = users.submit(self.alex.get, self.path + "/itinerary.pdf")
+                    self.assertTrue(queued.wait(3))
+                    self.alex.get(self.path + "/itinerary.pdf", 503)
+                    self.alex.post(self.path + "/imports", payload, 429)
+                    self.assertEqual(self.alex.get("/healthz"), {"status": "ok"})
+                    self.assertEqual(self.alex.get(self.path)["imports"], [])
+                finally:
+                    release.set()
+                failed.result()
+                self.assertTrue(printed.result().startswith(b"%PDF-"))
+        retried = self.alex.post(self.path + "/imports", payload)
+        self.assertEqual(retried["fields"]["depart"], "09:50")
 
     def test_assistants_read_contribute_review_and_revoke(self):
         sam = self.invite("sam")

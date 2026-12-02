@@ -128,7 +128,9 @@ El proceso web gestiona la cola de SQLite y comprueba los envíos cada 30 segund
 
 La extracción se ejecuta en el equipo que aloja TripPanel. Instala Poppler y Tesseract con `brew install poppler tesseract` en macOS o `sudo apt install poppler-utils tesseract-ocr tesseract-ocr-eng` en Debian y Ubuntu. El formulario manual también funciona sin estas herramientas. Para usar español e inglés en el OCR, instala los datos de idioma correspondientes y configura `TRIPPANEL_OCR_LANG=spa+eng`.
 
-Se procesan archivos de hasta 4 MiB, capturas PNG/JPEG de hasta 24 megapíxeles y las primeras cuatro páginas de cada PDF. Las páginas con texto se leen directamente y las páginas escaneadas pasan por OCR. El borrador es privado para quien lo subió. Durante 24 horas se puede recuperar desde **Cambios → Importaciones por revisar** o volviendo a subir el archivo original. También se puede descartar. Tras confirmar, repetir la carga del mismo archivo en el mismo viaje y con la misma persona abre la reserva existente.
+Se procesan archivos de hasta 4 MiB, capturas PNG/JPEG de hasta 24 megapíxeles y las primeras cuatro páginas de cada PDF. Las páginas con texto se leen directamente y las páginas escaneadas pasan por OCR. Para una captura de más de 6 megapíxeles se prepara una copia temporal reducida y se conserva el original a su resolución completa. En la instalación directa con Python, instala Pillow en el entorno del servidor para leer esas capturas. La imagen del servicio ya lo incluye.
+
+El borrador es privado para quien lo subió. Durante 24 horas se puede recuperar desde **Cambios → Importaciones por revisar** o volviendo a subir el archivo original. También se puede descartar. Tras confirmar, repetir la carga del mismo archivo en el mismo viaje y con la misma persona abre la reserva existente. La lectura de adjuntos y la impresión de itinerarios comparten un turno por proceso. Una segunda petición puede esperar. Si el turno y la espera están ocupados, la interfaz avisa de que puedes reintentar.
 
 ## Recibir reservas por correo
 

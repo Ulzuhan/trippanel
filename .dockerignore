@@ -2,6 +2,7 @@
 !Dockerfile
 !server.py
 !itinerary.py
+!document_work.py
 !identity.py
 !notifications.py
 !store.py

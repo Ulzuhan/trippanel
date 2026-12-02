@@ -525,6 +525,8 @@ def draft(db, row, index):
     file = selected_file(db, row, index)
     text = row["subject"] + "\n" + row["body"]
     if file:
+        # The draft uses the authorized copy already in memory. OCR may have to wait.
+        db.commit()
         text += "\n\n" + capture.extract(file["ext"], file["content"])
     return {
         "id": row["id"],

@@ -5,15 +5,13 @@ from html import escape
 from itertools import groupby
 from pathlib import Path
 import subprocess
-from threading import BoundedSemaphore, Lock
 from zoneinfo import ZoneInfo
 
 import store
+from document_work import document_slot
 
 
 STYLES = Path(__file__).with_name("web") / "itinerary-print.css"
-PDF_SLOTS = BoundedSemaphore(2)
-PDF_RENDERER = Lock()
 KINDS = {"flight": "Vuelo", "ferry": "Ferry", "transfer": "Traslado", "stay": "Alojamiento"}
 
 
@@ -77,12 +75,8 @@ def print_html(view, scope, show_private, connections):
 
 
 def render_pdf(document):
-    if not PDF_SLOTS.acquire(blocking=False):
-        raise store.Problem(503, "Se están preparando otros itinerarios. Vuelve a intentarlo en un momento.")
     try:
-        # All traveler data is escaped text; the template and CSS use no external resources.
-        # One request can wait while the other subsets fonts within the host's 384 MiB.
-        with PDF_RENDERER:
+        with document_slot(503):
             result = subprocess.run(
                 ["weasyprint", "--encoding", "utf-8", "-", "-"], input=document.encode(),
                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True, timeout=90,
@@ -92,5 +86,3 @@ def render_pdf(document):
         raise store.Problem(503, "Instala WeasyPrint en el servidor para descargar el PDF.") from exc
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
         raise store.Problem(503, "No se pudo generar el PDF. Puedes descargar la copia HTML.") from exc
-    finally:
-        PDF_SLOTS.release()

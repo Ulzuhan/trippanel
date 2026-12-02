@@ -46,7 +46,7 @@ def session(base):
     return headers["Set-Cookie"].split(";")[0]
 
 
-def concurrent_itineraries(base, cookie):
+def printable_trip(base, cookie):
     result = request(base, "/api/trips", cookie=cookie, data={
         "title": "Treinta días en Japón", "date": "2027-02-01", "timezone": "Asia/Tokyo", "name": "Ana",
     })[1]
@@ -58,6 +58,11 @@ def concurrent_itineraries(base, cookie):
             "kind": "stay", "date": day.isoformat(), "checkIn": "16:00",
             "location": f"東京 · 第{n + 1}日", "travelers": [member], "note": "Llegada 到着 " * 70,
         })
+    return trip
+
+
+def concurrent_itineraries(base, cookie):
+    trip = printable_trip(base, cookie)
     ready = Barrier(2)
 
     def download():
@@ -67,6 +72,28 @@ def concurrent_itineraries(base, cookie):
     with ThreadPoolExecutor(2) as workers:
         downloads = [workers.submit(download) for _ in range(2)]
         return [job.result() for job in downloads]
+
+
+def mixed_documents(base, cookie, screenshot):
+    trip = printable_trip(base, cookie)
+    ready = Barrier(2)
+
+    def print_trip():
+        ready.wait(timeout=5)
+        return request(base, trip + "/itinerary.pdf?scope=mine&private=1", cookie=cookie, timeout=185)[1]
+
+    def import_ticket():
+        data = {"file": base64.b64encode(screenshot).decode()}
+        ready.wait(timeout=5)
+        return request(base, trip + "/imports", cookie=cookie, data=data, timeout=185)[1]
+
+    with ThreadPoolExecutor(2) as workers:
+        pdf, imported = workers.submit(print_trip), workers.submit(import_ticket)
+        document, draft = pdf.result(), imported.result()
+    assert document.startswith(b"%PDF-")
+    assert (draft["fields"]["kind"], draft["fields"]["depart"]) == ("ferry", "09:50"), draft["fields"]
+    assert request(base, trip + "/imports/" + draft["id"] + "/document", cookie=cookie)[1] == screenshot
+    return document
 
 
 def check(args):
@@ -135,6 +162,7 @@ def check(args):
             "--security-opt=no-new-privileges",
             "--pids-limit=120",
             "--memory=384m",
+            "--memory-swap=384m",
             "--tmpfs",
             "/tmp:rw,nosuid,nodev,noexec,size=96m",
             "-v",
@@ -326,6 +354,18 @@ def check(args):
             assert itinerary_text.count("\f") > 1
         peak = cli("exec", name, "sh", "-c", "if test -r /sys/fs/cgroup/memory.peak; then cat /sys/fs/cgroup/memory.peak; fi")
         print(f"{args.arch} · dos itinerarios internacionales simultáneos", f"· pico {peak} bytes" if peak else "")
+        screenshot = subprocess.check_output([
+            *engine, "run", "--rm", "--pull=never", "--network=none", "--read-only", "--entrypoint", "pdftoppm",
+            args.candidate, "-singlefile", "-scale-to-x", "6000", "-scale-to-y", "4000",
+            "-png", "/app/fixtures/billete-ferry.pdf",
+        ])
+        printed = mixed_documents(base, alex, screenshot)
+        assert "第30日" in pdf_text(printed)
+        events = cli("exec", name, "cat", "/sys/fs/cgroup/memory.events")
+        assert dict(line.split() for line in events.splitlines())["oom_kill"] == "0", events
+        assert cli("exec", name, "cat", "/sys/fs/cgroup/memory.swap.max") == "0"
+        print(f"{args.arch} · OCR de 24 MP y PDF · pico del ensayo",
+              cli("exec", name, "cat", "/sys/fs/cgroup/memory.peak"), "bytes · cero muertes OOM")
         headers, raw = request(base, path + "/export.zip?doc=flight-a&map=1", cookie=alex)
         assert headers.get_content_type() == "application/zip"
         with zipfile.ZipFile(io.BytesIO(raw)) as export:
