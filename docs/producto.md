@@ -1,4 +1,4 @@
-# Ficha de producto
+# Ficha de producto de TripPanel
 
 **Un solo itinerario para el grupo, aunque cada persona reserve por su cuenta.** Vuelos, ferries, alojamientos y traslados, con horarios, direcciones, localizadores y billetes donde hacen falta. Es una propuesta de producto, no un servicio publicado.
 
@@ -23,7 +23,7 @@
 
 # Cómo encaja en KaiCorp Labs
 
-En la web tendría una tarjeta junto a TabUp y DocDrop: **Viajes compartidos · Todas las reservas del grupo, un solo plan.** Dos entradas: **Ver viaje de ejemplo** sin cuenta y **Crear un viaje** en la versión alojada. También se podría instalar en tu propio servidor. La IA es una entrada más, no un requisito. Solo se comparte lo que cada viajero autoriza; localizadores y billetes no salen en enlaces de lectura, avisos ni calendarios.
+En la web tendría una tarjeta junto a TabUp y DocDrop: **TripPanel · Todas las reservas del grupo, un solo plan.** Dos entradas: **Ver viaje de ejemplo** sin cuenta y **Crear un viaje** en la versión alojada. También se podría instalar en tu propio servidor. La IA es una entrada más, no un requisito. Solo se comparte lo que cada viajero autoriza; localizadores y billetes no salen en enlaces de lectura, avisos ni calendarios.
 
 | Momento | Qué incluiría |
 | --- | --- |

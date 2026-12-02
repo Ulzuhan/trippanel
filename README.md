@@ -1,10 +1,10 @@
-# Viajes compartidos · KaiCorp Labs
+# TripPanel · KaiCorp Labs
 
 **Cada persona reserva por su cuenta. Todo el grupo consulta el mismo plan.**
 
 Propuesta de una herramienta para reunir vuelos, ferries, estancias y traslados en una agenda visual. Se puede aportar una reserva a mano, desde un documento o con un asistente compatible. El producto distingue una oferta de un cambio confirmado y muestra a quién afecta.
 
-**Estado:** concepto y documentación; todavía no hay una aplicación funcional. `kaicorp-travel` es el nombre técnico provisional.
+**Estado:** concepto y documentación; todavía no hay una aplicación funcional.
 
 | Vista | Para qué sirve |
 | --- | --- |

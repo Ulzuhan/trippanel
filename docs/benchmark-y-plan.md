@@ -1,4 +1,4 @@
-# Benchmark y plan de implementación
+# Benchmark y plan de implementación de TripPanel
 
 El objetivo es cubrir las tareas que hoy reparten TripWaffle, Tripsy, TripIt y Wanderlog sin hacer que todas compitan por la portada. La propuesta: **una agenda compartida para planificar, y un modo de viaje para saber qué toca ahora**. Ambos se apoyan en un registro que diferencia una idea, una reserva confirmada, una propuesta de cambio y el estado operativo en directo.
 
@@ -64,7 +64,7 @@ HOY · Hora local de Cebú                 Última sync 10:12
 
 - **Web y MCP usan las mismas reglas.** OAuth o credencial por persona y permiso por viaje; scopes separados para lectura, aportaciones y cambios; sin acceso al buzón desde el servidor por defecto. La herramienta propone, conserva la atribución y devuelve el resultado verificable. Para aplicar automáticamente una reprogramación debe coincidir la reserva, ser inequívoco el carácter confirmado y estar autorizada la regla. El contenido de los correos y PDFs es evidencia, no instrucciones; nunca se acepta una oferta ni se compra/cancela a través del producto.
 
-- **Resiliencia y privacidad:** avisos repetibles sin duplicados, eventos ICS con identidad estable y reintentos; distinguir «guardado en TripBoard» de «ya lo actualizó tu calendario». La asistencia no es necesaria para abrir un billete. El núcleo funciona sin servicios comerciales; los mapas, OCR/IA, correo y datos aéreos son adaptadores con estado y cobertura visibles. No copiar credenciales de correo ni documentos personales al asistente por defecto.
+- **Resiliencia y privacidad:** avisos repetibles sin duplicados, eventos ICS con identidad estable y reintentos; distinguir «guardado en TripPanel» de «ya lo actualizó tu calendario». La asistencia no es necesaria para abrir un billete. El núcleo funciona sin servicios comerciales; los mapas, OCR/IA, correo y datos aéreos son adaptadores con estado y cobertura visibles. No copiar credenciales de correo ni documentos personales al asistente por defecto.
 
 - **La promesa abierta es comprobable:** demo pública ficticia, instalador reproducible ARM64/AMD64, esquema y exportación documentados, migraciones y prueba de restauración. Si se reutiliza TREK, revisar primero si el diseño y su licencia [AGPL-3.0](https://github.com/liketrek/TREK/blob/main/LICENSE) encajan. También cabe un proyecto independiente usando solo una pieza de importación o contribuyendo el flujo al original.
 
