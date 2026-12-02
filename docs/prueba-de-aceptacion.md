@@ -51,6 +51,10 @@ Para comprobar la extracción, abre un viaje vacío, añade a las personas de pr
 
 Para comprobar el canal de asistente con dos personas, crea una credencial de aportación para Alex y otra de lectura y revisión para Sam desde sus respectivas sesiones. Comprueba que Alex puede aportar un vuelo que incluye a Sam y un cambio de hora, y que Sam puede revisarlo y aprobarlo. Repite la aportación con el mismo `requestId` y verifica que la reserva y el aviso siguen siendo únicos. La prueba `tests/mcp_client_smoke.py` recorre ese flujo con dos clientes del SDK oficial y una base temporal. El aviso comprobado en esta versión es el que se guarda dentro de la aplicación. Conserva para cada versión la agenda antes y después, los dos eventos ICS y los contadores de historial y avisos.
 
+## Migración desde un calendario o un CSV
+
+Para probar una migración, carga el CSV de ejemplo de la guía, revisa el horario y asigna el ferry a Alex. Vuelve a cargarlo y comprueba que abre la misma reserva. Si cambias la hora conservando el identificador, el recibo debe indicar que la fuente cambió y la agenda debe mantener la hora confirmada. Con un calendario en UTC, comprueba la fecha local en Filipinas después de cruzar medianoche. Reabre el borrador desde **Cambios** y comprueba que un lector ajeno a la reserva carece de acceso a la fuente. [Guía de importación](../README.md#importar-un-calendario-ics-o-un-csv) · [Prueba móvil](../tests/migration_browser.cjs)
+
 ## Confirmación pegada y enlace del proveedor
 
 Desde **Añadir reserva → Pegar texto o enlace**, pega una confirmación de ferry con origen Bohol, destino Leyte, salida a las 10:35 y un enlace ficticio en una línea separada. Cierra el borrador y recupéralo desde **Cambios**. Corrige el destino a Leyte Sur, marca a Alex y confirma. En el detalle debe aparecer el destino corregido y **Ver aportación original** debe conservar el texto de Leyte. Una segunda prueba con solo un enlace debe abrir la revisión con tipo y fecha vacíos. El navegador solo contacta al proveedor si la persona abre el enlace. [Recorrido móvil](../tests/paste_browser.cjs)

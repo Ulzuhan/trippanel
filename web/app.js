@@ -13,6 +13,8 @@ const sources = {
   assistant: "Asistente",
   pdf: "PDF",
   paste: "Texto o enlace",
+  ics: "Calendario ICS",
+  csv: "Archivo CSV",
   image: "Captura",
   manual: "Formulario",
   email: "Correo",
@@ -390,8 +392,8 @@ function changes() {
     const received = new Date(d.created * 1000).toLocaleString("es", {
       timeZone: trip.timezone,
     });
-    const pasted = d.ext === "paste";
-    return `<div class="row"><span>${pasted ? sources.paste : esc(d.ext.toUpperCase())} · ${
+    const pasted = ["paste", "csv", "ics"].includes(d.ext);
+    return `<div class="row"><span>${esc(d.label || sources[d.ext] || d.ext.toUpperCase())} · ${
       esc(received)
     }</span>${button(pasted ? "review-paste" : "review-import", "Revisar", "", d.id)}</div>`;
   }).join("");
@@ -535,7 +537,7 @@ function detail(id) {
       b.kind === "flight" && b.private && me().role === "reviewer"
         ? button("mail-rule", "Regla de correo", "", id)
         : ""
-    }</div>${b.source === "paste" && b.private ? button("pasted-source", "Ver aportación original", "", id) : ""}${history.length ? '<section class="tall"><h3>Historial de esta reserva</h3>' +
+    }</div>${["paste", "csv", "ics"].includes(b.source) && b.private ? button("pasted-source", "Ver aportación original", "", id) : ""}${history.length ? '<section class="tall"><h3>Historial de esta reserva</h3>' +
       history.map(change => changeCard(change, false)).join("") + "</section>" : ""}`,
   );
 }
@@ -602,7 +604,7 @@ function addBooking(draft = null, defaults = {}) {
       pasted ? "Aportación original" : mail ? "Fuente del correo" : "Fuente del documento"
     }</h3>
     <p>Revisa los campos y selecciona a los viajeros que podrán consultar los datos privados.</p>
-    ${pasted && !draft.text ? "" : `<details open><summary>${pasted ? "Texto pegado" : "Texto extraído"}</summary><pre>${
+    ${pasted && !draft.text ? "" : `<details open><summary>${draft.format === "csv" || draft.format === "ics" ? sources[draft.format] : pasted ? "Texto pegado" : "Texto extraído"}</summary><pre>${
       esc(
         draft.text ||
           "No se ha reconocido texto. Puedes completar los campos a mano.",
@@ -615,7 +617,8 @@ function addBooking(draft = null, defaults = {}) {
         : ""
     }</section>`
     : '<div class="actions">' + button("paste", "Pegar texto o enlace") +
-      button("upload", "Importar PDF o captura") + button("assistant", "Conectar por MCP") + "</div>";
+      button("upload", "Importar PDF o captura") + button("migration", "Importar ICS o CSV") +
+      button("assistant", "Conectar por MCP") + "</div>";
   modal(
     draft ? "Revisar importación" : "Añadir reserva",
     evidence + form(
@@ -679,6 +682,16 @@ function addBooking(draft = null, defaults = {}) {
     if (input) input.value = value;
   }
   if (draft) {
+    formElement.addEventListener("change", (event) => {
+      if (event.target.name !== "kind") return;
+      // The type can be supplied during review. Keep times and places from the file.
+      const section = formElement.querySelector("#kind-fields");
+      section.innerHTML = event.target.value ? bookingFields(event.target.value) : "";
+      for (const input of section.querySelectorAll("input")) {
+        if (fields[input.name]) input.value = fields[input.name];
+      }
+      updateBookingReview(formElement);
+    });
     updateBookingReview(formElement);
     formElement.addEventListener("input", () => updateBookingReview(formElement));
   }
@@ -1129,6 +1142,13 @@ async function runAction(action, id) {
     case "upload":
       uploadDialog();
       break;
+    case "migration":
+      modal("Importar ICS o CSV", form("migration",
+        '<label class="full">Calendario o tabla<input type="file" name="file" accept=".ics,.csv" required></label>' +
+        '<p class="muted full">Hasta 200 entradas y 512 KiB en UTF-8. Cada reserva se revisa antes de incorporarla al viaje.</p>' +
+        '<details class="full"><summary>Formato CSV</summary><p>Usa comas o punto y coma, fechas AAAA-MM-DD y horas HH:MM.</p><pre>id,tipo,fecha,origen,destino,salida\nferry-1,ferry,2027-02-09,Bohol,Leyte,10:35</pre></details>',
+        "Preparar importación"));
+      break;
     case "paste":
       modal("Pegar texto o enlace", form("paste",
         '<label class="full">Texto de la reserva<textarea name="text" maxlength="24000" rows="6"></textarea></label>' +
@@ -1374,6 +1394,29 @@ async function submitForm(formElement) {
     case "trip":
       await loadTrip((await api("/api/trips", data)).id);
       break;
+    case "migration": {
+      const file = data.file;
+      if (!file?.size || file.size > 512 * 1024) throw new Error("Elige un archivo de hasta 512 KiB.");
+      let text;
+      try {
+        text = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
+      } catch {
+        throw new Error("Guarda el archivo con codificación UTF-8.");
+      }
+      const format = file.name.split(".").at(-1).toLowerCase();
+      const receipt = await api(route("/migrations"), { format, text });
+      if (!formElement.isConnected || !dialog.open) return;
+      tab = "Cambios";
+      await refresh();
+      const states = { new: "Borrador preparado", pending: "Ya pendiente", existing: "Ya en el viaje",
+        saved: "Ya guardada", changed: "La fuente ha cambiado. Se conserva la aportación anterior." };
+      modal("Resultado de la importación", '<ul>' + receipt.entries.map(row => {
+        const action = row.booking ? button("detail", "Ver reserva", "", row.booking)
+          : row.id ? button("review-paste", "Revisar", "", row.id) : "";
+        return `<li><strong>${esc(row.label)}</strong><p>${esc(row.error || states[row.state])}</p>${action}</li>`;
+      }).join("") + "</ul>");
+      return;
+    }
     case "paste":
     case "upload": {
       const draft = formElement.dataset.form === "paste"
@@ -1478,7 +1521,7 @@ document.addEventListener("change", async (event) => {
     resetMap();
     render();
   }
-  if (el.name === "kind") {
+  if (el.name === "kind" && !el.form?.querySelector("[data-missing-fields]")) {
     document.querySelector("#kind-fields").innerHTML = el.value
       ? bookingFields(el.value)
       : "";

@@ -95,6 +95,9 @@ def initialize(db):
             UNIQUE(trip,member,sha), UNIQUE(trip,booking), FOREIGN KEY(trip,member) REFERENCES members,
             FOREIGN KEY(trip,booking) REFERENCES bookings);
         CREATE INDEX IF NOT EXISTS pending_pastes_by_date ON pasted_sources(created) WHERE booking IS NULL;
+        CREATE TABLE IF NOT EXISTS migration_fields (
+            source TEXT PRIMARY KEY REFERENCES pasted_sources(id) ON DELETE CASCADE,
+            format TEXT NOT NULL, label TEXT NOT NULL, fields TEXT NOT NULL, fingerprint TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS assistant_keys (
             id TEXT PRIMARY KEY, trip TEXT, member TEXT, label TEXT NOT NULL, secret TEXT NOT NULL UNIQUE,
             scopes TEXT NOT NULL, expires INTEGER NOT NULL, FOREIGN KEY(trip,member) REFERENCES members);
@@ -657,9 +660,10 @@ def trip_view(db, trip, member=None, *, include_travelers=False):
         [
             dict(r)
             for r in db.execute(
-                """SELECT id,ext,created FROM (
-                       SELECT id,ext,created,rowid AS seq FROM imports WHERE trip=? AND member=? AND booking IS NULL
-                       UNION ALL SELECT id,'paste',created,rowid FROM pasted_sources WHERE trip=? AND member=? AND booking IS NULL
+                """SELECT id,ext,created,label FROM (
+                       SELECT id,ext,created,rowid AS seq,NULL AS label FROM imports WHERE trip=? AND member=? AND booking IS NULL
+                       UNION ALL SELECT p.id,coalesce(m.format,'paste'),p.created,p.rowid,m.label FROM pasted_sources p
+                       LEFT JOIN migration_fields m ON m.source=p.id WHERE p.trip=? AND p.member=? AND p.booking IS NULL
                    ) WHERE created >= unixepoch()-86400 ORDER BY created DESC,seq DESC,id""",
                 (trip, member["id"], trip, member["id"]),
             )

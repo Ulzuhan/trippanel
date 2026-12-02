@@ -27,6 +27,7 @@ import checklist
 import costs
 import identity
 import inbound
+import migration
 import notifications
 import planning
 import routing
@@ -627,6 +628,8 @@ class Handler(BaseHTTPRequestHandler):
             return notifications.settings(db, trip, member, cfg, smtp)
         if action == ["pastes"] and write:
             return capture.paste(db, trip, member, data)
+        if action == ["migrations"] and write:
+            return migration.review_file(db, trip, member, data)
         if len(action) in (2, 3) and action[0] == "pastes":
             row = capture.pasted_draft(db, trip, member, action[1])
             if len(action) == 2 and not write:

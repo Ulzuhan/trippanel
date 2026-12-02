@@ -293,6 +293,88 @@ class TripPanel(unittest.TestCase):
         change = self.alex.get(self.path)["changes"][0]
         self.assertEqual(change["patch"], {"depart": "12:00", "bagDropCloses": "11:15"})
 
+    def test_csv_migration_receipt_confirmation_and_reimport(self):
+        route = self.path + "/migrations"
+        sam, noa = self.invite("sam"), self.invite("noa")
+        csv = ('\ufeffid;tipo;fecha;origen;destino;salida;localizador;nota\r\n'
+               'F1;ferry;2027-02-07;Bohol;Leyte;10:35;PRIVADO-CSV;"Piso 1; puerta 2"\r\n'
+               'F2;ferry;2027-02-08;Leyte;Cebú;12:20;;segunda\r\n'
+               'incompleta;ferry\r\n')
+        data = {"format": "csv", "text": csv}
+        noa.post(route, data, 403)
+        rows = sam.post(route, data)["entries"]
+        self.assertEqual([r.get("state") for r in rows], ["new", "new", None])
+        self.assertIn("columnas", rows[2]["error"])
+        self.assertEqual(len(sam.get(self.path)["imports"]), 2)
+        first = self.path + "/pastes/" + rows[0]["id"]
+        self.alex.get(first, 404)
+        draft = sam.get(first)
+        self.assertEqual((draft["format"], draft["fields"]["note"]), ("csv", "Piso 1; puerta 2"))
+        corrected = {**draft["fields"], "to": "Leyte Sur", "travelers": ["alex"]}
+        with ThreadPoolExecutor(2) as workers:
+            ids = list(workers.map(lambda _: sam.post(first + "/confirm", corrected)["id"], range(2)))
+        self.assertEqual(ids[0], ids[1])
+        evidence = self.path + "/bookings/" + ids[0] + "/source"
+        self.assertIn("PRIVADO-CSV", self.alex.get(evidence)["text"])
+        noa.get(evidence, 404)
+        self.assertNotIn("PRIVADO-CSV", json.dumps(noa.get(self.path)))
+        new = sam.post(route, data)["entries"]
+        self.assertEqual([(r["state"], r["id"]) for r in new[:2]],
+                         [("saved", rows[0]["id"]), ("pending", rows[1]["id"])])
+        changed = sam.post(route, {**data, "text": csv.replace("10:35", "11:20")})["entries"][0]
+        self.assertEqual((changed["state"], changed["booking"]), ("changed", ids[0]))
+        booking = next(b for b in sam.get(self.path)["bookings"] if b["id"] == ids[0])
+        self.assertEqual((booking["source"], booking["to"], booking["depart"]), ("csv", "Leyte Sur", "10:35"))
+        second = self.path + "/pastes/" + rows[1]["id"]
+        sam.post(second + "/discard")
+        self.assertEqual(sam.get(self.path)["imports"], [])
+        self.assertEqual(sam.post(route, data)["entries"][1]["state"], "new")
+        implicit = sam.post(route, {"format": "csv", "text": "tipo,fecha\nferry,2027-02-10"})["entries"][0]
+        reordered = sam.post(route, {"format": "csv", "text": "fecha,tipo\n2027-02-10,ferry"})["entries"][0]
+        self.assertEqual((reordered["state"], reordered["id"]), ("pending", implicit["id"]))
+
+    def test_calendar_migration_timezones_all_day_and_unsupported_events(self):
+        def cal(*events):
+            blocks = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Test//EN"]
+            for i, event in enumerate(events):
+                blocks.extend(["BEGIN:VEVENT", "UID:test-" + str(i), *event, "END:VEVENT"])
+            return "\r\n".join([*blocks, "END:VCALENDAR", ""])
+
+        route = self.path + "/migrations"
+        timed = ["SUMMARY:Ferry a Leyte", "DTSTART;TZID=Europe/Madrid:20270207T230000",
+                 "DTEND:20270208T000000Z", "DESCRIPTION:Origen: Bohol\\nDestino: Ley",
+                 " te", "URL:https://ferry.example.test/PRIVADO-ICS"]
+        all_day = ["SUMMARY:Hotel Balay", "DTSTART;VALUE=DATE:20270209", "DTEND;VALUE=DATE:20270212"]
+        rows = self.alex.post(route, {"format": "ics", "text": cal(
+            timed, all_day, [*timed, "RRULE:FREQ=DAILY"], [*timed, "STATUS:CANCELLED"],
+            ["DTSTART;TZID=Unknown/Place:20270207T120000"], ["DTSTART:20270208T103000"],
+        )})["entries"]
+        self.assertEqual([r.get("state") for r in rows], ["new", "new", None, None, None, "new"])
+        drafts = self.path + "/pastes/"
+        fields = self.alex.get(drafts + rows[0]["id"])["fields"]
+        self.assertEqual([fields[k] for k in ("kind", "date", "depart", "arrive", "from", "to")],
+                         ["ferry", "2027-02-08", "06:00", "08:00", "Bohol", "Leyte"])
+        self.assertEqual(self.alex.get(drafts + rows[5]["id"])["fields"]["depart"], "10:30")
+        stay = self.alex.get(drafts + rows[1]["id"])["fields"]
+        self.assertEqual(stay["checkOutDate"], "2027-02-12")
+        self.assertNotIn("checkIn", stay)
+        share = self.alex.post(self.path + "/share")["share"]
+        own = self.alex.get("/s/" + share + "/calendar.ics").decode()
+        receipt = self.alex.post(route, {"format": "ics", "text": own})["entries"]
+        self.assertTrue(receipt and all(row["state"] == "existing" for row in receipt))
+        self.alex.post(route, {"format": "ics", "text": cal(timed).replace("VERSION:2.0", "METHOD:CANCEL")}, 400)
+        self.alex.post(route, {"format": "ics", "text": cal(timed).replace("END:VEVENT", "")}, 400)
+        self.alex.post(route, {"format": "csv", "text": "tipo,fecha\n" + "ferry,2027-02-07\n" * 201}, 400)
+        self.alex.post(route, {"format": "csv", "text": "tipo,fecha\n" + "x" * 524288}, 400)
+        self.assertEqual(len(self.alex.get(self.path)["imports"]), 3)
+
+        spring = ["SUMMARY:Hotel", "DTSTART;TZID=Europe/Madrid:20270327T120000"]
+        summer_change = self.alex.post(route, {"format": "ics", "text": cal(
+            [*spring, "DURATION:P1D"], [*spring, "DURATION:PT24H"],
+        ).replace("UID:test-", "UID:dst-")})["entries"]
+        ends = [self.alex.get(drafts + row["id"])["fields"]["arrive"] for row in summer_change]
+        self.assertEqual(ends, ["18:00", "19:00"])
+
     def test_pasted_confirmation_remains_private_and_recovers_after_retry(self):
         sam, noa = self.invite("sam"), self.invite("noa")
         link = "https://reservas.example.test/ticket?key=PRIVADO-451"
