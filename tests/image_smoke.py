@@ -5,10 +5,13 @@ import base64
 import hashlib
 import io
 import json
+import mmap
 import re
 import secrets
+import shutil
 import subprocess
 import tarfile
+import tempfile
 import time
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
@@ -16,6 +19,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from threading import Barrier
 from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 
@@ -94,6 +98,36 @@ def mixed_documents(base, cookie, screenshot):
     assert (draft["fields"]["kind"], draft["fields"]["depart"]) == ("ferry", "09:50"), draft["fields"]
     assert request(base, trip + "/imports/" + draft["id"] + "/document", cookie=cookie)[1] == screenshot
     return document
+
+
+def offline_with_documents(base, cookie, ticket):
+    trip = "/api/trips/" + request(base, "/api/trips", cookie=cookie, data={
+        "title": "Viaje a Japón", "date": "2027-02-01", "timezone": "Asia/Tokyo", "name": "Ana",
+    })[1]["id"]
+    member = request(base, trip, cookie=cookie)[1]["me"]
+    ids, hashes = [], []
+    before_eof, marker, after_eof = ticket.rpartition(b"%%EOF")
+    assert marker
+    for day in range(1, 13):
+        original = before_eof + f"% Reserva {day}\n".encode() + b" " * (2 * 1024**2) + b"\n" + marker + after_eof
+        booking = request(base, trip + "/bookings", cookie=cookie, data={
+            "kind": "stay", "location": f"東京 · 第{day}日", "checkIn": "16:00",
+            "date": f"2027-02-{day:02d}", "travelers": [member], "pdf": base64.b64encode(original).decode(),
+        })[1]
+        ids.append(booking["id"])
+        hashes.append(hashlib.sha256(original).digest())
+
+    url = base + trip + "/offline?" + urlencode({"doc": ids + ids[:1]}, doseq=True)
+    with tempfile.TemporaryFile() as output, urlopen(Request(url, headers={"Cookie": cookie}), timeout=90) as response:
+        assert response.headers.get_content_type() == "text/html"
+        shutil.copyfileobj(response, output)
+        size = output.tell()
+        assert size == int(response.headers["Content-Length"])
+        output.flush()
+        with mmap.mmap(output.fileno(), 0, access=mmap.ACCESS_READ) as html:
+            files = re.finditer(rb'data:application/pdf;base64,([^"]+)"', html)
+            assert [hashlib.sha256(base64.b64decode(f[1], validate=True)).digest() for f in files] == hashes
+    return size
 
 
 def check(args):
@@ -375,6 +409,13 @@ def check(args):
             estimate = manifest["connections"][0]
             assert (estimate["gross"], estimate["minimum"], estimate["maximum"]) == (25, 20, 35)
         request(base, path + "/export.zip?doc=flight-a", cookie=noa, status=404)
+        base = start(candidate)
+        size = offline_with_documents(base, session(base), pdf)
+        events = cli("exec", name, "cat", "/sys/fs/cgroup/memory.events")
+        assert dict(line.split() for line in events.splitlines())["oom_kill"] == "0", events
+        proc = dict(line.split(":", 1) for line in cli("exec", name, "cat", "/proc/1/status").splitlines() if ":" in line)
+        print(f"{args.arch} · HTML con doce billetes · {size} bytes · pico RSS del servidor {proc['VmHWM'].strip()}"
+              f" · pico del contenedor {cli('exec', name, 'cat', '/sys/fs/cgroup/memory.peak')} bytes")
         mode = (
             "retorno a " + args.previous
             if args.previous
