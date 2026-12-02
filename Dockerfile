@@ -10,6 +10,7 @@ RUN apt-get update \
     && useradd --uid 1001 --gid 1001 --no-create-home --home-dir /data --shell /usr/sbin/nologin trippanel \
     && install -d -m 0700 -o 1001 -g 1001 /data
 WORKDIR /app
+COPY LICENSE ./
 COPY server.py identity.py notifications.py store.py planning.py checklist.py costs.py routing.py assistant_api.py capture.py inbound.py reconciliation.py recovery.py itinerary.py document_work.py ./
 COPY fixtures/ ./fixtures/
 COPY web/ ./web/
@@ -20,4 +21,5 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
     CMD ["python3","-c","import json, urllib.request as u; assert json.load(u.urlopen('http://127.0.0.1:8765/healthz', timeout=3))['status'] == 'ok'"]
 CMD ["python3", "server.py", "--listen", "0.0.0.0", "--port", "8765", "--db", "/data/trippanel.sqlite3"]
 LABEL org.opencontainers.image.title="TripPanel" \
+      org.opencontainers.image.licenses="MIT" \
       org.opencontainers.image.description="Itinerarios de grupo, billetes y revisión de cambios de reserva"

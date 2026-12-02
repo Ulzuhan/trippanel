@@ -2,7 +2,9 @@
 
 **Cada persona reserva por su cuenta. Todo el grupo consulta el mismo plan.**
 
-TripPanel es una aplicación propia para reunir reservas y revisar cambios de horario. Puedes ejecutarla en local o autoalojarla con inicio de sesión mediante Account. Guarda viajes, billetes, permisos e historial en SQLite. La interfaz web y el servidor se distribuyen juntos. La publicación del servicio en KaiCorp Labs está pendiente. La licencia sigue pendiente.
+TripPanel es una aplicación propia para reunir reservas y revisar cambios de horario. Puedes ejecutarla en local o autoalojarla con inicio de sesión mediante Account. Guarda viajes, billetes, permisos e historial en SQLite. La interfaz web y el servidor se distribuyen juntos. La publicación del servicio en KaiCorp Labs está pendiente.
+
+KaiCorp Labs distribuye el código propio de TripPanel bajo la licencia MIT. La imagen incluye su texto en `/app/LICENSE`. Leaflet conserva su propia licencia. [Licencia MIT de TripPanel](LICENSE) · [Licencia de Leaflet](web/vendor/leaflet/LICENSE)
 
 ## Arrancar
 
