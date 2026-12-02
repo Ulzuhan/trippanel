@@ -42,7 +42,7 @@ En modo alojado, una persona entra con su cuenta de KaiCorp Labs y necesita el g
 | Momento | Qué incluiría |
 | --- | --- |
 | **Primera versión usable** | Viajes por invitación, vuelos/ferries/estancias/traslados, formulario, PDF o captura con revisión, aportaciones desde asistentes compatibles vía MCP, bandeja de correo, historial de cambios, mapa por días, ideas y copia del viaje con el mapa y los billetes seleccionados. |
-| **Siguiente entrega** | Alta del relay de KaiCorp para avisos, alta del dominio de recepción de reservas, avisos push y alta del grafo de carreteras de Filipinas en el motor de KaiCorp. |
+| **Siguiente entrega** | Alta del relay de KaiCorp para avisos, dominio de recepción y avisos push. Para el Mac mini de 8 GB, el despliegue inicial ofrece el mapa de calles alojado y los traslados manuales. El motor propio de Filipinas queda sujeto al ensayo de capacidad con el resto de los servicios. |
 | **Paridad avanzada** | Seguimiento de puertas y retrasos con datos externos, más tipos de reserva, planificación de rutas y migradores. TabUp, cuando pueda recibir gastos vía MCP; no duplicar su reparto de gastos. |
 
 

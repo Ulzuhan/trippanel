@@ -42,8 +42,11 @@ osrm-customize -t 1 /data/lab.osrm"""
         run("run", "--rm", "-i", "--network=none", "-v", volume + ":/data",
             "--entrypoint", "sh", image, "-ec", prepare, input=(ROOT / "fixtures/routing-network.osm").read_bytes())
         run("run", "-d", "--name", name, "--read-only", "--cap-drop=ALL",
-            "--security-opt=no-new-privileges", "-p", "127.0.0.1::5000", "-v", volume + ":/data:ro",
-            image, "osrm-routed", "--algorithm", "mld", "-t", "1", "--verbosity", "WARNING", "/data/lab.osrm")
+            "--security-opt=no-new-privileges", "--cpus", "1", "--memory", "128m", "--memory-swap", "128m",
+            "-p", "127.0.0.1::5000", "-v", volume + ":/data:ro",
+            image, "osrm-routed", "/data/lab.osrm", "--algorithm", "mld", "--mmap=1", "-t", "1",
+            "--disable-feature-dataset", "ROUTE_STEPS", "--disable-feature-dataset", "ROUTE_GEOMETRY",
+            "--verbosity", "WARNING")
         stack.callback(run, "rm", "-f", name)
         endpoint = run("port", name, "5000/tcp", capture_output=True, text=True).stdout.strip()
         router = routing.Router("127.0.0.1", int(endpoint.rsplit(":", 1)[1]), False, "Red ficticia de prueba", False)

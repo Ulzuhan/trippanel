@@ -42,7 +42,8 @@ class Router:
 
     def driving(self, origin, destination):
         coords = ";".join(f"{p['lon']:.6f},{p['lat']:.6f}" for p in (origin, destination))
-        path = f"/route/v1/driving/{coords}?overview=false&steps=false&alternatives=false&radiuses=250;250"
+        path = (f"/route/v1/driving/{coords}?overview=false&steps=false&alternatives=false"
+                "&skip_waypoints=true&generate_hints=false&radiuses=250;250")
         connection = (http.client.HTTPSConnection if self.secure else http.client.HTTPConnection)(
             self.host, self.port, timeout=4
         )

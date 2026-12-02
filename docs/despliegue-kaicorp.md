@@ -272,9 +272,26 @@ El primer intento de extracción terminó durante la expansión de aristas con u
 
 En Cebú los puntos redondeados de la demo quedaban a 256 y 377 metros de una vía apta. La API devolvió 422 con su radio de 250 metros. En la sesión de Alex se corrigieron los dos puntos, se calculó el traslado y se guardó esa estimación. Con 25 minutos entre llegada y cierre, la aplicación devolvió **−8 minutos de margen**. Son tiempos de conducción calculados sobre esa edición del mapa. [Prueba a través de la API](../tests/philippines_routes.py)
 
+### Presupuesto de memoria del Mac mini
+
+El primer despliegue usa **solo TripPanel, con un límite de 384 MiB**. El navegador pide las calles al proveedor cuando se pulsa **Mostrar calles**. La agenda admite intervalos de traslado manuales. El perfil inicial deja las dos variables de OSRM vacías y la ficha CD v2 solo instala la aplicación. [Entorno inicial](../deploy/kaicorp-routing.env.example) · [Ficha de CD](../scripts/kaicorp_service.py)
+
+El Mac mini de 8 GB tiene 7.544 MiB de RAM utilizables. El 2 de diciembre de 2026 se consultaron los contadores del host por SSH en modo de lectura. La primera muestra dio 3.928 MiB disponibles y 1.224 MiB de swap ocupada. En otra ventana de 20 segundos hubo entre 3.996 y 4.040 MiB disponibles, PSI de memoria `avg60=0.00` y los contadores de entrada y salida de swap permanecieron estables. Son muestras puntuales con los servicios habituales. El vigilante de KaiCorp pide al menos 1.536 MiB disponibles y PSI `avg60 < 5`. El perfil original del motor (2,46 GiB medidos) más el límite de TripPanel habría dejado unos 1.021 MiB en la primera muestra si ambos consumos coincidieran. La preparación del grafo nacional, con su pico de 6,92 GiB, corresponde a otro equipo.
+
+**Motor opcional en disco.** En laboratorio se copió el mismo grafo nacional de 1,88 GiB a un volumen Linux nativo y se verificaron sus componentes con `graph.sha256`. Una VM ARM64 de 2 GiB se reinició antes de cada ensayo para vaciar su caché Linux. OSRM usó `--mmap=1`, un hilo y una CPU. Las consultas pidieron distancia y duración sin indicaciones, geometría, puntos devueltos ni pistas para repetir la consulta. El límite de memoria y el límite conjunto de memoria y swap tuvieron el mismo valor. Se verificó `memory.swap.max=0` dentro del contenedor.
+
+| Límite de OSRM | Pico del cgroup | p95 en dos ensayos | Peor respuesta de la serie con cuatro clientes | Swap y eventos OOM |
+| --- | ---: | ---: | ---: | --- |
+| 128 MiB | 128 MiB | 495 y 499 ms | 512 ms | 0 |
+| 256 MiB | 256 MiB | 1.360 y 1.374 ms | 1.439 ms | 0 |
+
+Cada ejecución consultó Manila, Dávao, Cebú y dos trayectos interurbanos de 258 y 143 km. Después repitió esas cinco rutas 120 veces con cuatro clientes, con los mismos minutos y metros en cada repetición. El viaje de Cebú conservó sus 33 minutos de conducción y su margen de −8 minutos. Ambos límites se alcanzaron al cargar páginas del grafo. En el perfil de 128 MiB quedaron unos 4–5 MiB de memoria anónima al final. La lectura bajo demanda traslada parte del coste al almacenamiento. La latencia en el SSD del Mac mini durante copias o carga de otras aplicaciones queda por medir. [Ensayo reproducible](../tests/routing_memory.py)
+
+Si se autoriza un piloto en el host, el candidato es **128 MiB para OSRM y 384 MiB para TripPanel**. Los 512 MiB son la suma de sus límites. Para el ensayo, observar `MemAvailable`, PSI, actividad de swap y latencia de ambos servicios durante arranque en frío, descargas PDF y copias. Conservar el suelo de 1.536 MiB de KaiCorp. Si el host pierde margen, detener el motor y vaciar las dos variables de OSRM al reiniciar TripPanel. El mapa de calles y las estimaciones ya guardadas siguen disponibles.
+
 ### Preparación del alta en KaiCorp
 
-1. Preparar el grafo en una máquina de construcción con espacio para el extracto, los archivos intermedios y la salida. En el ejemplo, `RUTA_PBF` es el archivo verificado de esta edición, `NUEVO_GRAFO` un directorio de salida que aún no existe e `IMAGEN_MOTOR` la referencia inmutable de la imagen ensayada en el almacén del constructor. Cada actualización usa un directorio distinto. [Preparación y medidas](../scripts/build_routing_graph.py)
+1. Para el piloto de rutas, preparar el grafo **fuera del Mac mini**, en una máquina de construcción con espacio para el extracto, los archivos intermedios y la salida. En el ejemplo, `RUTA_PBF` es el archivo verificado de esta edición, `NUEVO_GRAFO` un directorio de salida que aún no existe e `IMAGEN_MOTOR` la referencia inmutable de la imagen ensayada en el almacén del constructor. Cada actualización usa un directorio distinto. [Preparación y medidas](../scripts/build_routing_graph.py)
 
 ```sh
 python3 scripts/build_routing_graph.py --engine podman --image "$IMAGEN_MOTOR" \
@@ -283,5 +300,5 @@ python3 scripts/build_routing_graph.py --engine podman --image "$IMAGEN_MOTOR" \
 ```
 
 2. Transferir la salida al host junto con `build.json` y `graph.sha256`. Comparar el digest de la lista con el del constructor y ejecutar `sha256sum -c graph.sha256` desde la copia. El ensayo verificó los 26 componentes. La lista de esta construcción tuvo SHA-256 `606536dd9a72f1adb2b36f33579986f07dea6ffd9087e08511af9a2ef2ac25fc`. Conservar el grafo y la imagen anteriores hasta comprobar el relevo.
-3. Con el alta autorizada, incorporar el contenedor al lanzador de KaiCorp con la imagen verificada, nombre `kaicorp-trippanel-routing`, red privada, raíz y grafo de solo lectura. Ejecutar `osrm-routed --algorithm mld -t 2 --verbosity WARNING /data/region.osrm`. El puerto 5000 solo necesita ser accesible desde la red del servicio. Antes de promover, comprobar el margen de RAM con los demás servicios activos.
+3. Con el piloto autorizado, incorporar el contenedor al lanzador con la imagen verificada, nombre `kaicorp-trippanel-routing`, red privada, raíz y grafo de solo lectura. Usar las opciones de Podman `--cpus 1 --memory 128m --memory-swap 128m --pids-limit 64`. El comando del motor es `osrm-routed /data/region.osrm --algorithm mld --mmap=1 -t 1 --disable-feature-dataset ROUTE_STEPS --disable-feature-dataset ROUTE_GEOMETRY --verbosity WARNING`. El puerto 5000 solo necesita ser accesible desde la red del servicio. Aplicar la comprobación de memoria y latencia anterior antes de promover.
 4. Incorporar al entorno de TripPanel el origen privado y la edición del mapa. Probar las paradas corregidas con un viajero autorizado y comprobar el rechazo para el lector. Para repetir la aceptación en laboratorio, publicar el puerto del motor en loopback y ejecutar `python3 tests/philippines_routes.py --port "$PUERTO_LOCAL" --dataset "Filipinas · Geofabrik 2026-12-01"`. La aplicación y los datos del ensayo se crean de forma temporal. Quedan por fijar la frecuencia de actualización y el espacio disponible en el host. [Variables del servicio](../deploy/kaicorp-routing.env.example) · [Créditos de OpenStreetMap](https://www.openstreetmap.org/copyright)

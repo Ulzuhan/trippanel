@@ -19,6 +19,10 @@
 | Entregar `m04` | Se abre una discrepancia con la fuente y su hora de las 13:50. La agenda y el calendario conservan las 13:00 confirmadas para el grupo de Alex. La reserva de Luz permanece intacta. |
 | Guardar el viaje como Sam y desconectar el dispositivo | Tras cerrar y volver a abrir la aplicación sin red, Sam ve el horario confirmado, la última sincronización y el billete de ferry que seleccionó para descargar. |
 
+## Buscar un billete y revisar su historial
+
+Antes de aprobar el cambio, abre **Viaje → Confirmado → Reservas y billetes**. Alex encuentra dos reservas al buscar `cebu tpf204` y una al elegir Luz como viajera. La selección **Solo con billete disponible** deja vacía esta última vista. Tras aprobar `m03`, Alex puede localizar su reserva mediante `FICT-A7`, descargar el billete anterior y ver quién aprobó el nuevo horario. Noa puede encontrar el vuelo TPF202 de las 13:00 como miembro del grupo. El localizador, el historial privado y el original de Alex quedan fuera de sus resultados. [Ensayo de búsqueda y permisos en Chromium](../tests/directory_browser.cjs)
+
 ## Dos aprobaciones y un reintento
 
 En un viaje limpio, repite los pasos hasta recibir `m03`. Alex y Sam abren la misma propuesta pendiente y leen la misma versión. Con dos sesiones independientes, prepara ambas aprobaciones y envíalas juntas sin recargar ninguna sesión. Deja terminar el procesamiento de calendario y avisos. Después vuelve a entregar `m03` con el mismo identificador y espera de nuevo.

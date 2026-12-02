@@ -46,6 +46,8 @@ La imagen de rutas se publica como paquete opcional en el flujo de release. Para
 
 ## Agenda, mapa e ideas
 
+En **Viaje → Confirmado → Reservas y billetes**, busca por destino, viajero, proveedor, número de vuelo o localizador. Puedes combinar la búsqueda con un tipo de reserva, un viajero y **Solo con billete disponible**. La lista cubre todo el viaje. El navegador filtra la información autorizada y conserva la búsqueda al volver del detalle. Desde cada reserva puedes descargar el original permitido y consultar sus cambios. Si el horario ya cambió, el enlace identifica el billete anterior.
+
 En **Viaje** selecciona un día y alterna **Para mí** y **Todo el grupo**. Las llegadas nocturnas aparecen en el día de destino. En el móvil, **Mostrar mapa** abre las paradas del mismo filtro. Los puntos numerados indican lugares y las líneas unen los extremos conocidos de una reserva. Puedes centrar un punto y acercar la vista. Para situar una parada, abre **Ubicar** e introduce latitud y longitud. Las coordenadas precisas están limitadas a las personas con acceso a esa reserva.
 
 **Ideas → Nueva idea** guarda un lugar, un día y una nota. Las coordenadas son opcionales. La idea es privada hasta que su autor marca **Compartir con todo el grupo**. Los enlaces públicos, los calendarios y los avisos solo usan reservas confirmadas.
@@ -57,6 +59,8 @@ TRIPPANEL_STREET_TILES='https://tile.openstreetmap.org/{z}/{x}/{y}.png' python3 
 ```
 
 Abre **Viaje → Mostrar calles** (en móvil, abre primero **Mostrar mapa**). Al pulsar el botón, el navegador pide las imágenes de la zona visible y dibuja sobre ellas las paradas autorizadas del filtro actual. El proveedor recibe tu IP y la zona consultada. **Volver al mapa sin conexión** recupera el fondo local. Con la variable vacía, la aplicación usa el fondo local. [Configuración y condiciones del servicio](docs/despliegue-kaicorp.md#mapa-dentro-de-la-web)
+
+El perfil inicial de KaiCorp usa la aplicación con un límite de 384 MiB, el mapa incrustado y los intervalos de traslado manuales. OSRM queda apagado. La construcción del grafo nacional corresponde a una máquina de preparación separada. [Perfil del Mac mini](deploy/kaicorp-routing.env.example) · [Presupuesto de memoria](docs/despliegue-kaicorp.md#presupuesto-de-memoria-del-mac-mini)
 
 **Hoy** muestra la siguiente hora relevante en la zona del viaje, la última sincronización y los cambios que afectan a tus reservas. **Cómo llegar** abre Google Maps con el destino cuando pulsas el enlace. Mientras la pestaña está visible, la agenda se actualiza cada minuto. Para reabrir un viaje sin red, usa **Guardar copia** y marca **Incluir mapa**. El HTML lleva el fondo y los puntos autorizados dentro del archivo. [Formato del enlace de indicaciones](https://developers.google.com/maps/documentation/urls/get-started#directions_action)
 

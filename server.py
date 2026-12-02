@@ -38,6 +38,7 @@ LOG = logging.getLogger(__name__)
 ASSETS = {
     "/": ("index.html", "text/html"),
     "/planner.js": ("planner.js", "text/javascript"),
+    "/directory.js": ("directory.js", "text/javascript"),
     "/checklist.js": ("checklist.js", "text/javascript"),
     "/costs.js": ("costs.js", "text/javascript"),
     "/currencies.json": ("currencies.json", "application/json"),
