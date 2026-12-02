@@ -38,6 +38,10 @@ Abre [la instalación local en el contenedor](http://127.0.0.1:8766). El proceso
 
 El buzón de ejemplo permite repetir el ensayo con los cuatro mensajes ficticios. Para aportar tus propios mensajes, abre **Cambios → Abrir bandeja**. En una instalación con Account, **Crear viaje** inicia el acceso y devuelve al formulario. Una invitación continúa en el mismo navegador después del consentimiento. La demo pública de lectura en `/demo` recorre los cuatro mensajes de Filipinas sin abrir una cuenta. El dominio de correo entrante de KaiCorp está pendiente.
 
+## Calcular un traslado en coche
+
+En **Estimar traslado**, el viajero puede guardar un intervalo con su fuente. Si la conexión tiene ambas coordenadas y el operador ha configurado OSRM, **Calcular en coche con el motor de rutas** consulta el grafo privado. La respuesta incluye distancia, minutos de conducción y región o edición del mapa. **Usar este tiempo** rellena los minutos para que el viajero los revise y guarde. Los horarios de las reservas y el calendario conservan su identidad. [Ensayo y configuración de OSRM](docs/despliegue-kaicorp.md#motor-de-rutas-autoalojado)
+
 ## Agenda, mapa e ideas
 
 En **Viaje** selecciona un día y alterna **Para mí** y **Todo el grupo**. Las llegadas nocturnas aparecen en el día de destino. En el móvil, **Mostrar mapa** abre las paradas del mismo filtro. Los puntos numerados indican lugares y las líneas unen los extremos conocidos de una reserva. Puedes centrar un punto y acercar la vista. Para situar una parada, abre **Ubicar** e introduce latitud y longitud. Las coordenadas precisas están limitadas a las personas con acceso a esa reserva.
@@ -47,6 +51,12 @@ En **Viaje** selecciona un día y alterna **Para mí** y **Todo el grupo**. Las 
 **Hoy** muestra la siguiente hora relevante en la zona del viaje, la última sincronización y los cambios que afectan a tus reservas. **Cómo llegar** abre Google Maps con el destino cuando pulsas el enlace. Mientras la pestaña está visible, la agenda se actualiza cada minuto. Para reabrir un viaje sin red, usa **Guardar copia** y marca **Incluir mapa**. El HTML lleva el fondo y los puntos autorizados dentro del archivo. [Formato del enlace de indicaciones](https://developers.google.com/maps/documentation/urls/get-started#directions_action)
 
 El fondo regional se distribuye con TripPanel. Usa los polígonos terrestres de Natural Earth a escala 1:50 millones. Las calles, los tiempos de conducción y los cambios de tráfico requieren otro nivel de detalle. Para reproducir el archivo, descarga la fuente versionada y ejecuta `python3 scripts/build_land.py ne_50m_land.geojson web/land.json`. El script comprueba el SHA-256 de entrada. [Datos originales](https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_50m_land.geojson) · [Condiciones de Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/)
+
+### Exportar la agenda en JSON y los billetes originales
+
+En **Guardar copia**, selecciona los billetes que quieras llevarte y pulsa **Descargar ZIP con JSON**. El archivo `viaje.json` usa UTF-8 y `schemaVersion: 1`. Identifica el viaje, fecha, zona horaria y participantes. Incluye las reservas vigentes, los datos privados que puedes abrir, los cambios visibles, tus conexiones y las ideas que puedes consultar. Activa la casilla de coordenadas para incluir las paradas e ideas geolocalizadas. Guarda el archivo en un dispositivo de confianza.
+
+Cada elemento de `attachments` identifica su reserva mediante `bookingId` y contiene la ruta relativa dentro del ZIP, nombre original, tipo MIME, tamaño en bytes y SHA-256. Los originales seleccionados se encuentran en `adjuntos/`. Con la selección vacía se descarga solo el JSON. El ZIP sirve para llevar los datos a otra herramienta. La recuperación de una instalación completa usa la [copia de SQLite](docs/despliegue-kaicorp.md).
 
 ### Noches y traslados por completar
 

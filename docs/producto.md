@@ -25,6 +25,8 @@ Alex aporta el vuelo que reservó para tres personas. Sam sube el PDF del ferry 
 
 En la versión local, cada persona con permiso de aportación dispone de una bandeja por viaje. Puede importar un EML o generar una dirección de reenvío si su instalación tiene un servidor de correo configurado. La aprobación automática requiere una regla que un revisor activa para un proveedor y un vuelo concretos. [Configuración y alcance del correo](../README.md#recibir-reservas-por-correo)
 
+En **Hoy** y **Viaje**, cada viajero ve el tiempo entre la llegada de un ferry o vuelo y la siguiente salida o cierre de equipaje. Puede anotar un mínimo y un máximo para el traslado, con la fuente de la estimación. TripPanel descuenta el intervalo del margen disponible y lo recalcula al aprobar un nuevo horario. Con ambas paradas ubicadas, el motor autoalojado puede calcular una ruta en coche. Muestra kilómetros, minutos y la región del mapa. La persona decide si incorpora ese tiempo al intervalo. El ensayo con carreteras de Filipinas verificó en Cebú una conexión del viaje ficticio con ocho minutos de margen negativo. [Cobertura y medidas del ensayo](despliegue-kaicorp.md#ensayo-regional-de-filipinas)
+
 # Cómo encaja en KaiCorp Labs
 
 La ficha preparada para KaiCorp Labs tiene dos entradas. **Ver viaje de ejemplo** abre en `/demo` el itinerario ficticio de Filipinas, incluso para quien ya tiene sesión. **Crear un viaje** abre en `/?crear=1` el formulario después de entrar con Account. La app también se puede instalar en un servidor propio. Los localizadores y billetes quedan fuera de los enlaces de lectura, los avisos y los calendarios.
@@ -34,7 +36,7 @@ En modo alojado, una persona entra con su cuenta de KaiCorp Labs y necesita el g
 | Momento | Qué incluiría |
 | --- | --- |
 | **Primera versión usable** | Viajes por invitación, vuelos/ferries/estancias/traslados, formulario, PDF o captura con revisión, aportaciones desde asistentes compatibles vía MCP, bandeja de correo, historial de cambios, mapa por días, ideas y copia del viaje con el mapa y los billetes seleccionados. |
-| **Siguiente entrega** | Alta del relay de KaiCorp para avisos, alta del dominio de recepción de reservas, avisos push y estimaciones de ruta. |
+| **Siguiente entrega** | Alta del relay de KaiCorp para avisos, alta del dominio de recepción de reservas, avisos push y alta del grafo de carreteras de Filipinas en el motor de KaiCorp. |
 | **Paridad avanzada** | Seguimiento de puertas y retrasos con datos externos, más tipos de reserva, planificación de rutas y migradores. TabUp, cuando pueda recibir gastos vía MCP; no duplicar su reparto de gastos. |
 
 

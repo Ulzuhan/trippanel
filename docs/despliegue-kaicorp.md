@@ -31,6 +31,12 @@ El workflow de infraestructura prueba el motor y las fichas. El corte lo ejecuta
 3. **Ensayar y desplegar con supervisión.** Probar en privado el arranque ARM64 con Podman sin root, la restauración de reservas y adjuntos y la sonda funcional con un viaje ficticio. Para la versión alojada, registrar el cliente OIDC, su callback y el grupo en Account. Probar inicio de sesión permitido y denegado, además de los permisos por viaje. Registrar arranque, copias, vigilancia y ruta pública en infra. Tras el primer despliegue supervisado, comprobar con `kaicorp-cd preview` que la ficha reproduce el contenedor. El paso a política automática requiere instalar la ficha actualizada, habilitar el servicio en el host y observar la primera promoción. [Guía de alta ARM64](https://github.com/Ulzuhan/kaicorplabs-infra/blob/cc3581c0a47bb7dd3b5c8a360907d799c0516512/runbooks/cicd.md#alta-de-un-servicio-nuevo)
 4. **Anunciar en la web.** La rama local de la web incluye ficha, tarjetas, cuenta, privacidad, navegación, pie común, capturas, sitemap y `llms.txt`. Antes de fusionarla, verificar en el dominio autorizado que la demo anónima enseña datos ficticios y que «Crear un viaje» abre el formulario al volver de Account. Acordar la fecha del anuncio y distribuir el tema común a las aplicaciones en sus propias releases. [Runbook de la web](https://github.com/Ulzuhan/kaicorplabs-infra/blob/cc3581c0a47bb7dd3b5c8a360907d799c0516512/runbooks/web.md)
 
+### Cómo publica la web de KaiCorp
+
+En la web, cada PR a `main` ejecuta el ensayo ARM64. Comprueba un paquete firmado con clave de prueba, ensaya el retorno del contenido y la configuración de Nginx y construye el archivo candidato. Un tag semántico sobre una revisión de `main` emitido por el propietario activa otro workflow. Este atesta `landing-release.tar` mediante la identidad de GitHub y publica el archivo en la release de la web. En el host, infraestructura verifica el tag, commit, workflow, raíces de confianza y digest del archivo, además de la cadena OCI de Nginx. La promoción de contenido y vhosts sigue siendo manual. La ficha puede estar preparada en Git mientras se espera la fecha del anuncio. [CI de la web](https://github.com/Ulzuhan/kaicorplabs-web/blob/6851cc275b4c2f24acee602047cd3bc39f475b9a/.github/workflows/landing-arm64-ensayo.yml) · [Publicación de la web](https://github.com/Ulzuhan/kaicorplabs-web/blob/6851cc275b4c2f24acee602047cd3bc39f475b9a/.github/workflows/landing-release.yml) · [Admisión del paquete en KaiCorp](https://github.com/Ulzuhan/kaicorplabs-infra/blob/cc3581c0a47bb7dd3b5c8a360907d799c0516512/runbooks/onboarding/kaicorplabs-web.md)
+
+En el ensayo local, el empaquetador de la web produjo el archivo de la revisión `e84f5e5` con SHA-256 `932421b61a37a975d252466998641766900391dd3b9efb329a5af69199c1e6d8`. La atestación de GitHub y la promoción en el host corresponden a la publicación.
+
 ### Reproducir la ficha de CD v2
 
 Usa un checkout de confianza de infraestructura. El ejemplo se ejecuta desde TripPanel. `BASELINE_DIGEST` contiene el digest completo del índice OCI publicado y verificado para la release ya instalada. `PRIVATE_ENV_PATH` contiene la ruta absoluta del archivo del host con las variables de Account y del relay. Guarda la salida en un directorio de trabajo distinto de `deploy/services` y comprueba el código de salida antes de incorporar la ficha al PR.
@@ -59,7 +65,7 @@ python3 tests/with_local_account.py node ../kaicorplabs-web/tools/check-trippane
 La prueba abre los enlaces reales de la ficha y dirige el tráfico a servidores efímeros en loopback. En Chrome móvil abre la demo anónima, consulta la reprogramación de un vuelo, descarga el PDF ficticio, entra con la cuenta de prueba mediante `/?crear=1` y abre el formulario. Con la sesión iniciada, vuelve a la demo y comprueba que sigue mostrando el mismo ejemplo. La captura del catálogo procede de `/demo?paso=3`, disponible aunque Account esté deshabilitado. Para repetirla en la web, ejecuta `TRIPPANEL_ORIGIN_PORT=8765 node tools/shots.mjs --only trippanel --version v1` contra el origen local del ensayo. [Emisor y aplicación de prueba](../tests/with_local_account.py)
 
 
-El 2 de diciembre de 2026 se verificó la rama local de la web `trippanel-ficha`, commit `28fe742`, sobre una copia de `main` en `6851cc2`. Lighthouse 12.8.2 móvil auditó las trece páginas servidas en loopback con respuesta de Account simulada para visitantes. La ficha obtuvo 97 en rendimiento y 100 en accesibilidad, buenas prácticas y SEO. En el conjunto, el rendimiento quedó entre 91 y 98 y las otras tres categorías obtuvieron 100 en cada página. El comprobador de maquetación recorrió once anchuras entre 320 y 1920 px en portada, catálogo, ficha, cuenta y privacidad, sin desplazamiento horizontal. Se verificaron también los recursos enlazados, las dos tallas de imagen y las trece entradas del sitemap. La distribución del tema a las demás aplicaciones y la medición a través del dominio público corresponden al lanzamiento.
+El 2 de diciembre de 2026 se verificó la rama local de la web `trippanel-ficha`, commits `28fe742` y `e84f5e5`, sobre una copia de `main` en `6851cc2`. Lighthouse 12.8.2 móvil auditó las trece páginas servidas en loopback con respuesta de Account simulada para visitantes. La ficha obtuvo 97 en rendimiento y 100 en accesibilidad, buenas prácticas y SEO. En el conjunto, el rendimiento quedó entre 91 y 98 y las otras tres categorías obtuvieron 100 en cada página. El comprobador de maquetación recorrió once anchuras entre 320 y 1920 px en portada, catálogo, ficha, cuenta y privacidad, sin desplazamiento horizontal. Se verificaron también los recursos enlazados, las dos tallas de imagen y las trece entradas del sitemap. La distribución del tema a las demás aplicaciones y la medición a través del dominio público corresponden al lanzamiento.
 
 ## Identidad y demo pública
 
@@ -156,3 +162,72 @@ La decisión para TripPanel es usar el relay de correo de KaiCorp Labs. En el co
 3. Durante el alta autorizada, suscribir una dirección de pruebas controlada por el operador, recibir el código y un único aviso de cambio de un viaje ficticio. Registrar por separado la aceptación SMTP y la recepción en ese buzón. Dar de baja la suscripción al terminar.
 
 El ensayo `python3 -m unittest discover -s tests -p test_kaicorp_relay.py -v` lee el perfil, comprueba el rechazo de una contraseña ausente, levanta un relay privado en loopback y verifica STARTTLS y AUTH con un certificado y una contraseña efímeros. Comprueba también el rechazo de una credencial incorrecta. La entrega al relay corporativo y la llegada al buzón real corresponden al alta. [Prueba del perfil de KaiCorp](../tests/test_kaicorp_relay.py)
+
+### Ensayo de la aplicación con estimaciones de traslado
+
+Para la revisión `fb957e3` se ensayó la actualización desde la imagen de avisos, el retorno y la reactivación de la candidata sobre el mismo volumen. La estimación personal volvió a aparecer con los mismos minutos y los permisos del billete siguieron vigentes. Los 22 archivos de código, interfaz y datos de ejemplo bajo `/app` coincidieron byte a byte con el checkout en ambas imágenes. Trivy registró cero vulnerabilidades HIGH o CRITICAL con corrección disponible en los siguientes archivos OCI. [Prueba de actualización y retorno](../tests/image_smoke.py)
+
+| Arquitectura local | Manifiesto OCI de TripPanel |
+| --- | --- |
+| ARM64 | `sha256:2c20bce40dfbe2657f75323d16b2aadb77bc03e023148f0e9f6eedda382809ac` |
+| AMD64 emulado | `sha256:72edfae85f06a3efc13bd4948d9239bb1374b8d33f0f4130736e753d1e205cc6` |
+
+La revisión `6e72bd4` añade la exportación portátil. Se ensayó actualización, retorno a la imagen de conexiones y reactivación, en Podman rootless con la raíz en solo lectura y el volumen existente. Desde la candidata reactivada, Alex descargó el ZIP con el PDF original y el margen guardado. Noa recibió una denegación al solicitar ese billete. Trivy registró cero vulnerabilidades HIGH o CRITICAL con corrección disponible en los dos archivos OCI comprobados.
+
+| Arquitectura local | Manifiesto OCI de TripPanel con exportación |
+| --- | --- |
+| ARM64 | `sha256:75998eccbc78c9fdb9fc4a7739fc8624123e592bd704ea9ac708fca36bec3490` |
+| AMD64 emulado | `sha256:0004fb8dfb5f343bd6e69532e7a7aa2ac2689a1be863c15f7b8e06c81e2fb754` |
+
+## Mapa dentro de la web
+
+La vista **Viaje** ya dibuja las paradas del día sobre Natural Earth y permite incluir ese fondo en la copia sin conexión. Para añadir calles en línea se puede incrustar el mapa de OpenStreetMap con **Compartir → HTML** en la ficha de una ubicación. Para mostrar varios puntos y filtrarlos por viajero, una opción es Leaflet con cartografía alojada y marcadores dibujados en el navegador. El proveedor del fondo recibe la IP y la zona consultada. Esta integración es opcional y funciona con independencia del servicio que calcule las duraciones. [HTML incrustable de OpenStreetMap](https://wiki.openstreetmap.org/wiki/Export#Embeddable_HTML) · [Marcadores en Leaflet](https://leafletjs.com/examples/quick-start/)
+
+Si se usan las teselas estándar de OpenStreetMap, la atribución debe estar visible. El servicio público se ofrece sin garantía de disponibilidad y su política prohíbe precargar teselas para uso sin conexión. Para llevarse el viaje sin red se puede seguir usando el fondo distribuido con TripPanel. [Política de las teselas públicas](https://operations.osmfoundation.org/policies/tiles/)
+
+## Motor de rutas autoalojado
+
+KaiCorp ha elegido un motor propio para las estimaciones de traslado. TripPanel integra OSRM con el perfil de coche y el algoritmo MLD. La imagen de TripPanel parte de la variante Debian de OSRM `v26.11.0`, fijada por digest multiarch, y actualiza sus paquetes de sistema. El motor se ejecuta con UID y GID 1001. Cada runner construye y escanea con Trivy los mismos bytes que han procesado el mapa de prueba. La aplicación y el motor tienen ciclos de actualización independientes. [Imagen del motor](../deploy/osrm/Dockerfile) · [Release de OSRM](https://github.com/Project-OSRM/osrm-backend/releases/tag/v26.11.0) · [Procesamiento de grafos MLD](https://github.com/Project-OSRM/osrm-backend#quick-start)
+
+El navegador consulta a TripPanel cuando el viajero pulsa el botón. El servidor comprueba la sesión, el permiso de aportación, las dos reservas consecutivas y la visibilidad de las paradas antes de enviar sus coordenadas al origen privado configurado. La petición al motor contiene dos puntos y un radio máximo de 250 m para localizar la vía en cada extremo. Se omiten geometría, indicaciones y alternativas. Sin cobertura o sin respuesta, el formulario permite introducir una estimación manual. Los cálculos de conducción usan los datos del grafo y excluyen el tráfico en directo, la espera para desembarcar y el recorrido hasta el mostrador. [Cliente del motor](../routing.py) · [API de rutas de OSRM](https://project-osrm.org/docs/v5.24.0/api/#route-service)
+
+### Ensayo aislado
+
+Ejecuta `python3 tests/osrm_smoke.py --engine podman` desde el checkout, con Podman rootless. El ensayo prepara un volumen temporal con una carretera ficticia, ejecuta `osrm-extract`, `osrm-partition` y `osrm-customize`, arranca el motor y levanta TripPanel en loopback. Verifica la ruta, una parada fuera de cobertura, el acceso denegado al lector y que la consulta aún no cambia la estimación guardada. El ensayo local ARM64 devolvió **8.310 m y 16 minutos** para esa carretera. Esa cifra corresponde exclusivamente a los datos de ensayo. La CI ejecuta el mismo procedimiento en ambos runners nativos. [Datos ficticios](../fixtures/routing-network.osm) · [Prueba real de OSRM](../tests/osrm_smoke.py)
+
+La variante Debian actualizada del motor pasó el ensayo de la carretera en ambas arquitecturas. Trivy registró cero vulnerabilidades HIGH o CRITICAL con corrección disponible en los dos archivos OCI ensayados. Los manifiestos locales fueron `sha256:54d6441a412ef243d34bdeaa4417404001211e4d44d12a1c2f84fbfc3158ef21` en ARM64 y `sha256:057714b4e0b1b093e49311aef7907cd641e9e6d8e948b05ba6f74986ec1fdada` en AMD64 emulado. La publicación genera las referencias de registro que recoge infraestructura.
+
+### Ensayo regional de Filipinas
+
+El 2 de diciembre de 2026 se procesó el extracto completo de Filipinas fechado el 1 de diciembre. El PBF ocupó 615.786.857 bytes. Su MD5 coincidió con el publicado por Geofabrik y su SHA-256 fue `ba568cc859b9b196d0aa6eaac75180ab71e881a6c3a3db8cd4149db3cbb250cd`. El motor usó el perfil de coche de la imagen ARM64 ensayada, dos CPU y el algoritmo MLD. [Extracto de Geofabrik](https://download.geofabrik.de/asia/philippines/philippines-261201.osm.pbf) · [Checksum del proveedor](https://download.geofabrik.de/asia/philippines/philippines-261201.osm.pbf.md5)
+
+| Fase | Tiempo | Pico de memoria del contenedor | Tamaño de las piezas al acabar |
+| --- | ---: | ---: | ---: |
+| Extracción | 178,67 s | 6,92 GiB | 1.532.918.416 bytes |
+| Partición | 28,03 s | 1,62 GiB | 1.572.238.992 bytes |
+| Personalización | 9,91 s | 1,54 GiB | 2.018.662.544 bytes |
+| Servicio y tres consultas de aceptación | — | 2,46 GiB | Grafo montado en solo lectura |
+
+El primer intento de extracción terminó durante la expansión de aristas con un límite de 5 GiB. El segundo terminó las tres fases en 3 min 37 s con un límite de 11 GiB en una máquina de 12 GiB. Para servir el grafo bastó un contenedor con un límite de 3 GiB en estas pruebas secuenciales. Los picos corresponden al contador `memory.peak` de cgroup, que incluye caché de páginas. El tamaño final del grafo fue 1,88 GiB. Conservar simultáneamente dos ediciones del mismo tamaño requiere aproximadamente 3,76 GiB en disco solo para los grafos. La concurrencia de producción necesita su propia medición.
+
+| Consulta del ensayo | Distancia | Tiempo calculado |
+| --- | ---: | ---: |
+| Manila | 2.228 m | 4 min |
+| Dávao | 5.046 m | 14 min |
+| Cebú, entre dos puntos de carretera próximos al puerto y al aeropuerto | 25.000 m | 33 min |
+
+En Cebú los puntos redondeados de la demo quedaban a 256 y 377 metros de una vía apta. La API devolvió 422 con su radio de 250 metros. En la sesión de Alex se corrigieron los dos puntos, se calculó el traslado y se guardó esa estimación. Con 25 minutos entre llegada y cierre, la aplicación devolvió **−8 minutos de margen**. Son tiempos de conducción calculados sobre esa edición del mapa. [Prueba a través de la API](../tests/philippines_routes.py)
+
+### Preparación del alta en KaiCorp
+
+1. Preparar el grafo en una máquina de construcción con espacio para el extracto, los archivos intermedios y la salida. En el ejemplo, `RUTA_PBF` es el archivo verificado de esta edición, `NUEVO_GRAFO` un directorio de salida que aún no existe e `IMAGEN_MOTOR` la referencia inmutable de la imagen ensayada en el almacén del constructor. Cada actualización usa un directorio distinto. [Preparación y medidas](../scripts/build_routing_graph.py)
+
+```sh
+python3 scripts/build_routing_graph.py --engine podman --image "$IMAGEN_MOTOR" \
+  --input "$RUTA_PBF" --sha256 ba568cc859b9b196d0aa6eaac75180ab71e881a6c3a3db8cd4149db3cbb250cd \
+  --output "$NUEVO_GRAFO" --threads 2 --memory 11g
+```
+
+2. Transferir la salida al host junto con `build.json` y `graph.sha256`. Comparar el digest de la lista con el del constructor y ejecutar `sha256sum -c graph.sha256` desde la copia. El ensayo verificó los 26 componentes. La lista de esta construcción tuvo SHA-256 `606536dd9a72f1adb2b36f33579986f07dea6ffd9087e08511af9a2ef2ac25fc`. Conservar el grafo y la imagen anteriores hasta comprobar el relevo.
+3. Con el alta autorizada, incorporar el contenedor al lanzador de KaiCorp con la imagen verificada, nombre `kaicorp-trippanel-routing`, red privada, raíz y grafo de solo lectura. Ejecutar `osrm-routed --algorithm mld -t 2 --verbosity WARNING /data/region.osrm`. El puerto 5000 solo necesita ser accesible desde la red del servicio. Antes de promover, comprobar el margen de RAM con los demás servicios activos.
+4. Incorporar al entorno de TripPanel el origen privado y la edición del mapa. Probar las paradas corregidas con un viajero autorizado y comprobar el rechazo para el lector. Para repetir la aceptación en laboratorio, publicar el puerto del motor en loopback y ejecutar `python3 tests/philippines_routes.py --port "$PUERTO_LOCAL" --dataset "Filipinas · Geofabrik 2026-12-01"`. La aplicación y los datos del ensayo se crean de forma temporal. Quedan por fijar la frecuencia de actualización y el espacio disponible en el host. [Variables del servicio](../deploy/kaicorp-routing.env.example) · [Créditos de OpenStreetMap](https://www.openstreetmap.org/copyright)
