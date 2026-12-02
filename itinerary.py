@@ -5,7 +5,7 @@ from html import escape
 from itertools import groupby
 from pathlib import Path
 import subprocess
-from threading import BoundedSemaphore
+from threading import BoundedSemaphore, Lock
 from zoneinfo import ZoneInfo
 
 import store
@@ -13,6 +13,7 @@ import store
 
 STYLES = Path(__file__).with_name("web") / "itinerary-print.css"
 PDF_SLOTS = BoundedSemaphore(2)
+PDF_RENDERER = Lock()
 KINDS = {"flight": "Vuelo", "ferry": "Ferry", "transfer": "Traslado", "stay": "Alojamiento"}
 
 
@@ -80,10 +81,12 @@ def render_pdf(document):
         raise store.Problem(503, "Se están preparando otros itinerarios. Vuelve a intentarlo en un momento.")
     try:
         # All traveler data is escaped text; the template and CSS use no external resources.
-        result = subprocess.run(
-            ["weasyprint", "--encoding", "utf-8", "-", "-"], input=document.encode(),
-            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True, timeout=90,
-        )
+        # One request can wait while the other subsets fonts within the host's 384 MiB.
+        with PDF_RENDERER:
+            result = subprocess.run(
+                ["weasyprint", "--encoding", "utf-8", "-", "-"], input=document.encode(),
+                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True, timeout=90,
+            )
         return result.stdout
     except FileNotFoundError as exc:
         raise store.Problem(503, "Instala WeasyPrint en el servidor para descargar el PDF.") from exc
