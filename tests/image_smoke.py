@@ -10,6 +10,7 @@ import secrets
 import subprocess
 import tarfile
 import time
+import zipfile
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -259,6 +260,15 @@ def check(args):
         connection = request(base, path, cookie=alex)[1]["connections"][0]
         assert (connection["gross"], connection["minimum"], connection["maximum"]) == (25, 20, 35)
         assert not request(base, path, cookie=noa)[1]["connections"]
+        headers, raw = request(base, path + "/export.zip?doc=flight-a&map=1", cookie=alex)
+        assert headers.get_content_type() == "application/zip"
+        with zipfile.ZipFile(io.BytesIO(raw)) as export:
+            manifest = json.loads(export.read("viaje.json"))
+            attachment, = manifest["attachments"]
+            assert attachment["bookingId"] == "flight-a" and export.read(attachment["path"]) == pdf
+            estimate = manifest["connections"][0]
+            assert (estimate["gross"], estimate["minimum"], estimate["maximum"]) == (25, 20, 35)
+        request(base, path + "/export.zip?doc=flight-a", cookie=noa, status=404)
         mode = (
             "retorno a " + args.previous
             if args.previous
