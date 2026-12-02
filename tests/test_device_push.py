@@ -172,6 +172,9 @@ class DevicePush(unittest.TestCase):
         with patch("device_push.http.client.HTTPSConnection") as factory:
             push.tick(self.path, self.config, "account", self.now)
             factory.assert_not_called()
+        # The previous recovery client clears account_sessions on a copy with FK checks off.
+        self.db.execute("PRAGMA foreign_keys=OFF")
         self.db.execute("DELETE FROM account_sessions WHERE token='mobile'")
+        self.assertEqual(self.db.execute("PRAGMA foreign_key_check").fetchall(), [])
         self.assertEqual(self.state(), [])
         self.assertEqual(self.db.execute("SELECT count(*) FROM push_subscriptions").fetchone()[0], 0)

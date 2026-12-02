@@ -207,6 +207,12 @@ def initialize(db):
             attempts INTEGER NOT NULL DEFAULT 0, UNIQUE(subscription,kind,ref));
         CREATE INDEX IF NOT EXISTS push_due ON push_outbox(state,available);
         CREATE INDEX IF NOT EXISTS push_expiry ON push_outbox(deadline);
+        -- Earlier recovery clients delete Account sessions with foreign keys disabled.
+        CREATE TRIGGER IF NOT EXISTS purge_session_push AFTER DELETE ON account_sessions BEGIN
+            DELETE FROM push_outbox WHERE subscription IN
+                (SELECT id FROM push_subscriptions WHERE grant_token=OLD.token);
+            DELETE FROM push_subscriptions WHERE grant_token=OLD.token;
+        END;
         CREATE TRIGGER IF NOT EXISTS push_confirmed_change AFTER INSERT ON notices BEGIN
             INSERT OR IGNORE INTO push_outbox(subscription,kind,ref,booking,deadline)
             SELECT s.id,'change',NEW.change_id,c.booking,unixepoch()+86400
