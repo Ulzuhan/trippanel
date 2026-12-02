@@ -201,13 +201,24 @@ El pico incluye la caché de páginas. El ensayo emulado alcanzó el límite con
 | ARM64 | `sha256:ce0c944d0913f1f8517b7c65f21a5f6ac1ec23a4be4d7382352b5b064863aef7` | 0 |
 | AMD64 emulado | `sha256:44aab080f6e4998d9022aade6bd0c175de890587e35e2dad092a79a831df2bcf` | 0 |
 
+### Costes por moneda en una instalación existente
+
+La revisión `f55b144` añade la tabla `costs` al arrancar y sirve el catálogo de monedas desde la propia imagen. En el ensayo, Alex vinculó un coste personal de 1.250,25 PHP al ferry. Después de volver a la imagen de preparativos y reactivar la candidata con el mismo volumen, Alex recuperó el total y Noa siguió viendo una lista vacía. La restauración independiente de SQLite también conservó un coste con sus decimales. [Prueba de actualización y retorno](../tests/image_smoke.py) · [Prueba de restauración](../tests/test_recovery.py)
+
+| Arquitectura del laboratorio | Manifiesto OCI con costes | Hallazgos HIGH o CRITICAL corregibles de Trivy |
+| --- | --- | ---: |
+| ARM64 | `sha256:3ea54c6e82e11106b1fc1246ef4fdb6c0a0deb168fb54fc00df745de52f72334` | 0 |
+| AMD64 emulado | `sha256:a062a97f617da82c78238a96520326e57cc9c2a7ae0faa5cd7d7ec7ffa9f7e7b` | 0 |
+
 ## Mapa dentro de la web
 
 La imagen de la aplicación incluye el fondo local de Natural Earth y Leaflet 1.9.4. Para ofrecer calles dentro de **Viaje**, configura `TRIPPANEL_STREET_TILES` en el entorno del servicio. Con el valor vacío se conserva el mapa local. Para usar el servicio estándar de OpenStreetMap, el valor es `https://tile.openstreetmap.org/{z}/{x}/{y}.png`. También se admite un proveedor OSM con una plantilla HTTPS, los tres índices en la ruta y acceso anónimo mediante CORS. El mapa muestra la atribución de OpenStreetMap y enlaza al proveedor configurado. Comprueba que esa atribución cumple sus condiciones antes de elegirlo. [Distribución de Leaflet](https://github.com/Leaflet/Leaflet/tree/v1.9.4) · [Licencia incluida](../web/vendor/leaflet/LICENSE)
 
 Al pulsar **Mostrar calles**, el navegador pide las imágenes de la zona visible al proveedor. Este recibe la IP, la zona y el origen de la web. Los nombres de las paradas, los identificadores de viaje y los billetes permanecen en TripPanel. Los marcadores comparten los filtros de día, viajero, reservas e ideas. Las copias descargadas llevan Natural Earth cuando se marca **Incluir mapa**. El servidor público de OpenStreetMap carece de garantía de disponibilidad y prohíbe las descargas masivas o para uso offline. TripPanel respeta la caché HTTP del navegador. Si se necesita disponibilidad garantizada, el operador puede contratar alojamiento de teselas. [Política de las teselas públicas](https://operations.osmfoundation.org/policies/tiles/)
 
-Mostrar las calles funciona con el motor de rutas apagado. La consulta de kilómetros y minutos de conducción utiliza la configuración de OSRM descrita a continuación.
+Para desplegar solo la vista de calles, configura `TRIPPANEL_STREET_TILES` en el entorno de la aplicación. Basta con el contenedor de TripPanel. El grafo de Filipinas y el contenedor OSRM hacen falta para calcular los kilómetros y minutos de conducción en KaiCorp.
+
+El 2 de diciembre de 2026 se abrió el viaje ficticio de Filipinas en Chromium con OSRM apagado. Al pulsar **Mostrar calles**, el navegador recibió imágenes PNG por HTTPS del servidor público de OpenStreetMap y mostró cinco paradas y la atribución dentro de TripPanel. Para repetirlo, arranca la aplicación con la configuración anterior y abre **Viaje de ejemplo → Viaje → Mostrar mapa → Mostrar calles** en móvil.
 
 En el ensayo local de `5cba529`, Chromium verificó la activación voluntaria, la atribución, los filtros, las peticiones al proveedor simulado y la recuperación del mapa local. En ambas imágenes se comprobaron los archivos distribuidos por Leaflet y se ensayó la actualización y el retorno sobre un mismo volumen. El escaneo local de Trivy contabilizó cero vulnerabilidades HIGH o CRITICAL con corrección disponible. [Prueba en navegador](../tests/street_map_browser.cjs) · [Prueba sobre la imagen](../tests/image_smoke.py)
 
