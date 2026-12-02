@@ -487,6 +487,7 @@ function render() {
       }</select>`
       : ""
   }${trip ? button("new-trip", "Crear viaje") : ""}`;
+  if (trips.length && !trip) toolsBar.insertAdjacentHTML("beforeend", button("flight-history", "Mis vuelos"));
   if (accountMode) {
     toolsBar.insertAdjacentHTML(
       "beforeend",
@@ -1262,6 +1263,8 @@ async function runAction(action, id) {
       resetMap();
       render();
       break;
+    case "flight-history":
+      return openFlightHistory();
     case "directory":
       bookingDirectory();
       break;

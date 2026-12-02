@@ -28,6 +28,7 @@ import capture
 import checklist
 import costs
 import device_push
+import flight_history
 import identity
 import idea_changes
 import inbound
@@ -44,6 +45,7 @@ ROOT = store.ROOT
 LOG = logging.getLogger(__name__)
 ASSETS = {
     "/": ("index.html", "text/html"),
+    "/flight-history.js": ("flight-history.js", "text/javascript"),
     "/device-push.js": ("device-push.js", "text/javascript"),
     "/push-worker.js": ("push-worker.js", "text/javascript"),
     "/app.webmanifest": ("app.webmanifest", "application/manifest+json"),
@@ -674,6 +676,12 @@ class Handler(BaseHTTPRequestHandler):
                 "authenticated": bool(sid),
                 "accountUrl": self.provider.cfg.account_url if self.provider else "",
             }
+        if not write and path == "/api/flight-history":
+            try:
+                filters = parse_qs(urlsplit(self.path).query, max_num_fields=3, keep_blank_values=True)
+            except ValueError:
+                raise store.Problem(400, "Demasiados filtros de historial.")
+            return flight_history.history(db, sid, filters)
         if write and path in ("/api/demo", "/api/trips"):
             return {"id": store.create_trip(db, sid, data, demo=path == "/api/demo")}
         if write and path == "/api/join":
@@ -685,6 +693,8 @@ class Handler(BaseHTTPRequestHandler):
         trip = parts[2]
         member = store.get_member(db, trip, sid)
         action = parts[3:]
+        if write and len(action) == 3 and action[0] == "bookings" and action[2] == "flight-outcome":
+            return flight_history.record(db, trip, member, action[1], data)
         if action[:1] == ["notes"]:
             if len(action) == 1 and not write:
                 query = parse_qs(urlsplit(self.path).query)

@@ -293,6 +293,12 @@ La revisión `f55b144` añade la tabla `costs` al arrancar y sirve el catálogo 
 | ARM64 | `sha256:3ea54c6e82e11106b1fc1246ef4fdb6c0a0deb168fb54fc00df745de52f72334` | 0 |
 | AMD64 emulado | `sha256:a062a97f617da82c78238a96520326e57cc9c2a7ae0faa5cd7d7ec7ffa9f7e7b` | 0 |
 
+### Historial personal de vuelos
+
+El historial se calcula a petición en SQLite y devuelve hasta 25 tramos por página. La tabla `flight_outcomes` guarda el estado personal y la revisión de la reserva. El índice `joined_trips` permite buscar los viajes de una sesión. Las copias de SQLite incluyen las marcas. La revisión anterior puede seguir abriendo las reservas y aprobar cambios sobre el mismo volumen. Al volver a la candidata, las marcas de una revisión anterior del vuelo vuelven a **Por confirmar**.
+
+En el ensayo local de 1.024 tramos entre ocho viajes, la primera página ocupó 8.025 bytes. SQLite localizó primero los viajes por el índice de sesión y después sus reservas por viaje. El ensayo de imagen crea los mismos 1.024 tramos por HTTP. Tras reiniciar la candidata, comprueba los totales, la primera y la última página, el tamaño de la respuesta, el pico del contenedor y los contadores de memoria con el límite de 384 MiB. [Ensayo de la imagen](../tests/image_smoke.py) · [Ensayo de retorno](../tests/flight_history_rollback.py)
+
 ## Mapa dentro de la web
 
 La imagen de la aplicación incluye el fondo local de Natural Earth y Leaflet 1.9.4. Para ofrecer calles dentro de **Viaje**, configura `TRIPPANEL_STREET_TILES` en el entorno del servicio. Con el valor vacío se conserva el mapa local. Para usar el servicio estándar de OpenStreetMap, el valor es `https://tile.openstreetmap.org/{z}/{x}/{y}.png`. También se admite un proveedor OSM con una plantilla HTTPS, los tres índices en la ruta y acceso anónimo mediante CORS. El mapa muestra la atribución de OpenStreetMap y enlaza al proveedor configurado. Comprueba que esa atribución cumple sus condiciones antes de elegirlo. [Distribución de Leaflet](https://github.com/Leaflet/Leaflet/tree/v1.9.4) · [Licencia incluida](../web/vendor/leaflet/LICENSE)

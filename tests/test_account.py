@@ -293,6 +293,7 @@ class Account(unittest.TestCase):
             (bootstrap["authenticated"], bootstrap["trips"], bootstrap["mode"]),
         )
         guest.request("/api/trips", {}, status=401)
+        guest.request("/api/flight-history", status=401)
         guest.request(
             "/api/auth/login",
             {},
@@ -344,9 +345,17 @@ class Account(unittest.TestCase):
         self.idp.email = "nuevo@example.invalid"
         other_device = self.login("alice", "second")
         self.assertEqual(alice.request(path)["me"], other_device.request(path)["me"])
+        booking = alice.request(path + "/bookings", {
+            "kind": "flight", "date": "2020-02-01", "depart": "11:00", "flightNumber": "TP42",
+            "from": "Cebú", "to": "Coron", "travelers": [alice.request(path)["me"], bob.request(path)["me"]],
+        })["id"]
+        alice.request(path + "/bookings/" + booking + "/flight-outcome", {"state": "flown", "revision": 0, "version": 0})
+        self.assertEqual(other_device.request("/api/flight-history")["rows"][0]["state"], "flown")
+        self.assertEqual(bob.request("/api/flight-history")["rows"][0]["state"], "pending")
         self.assertNotIn("Viaje privado", bob.request("/demo").decode())
         alice.request("/api/auth/logout", {})
         alice.request(path, status=401)
+        alice.request("/api/flight-history", status=401)
         self.assertEqual(
             trip, other_device.request("/api/session", {})["trips"][0]["id"]
         )

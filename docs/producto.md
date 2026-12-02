@@ -12,6 +12,8 @@ Un billete de ida y vuelta o con escalas se puede guardar como una sola reserva.
 
 Si el grupo vuelve a Filipinas otro año, Alex puede duplicar el recorrido y elegir la nueva salida. Revisa el ferry en **Por confirmar** y añade el billete cuando lo reserve. También puede usar su plantilla de equipaje en un viaje a otro destino. [Duplicar un viaje](../README.md#duplicar-un-viaje) · [Plantillas de tareas y equipaje](../README.md#tareas-y-equipaje)
 
+Al terminar un viaje, cada persona puede abrir **Mis vuelos** y registrar en qué tramos voló. El historial reúne sus viajes reales y permite volver a la reserva original. El resumen cuenta tramos volados, viajes y destinos por año. Cuando ambos extremos tienen coordenadas, calcula la distancia en línea recta. [Historial personal de vuelos](../README.md#historial-personal-de-vuelos)
+
 # Vistas del producto
 
 Con **Añadir reserva → Pegar texto o enlace**, un viajero puede copiar los datos de una confirmación o guardar su enlace. Revisa los campos, asigna a las personas y confirma. En una reserva de un solo tramo, su aportante y sus viajeros pueden consultar la fuente original. En una confirmación multitrayecto, quien pegó el texto conserva acceso a la fuente completa. [Captura por texto y enlace](../README.md#pegar-una-confirmación-o-un-enlace)

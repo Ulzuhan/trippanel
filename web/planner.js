@@ -490,7 +490,7 @@ function journey() {
   }${lists || proposed ? "" : mapPanel()}${peopleCard()}<section class="panel"><h2>Herramientas del viaje</h2><div class="tools-list">${
     button("day-route", "Ordenar paradas") + button("duplicate-trip", "Duplicar viaje")
   }${
-    button("notes-page", "Notas del viaje")
+    button("notes-page", "Notas del viaje") + button("flight-history", "Mis vuelos")
   }${
     trip.costs ? button("costs", "Costes del viaje", "", me().role === "viewer" ? "shared" : "personal") : ""
   }${

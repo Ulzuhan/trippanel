@@ -142,6 +142,12 @@ En **Viaje → Confirmado**, **Por completar** compara las reservas asignadas a 
 
 Entre dos reservas con lugares distintos, TripPanel busca traslados de esa persona que enlacen origen y destino. Admite varias etapas y comprueba las horas registradas, incluido el cierre de equipaje. Un traslado sin hora puede acreditar el recorrido, aunque su margen sigue pendiente. La comparación usa los nombres compartidos de los lugares. Si dos nombres designan el mismo lugar o pensáis ir andando, corresponde al grupo interpretar la sugerencia. **Añadir estancia** y **Añadir traslado** abren el formulario con las fechas y los viajeros del filtro. El viajero revisa los campos antes de guardar.
 
+## Historial personal de vuelos
+
+Abre **Mis vuelos** en las herramientas de **Viaje** o en **Mis viajes**. Verás los tramos que tienes asignados en tus viajes reales y cuya salida ya pasó en la zona horaria del viaje. Una hora antigua ambigua por el cambio de reloj entra en el historial al día siguiente. Elige **Volé**, **No viajé** o **Por confirmar**. Tu marca es privada, también si participas como lector. Puedes abrir la reserva de otro viaje y volver a los mismos filtros.
+
+El año de salida delimita las estadísticas. Solo tus tramos marcados como volados suman viajes, destinos y kilómetros en línea recta. La cobertura indica cuántos tienen coordenadas tanto en origen como en destino. El filtro de estado acota la lista, paginada en grupos de 25. Un cambio aprobado en la reserva deja su marca pendiente de revisión. Un billete reenviado que TripPanel identifica como duplicado mantiene su única reserva. [Prueba del historial](docs/prueba-de-aceptacion.md#historial-personal-de-vuelos)
+
 ## Recibir avisos por correo
 
 Abre **Viaje → Mis avisos por correo**, elige qué tipos de reserva seguir y con cuánta antelación y verifica tu dirección con el código recibido. La suscripción es personal y específica del viaje. Puedes cambiarla o desactivarla desde el mismo sitio. Los cambios aprobados tienen su propia casilla. Una oferta o discrepancia permanece en la bandeja de la aplicación.
