@@ -302,7 +302,7 @@ def record_change(db, trip, id, row, kind, subject, body, source, received, patc
         "offer": "Oferta de cambio recibida",
         "conflict": "Horario por contrastar",
     }
-    times = list(dict.fromkeys(re.findall(reconciliation.TIME, subject + " " + body)))
+    times = list(dict.fromkeys(t for t in reconciliation.times_in(subject + " " + body) if t is not None))
     excerpt = (
         "Horas que figuran en el correo: " + ", ".join(times) + "."
         if times

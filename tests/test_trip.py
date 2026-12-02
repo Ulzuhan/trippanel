@@ -20,6 +20,7 @@ from unittest.mock import patch
 import server
 import store
 import document_work
+import reconciliation
 
 
 class Browser:
@@ -292,6 +293,24 @@ class TripPanel(unittest.TestCase):
         self.alex.post(self.path + "/proposals", proposed)
         change = self.alex.get(self.path)["changes"][0]
         self.assertEqual(change["patch"], {"depart": "12:00", "bagDropCloses": "11:15"})
+
+    def test_bilingual_confirmations_and_clock_changes(self):
+        cases = json.loads((store.FIXTURES / "confirmaciones-es-en.json").read_text())
+        for case in cases:
+            with self.subTest(case=case["case"]):
+                draft = self.alex.post(self.path + "/pastes", {"text": case["text"]})
+                self.assertEqual(draft["fields"], case["fields"])
+                self.assertEqual(draft["text"], case["text"])
+        flight = {"kind": "flight", "date": "2027-02-06", "depart": "16:20", "arrive": "22:00"}
+        body = "Previous departure: 4:20 PM\nNew departure: 07:30 PM\nBag drop closes: 6:45 PM"
+        self.assertEqual(reconciliation.classify(flight, "Confirmed reschedule", body),
+                         ("proposal", {"depart": "19:30", "bagDropCloses": "18:45"}))
+        self.assertEqual(reconciliation.classify(flight, "Confirmed reschedule", body + "\nNew departure: 07:30 AM"),
+                         ("conflict", {}))
+        self.assertEqual(reconciliation.classify(flight, "Confirmed reschedule", body.replace("07:30 PM", "19:30 PM")),
+                         ("conflict", {}))
+        self.assertEqual(reconciliation.classify(flight, "Same ticket", "Departure: 4:20 AM", True), ("conflict", {}))
+        self.assertEqual(reconciliation.classify(flight, "Same ticket", "Departure: 4:20 PM", True), ("duplicate", {}))
 
     def test_csv_migration_receipt_confirmation_and_reimport(self):
         route = self.path + "/migrations"

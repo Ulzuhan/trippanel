@@ -3,7 +3,11 @@
 import json
 import re
 
-TIME = r"((?:[01]\d|2[0-3]):[0-5]\d)"
+CLOCK = re.compile(
+    r"(?<!\w)(?P<hour>[0-9]{1,2}):(?P<minute>[0-9]{2})(?::(?P<second>[0-9]{2}))?"
+    r"(?:[ \t\u00a0]*(?P<period>[ap])\.?[ \t\u00a0]*m\.?)?(?![\w:])",
+    re.IGNORECASE,
+)
 OPTIONAL = re.compile(
     r"\b(?:oferta|opcional|ofrecemos|os interesa|si aceptas|si quieres|podéis cambiar|optional|offer|would you like|if you accept)\b",
     re.IGNORECASE,
@@ -33,6 +37,30 @@ def values(pattern, text):
     return set(re.findall(pattern, text, re.IGNORECASE))
 
 
+def clock_value(match):
+    if not match:
+        return None
+    hour, minute = int(match["hour"]), int(match["minute"])
+    if minute >= 60 or hour >= 24 or match["second"] not in (None, "00"):
+        return None
+    period = match["period"]
+    if period:
+        if not 1 <= hour <= 12:
+            return None
+        hour = hour % 12 + (12 if period.lower() == "p" else 0)
+    return f"{hour:02d}:{minute:02d}"
+
+
+def times_in(text):
+    return [clock_value(match) for match in CLOCK.finditer(text)]
+
+
+def labeled_times(labels, text):
+    # Every occurrence must supply a readable time before proposing a change.
+    return {clock_value(CLOCK.match(text, label.end()))
+            for label in re.finditer(r"\b(?:" + labels + r")\b\s*:?\s*", text, re.IGNORECASE)}
+
+
 def classify(booking, subject, body, same_document=False):
     evidence = subject + "\n" + body
     if OPTIONAL.search(evidence):
@@ -54,24 +82,19 @@ def classify(booking, subject, body, same_document=False):
                     re.MULTILINE | re.IGNORECASE,
                 )
             )
-            if supplied and {v.strip().casefold() for v in supplied} != {
+            supplied = {v.strip().casefold() for v in supplied}
+            if name == "depart":
+                supplied = {clock_value(CLOCK.fullmatch(v)) for v in supplied}
+            if supplied and supplied != {
                 str(booking.get(name, "")).casefold()
             }:
                 return "conflict", {}
-        departures = values(
-            r"(?:nueva salida|new departure|salida es a las|now departs at)\s*:?\s*"
-            + TIME,
-            evidence,
-        )
-        closings = values(
-            r"(?:cierre de equipaje|bag drop closes|equipaje cierra a las)\s*:?\s*"
-            + TIME,
-            evidence,
-        )
+        departures = labeled_times("nueva salida|new departure|salida es a las|now departs at", evidence)
+        closings = labeled_times("cierre de equipaje|bag drop closes|equipaje cierra a las", evidence)
         numbers = values(
             r"(?:nuevo vuelo:|new flight:|\bal)\s*([a-z]{2,3}\d{1,4}[a-z]?)\b", evidence
         )
-        if len(departures) != 1 or len(closings) > 1 or len(numbers) > 1:
+        if None in departures or None in closings or len(departures) != 1 or len(closings) > 1 or len(numbers) > 1:
             return "conflict", {}
         depart = departures.pop()
         closes = next(iter(closings), None)
@@ -93,10 +116,10 @@ def classify(booking, subject, body, same_document=False):
             return "duplicate", {}
         return "proposal", patch
     if same_document:
-        stated_times = set(re.findall(TIME, evidence))
+        stated_times = set(times_in(evidence))
         active_times = {
             booking.get(k) for k in ("depart", "arrive", "checkIn", "bagDropCloses")
         }
-        if stated_times <= active_times:
+        if None not in stated_times and stated_times <= active_times:
             return "duplicate", {}
     return "conflict", {}
