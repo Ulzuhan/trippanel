@@ -1864,6 +1864,99 @@ class TripPanel(unittest.TestCase):
         self.alex.post(path + "/remove", {"version": 4})
         sam.post(url, {**yes, "version": 4}, 404)
 
+    def test_offline_idea_selection_authorship_and_coordinate_consent(self):
+        sam, noa = self.invite("sam"), self.invite("noa")
+        source = {"name": "Punto <privado>", "note": "Avenida & puente", "day": "2027-02-08", "version": 0,
+                  "lat": 12.345678, "lon": 0, "shared": False}
+        self.alex.post(self.path + "/ideas/idea-personal-alex", source)
+        sam.post(self.path + "/ideas/idea-visible-de-sam", {**source, "name": "Mercado de Sam", "shared": True})
+        base = self.path + "/offline"
+        self.assertNotIn(b'id="trip-ideas"', self.alex.get(base + "?map=1"))
+        mine = self.alex.get(base + "?ideas=personal")
+        self.assertIn(b"Punto &lt;privado&gt;", mine)
+        self.assertIn(b'data-id="idea-personal-alex"', mine)
+        self.assertNotIn(b"12.345678", mine)
+        self.assertNotIn(b"Mercado de Sam", mine)
+        self.assertIn(b"12.345678", self.alex.get(base + "?ideas=personal&map=1"))
+        for person in (self.alex, noa):
+            shared = person.get(base + "?ideas=shared")
+            self.assertIn(b"Mercado de Sam", shared)
+            self.assertNotIn(b'data-id="idea-visible-de-sam"', shared)
+        readonly = noa.get(base + "?ideas=all&map=1")
+        self.assertNotIn(b"Punto &lt;privado&gt;", readonly)
+        self.assertNotIn(b"data-new", readonly)
+        self.alex.get(base + "?ideas=shared&ideas=all", 400)
+        self.alex.get(base + "?ideas=otro", 400)
+        patch = {"format": "trippanel-idea-v1", "trip": self.trip_id, "member": "alex", "id": "idea-visible-de-sam",
+                 "version": 1, "base": {"name": "Mercado de Sam"}, "edits": {"name": "Otro mercado"}}
+        for op in ("/review", "/apply"):
+            endpoint = self.path + "/ideas" + op
+            self.alex.post(endpoint, {"patch": patch}, 404)
+            sam.post(endpoint, {"patch": patch}, 400)
+            noa.post(endpoint, {"patch": {**patch, "member": "noa"}}, 403)
+        sam.post(self.path + "/ideas/idea-visible-de-sam/remove", {"version": 1})
+        sam.post(self.path + "/ideas/apply", {"patch": {**patch, "member": "sam"}, "reviewVersion": 1}, 404)
+
+    def test_offline_idea_review_field_conflicts_votes_and_retries(self):
+        key = "idea-mirador-del-sur"
+        path = self.path + "/ideas/"
+        item = {"name": "Mirador", "day": "2027-02-08", "note": "Puerta A", "lat": 12.5, "lon": 0, "version": 0,
+                "shared": False}
+        self.alex.post(path + key, item)
+        edits = {"format": "trippanel-idea-v1", "trip": self.trip_id, "member": "alex", "id": key, "version": 1,
+                 "base": {"day": item["day"], "note": item["note"], "point": [12.5, 0]},
+                 "edits": {"day": "2027-02-09", "note": "Puerta B", "point": [0, 120.5]}}
+        self.alex.post(path + key, {**item, "version": 1, "name": "Mirador nuevo", "note": "Puerta C", "shared": True})
+        self.alex.post(path + key + "/vote", {"version": 2, "previous": None, "choice": "yes"})
+        preview = self.alex.post(path + "review", {"patch": edits})
+        self.assertTrue(preview["shared"])
+        self.assertEqual(preview["name"], "Mirador nuevo")
+        self.assertEqual([c["field"] for c in preview["changes"] if c["conflict"]], ["note"])
+        self.alex.post(path + "apply", {"patch": edits, "reviewVersion": 2}, 400)
+        self.alex.post(path + key, {**item, "version": 2, "name": "Mirador nuevo", "note": "Puerta C",
+                                    "shared": True, "lon": 123})
+        self.alex.post(path + "apply", {"patch": edits, "reviewVersion": 2, "choices": {"note": "file"}}, 409)
+        self.alex.post(path + key + "/vote", {"version": 3, "previous": None, "choice": "yes"})
+        preview = self.alex.post(path + "review", {"patch": edits})
+        self.assertEqual([c["field"] for c in preview["changes"] if c["conflict"]], ["note", "point"])
+        self.assertEqual(preview["changes"][-1]["current"], [12.5, 123])
+        self.assertEqual(self.alex.get(self.path)["ideas"][0]["votesYes"], 1)
+        request = {"patch": edits, "reviewVersion": 3, "choices": {"note": "file", "point": "file"}}
+        with ThreadPoolExecutor(2) as pool:
+            responses = list(pool.map(lambda _: self.alex.post(path + "apply", request), range(2)))
+        self.assertEqual(responses, [{"id": key, "version": 4}] * 2)
+        idea, = self.alex.get(self.path)["ideas"]
+        self.assertEqual((idea["name"], idea["day"], idea["note"], idea["lat"], idea["lon"], idea["shared"], idea["votesYes"]),
+                         ("Mirador nuevo", "2027-02-09", "Puerta B", 0, 120.5, 1, 0))
+        self.assertEqual(self.alex.post(path + "review", {"patch": edits})["changes"], [])
+        choice = {**edits, "base": {"note": "Original"}, "edits": {"note": "Otro"}}
+        self.alex.post(path + key + "/vote", {"version": 4, "previous": None, "choice": "yes"})
+        kept = self.alex.post(path + "apply", {"patch": choice, "reviewVersion": 4, "choices": {"note": "trip"}})
+        self.assertEqual(kept["version"], 4)
+        self.assertEqual(self.alex.get(self.path)["ideas"][0]["votesYes"], 1)
+
+    def test_new_idea_from_offline_copy_starts_private(self):
+        key = "nueva-idea-sin-cobertura"
+        patch = {"format": "trippanel-idea-v1", "trip": self.trip_id, "member": "alex", "id": key, "version": 0,
+                 "base": {}, "edits": {"name": "Buceo", "day": "2027-02-08", "note": "Con marea baja"}}
+        endpoint = self.path + "/ideas/"
+        for bad in ({"version": True}, {"trip": "otro"}, {"id": []}, {"edits": {**patch["edits"], "shared": True}},
+                    {"edits": {**patch["edits"], "day": "ayer"}}, {"edits": {**patch["edits"], "point": [None, 2]}},
+                    {"edits": {**patch["edits"], "point": [5, 181]}}):
+            self.alex.post(endpoint + "apply", {"patch": {**patch, **bad}, "reviewVersion": 0}, 400)
+        review = self.alex.post(endpoint + "review", {"patch": patch})
+        self.assertTrue(review["new"])
+        self.assertFalse(self.alex.get(self.path)["ideas"])
+        for _ in range(2):
+            self.assertEqual(self.alex.post(endpoint + "apply", {"patch": patch, "reviewVersion": 0}),
+                             {"id": key, "version": 1})
+        other = self.invite("sam")
+        self.assertFalse(other.get(self.path)["ideas"])
+        self.alex.post(endpoint + "review", {"patch": {**patch, "edits": {**patch["edits"], "name": "Otro plan"}}}, 409)
+        token = self.alex.post(self.path + "/share")["share"]
+        for path in ("/s/" + token, "/s/" + token + "/calendar.ics"):
+            self.assertNotIn(b"Buceo", other.get(path))
+
     def test_saved_ideas_scopes_versions_and_calendar(self):
         noa = self.invite("noa")
         sam = self.invite("sam")

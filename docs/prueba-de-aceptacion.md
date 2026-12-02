@@ -129,6 +129,12 @@ La suite HTTP comprueba permisos, reintentos, ediciones concurrentes, elementos 
 3. Confirma el tren para Alex con su nuevo localizador y comparte el calendario. Debe aparecer un solo evento. El PDF y el localizador originales siguen accesibles para las personas autorizadas en el primer viaje.
 4. Desde el viaje original, guarda una plantilla con la tarea compartida y un artículo personal sin fecha. En un tercer viaje, revisa las fechas y aplica la plantilla. Comprueba con otro perfil que solo ve la tarea compartida. Reabre la plantilla y comprueba que ya consta como aplicada. Elimínala y verifica que los dos preparativos siguen en el viaje. [Pruebas de permisos, fechas y concurrencia](../tests/test_trip.py) · [Recorrido en móvil](../tests/trip_copy_browser.cjs)
 
+## Ideas editadas en modo avión
+
+1. Como Alex, guarda una idea compartida para visitar un mercado. Pon «Entrada A» en la nota. Descarga el HTML con las ideas compartidas y las coordenadas. Abre el archivo en modo avión, cambia la nota a «Entrada B» y añade el punto del mercado. Guarda el archivo de cambios. En la misma copia crea una segunda idea personal y descarga su archivo.
+2. En otra sesión de Alex, cambia el nombre del mercado y su nota a «Entrada C». Desde **Viaje → Ideas**, importa la primera edición. La revisión debe mostrar las dos notas y permitir elegir cuál conservar. El cambio de nombre se mantiene y las coordenadas se pueden aplicar. Si el viaje cambia otra vez mientras la revisión está abierta, debe pedir una nueva comparación.
+3. Importa dos veces la idea nueva. Debe quedar una sola idea personal. Desde el perfil de Noa, descarga las ideas compartidas. Debe poder leer el mercado, sin controles de edición ni acceso a la idea personal. Repite la descarga sin seleccionar coordenadas y comprueba que el archivo omite el punto. [Pruebas HTTP](../tests/test_trip.py) · [Prueba móvil en modo avión](../tests/offline_ideas_browser.cjs)
+
 ## Dos vuelos en un billete
 
 1. En el viaje de ejemplo, añade un vuelo Manila–Cebú a las 08:00 para Alex y un segundo tramo Cebú–Dávao a las 15:00 para Sam. Adjunta un PDF al conjunto. Pon un localizador común y una nota privada distinta en cada tramo. Busca el localizador en **Reservas y billetes** y abre la vuelta desde la ida.

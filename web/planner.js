@@ -162,8 +162,38 @@ function ideaList(ideas) {
       i.owner === trip.me ? button("edit-idea", "Editar idea", "", i.id) : ""
     }</div></article>`
   ).join("");
-  return (me().role !== "viewer" ? button("edit-idea", "Nueva idea") : "") +
+  return (me().role !== "viewer" ? button("edit-idea", "Nueva idea") + button("import-idea", "Importar idea editada") : "") +
     (rows || '<p class="empty">Aún no hay ideas en esta vista.</p>');
+}
+async function importIdeaFile(file) {
+  if (!file?.size || file.size > 24 * 1024) throw new Error("Selecciona un archivo de idea de hasta 24 KiB.");
+  let patch;
+  try { patch = JSON.parse(await file.text()); } catch { throw new Error("El archivo de idea debe ser JSON."); }
+  if (patch?.format !== "trippanel-idea-v1" || patch.trip !== trip?.id || patch.member !== trip.me) {
+    throw new Error("Selecciona un cambio de idea de este viaje y perfil.");
+  }
+  return reviewIdeaChanges(patch);
+}
+
+async function reviewIdeaChanges(patch) {
+  const id = trip.id;
+  const source = dialog.querySelector("form");
+  const review = await api(route("/ideas/review"), { patch });
+  if (trip?.id !== id || !dialog.open || !source?.isConnected) return;
+  const labels = { name: "Lugar o plan", day: "Día", note: "Nota", point: "Coordenadas" };
+  const show = value => esc(Array.isArray(value) ? value.join(", ") : value || "Sin indicar");
+  const rows = review.changes.map(c => `<fieldset class="full"><legend>${labels[c.field]}</legend>
+    <p>En el viaje · ${show(c.current)}</p><p>En el archivo · ${show(c.edited)}</p>${c.conflict
+      ? `<label>Elegir valor de ${labels[c.field]}<select name="${c.field}" required><option value="">Elige qué conservar</option>
+        <option value="trip">Mantener el del viaje</option><option value="file">Usar el del archivo</option></select></label>` : ""}</fieldset>`).join("");
+  const headline = "<h3>" + esc(review.name) + "</h3><p>" +
+    (review.new ? "Se creará como idea personal." : review.shared ? "Compartida con el grupo." : "Idea personal.") + "</p>";
+  const content = rows ? form("idea-apply", rows + (review.shared
+    ? "<p>Si cambias el plan compartido, se reiniciarán sus votos.</p>" : ""), "Aplicar cambios revisados")
+    : "<p>El viaje ya contiene estos valores.</p>";
+  modal("Revisar idea editada", headline + content);
+  const reviewForm = dialog.querySelector("form");
+  if (reviewForm) reviewForm.ideaReview = { patch, version: review.version };
 }
 function mapPanel() {
   if (narrowMap.matches && !mapOpen) return "";

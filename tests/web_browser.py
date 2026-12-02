@@ -34,4 +34,4 @@ def run(*scripts):
 if __name__ == "__main__":
     run("street_map_browser.cjs", "checklist_browser.cjs", "costs_browser.cjs", "directory_browser.cjs",
         "paste_browser.cjs", "migration_browser.cjs", "train_browser.cjs", "idea_votes_browser.cjs", "trip_copy_browser.cjs",
-        "notes_browser.cjs", "visits_browser.cjs", "car_browser.cjs", "multileg_browser.cjs")
+        "notes_browser.cjs", "visits_browser.cjs", "car_browser.cjs", "multileg_browser.cjs", "offline_ideas_browser.cjs")

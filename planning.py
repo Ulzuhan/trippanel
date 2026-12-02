@@ -46,7 +46,7 @@ def visible_place(booking, member):
     )
 
 
-def member_view(db, trip, member):
+def member_places(db, trip, member):
     demo = db.execute("SELECT demo FROM trips WHERE id=?", (trip,)).fetchone()[0]
     places = {}
     for row in db.execute("SELECT data FROM bookings WHERE trip=?", (trip,)):
@@ -62,6 +62,10 @@ def member_view(db, trip, member):
             places[row["booking"]][row["slot"]] = {
                 k: row[k] for k in ("lat", "lon", "version")
             }
+    return places
+
+
+def member_view(db, trip, member):
     ideas = [
         dict(r)
         for r in db.execute(
@@ -75,7 +79,7 @@ def member_view(db, trip, member):
             (member["id"], trip, member["id"]),
         )
     ]
-    return {"places": places, "ideas": ideas}
+    return {"places": member_places(db, trip, member), "ideas": ideas}
 
 
 def save_place(db, trip, member, booking_id, data):
@@ -107,6 +111,13 @@ def save_place(db, trip, member, booking_id, data):
     return {"version": expected + 1}
 
 
+def idea_day(data):
+    try:
+        return date.fromisoformat(store.field(data, "day", required=True)).isoformat()
+    except ValueError:
+        raise store.Problem(400, "Comprueba el día de la idea.")
+
+
 def save_idea(db, trip, member, id, data, *, remove=False):
     check_writer(member)
     if not re.fullmatch(r"[a-zA-Z0-9_-]{16,64}", id):
@@ -122,12 +133,7 @@ def save_idea(db, trip, member, id, data, *, remove=False):
     if not remove:
         name = store.field(data, "name", required=True)
         note = store.field(data, "note", limit=1000)
-        try:
-            day = date.fromisoformat(
-                store.field(data, "day", required=True)
-            ).isoformat()
-        except ValueError:
-            raise store.Problem(400, "Comprueba el día de la idea.")
+        day = idea_day(data)
         lat, lon = coordinates(data)
         if not isinstance(data.get("shared"), bool):
             raise store.Problem(400, "Indica con quién se comparte la idea.")

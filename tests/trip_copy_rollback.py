@@ -28,6 +28,11 @@ def check(previous, directory):
         dst = "/api/trips/" + request(url, duplicate, cookie=alex, data=spec)[1]["id"]
         request(url, dst + template + "/apply", cookie=alex, data={})
         state = request(url, dst, cookie=alex)[1]
+        patch = {"format": "trippanel-idea-v1", "trip": state["id"], "member": state["me"], "id": "idea-para-el-puerto",
+                 "version": 0, "base": {}, "edits": {"name": "Puerto", "day": "2028-03-01", "note": "Entrada este"}}
+        request(url, dst + "/ideas/apply", cookie=alex, data={"patch": patch, "reviewVersion": 0})
+        patch = {**patch, "version": 1, "base": {"note": "Entrada este"}, "edits": {"note": "Entrada oeste"}}
+        assert b"Entrada este" in request(url, dst + "/offline?ideas=personal", cookie=alex)[1]
         ferry = next(b for b in state["planned"] if b["kind"] == "ferry")
         booking = request(url, dst + "/planned/" + ferry["id"] + "/confirm", cookie=alex,
                           data={**ferry, "travelers": [state["me"]], "locator": "NUEVO-FERRY"})[1]["id"]
@@ -39,6 +44,10 @@ def check(previous, directory):
         confirmed, = state["bookings"]
         assert "planned" not in state and confirmed["id"] == booking
         request(url, dst + "/notes", cookie=alex, status=404)
+        idea, = state["ideas"]
+        assert (idea["id"], idea["note"], idea["version"]) == (patch["id"], "Entrada este", 1)
+        request(url, dst + "/ideas/" + idea["id"], cookie=alex,
+                data={**idea, "shared": False, "note": "Entrada norte", "day": "2028-03-02"})
         item, = state["checklist"]
         request(url, dst + "/checklist/" + item["id"] + "/status", cookie=alex,
                 data={"done": True, "version": item["version"]})
@@ -60,7 +69,13 @@ def check(previous, directory):
             summary, = request(url, dst + "/notes", cookie=alex)[1]["items"]
             recovered = request(url, dst + "/notes/" + summary["id"], cookie=alex)[1]
             assert (recovered["body"], recovered["day"], recovered["shared"]) == (note["body"], "2028-03-02", False)
-    print("Retorno y restauración verificados con tramos pendientes, reserva confirmada, plantilla y nota personal.")
+            review = request(url, dst + "/ideas/review", cookie=alex, data={"patch": patch})[1]
+            conflict, = review["changes"]
+            assert conflict == {"field": "note", "current": "Entrada norte", "edited": "Entrada oeste", "conflict": True}
+            request(url, dst + "/ideas/apply", cookie=alex, data={"patch": patch, "reviewVersion": 2, "choices": {"note": "file"}})
+            idea, = request(url, dst, cookie=alex)[1]["ideas"]
+            assert (idea["version"], idea["day"], idea["note"], idea["shared"]) == (3, "2028-03-02", "Entrada oeste", 0)
+    print("Retorno y restauración verificados con tramos, plantilla, nota personal e importación de ideas sin conexión.")
 
 
 if __name__ == "__main__":
