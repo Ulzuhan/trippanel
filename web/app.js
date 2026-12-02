@@ -909,6 +909,25 @@ async function assistantDialog() {
       ),
   );
 }
+function alertFields(prefs) {
+  return (
+    '<label>Antelación<select name="lead">' +
+    [[30, "30 minutos"], [60, "1 hora"], [120, "2 horas"], [1440, "1 día"]].map(
+      ([n, v]) =>
+        '<option value="' + n + '"' +
+        (n === (prefs.lead ?? 60) ? " selected" : "") + ">" + v + "</option>",
+    ).join("") + "</select></label>" +
+    '<fieldset class="full"><legend>Reservas con recordatorio</legend>' +
+    Object.entries(types).map(([k, v]) =>
+      '<label class="check"><input type="checkbox" name="kinds" value="' + k +
+      '"' + ((!prefs.kinds || prefs.kinds.includes(k)) ? " checked" : "") + ">" +
+      esc(v) + "</label>"
+    ).join("") + "</fieldset>" +
+    '<label class="check full"><input type="checkbox" name="changes"' +
+    (prefs.changes !== false ? " checked" : "") +
+    ">Avisarme de cambios confirmados en mis reservas</label>"
+  );
+}
 async function notificationDialog() {
   const prefs = await api(route("/notifications"));
   const states = {
@@ -951,21 +970,7 @@ async function notificationDialog() {
     (active
       ? '<p class="full">' + esc(prefs.address) + "</p>"
       : control("address", "Tu correo", "email", "", true)) +
-    '<label>Antelación<select name="lead">' +
-    [[30, "30 minutos"], [60, "1 hora"], [120, "2 horas"], [1440, "1 día"]].map(
-      ([n, v]) =>
-        '<option value="' + n + '"' +
-        (n === (prefs.lead ?? 60) ? " selected" : "") + ">" + v + "</option>",
-    ).join("") + "</select></label>" +
-    '<fieldset class="full"><legend>Reservas con recordatorio</legend>' +
-    Object.entries(types).map(([k, v]) =>
-      '<label class="check"><input type="checkbox" name="kinds" value="' + k +
-      '"' + ((!active || prefs.kinds.includes(k)) ? " checked" : "") + ">" +
-      esc(v) + "</label>"
-    ).join("") + "</fieldset>" +
-    '<label class="check full"><input type="checkbox" name="changes"' +
-    (prefs.changes !== false ? " checked" : "") +
-    ">Avisarme de cambios confirmados en mis reservas</label>";
+    alertFields(prefs);
   modal(
     "Avisos por correo",
     form(
@@ -1346,6 +1351,13 @@ async function runAction(action, id) {
       await api(route(`/replay/${id}`), {});
       await refresh();
       break;
+    case "device-push":
+      return pushDialog();
+    case "renew-push-key":
+      await deviceSettings.subscription.unsubscribe();
+      return pushDialog();
+    case "disable-push":
+      return disablePush();
     case "emails":
       return notificationDialog();
     case "disable-emails":
@@ -1443,6 +1455,8 @@ async function submitForm(formElement) {
       break;
     case "checklist-import":
       return reviewChecklist(data.file);
+    case "device-push":
+      return savePush(fields);
     case "email-subscribe":
     case "email-prefs":
       await api(route("/notifications"), {
@@ -1799,7 +1813,8 @@ async function start() {
     return;
   }
   const invite = new URLSearchParams(location.hash.slice(1)).get("invite");
-  let id = new URLSearchParams(location.search).get("viaje") || trips[0]?.id;
+  const requested = new URLSearchParams(location.search);
+  let id = requested.get("viaje") || trips[0]?.id;
   if (invite) {
     try {
       id = (await api("/api/join", { token: invite })).id;
@@ -1810,7 +1825,7 @@ async function start() {
   }
   if (id && /^[\w-]+$/.test(id)) {
     try {
-      await loadTrip(id);
+      await loadTrip(id, !invite && requested.get("vista") === "cambios" ? "Cambios" : "Hoy");
       return;
     } catch (error) {
       feedback(error.message);

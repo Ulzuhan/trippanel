@@ -95,6 +95,21 @@ def settings(db, trip, member, cfg, smtp):
     return result
 
 
+def preferences(data):
+    lead, changes, kinds = data.get("lead"), data.get("changes"), data.get("kinds")
+    if (
+        type(lead) is not int
+        or lead not in LEADS
+        or type(changes) is not bool
+        or not isinstance(kinds, list)
+        or not all(isinstance(k, str) and k in TYPES for k in kinds)
+    ):
+        raise store.Problem(
+            400, "Comprueba la antelación y las categorías de aviso."
+        )
+    return lead, changes, json.dumps(sorted(set(kinds)))
+
+
 def update(db, trip, member, cfg, smtp, data):
     member_id = member["id"]
     pref = db.execute(
@@ -128,18 +143,7 @@ def update(db, trip, member, cfg, smtp, data):
             (pref["id"],),
         )
     elif action in ("subscribe", "preferences"):
-        lead, changes, kinds = data.get("lead"), data.get("changes"), data.get("kinds")
-        if (
-            type(lead) is not int
-            or lead not in LEADS
-            or type(changes) is not bool
-            or not isinstance(kinds, list)
-            or not all(isinstance(k, str) and k in TYPES for k in kinds)
-        ):
-            raise store.Problem(
-                400, "Comprueba la antelación y las categorías de aviso."
-            )
-        categories = json.dumps(sorted(set(kinds)))
+        lead, changes, categories = preferences(data)
         if action == "preferences":
             if not pref or not pref["verified"]:
                 raise store.Problem(409, "Primero verifica tu dirección.")
@@ -232,12 +236,16 @@ def reminders(booking, zone):
 
 
 def schedule(db, now, scope):
+    schedule_for(db, now, scope, "email_subscriptions", "email_outbox", "s.verified=1")
+
+
+def schedule_for(db, now, scope, subscriptions, outbox, enabled, extra=()):
     rows = db.execute(
-        """SELECT s.*, b.id AS booking,b.data,t.zone FROM email_subscriptions s
+        f"""SELECT s.*, b.id AS booking,b.data,t.zone FROM {subscriptions} s
         JOIN trips t ON t.id=s.trip JOIN bookings b ON b.trip=s.trip
         JOIN members m ON m.trip=s.trip AND m.id=s.member AND m.session=s.principal
-        WHERE s.verified=1 AND s.binding=?""",
-        (scope,),
+        WHERE s.binding=? AND {enabled}""",
+        (scope, *extra),
     )
     for row in rows:
         b = store.read_booking(row["data"])
@@ -248,7 +256,7 @@ def schedule(db, now, scope):
         for ref, deadline, _ in reminders(b, row["zone"]):
             if deadline - row["lead"] * 60 <= now < deadline:
                 db.execute(
-                    """INSERT OR IGNORE INTO email_outbox(subscription,kind,ref,booking,deadline)
+                    f"""INSERT OR IGNORE INTO {outbox}(subscription,kind,ref,booking,deadline)
                                VALUES(?,'reminder',?,?,?)""",
                     (row["id"], ref, row["booking"], deadline),
                 )
@@ -420,17 +428,22 @@ def tick(path, smtp, cfg, now=None, stop=None):
                 break
 
 
-def start(path, smtp, cfg):
+def start(path, smtp, cfg, push=None):
+    import device_push
+
     stop = threading.Event()
 
     def work():
         while not stop.is_set():
             try:
-                tick(path, smtp, cfg, stop=stop)
+                if smtp:
+                    tick(path, smtp, cfg, stop=stop)
+                if push and not stop.is_set():
+                    device_push.tick(path, push, binding(cfg), stop=stop)
             except Exception:
                 LOG.exception("No se pudo procesar la cola de avisos.")
             stop.wait(30)
 
-    thread = threading.Thread(target=work, name="trip-email", daemon=True)
+    thread = threading.Thread(target=work, name="trip-notifications", daemon=True)
     thread.start()
     return stop, thread

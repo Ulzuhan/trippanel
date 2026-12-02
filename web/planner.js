@@ -496,7 +496,7 @@ function journey() {
   }${
     button("offline", "Guardar para consultar offline")
   }${
-    button("emails", "Mis avisos por correo") +
+    button("emails", "Mis avisos por correo") + button("device-push", "Avisos en este dispositivo") +
     button("assistant", "Conectar un asistente")
   }${
     trip.owner ? button("share", "Gestionar enlace de lectura") : ""

@@ -6,6 +6,7 @@
 !document_work.py
 !identity.py
 !notifications.py
+!device_push.py
 !notes.py
 !store.py
 !trip_copy.py
@@ -27,6 +28,8 @@
 !fixtures/billete-ferry.pdf
 !web/
 !web/*.html
+!web/app.webmanifest
+!web/app-icon.png
 !web/*.js
 !web/*.css
 !web/land.json

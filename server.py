@@ -27,6 +27,7 @@ import booking_changes
 import capture
 import checklist
 import costs
+import device_push
 import identity
 import idea_changes
 import inbound
@@ -43,6 +44,10 @@ ROOT = store.ROOT
 LOG = logging.getLogger(__name__)
 ASSETS = {
     "/": ("index.html", "text/html"),
+    "/device-push.js": ("device-push.js", "text/javascript"),
+    "/push-worker.js": ("push-worker.js", "text/javascript"),
+    "/app.webmanifest": ("app.webmanifest", "application/manifest+json"),
+    "/app-icon.png": ("app-icon.png", "image/png"),
     "/planner.js": ("planner.js", "text/javascript"),
     "/directory.js": ("directory.js", "text/javascript"),
     "/multileg.js": ("multileg.js", "text/javascript"),
@@ -448,7 +453,7 @@ class Handler(BaseHTTPRequestHandler):
         image_origins = " " + street_map["origin"] if street_map and urlsplit(self.path).path == "/" else ""
         self.send_header(
             "Content-Security-Policy",
-            f"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:{image_origins}; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+            f"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; img-src 'self' data:{image_origins}; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
         )
         if filename:
             self.send_header(
@@ -734,6 +739,11 @@ class Handler(BaseHTTPRequestHandler):
             return planning.save_idea(
                 db, trip, member, action[1], data, remove=len(action) == 3
             )
+        if write and action == ["device-push"]:
+            cfg = self.provider.cfg if self.provider else None
+            token = store.digest(self.cookie_value(cfg.cookie("account"))) if cfg else None
+            return device_push.settings(db, trip, member, notifications.binding(cfg), token,
+                                        getattr(self.server, "push", None), data)
         if action == ["notifications"]:
             cfg = self.provider.cfg if self.provider else None
             smtp = getattr(self.server, "smtp", None)
@@ -1045,6 +1055,7 @@ def serve(path, port, listen="127.0.0.1"):
     cfg = identity.Config.environment()
     provider = identity.Provider(cfg) if cfg else None
     smtp = notifications.SMTPConfig.environment()
+    push = device_push.Config.environment()
     router = routing.Router.environment()
     street_map = street_map_config()
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -1056,8 +1067,9 @@ def serve(path, port, listen="127.0.0.1"):
         server.db_path = path
         server.provider = provider
         server.smtp = smtp
+        server.push = push
         print(f"TripPanel en http://{listen}:{server.server_port}", flush=True)
-        worker = notifications.start(path, smtp, cfg) if smtp else None
+        worker = notifications.start(path, smtp, cfg, push) if smtp or push else None
         try:
             server.serve_forever()
         finally:

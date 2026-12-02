@@ -55,10 +55,12 @@ La ficha preparada para KaiCorp Labs tiene dos entradas. **Ver viaje de ejemplo*
 
 En modo alojado, una persona entra con su cuenta de KaiCorp Labs y necesita el grupo de TripPanel. El creador de cada viaje invita a los participantes y les asigna un rol. La misma cuenta recupera sus viajes al cambiar de dispositivo. Cualquier visitante puede abrir el itinerario ficticio de Filipinas en `/demo`. El plan de alta cubre la imagen del servicio, su primera puesta en marcha y la publicación de la ficha en el catálogo. [Despliegue en KaiCorp Labs](despliegue-kaicorp.md)
 
+Cada viajero puede activar avisos en este dispositivo desde **Viaje**, elegir categorías y antelación y recibir cambios o recordatorios con la web cerrada. Al pulsar el aviso, TripPanel abre **Cambios** u **Hoy** en el viaje correspondiente. El operador debe habilitar Web Push en la instalación.
+
 | Momento | Qué incluiría |
 | --- | --- |
 | **Primera versión usable** | Viajes por invitación, vuelos/ferries/estancias/traslados, formulario, PDF o captura con revisión, aportaciones desde asistentes compatibles vía MCP, bandeja de correo, historial de cambios, mapa por días, ideas y copia del viaje con el mapa y los billetes seleccionados. |
-| **Siguiente entrega** | Alta del relay de KaiCorp para avisos, dominio de recepción y avisos push. Para el Mac mini de 8 GB, el despliegue inicial ofrece el mapa de calles alojado y los traslados manuales. El motor propio de Filipinas queda sujeto al ensayo de capacidad con el resto de los servicios. |
+| **Siguiente entrega** | Alta del relay de KaiCorp, dominio de recepción y prueba de avisos push en teléfonos físicos. Para el Mac mini de 8 GB, el despliegue inicial ofrece el mapa de calles alojado y los traslados manuales. El motor propio de Filipinas queda sujeto al ensayo de capacidad con el resto de los servicios. |
 | **Paridad avanzada** | Seguimiento de puertas y retrasos con datos externos, más tipos de reserva, planificación de rutas y migradores. TabUp, cuando pueda recibir gastos vía MCP; no duplicar su reparto de gastos. |
 
 

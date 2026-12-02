@@ -12,6 +12,7 @@ import os
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+import device_push
 import server
 import store
 
@@ -20,6 +21,8 @@ def run(*scripts):
     with TemporaryDirectory() as directory, ThreadingHTTPServer(("127.0.0.1", 0), server.Handler) as app:
         with patch.dict(os.environ, {"TRIPPANEL_STREET_TILES": "https://tiles.example.test/{z}/{x}/{y}.png"}):
             app.street_map = server.street_map_config()
+        if "push_browser.cjs" in scripts:
+            app.push = device_push.Config(device_push.encode(os.urandom(32)), "mailto:prueba@example.invalid")
         app.db_path = Path(directory) / "trip.db"
         with closing(store.connect(app.db_path)) as db:
             store.initialize(db)
@@ -35,4 +38,4 @@ if __name__ == "__main__":
     run("street_map_browser.cjs", "checklist_browser.cjs", "costs_browser.cjs", "directory_browser.cjs",
         "paste_browser.cjs", "migration_browser.cjs", "train_browser.cjs", "idea_votes_browser.cjs", "trip_copy_browser.cjs",
         "notes_browser.cjs", "visits_browser.cjs", "car_browser.cjs", "multileg_browser.cjs", "offline_ideas_browser.cjs",
-        "offline_schedule_browser.cjs", "day_route_browser.cjs")
+        "offline_schedule_browser.cjs", "day_route_browser.cjs", "push_browser.cjs")

@@ -164,6 +164,12 @@ El proceso web gestiona la cola de SQLite y comprueba los envíos cada 30 segund
 
 **Aceptado por el servidor de correo** indica que el relay aceptó el mensaje. Si responde con un rechazo temporal, TripPanel vuelve a intentarlo con el mismo identificador. Si se interrumpe la conexión durante la entrega y falta confirmación, muestra **Entrega sin confirmar** y conserva el registro para evitar un segundo envío. La baja elimina los envíos que aún estén en cola. Tras restaurar una copia hay que activar de nuevo los avisos y verificar la dirección. [Comportamiento SMTP](https://datatracker.ietf.org/doc/html/rfc5321#section-4.5.4.1)
 
+## Avisos en este dispositivo
+
+En **Viaje → Avisos en este dispositivo**, elige los cambios confirmados, los tipos de reserva y la antelación. Pulsa **Activar en este dispositivo** para dar permiso al navegador. En iPhone y iPad, añade primero TripPanel a la pantalla de inicio. Cada navegador y cada viaje se activan por separado. Una notificación de cambio abre **Cambios**. Un recordatorio abre **Hoy**. La pantalla bloqueada muestra un mensaje genérico. [Web Push en iPhone y iPad](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/)
+
+El servicio push del navegador recibe la dirección de entrega, el momento del aviso y una carga cifrada para el dispositivo. TripPanel comprueba el viajero, la reserva, las preferencias y la vigencia de la sesión antes de entregar. Al cerrar esa sesión de Account se eliminan sus altas. Tras restaurar una copia o renovar la suscripción del navegador, abre los avisos del viaje para activarlos de nuevo. La instalación de KaiCorp puede habilitar este canal con dos variables. [Configuración y prueba en el host](docs/despliegue-kaicorp.md#avisos-web-push)
+
 ## Añadir un tren
 
 En **Añadir reserva → Tipo de reserva → Tren**, introduce las estaciones, el día y la hora de salida. Si el tren llega al día siguiente, completa también la fecha de llegada. Puedes indicar el número de servicio, el andén de salida y las plazas asignadas al grupo en **Coche y asiento privados**. El número y el andén aparecen en la agenda compartida. Las plazas solo están disponibles para quien aporta el billete y quienes viajan con él. El PDF personal permite incluirlas y el calendario compartido convierte las horas locales del viaje a UTC.

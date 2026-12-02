@@ -212,6 +212,19 @@ Para repetir la prueba local usa `tests/image_smoke.py` con la candidata `localh
 
 Para el correo saliente se ha elegido el relay de KaiCorp. El operador autorizará el remitente y aprovisionará la credencial de TripPanel al dar de alta el servicio. Las variables SMTP se inyectan en el proceso web desde el almacén del host. El reconciliador seguirá teniendo un solo proceso de aplicación con acceso al volumen. El servicio SMTP de laboratorio recibe únicamente direcciones ficticias. [Configuración del correo de salida](../README.md#configurar-el-envío)
 
+### Avisos Web Push
+
+El perfil inicial conserva el límite de 384 MiB para TripPanel. Web Push comparte el proceso y el trabajador de correo. Si ambos canales están apagados, el servidor arranca sin trabajador de avisos. El cifrado se carga cuando se configura Web Push. La CI mide por arquitectura el pico del contenedor tras arrancar y consultar el estado con el canal apagado, y tras arrancar, dar de alta y dar de baja un dispositivo con el canal encendido. [Ensayo de la imagen](../tests/image_smoke.py)
+
+1. Para habilitar este canal, guarda una clave de firma P-256 específica en `TRIPPANEL_PUSH_PRIVATE_KEY` y una dirección operativa con el prefijo `mailto:` en `TRIPPANEL_PUSH_CONTACT`. Inyecta ambas desde el fichero de entorno protegido del servicio. La imagen incluye PyJWT, cryptography y http-ece. Para generar el valor de la clave en un archivo privado desde un equipo con cryptography:
+
+   ```sh
+   (umask 077; python3 -c 'import base64; from cryptography.hazmat.primitives.asymmetric import ec; n=ec.generate_private_key(ec.SECP256R1()).private_numbers().private_value; print(base64.urlsafe_b64encode(n.to_bytes(32,"big")).decode().rstrip("="))' > trippanel-vapid.key)
+   ```
+
+2. Los navegadores suscriben por HTTPS y eligen su servicio de entrega. TripPanel admite los endpoints Web Push de FCM, Mozilla y Apple. El proveedor recibe un mensaje cifrado con AES128GCM y un token VAPID firmado para su origen. Los reintentos tras una respuesta temporal respetan la caducidad del aviso y `Retry-After`. Si se pierde la respuesta después de enviar, la cola marca la entrega como incierta. Una suscripción caducada se elimina cuando el proveedor responde 404 o 410. [Entrega Web Push](https://datatracker.ietf.org/doc/html/rfc8030) · [Cifrado](https://datatracker.ietf.org/doc/html/rfc8291) · [VAPID](https://datatracker.ietf.org/doc/html/rfc8292)
+3. En el piloto autorizado, activa un navegador de pruebas y la app de pantalla de inicio en iPhone. Aprueba un cambio ficticio con la web cerrada. Registra qué notificación recibió cada dispositivo y si abrió el viaje correcto. Repite tras cerrar sesión y tras la baja. La CI verifica las firmas, descifra la carga y entrega un evento al service worker en Chromium. La recepción por los proveedores públicos y en teléfonos físicos queda pendiente del piloto. [Configuración de Apple](https://developer.apple.com/documentation/usernotifications/sending-web-push-notifications-in-web-apps-and-browsers)
+
 ### Alta del correo saliente en KaiCorp
 
 La decisión para TripPanel es usar el relay de correo de KaiCorp Labs. En el commit `cc3581c` de infraestructura, la configuración de referencia de identidad usa **Resend por SMTP**, puerto **587**, usuario `resend` y remitente `no-reply@kaicorplabs.com`. TripPanel propone ese remitente para el alta. El dominio y el encaminamiento del correo **entrante** de reservas siguen pendientes. [Configuración de identidad de KaiCorp](https://github.com/Ulzuhan/kaicorplabs-infra/blob/cc3581c0a47bb7dd3b5c8a360907d799c0516512/ref/supabase-kaicorplabs/docker-compose.yml#L130-L135) · [Contrato SMTP de Resend](https://resend.com/docs/send-with-smtp)
