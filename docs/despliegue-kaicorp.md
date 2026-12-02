@@ -128,6 +128,12 @@ En el ensayo local de la entrega `47239be`, la candidata recibió una confirmaci
 
 El ensayo usa dos procesos de servidor y la misma base SQLite. La candidata crea un viaje con un billete ferroviario y la revisión `3833877`, anterior al soporte para trenes, lo abre como traslado con las estaciones y la hora. Desde esa revisión se descarga el mismo PDF y se aprueba un cambio de salida. Al arrancar de nuevo la candidata se recuperan el tipo Tren, el número de servicio, el andén, el asiento privado y la nueva hora. El evento de calendario conserva su UID durante el recorrido. Para repetirlo, extrae el commit anterior con `git archive` y pasa su directorio a `python3 tests/train_rollback.py --previous DIRECTORIO`. [Ensayo de retorno](../tests/train_rollback.py) · [Verificación por arquitectura](../.github/workflows/ci.yml)
 
+### Duplicación de viajes y plantillas
+
+La CI crea una copia de un itinerario, confirma un ferry y aplica una plantilla de equipaje. Con la revisión `3a49b67`, anterior a estas funciones, abre el mismo viaje y marca el equipaje como preparado. Al reactivar la candidata, comprueba el ferry confirmado, los tramos pendientes y la marca de equipaje. Repite las comprobaciones tras restaurar SQLite en un directorio nuevo. Para reproducirlo, extrae esa revisión con `git archive` y ejecuta `python3 tests/trip_copy_rollback.py --previous DIRECTORIO`. [Ensayo con ambas revisiones](../tests/trip_copy_rollback.py)
+
+La prueba de imagen duplica doce reservas que llevan un PDF de más de 2 MiB cada una. Arranca un contenedor nuevo con el límite de 384 MiB y la swap desactivada. El registro de cada arquitectura muestra el pico del cgroup durante la copia y el número de documentos y bytes en cada viaje. El destino debe tener doce tramos pendientes y cero bytes de billetes. [Ensayo de imagen](../tests/image_smoke.py)
+
 ### Memoria al importar un calendario
 
 En los runners nativos de GitHub, la revisión `911c176` importó un calendario de 454.223 bytes con 200 eventos y volvió a cargarlo en el mismo viaje. El segundo recibo devolvió los mismos 200 borradores. El contenedor de la aplicación acababa de arrancar, tenía un límite de 384 MiB y la swap estaba desactivada. [Ensayo de imagen](../tests/image_smoke.py)

@@ -45,6 +45,7 @@ function planFilter() {
   let dates = bookings.flatMap((b) => [b.date, b.arriveDate, b.checkOutDate].filter(Boolean));
   if (planMode === "ideas") dates = ideas.map((i) => i.day);
   if (planMode === "checklist") dates = preparations.map((i) => i.day).filter(Boolean);
+  if (planMode === "planned") dates = trip.planned.flatMap(b => [b.date, b.arriveDate, b.checkOutDate].filter(Boolean));
   const days = Array.from(new Set([trip.date, ...dates])).sort();
   if (planDay && !days.includes(planDay)) planDay = "";
   const items = ideas.filter((i) => !planDay || i.day === planDay);
@@ -386,18 +387,31 @@ function gapList() {
       "</article>";
   }).join("") + "</section>";
 }
+function plannedList() {
+  const items = trip.planned.filter(b => !planDay || b.date === planDay || b.arriveDate === planDay ||
+    (b.checkOutDate && b.date < planDay && planDay <= b.checkOutDate))
+    .sort((a, b) => a.date.localeCompare(b.date) || hourOf(a).localeCompare(hourOf(b)));
+  return items.map(b => `<article class="change"><small>${esc(types[b.kind])} · ${esc(longDate(b.date))}</small>
+    <h3>${esc(titleOf(b))}</h3><p>${esc([hourOf(b), b.flightNumber || b.trainNumber, b.arrive && "Llegada " +
+      [b.arriveDate, b.arrive].filter(Boolean).join(" "), b.checkOutDate && "Salida " + b.checkOutDate].filter(Boolean).join(" · "))}</p>
+    <div class="actions">${me().role !== "viewer" ? button("confirm-planned", "Confirmar reserva", "", b.id) : ""}
+    ${me().role === "reviewer" ? button("discard-planned", "Quitar del plan", "text-btn", b.id) : ""}</div></article>`).join("") ||
+    '<p class="empty">No hay tramos previstos para este día.</p>';
+}
 function journey() {
   if (!trip.checklist && planMode === "checklist") planMode = "bookings";
+  if (!trip.planned?.length && planMode === "planned") planMode = "bookings";
   const { bookings, ideas, days, preparations } = planFilter();
   const lists = planMode === "checklist";
+  const proposed = planMode === "planned";
   const dateOptions = days.map((day) =>
     `<option value="${esc(day)}" ${day === planDay ? "selected" : ""}>${
       esc(longDate(day))
     }</option>`
   ).join("");
   return `<div class="layout"><section class="panel"><div class="section-head"><h2>${
-    lists ? "Preparativos del viaje" : planMode === "ideas" ? "Ideas del viaje" : "Agenda de reservas"
-  }</h2><div class="toggle">${
+    proposed ? "Itinerario por confirmar" : lists ? "Preparativos del viaje" : planMode === "ideas" ? "Ideas del viaje" : "Agenda de reservas"
+  }</h2><div class="toggle" ${proposed ? "hidden" : ""}>${
     button("filter", "Para mí", mine ? "active" : "", "mine")
   }${
     button("filter", "Todo el grupo", mine ? "" : "active", "all")
@@ -411,18 +425,22 @@ function journey() {
   }${
     button("plan-mode", "Ideas", planMode === "ideas" ? "active" : "", "ideas")
   }${
+    trip.planned?.length ? button("plan-mode", "Por confirmar (" + trip.planned.length + ")", proposed ? "active" : "", "planned") : ""
+  }${
     trip.checklist ? button("plan-mode", "Preparativos", lists ? "active" : "", "checklist") : ""
   }</div><label>Día del viaje<select id="plan-day"><option value="">Todos los días</option>${dateOptions}</select></label>${
     planMode === "bookings" ? button("directory", "Reservas y billetes") : ""
   }${
-    narrowMap.matches && !lists
+    narrowMap.matches && !lists && !proposed
       ? button("toggle-map", mapOpen ? "Ocultar mapa" : "Mostrar mapa")
       : ""
   }</div>${
-    lists ? checklistPanel(preparations) : planMode === "ideas" ? ideaList(ideas) : agenda(bookings, planDay)
+    proposed ? plannedList() : lists ? checklistPanel(preparations) : planMode === "ideas" ? ideaList(ideas) : agenda(bookings, planDay)
   }</section><aside class="stack">${
     planMode === "bookings" ? connectionCards(planDay) + gapList() : ""
-  }${lists ? "" : mapPanel()}${peopleCard()}<section class="panel"><h2>Herramientas del viaje</h2><div class="tools-list">${
+  }${lists || proposed ? "" : mapPanel()}${peopleCard()}<section class="panel"><h2>Herramientas del viaje</h2><div class="tools-list">${
+    button("duplicate-trip", "Duplicar viaje")
+  }${
     trip.costs ? button("costs", "Costes del viaje", "", me().role === "viewer" ? "shared" : "personal") : ""
   }${
     button("offline", "Guardar para consultar offline")

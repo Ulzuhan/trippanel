@@ -11,7 +11,7 @@ RUN apt-get update \
     && install -d -m 0700 -o 1001 -g 1001 /data
 WORKDIR /app
 COPY LICENSE ./
-COPY server.py identity.py notifications.py store.py planning.py checklist.py costs.py routing.py assistant_api.py capture.py migration.py inbound.py reconciliation.py recovery.py itinerary.py document_work.py ./
+COPY server.py identity.py notifications.py store.py trip_copy.py planning.py checklist.py costs.py routing.py assistant_api.py capture.py migration.py inbound.py reconciliation.py recovery.py itinerary.py document_work.py ./
 COPY fixtures/ ./fixtures/
 COPY web/ ./web/
 USER 1001:1001

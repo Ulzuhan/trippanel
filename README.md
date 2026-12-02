@@ -84,6 +84,14 @@ Quien crea un elemento puede editarlo, cambiar su visibilidad o eliminarlo. Los 
 
 Para marcar un preparativo sin cobertura, descarga la **copia HTML**, ábrela en el navegador y marca la casilla. Antes de cerrar el archivo, pulsa **Guardar cambios de preparativos**. Al volver a tener red, abre **Viaje → Preparativos → Importar cambios sin conexión** con el mismo perfil. Selecciona el JSON, revisa los cambios y aplícalos. TripPanel señala los elementos que cambiaron mientras estabas fuera o dejaron de estar disponibles. Puedes revisar su estado actual en la lista. El archivo de cambios contiene los identificadores, las versiones y las marcas de estado.
 
+En **Preparativos → Mis plantillas**, guarda una selección de hasta 200 tareas y artículos con un nombre. Abre la plantilla desde otro viaje con el mismo perfil para revisar las fechas y pulsa **Añadir al viaje**. Una tarea prevista dos días antes de la salida volverá a vencer dos días antes. Los artículos personales seguirán siendo tuyos y los compartidos quedarán disponibles para asignarlos al nuevo grupo. Puedes aplicar cada plantilla una vez por viaje. Si la eliminas, los preparativos ya creados siguen en sus viajes.
+
+### Duplicar un viaje
+
+En **Viaje → Herramientas del viaje → Duplicar viaje**, elige un nombre y la nueva fecha de inicio. Puedes copiar el itinerario, las ideas visibles y los preparativos por separado. El nuevo viaje conserva la zona horaria y desplaza las fechas, incluidas las llegadas nocturnas y las salidas de alojamientos. Empiezas como único miembro y puedes invitar al nuevo grupo.
+
+Los tramos aparecen en **Por confirmar**. Abre uno, revisa el horario, selecciona a quienes viajan y añade el nuevo localizador o billete si lo tienes. Al confirmar se incorpora a la agenda y al calendario compartido. Los billetes, localizadores, costes, enlaces de acceso y datos del grupo anterior quedan en el viaje original. Las ideas copiadas empiezan con cero votos y los preparativos vuelven a estar por hacer.
+
 ### Costes por moneda
 
 En **Viaje → Costes del viaje**, abre **Personales** o **Compartidos** y añade un coste. Introduce el concepto, la fecha, la moneda y el importe. Puedes vincularlo a una reserva. Para anotar un reembolso, usa un importe negativo. Por ejemplo, un billete de 1.250,25 PHP se introduce como `1250,25`. Un reembolso de `-50,25` deja un total de 1.200,00 PHP.

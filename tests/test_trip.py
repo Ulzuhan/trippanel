@@ -1301,6 +1301,124 @@ class TripPanel(unittest.TestCase):
         self.browser().get(endpoint, 404)
         self.browser().get("/s/" + share + "/export.zip", 404)
 
+    def test_duplicate_trip_shifts_the_plan_without_copying_access_or_tickets(self):
+        sam, noa = self.invite("sam"), self.invite("noa")
+        for msg in ("m01", "m02", "m03"):
+            self.alex.post(self.path + "/replay/" + msg)
+        self.alex.post(self.path + "/changes/m03/approve")
+        self.alex.post(self.path + "/share")
+        original = {"kind": "train", "date": "2027-02-07", "from": "Norte", "to": "Sur", "depart": "22:10",
+                    "arrive": "09:00", "arriveDate": "2027-02-08", "trainNumber": "IC 30", "platform": "OLD-PLATFORM",
+                    "seat": "OLD-SEAT", "travelers": ["alex"], "locator": "OLD-LOC", "url": "https://example.invalid/OLD",
+                    "pdf": base64.b64encode((store.FIXTURES / "billete-ferry.pdf").read_bytes()).decode()}
+        self.alex.post(self.path + "/bookings", original)
+        idea = {"version": 0, "name": "Mercado", "day": "2027-02-08", "lat": None, "lon": None, "shared": True}
+        sam.post(self.path + "/ideas/visita-al-mercado", idea)
+        sam.post(self.path + "/ideas/actividad-privada", {**idea, "name": "PRIVADO-SAM", "shared": False})
+        task = {"name": "Pasaporte", "day": "2027-02-05", "kind": "task", "shared": True, "version": 0, "assignee": "sam"}
+        self.alex.post(self.path + "/checklist/guardar-pasaporte", task)
+        sam.post(self.path + "/checklist/guardar-pasaporte/status", {"done": True, "version": 1})
+        self.alex.post(self.path + "/costs/pago-del-hospedaje", {"name": "Pago", "day": "2027-02-06",
+                       "currency": "PHP", "amount": "15", "shared": True, "version": 0})
+        route = self.path + "/duplicate/solicitud-copia-01"
+        args = {"title": "Segunda visita", "date": "2028-02-28", "sections": ["ideas", "itinerary", "checklist"]}
+        self.browser().post(route, args, 404)
+        before = self.alex.post("/api/session")["trips"]
+        self.alex.post(route, {**args, "date": "9999-12-31"}, 400)
+        self.assertEqual(self.alex.post("/api/session")["trips"], before)
+        with ThreadPoolExecutor(2) as workers:
+            ids = list(workers.map(lambda _: self.alex.post(route, args)["id"], range(2)))
+        self.assertEqual(ids[0], ids[1])
+        self.alex.post(route, {**args, "title": "Otro"}, 409)
+        dest = "/api/trips/" + ids[0]
+        sam.get(dest, 404)
+        noa.get(dest, 404)
+        view = self.alex.get(dest)
+        self.assertTrue(view["owner"])
+        self.assertIsNone(view["share"])
+        self.assertEqual((len(view["members"]), view["timezone"], view["bookings"], view["changes"], view["notices"]),
+                         (1, "Asia/Manila", [], [], []))
+        self.assertEqual(view["costs"]["entries"], [])
+        self.assertEqual([(i["name"], i["day"], i["votesYes"]) for i in view["ideas"]], [("Mercado", "2028-03-01", 0)])
+        item, = view["checklist"]
+        self.assertEqual((item["day"], item["done"], item["assignee"]), ("2028-02-27", False, None))
+        train, = [b for b in view["planned"] if b["kind"] == "train"]
+        self.assertEqual((train["date"], train["arriveDate"]), ("2028-02-29", "2028-03-01"))
+        self.assertIn("13:00", [b["depart"] for b in view["planned"] if b["kind"] == "flight"])
+        for secret in ("OLD-", "PRIVADO-SAM", "FICT-A7", "NOTA-LILA", "billete-ferry.pdf"):
+            self.assertNotIn(secret, json.dumps(view))
+        token = self.alex.post(dest + "/share")["share"]
+        cal = "/s/" + token + "/calendar.ics"
+        self.assertNotIn(b"BEGIN:VEVENT", self.alex.get(cal))
+        self.assertIn(b"Itinerario por confirmar", self.alex.get(dest + "/offline"))
+        with zipfile.ZipFile(io.BytesIO(self.alex.get(dest + "/export.zip"))) as arc:
+            manifest = json.loads(arc.read("viaje.json"))
+            self.assertEqual((manifest["planned"], manifest["attachments"]), (view["planned"], []))
+        trial = self.alex.post(dest + "/duplicate/segunda-copia-prueba", {**args, "sections": ["itinerary"]})
+        self.assertEqual(len(self.alex.get("/api/trips/" + trial["id"])["planned"]), len(view["planned"]))
+        action = dest + "/planned/" + train["id"]
+        invite = self.alex.post(dest + "/invite", {"name": "Noa", "role": "viewer"})["token"]
+        noa.post("/api/join", {"token": invite})
+        noa.post(action + "/confirm", train, 403)
+        noa.post(action + "/discard", {}, 403)
+        self.alex.post(action + "/confirm", train, 400)
+        data = {**train, "depart": "22:20", "travelers": [view["me"]], "locator": "NUEVO"}
+        with ThreadPoolExecutor(2) as workers:
+            bookings = list(workers.map(lambda _: self.alex.post(action + "/confirm", data)["id"], range(2)))
+        self.assertEqual(bookings[0], bookings[1])
+        self.alex.post(action + "/confirm", {**data, "depart": "22:30"}, 409)
+        self.alex.post(action + "/discard", {}, 409)
+        current, = self.alex.get(dest)["bookings"]
+        self.assertEqual((current["source"], current["depart"], current["private"]["locator"]), ("copy", "22:20", "NUEVO"))
+        self.assertEqual(self.alex.get(cal).count(b"BEGIN:VEVENT"), 1)
+        reader_copy = noa.post(route, {**args, "sections": ["ideas"]})["id"]
+        self.assertFalse(noa.get("/api/trips/" + reader_copy)["planned"])
+        self.assertEqual(len(self.alex.get(self.path)["bookings"]), len(view["planned"]))
+
+    def test_personal_checklist_templates_scopes_dates_and_retries(self):
+        sam, noa = self.invite("sam"), self.invite("noa")
+        pref = self.path + "/checklist/"
+        public, private = "lista-pasaportes-01", "equipaje-personal-01"
+        data = {"name": "Pasaporte", "day": "2027-02-04", "kind": "task", "shared": True, "version": 0}
+        self.alex.post(pref + public, {**data, "assignee": "sam"})
+        self.alex.post(pref + private, {**data, "name": "PRIV-MALETA", "day": "", "kind": "packing", "shared": False})
+        sam.post(pref + public + "/status", {"done": True, "version": 1})
+        key = "plantilla-para-viajar"
+        templates = self.path + "/checklist-templates"
+        payload = {"name": "Equipaje de febrero", "items": [public, private]}
+        sam.post(templates + "/" + key, payload, 404)
+        self.alex.post(templates + "/" + key, payload)
+        self.alex.post(templates + "/" + key, payload)
+        self.alex.post(templates + "/" + key, {**payload, "name": "Otro"}, 409)
+        self.assertTrue(self.alex.get(templates)["templates"][0]["applied"])
+        self.assertEqual(sam.get(templates)["templates"], [])
+        noa.get(templates + "/" + key, 404)
+        sam.post(templates + "/" + key + "/remove", {}, 404)
+        dest = "/api/trips/" + self.alex.post("/api/trips", {"title": "Otro viaje", "name": "Alex", "date": "2028-03-01",
+                                              "timezone": "Asia/Manila"})["id"]
+        route = dest + "/checklist-templates/" + key
+        noa.post(templates + "/" + key, {"name": "Pasaportes", "items": [public]})
+        invite = self.alex.post(dest + "/invite", {"name": "Noa", "role": "viewer"})["token"]
+        noa.post("/api/join", {"token": invite})
+        self.assertFalse(noa.get(route)["applied"])
+        noa.post(route + "/apply", {}, 403)
+        preview = self.alex.get(route)
+        self.assertFalse(preview["applied"])
+        self.assertEqual([i["day"] for i in preview["items"]], ["2028-02-28", ""])
+        with ThreadPoolExecutor(2) as workers:
+            results = list(workers.map(lambda _: self.alex.post(route + "/apply", {}), range(2)))
+        self.assertEqual(results[0], results[1])
+        view = self.alex.get(dest)
+        shared, personal = sorted(view["checklist"], key=lambda i: not i["shared"])
+        self.assertEqual((shared["assignee"], shared["done"], shared["day"]), (None, False, "2028-02-28"))
+        self.assertEqual((personal["assignee"], personal["done"], personal["name"]), (view["me"], False, "PRIV-MALETA"))
+        self.assertEqual(len(self.alex.get(dest)["checklist"]), 2)
+        self.alex.post(route + "/remove", {})
+        self.alex.post(route + "/remove", {})
+        self.alex.get(route, 404)
+        self.assertFalse(self.alex.get(templates)["templates"])
+        self.assertEqual(len(self.alex.get(dest)["checklist"]), 2)
+
     def test_shared_idea_votes_roles_retries_and_edits(self):
         sam, rai, noa = (self.invite(p) for p in ("sam", "rai", "noa"))
         guest = self.browser()

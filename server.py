@@ -32,6 +32,7 @@ import notifications
 import planning
 import routing
 import store
+import trip_copy
 from itinerary import hour, print_html, render_pdf, title
 
 ROOT = store.ROOT
@@ -184,6 +185,10 @@ def write_trip_html(output, db, trip, member, selected, include_places, cost_dat
     places = planning.member_view(db, trip, member)["places"] if include_places else None
     view = store.trip_view(db, trip, member)
     extra = checklist.offline_html(view, checklist.visible(db, trip, member), member["role"] != "viewer")
+    planned = sorted(trip_copy.planned(db, trip), key=lambda b: (b["date"], hour(b)))
+    if planned:
+        rows = "".join(f"<li>{ESC(b['date'])} · {ESC(hour(b) or 'Hora pendiente')} · {ESC(title(b))}</li>" for b in planned)
+        extra += "<section><h2>Itinerario por confirmar</h2><ul>" + rows + "</ul></section>"
     if cost_data is not None:
         extra += costs.offline_html(cost_data, view["members"], {b["id"]: title(b) for b in view["bookings"]})
     parts = iter_itinerary_html(view, places=places, connections=planning.connections(db, view, member),
@@ -203,6 +208,7 @@ def write_trip_zip(output, db, trip, member, selected, include_places, cost_data
         "memberId": member["id"],
         "members": [{key: person[key] for key in ("id", "name", "role")} for person in view["members"]],
         "bookings": [],
+        "planned": trip_copy.planned(db, trip),
         "changes": view["changes"],
         "connections": planning.connections(db, view, member),
         "ideas": plan["ideas"],
@@ -605,6 +611,19 @@ class Handler(BaseHTTPRequestHandler):
         trip = parts[2]
         member = store.get_member(db, trip, sid)
         action = parts[3:]
+        if write and len(action) == 2 and action[0] == "duplicate":
+            return trip_copy.duplicate(db, trip, member, action[1], data)
+        if action[:1] == ["checklist-templates"]:
+            if not write and len(action) == 1:
+                return trip_copy.templates(db, trip, member)
+            if len(action) == 2 and write:
+                return trip_copy.save_template(db, trip, member, action[1], data)
+            if len(action) == 2 and not write:
+                return trip_copy.use_template(db, trip, member, action[1], "preview")
+            if len(action) == 3 and write and action[2] in ("apply", "remove"):
+                return trip_copy.use_template(db, trip, member, action[1], action[2])
+        if write and len(action) == 3 and action[0] == "planned" and action[2] in ("confirm", "discard"):
+            return trip_copy.resolve_planned(db, trip, member, action[1], data, discard=action[2] == "discard")
         if write and action[:1] == ["costs"]:
             if len(action) == 2 or (len(action) == 3 and action[2] == "remove"):
                 return costs.save(db, trip, member, action[1], data, remove=len(action) == 3)
@@ -704,6 +723,7 @@ class Handler(BaseHTTPRequestHandler):
                 view = store.trip_view(db, trip, member)
                 return {
                     **view,
+                    "planned": trip_copy.planned(db, trip),
                     "gaps": planning.itinerary_gaps(view["bookings"]),
                     "connections": planning.connections(db, view, member),
                     "checklist": checklist.visible(db, trip, member),

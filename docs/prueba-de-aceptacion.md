@@ -116,6 +116,13 @@ Con Playwright y Chromium instalados, `python3 tests/street_map_browser.py` repr
 
 La suite HTTP comprueba permisos, reintentos, ediciones concurrentes, elementos retirados o hechos privados y la recuperación de una copia SQLite. Con Playwright y Chromium instalados, `python3 tests/web_browser.py` recorre la edición de la copia HTML descargada en un navegador desconectado y el regreso a la aplicación.
 
+## Repetir el viaje de Filipinas
+
+1. Aprueba la reprogramación del vuelo a las 13:00. Añade un tren nocturno con salida el 7 de febrero y llegada el día 8, y guarda un localizador ficticio y un billete. Crea una tarea de grupo para el día 5, asígnala a Sam y márcala como hecha.
+2. Duplica el viaje con inicio el 28 de febrero de 2028. Alex debe ser el único miembro. En **Por confirmar** deben aparecer el vuelo a las 13:00 y el tren del 29 de febrero al 1 de marzo. La tarea queda por hacer el día 27 y disponible para asignarla. Comprueba que el calendario descargado tiene cero eventos y que el nuevo viaje tiene cero billetes y costes.
+3. Confirma el tren para Alex con su nuevo localizador y comparte el calendario. Debe aparecer un solo evento. El PDF y el localizador originales siguen accesibles para las personas autorizadas en el primer viaje.
+4. Desde el viaje original, guarda una plantilla con la tarea compartida y un artículo personal sin fecha. En un tercer viaje, revisa las fechas y aplica la plantilla. Comprueba con otro perfil que solo ve la tarea compartida. Reabre la plantilla y comprueba que ya consta como aplicada. Elimínala y verifica que los dos preparativos siguen en el viaje. [Pruebas de permisos, fechas y concurrencia](../tests/test_trip.py) · [Recorrido en móvil](../tests/trip_copy_browser.cjs)
+
 ## Costes del viaje de Filipinas
 
 1. En **Viaje → Costes del viaje → Personales**, Alex anota el ferry por `1250,25` PHP, lo vincula a la reserva y registra un reembolso de `-50,25` PHP. Comprueba que el total es 1.200,00 PHP.
