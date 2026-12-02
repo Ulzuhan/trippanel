@@ -841,7 +841,7 @@ async function mailDialog() {
   ).join("");
   modal(
     "Bandeja de correo",
-    address +
+    address + (inbox.imap.host || inbox.imap.source ? button("imap", "Carpeta de correo") : "") +
       form(
         "mail-upload",
         '<label class="full">Correo en formato EML (hasta 4 MiB)<input type="file" name="file" accept=".eml,message/rfc822" required></label>',
@@ -849,6 +849,42 @@ async function mailDialog() {
       ) + items,
   );
 }
+function renderImap(settings) {
+  const source = settings.source;
+  const back = button("mail", "Volver a la bandeja");
+  if (!source) {
+    modal("Conectar una carpeta de correo", '<p>Proveedor de esta instalación: ' + esc(settings.host) +
+      '. TripPanel leerá los mensajes existentes y los nuevos de la carpeta que elijas. Puedes crear una carpeta para este viaje y mover allí tus confirmaciones.</p>' +
+      form("imap-connect", control("username", "Usuario del buzón", "text", "", true, 'autocomplete="off" maxlength="254"') +
+        control("password", "Contraseña de aplicación del buzón", "password", "", true, 'autocomplete="new-password" maxlength="1024"') +
+        control("folder", "Nombre de la carpeta", "text", "", true, 'maxlength="255"') +
+        '<label class="check full"><input type="checkbox" name="automatic"> Leer automáticamente cada 15 minutos</label>' +
+        '<p class="full muted">La contraseña se guarda cifrada. La lectura conserva los mensajes y sus marcas en tu buzón.</p>',
+        "Conectar carpeta") + back);
+    return;
+  }
+  const status = { "": "Lista para la primera lectura.", ok: "Lectura al día.", more: "Quedan correos por leer." };
+  const stamp = source.checked ? new Date(source.checked * 1000).toLocaleString("es") : "";
+  modal("Carpeta de correo", '<p><strong>' + esc(source.folder) + '</strong> · ' + esc(source.username) + '</p><p>' +
+    esc(source.available ? (status[source.status] ?? source.status) : "El proveedor de esta conexión ya no está disponible.") +
+    '</p>' + (stamp ? '<p>Última lectura: ' + esc(stamp) + ' · Procesados: ' + source.processed + ' · Omitidos: ' + source.skipped + '</p>' : "") +
+    (source.issue ? '<p>Último correo omitido: ' + esc(source.issue) + '</p>' : "") +
+    '<p>Lectura automática: ' + (source.automatic ? "cada 15 minutos." : "desactivada.") + '</p><div class="actions">' +
+    (source.available ? button("imap-sync", source.status === "more" ? "Continuar lectura" : "Leer ahora", "primary", source.id) +
+      button(source.automatic ? "imap-stop" : "imap-start", source.automatic ? "Desactivar lectura automática" : "Activar lectura automática", "", source.id) : "") +
+    button("imap-disconnect", "Desconectar carpeta", "", source.id) + '</div>' + back);
+}
+
+async function changeImap(data) {
+  const header = dialog.querySelector("header");
+  const settings = await api(route("/mail/imap"), data);
+  if (data?.action === "sync") await refresh();
+  if (header?.isConnected && dialog.open) {
+    if (data?.action === "disconnect") return mailDialog();
+    renderImap(settings);
+  }
+}
+
 async function mailReceiptDialog(id, isCurrent = () => true) {
   const r = await api(route("/mail/" + id));
   if (!isCurrent()) return false;
@@ -1345,6 +1381,19 @@ async function runAction(action, id) {
       break;
     case "mail":
       return mailDialog();
+    case "imap":
+      return changeImap();
+    case "imap-start":
+    case "imap-stop":
+      return changeImap({ action: "automatic", id, enabled: action === "imap-start" });
+    case "imap-sync":
+      return changeImap({ action: "sync", id });
+    case "imap-disconnect":
+      modal("Desconectar carpeta", "<p>Se eliminará la contraseña guardada. Los correos ya importados seguirán en tu bandeja de TripPanel.</p>" +
+        button("imap-confirm-disconnect", "Confirmar desconexión", "", id) + button("imap", "Volver a la carpeta"));
+      return;
+    case "imap-confirm-disconnect":
+      return changeImap({ action: "disconnect", id });
     case "mail-rule":
       return mailRuleDialog(id);
     case "mail-receipt":
@@ -1601,6 +1650,13 @@ async function submitForm(formElement) {
       if (planDay) planDay = data.day;
       await refresh();
       break;
+    case "imap-connect":
+      try {
+        return await changeImap({ action: "connect", username: data.username, password: data.password,
+          folder: data.folder, automatic: fields.has("automatic") });
+      } finally {
+        formElement.elements.password.value = "";
+      }
     case "mail-upload": {
       const r = await api(route("/mail/import"), {
         file: await asBase64(data.file),

@@ -797,6 +797,43 @@ def check(args):
         assert dict(line.split() for line in cli("exec", name, "cat", "/sys/fs/cgroup/memory.events").splitlines())["oom_kill"] == "0"
         print(f"{args.arch} · correo con cambio de día, reintento y aviso incompleto"
               f" · pico del contenedor {cli('exec', name, 'cat', '/sys/fs/cgroup/memory.peak')} bytes")
+        # The test mailbox shares only the network namespace. Its memory belongs to a separate cgroup.
+        from imap_fixture import certificate
+        base = start(candidate, "-e", "TRIPPANEL_IMAP_HOST=localhost", "-e", "TRIPPANEL_IMAP_PORT=19993",
+                     "-e", "TRIPPANEL_IMAP_KEY=" + base64.urlsafe_b64encode(secrets.token_bytes(32)).decode(),
+                     "-e", "SSL_CERT_FILE=/tmp/imap-ca.pem")
+        peer = name + "-mail"
+        cli("run", "-d", "--pull=never", "--name", peer, "--network=container:" + name,
+            "--read-only", "--cap-drop=ALL", "--tmpfs", "/tmp:rw,nosuid,nodev,noexec,size=32m", candidate, "sleep", "150")
+        try:
+            with tempfile.TemporaryDirectory() as folder:
+                cert, key = certificate(Path(folder))
+                for container, path, target in ((name, cert, "imap-ca.pem"), (peer, cert, "ca.pem"), (peer, key, "tls.key"),
+                                               (peer, Path(__file__).with_name("imap_fixture.py"), "imap_fixture.py")):
+                    with path.open("rb") as stream:
+                        subprocess.run([*engine, "exec", "-i", container, "python3", "-c",
+                                        "from pathlib import Path; import sys; Path(sys.argv[1]).write_bytes(sys.stdin.buffer.read())",
+                                        "/tmp/" + target], stdin=stream, check=True)
+            cli("exec", "-d", peer, "python3", "/tmp/imap_fixture.py", "/tmp/ca.pem", "/tmp/tls.key")
+            cli("exec", peer, "python3", "-c",
+                "import socket,time\nfor _ in range(50):\n try:\n  socket.create_connection(('localhost',19993),1).close(); break"
+                "\n except OSError: time.sleep(.1)\nelse: raise TimeoutError('IMAPS')")
+            cookie = session(base)
+            inbox = "/api/trips/" + request(base, "/api/demo", cookie=cookie, data={})[1]["id"] + "/mail"
+            link = request(base, inbox + "/imap", cookie=cookie, data={"action": "connect", "username": "viajero",
+                           "folder": "Filipinas", "password": "clave-de-prueba", "automatic": False})[1]["source"]
+            for _ in range(2):
+                state = request(base, inbox + "/imap", cookie=cookie, timeout=30,
+                                data={"action": "sync", "id": link["id"]})[1]["source"]
+                assert state["status"] == "ok" and state["processed"] == 2 and state["skipped"] == 0, state
+            request(base, inbox + "/imap", cookie=cookie, data={"action": "disconnect", "id": link["id"]})
+            assert len(request(base, inbox, cookie=cookie)[1]["receipts"]) == 2
+            assert cli("exec", name, "cat", "/sys/fs/cgroup/memory.swap.max") == "0"
+            assert dict(line.split() for line in cli("exec", name, "cat", "/sys/fs/cgroup/memory.events").splitlines())["oom_kill"] == "0"
+            print(f"{args.arch} · carpeta IMAP con dos correos y reintento · pico del contenedor "
+                  f"{cli('exec', name, 'cat', '/sys/fs/cgroup/memory.peak')} bytes · cero muertes OOM")
+        finally:
+            cli("rm", "-f", peer)
         mode = (
             "retorno a " + args.previous
             if args.previous

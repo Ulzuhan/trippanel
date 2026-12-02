@@ -27,7 +27,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Instalar extracción de documentos y verificación de identidad
-        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends poppler-utils tesseract-ocr tesseract-ocr-eng python3-jwt python3-cryptography python3-pil python3-icalendar weasyprint fonts-dejavu-core fonts-noto-cjk
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends dovecot-imapd poppler-utils tesseract-ocr tesseract-ocr-eng python3-jwt python3-cryptography python3-pil python3-icalendar weasyprint fonts-dejavu-core fonts-noto-cjk
       - name: Cargar el cifrado Web Push de Debian en el runner de Ubuntu
         run: |
           curl --fail --silent --show-error --location --retry 3 --output "$RUNNER_TEMP/http-ece.deb" \
@@ -79,6 +79,12 @@ jobs:
           mkdir "$RUNNER_TEMP/before-mail-dates"
           git archive 9b80d6576fbb9a5d7679318a9b656c3c64b49882 | tar -x -C "$RUNNER_TEMP/before-mail-dates"
           /usr/bin/python3 tests/mail_schedule_rollback.py --previous "$RUNNER_TEMP/before-mail-dates"
+      - name: Leer una carpeta en Dovecot y verificar el retorno del conector IMAP
+        run: |
+          sudo /usr/bin/python3 tests/dovecot_smoke.py
+          mkdir "$RUNNER_TEMP/before-imap"
+          git archive 5d0a8d9b6c4df3ff0a7775acc2b6aece94452204 | tar -x -C "$RUNNER_TEMP/before-imap"
+          /usr/bin/python3 tests/imap_rollback.py --previous "$RUNNER_TEMP/before-imap"
       - name: Comprobar los scripts de la interfaz y el mapa sin conexión
         run: |
           for script in web/*.js; do node --check "$script"; done

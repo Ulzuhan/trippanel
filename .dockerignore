@@ -23,6 +23,7 @@
 !import_batches.py
 !migration.py
 !inbound.py
+!imap_mail.py
 !reconciliation.py
 !recovery.py
 !fixtures/

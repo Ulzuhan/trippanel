@@ -159,6 +159,14 @@ def initialize(db):
         CREATE TABLE IF NOT EXISTS mail_aliases (
             trip TEXT, member TEXT, address TEXT NOT NULL UNIQUE, PRIMARY KEY(trip,member),
             FOREIGN KEY(trip,member) REFERENCES members);
+        CREATE TABLE IF NOT EXISTS imap_sources (
+            id TEXT PRIMARY KEY,trip TEXT NOT NULL,member TEXT NOT NULL,principal TEXT NOT NULL REFERENCES sessions,
+            binding TEXT NOT NULL,username TEXT NOT NULL,folder TEXT NOT NULL,sealed BLOB NOT NULL,automatic INTEGER NOT NULL,
+            epoch INTEGER NOT NULL,cursor INTEGER NOT NULL DEFAULT 0,checked INTEGER NOT NULL DEFAULT 0,
+            processed INTEGER NOT NULL DEFAULT 0,skipped INTEGER NOT NULL DEFAULT 0,issue TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL DEFAULT '',due INTEGER NOT NULL DEFAULT 0,claim TEXT,lease INTEGER NOT NULL DEFAULT 0,
+            UNIQUE(trip,member),FOREIGN KEY(trip,member) REFERENCES members);
+        CREATE INDEX IF NOT EXISTS imap_due ON imap_sources(binding,due) WHERE automatic=1;
         CREATE TABLE IF NOT EXISTS mail_rules (
             trip TEXT, member TEXT, booking TEXT, sender TEXT NOT NULL,
             PRIMARY KEY(trip,member,booking), FOREIGN KEY(trip,member) REFERENCES members,

@@ -265,6 +265,14 @@ En **Cambios → Abrir bandeja**, importa un archivo EML de hasta 4 MiB. La band
 
 Una coincidencia de localizador o de contenido del billete permite identificar una reserva. Las ofertas mantienen el horario vigente. Las reprogramaciones pasan por revisión. Repetir la entrega o recibir la misma evidencia en las bandejas de dos viajeros asignados conserva un único cambio en el historial.
 
+### Leer una carpeta personal por IMAP
+
+Si tu instalación ofrece IMAP, abre **Cambios → Abrir bandeja → Carpeta de correo**. Crea una carpeta para el viaje en tu proveedor y mueve allí las confirmaciones. Introduce el nombre exacto de la carpeta, tu usuario y una contraseña de aplicación. **Leer ahora** importa los mensajes que ya estén en ella. Puedes activar después la lectura cada 15 minutos. **Continuar lectura** permite avanzar por una carpeta grande.
+
+TripPanel abre la carpeta en modo de solo lectura. Los mensajes conservan sus marcas de leído y se revisan en tu bandeja personal. El nombre visible del remitente y la conexión al buzón son insuficientes para aprobar automáticamente una reprogramación. **Desconectar carpeta** borra la conexión de la base activa y conserva los recibos ya importados. Puedes revocar también la contraseña en tu proveedor.
+
+El administrador habilita un único proveedor de IMAPS por instalación y guarda la clave de cifrado en el entorno privado del servicio. El proveedor debe aceptar autenticación con usuario y contraseña sobre TLS. El acceso exclusivo mediante OAuth requiere otro adaptador. El alcance real de la contraseña lo determina el proveedor. Usa una credencial dedicada y, si el proveedor lo permite, restringe su acceso a la carpeta del viaje. [Perfil de configuración](deploy/kaicorp-imap.env.example)
+
 ### Conectar un servidor de correo propio
 
 Configura `TRIPPANEL_MAIL_DOMAIN` con el dominio que administre el servidor de correo entrante. El proceso web y el agente de entrega necesitan ese mismo valor y la misma base de datos. En la bandeja de cada viaje, **Crear dirección de reenvío** genera una dirección personal revocable. El MTA debe dirigir los destinatarios de ese dominio al agente local y entregar el mensaje MIME por la entrada estándar. Para ensayar con una base local ya inicializada y el dominio ficticio `entradas.example`, sustituye el destinatario por la dirección generada en esa instancia.
