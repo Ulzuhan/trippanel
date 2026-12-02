@@ -130,7 +130,7 @@ El proceso web gestiona la cola de SQLite y comprueba los envíos cada 30 segund
 
 En **Añadir reserva → Pegar texto o enlace**, pega la confirmación, su enlace web o ambos. TripPanel sugiere los campos que reconoce en el texto. Si tienes solo el enlace, completa el tipo, la fecha y los datos de la reserva. Puedes consultar la web del proveedor pulsando **Consultar enlace original**. La revisión funciona en local y cargar el borrador no abre esa página.
 
-Corrige los datos y marca a quienes viajan. Puedes cerrar el borrador y recuperarlo durante 24 horas desde **Cambios → Importaciones por revisar**. Al confirmar, quien aportó la reserva y los viajeros asignados pueden consultar **Ver aportación original** en el detalle. Si corriges el enlace, **Abrir enlace de la reserva** usa el nuevo y la aportación conserva el original. Volver a pegar la misma confirmación en el mismo viaje y con la misma cuenta abre la reserva guardada. El formulario manual también admite un enlace privado.
+La revisión indica qué campos faltan para el tipo de reserva elegido. Corrige los datos y marca a quienes viajan. Puedes cerrar el borrador y recuperarlo durante 24 horas desde **Cambios → Importaciones por revisar**. Al confirmar, quien aportó la reserva y los viajeros asignados pueden consultar **Ver aportación original** en el detalle. Si corriges el enlace, **Abrir enlace de la reserva** usa el nuevo y la aportación conserva el original. Volver a pegar la misma confirmación en el mismo viaje y con la misma cuenta abre la reserva guardada. El formulario manual también admite un enlace privado.
 
 ## Extracción de documentos
 
