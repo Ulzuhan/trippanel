@@ -132,6 +132,14 @@ def initialize(db):
             trip TEXT, id TEXT, owner TEXT NOT NULL, name TEXT NOT NULL, day TEXT NOT NULL,
             note TEXT NOT NULL, lat REAL, lon REAL, shared INTEGER NOT NULL, version INTEGER NOT NULL,
             deleted INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(trip,id), FOREIGN KEY(trip,owner) REFERENCES members);
+        CREATE TABLE IF NOT EXISTS idea_votes (
+            trip TEXT,idea TEXT,member TEXT,choice TEXT NOT NULL CHECK(choice IN ('yes','no')),
+            PRIMARY KEY(trip,idea,member), FOREIGN KEY(trip,idea) REFERENCES ideas,
+            FOREIGN KEY(trip,member) REFERENCES members);
+        CREATE TRIGGER IF NOT EXISTS reset_idea_votes AFTER UPDATE OF version ON ideas
+        WHEN NEW.version!=OLD.version BEGIN
+            DELETE FROM idea_votes WHERE trip=NEW.trip AND idea=NEW.id;
+        END;
         CREATE TABLE IF NOT EXISTS checklist (
             trip TEXT NOT NULL, id TEXT NOT NULL, owner TEXT NOT NULL, kind TEXT NOT NULL,
             name TEXT NOT NULL, day TEXT NOT NULL, shared INTEGER NOT NULL, assignee TEXT,

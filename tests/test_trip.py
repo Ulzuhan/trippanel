@@ -1301,6 +1301,55 @@ class TripPanel(unittest.TestCase):
         self.browser().get(endpoint, 404)
         self.browser().get("/s/" + share + "/export.zip", 404)
 
+    def test_shared_idea_votes_roles_retries_and_edits(self):
+        sam, rai, noa = (self.invite(p) for p in ("sam", "rai", "noa"))
+        guest = self.browser()
+        path = self.path + "/ideas/votacion-del-puerto"
+        url = path + "/vote"
+        idea = {"name": "Visita al puerto", "day": "2027-02-06", "shared": True, "version": 0, "lat": None, "lon": None}
+        self.alex.post(path, idea)
+        yes = {"choice": "yes", "previous": None, "version": 1}
+        no = {**yes, "choice": "no"}
+        with ThreadPoolExecutor(3) as workers:
+            list(workers.map(lambda pair: pair[0].post(url, pair[1]), ((sam, yes), (sam, yes), (rai, no))))
+        self.assertEqual(sam.post(url, yes), {"choice": "yes"})
+        noa.post(url, yes, 403)
+        guest.post(url, yes, 404)
+        self.alex.post(url, {**yes, "choice": "maybe"}, 400)
+        sam.post(url, no, 409)
+
+        def ballot(client):
+            shown, = client.get(self.path)["ideas"]
+            return shown["votesYes"], shown["votesNo"], shown["myVote"]
+
+        self.assertEqual(ballot(noa), (1, 1, None))
+        self.assertEqual(ballot(sam), (1, 1, "yes"))
+        self.assertEqual(ballot(rai), (1, 1, "no"))
+        sam.post(url, {**no, "previous": "yes"})
+        self.assertEqual(ballot(noa), (0, 2, None))
+        rai.post(url, {**no, "choice": None, "previous": "no"})
+        self.assertEqual(ballot(sam), (0, 1, "no"))
+        with zipfile.ZipFile(io.BytesIO(noa.get(self.path + "/export.zip"))) as archive:
+            record, = json.loads(archive.read("viaje.json"))["ideas"]
+            self.assertEqual((record["votesNo"], record["myVote"]), (1, None))
+            self.assertNotIn("sam", str(record))
+        shared = "/s/" + self.alex.post(self.path + "/share")["share"]
+        for link in (shared, shared + "/calendar.ics"):
+            self.assertNotIn(b"Visita al puerto", guest.get(link))
+        self.alex.post(path, {**idea, "version": 1})
+        self.assertEqual(ballot(sam), (0, 1, "no"))
+        self.alex.post(path, {**idea, "version": 1, "day": "2027-02-07"})
+        self.assertEqual(ballot(sam), (0, 0, None))
+        sam.post(url, yes, 409)
+        sam.post(url, {**yes, "version": 2})
+        self.alex.post(path, {**idea, "version": 2, "shared": False})
+        sam.post(url, {**yes, "version": 3}, 404)
+        self.assertFalse(sam.get(self.path)["ideas"])
+        self.alex.post(path, {**idea, "version": 3})
+        self.assertEqual(ballot(sam), (0, 0, None))
+        self.alex.post(path + "/remove", {"version": 4})
+        sam.post(url, {**yes, "version": 4}, 404)
+
     def test_saved_ideas_scopes_versions_and_calendar(self):
         noa = self.invite("noa")
         sam = self.invite("sam")

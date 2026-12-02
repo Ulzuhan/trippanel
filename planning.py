@@ -65,9 +65,14 @@ def member_view(db, trip, member):
     ideas = [
         dict(r)
         for r in db.execute(
-            """SELECT id,owner,name,day,note,lat,lon,shared,version FROM ideas
-           WHERE trip=? AND deleted=0 AND (shared=1 OR owner=?) ORDER BY day,rowid""",
-            (trip, member["id"]),
+            """SELECT i.id,i.owner,i.name,i.day,i.note,i.lat,i.lon,i.shared,i.version,
+                      COUNT(CASE WHEN v.choice='yes' THEN 1 END) AS votesYes,
+                      COUNT(CASE WHEN v.choice='no' THEN 1 END) AS votesNo,
+                      MAX(CASE WHEN v.member=? THEN v.choice END) AS myVote
+               FROM ideas i LEFT JOIN idea_votes v ON v.trip=i.trip AND v.idea=i.id
+               WHERE i.trip=? AND i.deleted=0 AND (i.shared=1 OR i.owner=?)
+               GROUP BY i.trip,i.id ORDER BY i.day,i.rowid""",
+            (member["id"], trip, member["id"]),
         )
     ]
     return {"places": places, "ideas": ideas}
@@ -146,6 +151,31 @@ def save_idea(db, trip, member, id, data, *, remove=False):
         (trip, id, member["id"], *values, expected + 1),
     )
     return {"id": id, "version": expected + 1}
+
+
+def vote(db, trip, member, idea, data):
+    check_writer(member)
+    row = db.execute("""SELECT version FROM ideas WHERE trip=? AND id=? AND shared=1 AND deleted=0""",
+                     (trip, idea)).fetchone()
+    if not row:
+        raise store.Problem(404, "Idea compartida no disponible.")
+    if version(data) != row["version"]:
+        raise store.Problem(409, "La idea ha cambiado. Lee el plan antes de volver a votar.")
+    if not {"choice", "previous"} <= data.keys() or any(data[k] not in (None, "yes", "no") for k in ("choice", "previous")):
+        raise store.Problem(400, "Selecciona Me apunto, Paso o Sin votar.")
+    key = (trip, idea, member["id"])
+    current = db.execute("SELECT choice FROM idea_votes WHERE trip=? AND idea=? AND member=?", key).fetchone()
+    current = current["choice"] if current else None
+    choice = data["choice"]
+    if choice != current:
+        if data["previous"] != current:
+            raise store.Problem(409, "Tu voto ha cambiado en otra sesión. Revisa la selección actual.")
+        if choice is None:
+            db.execute("DELETE FROM idea_votes WHERE trip=? AND idea=? AND member=?", key)
+        else:
+            db.execute("""INSERT INTO idea_votes(trip,idea,member,choice) VALUES(?,?,?,?)
+                          ON CONFLICT(trip,idea,member) DO UPDATE SET choice=excluded.choice""", (*key, choice))
+    return {"choice": choice}
 
 
 def itinerary_gaps(bookings):
