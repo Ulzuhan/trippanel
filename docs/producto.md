@@ -11,7 +11,7 @@ Alex aporta el vuelo que reservó para tres personas. Sam sube el PDF del ferry 
 | Pantalla | Qué resuelve | Qué puedes hacer |
 | --- | --- | --- |
 | **Hoy** | ¿Qué me toca y qué necesito llevar a mano? | Ver el próximo tramo, abrir el billete permitido o ir al mapa. Guardar una copia antes de quedarte sin cobertura. |
-| **Viaje** | ¿Cómo encajan todos los planes? | Ver agenda y mapa por días; alternar **Para mí / Todo el grupo**; abrir direcciones, localizadores, equipaje y horarios. |
+| **Viaje** | ¿Cómo encajan todos los planes? | Ver agenda y mapa por días, alternar **Para mí / Todo el grupo** y consultar direcciones, localizadores, equipaje y horarios. Si hay un proveedor de calles configurado, **Mostrar calles** sitúa en la propia web las paradas visibles. |
 | **Cambios** | ¿Qué cambió de verdad y a quién afecta? | Comparar antes y después, revisar la fuente y ver qué traslado, check-in o viajero queda afectado. |
 
 # Qué pasa cuando llega otro correo

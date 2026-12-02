@@ -186,6 +186,14 @@ def check(args):
         for msg in ("m01", "m02", "m03"):
             request(base, path + "/replay/" + msg, cookie=alex, data={})
         base = start(candidate)
+        for filename, expected in (
+            ("leaflet.js", "20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="),
+            ("leaflet.css", "p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="),
+        ):
+            _, asset = request(base, "/vendor/leaflet/" + filename)
+            assert base64.b64encode(hashlib.sha256(asset).digest()).decode() == expected
+        headers, asset = request(base, "/vendor/leaflet/images/marker-icon.png")
+        assert headers.get_content_type() == "image/png" and asset.startswith(b"\x89PNG")
         cli(
             "exec",
             name,

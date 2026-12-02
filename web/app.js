@@ -430,6 +430,10 @@ function changes() {
     ${connectionCards()}</aside></div>`;
 }
 function render() {
+  if (!trip || tab !== "Viaje" || (narrowMap.matches && !mapOpen)) {
+    streetMode = false;
+    TripStreets.close();
+  }
   toolsBar.innerHTML = `${
     trips.length
       ? `<select id="trip-select" aria-label="Mis viajes"><option value="">Mis viajes</option>${
@@ -964,12 +968,24 @@ async function runAction(action, id) {
         });
       }
       break;
+    case "street-toggle":
+      streetMode = !streetMode;
+      render();
+      break;
     case "focus-stop":
+      if (streetMode) {
+        TripStreets.focus(id);
+        break;
+      }
       focusStop = id;
       mapZoom = 3;
       await drawMap();
       break;
     case "fit-map":
+      if (streetMode) {
+        TripStreets.fit();
+        break;
+      }
       resetMap();
       await drawMap();
       break;

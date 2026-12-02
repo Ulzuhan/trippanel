@@ -3,6 +3,7 @@
 let planDay = "",
   planMode = "bookings",
   mapOpen = false,
+  streetMode = false,
   landLoad,
   focusStop = "",
   mapZoom = 1;
@@ -13,6 +14,8 @@ function resetMap() {
   mapZoom = 1;
 }
 function resetPlanner() {
+  streetMode = false;
+  TripStreets.close();
   visibleStops = [];
   planDay = "";
   planMode = "bookings";
@@ -176,16 +179,28 @@ function mapPanel() {
         : ""
     }</div></li>`
   ).join("");
-  return `<section class="panel map-panel"><h2>Mapa del viaje</h2>${
-    points
-      ? '<canvas class="trip-map" id="trip-map" role="img" aria-label="Paradas numeradas en el mapa. Consulta la lista inferior."></canvas><small id="map-status">Cartografía de Natural Earth · líneas entre paradas</small><div class="actions map-tools">' +
-        button("zoom-map", "Acercar", "", "in") +
-        button("zoom-map", "Alejar", "", "out") +
-        button("fit-map", "Ver todos los puntos") + "</div>"
-      : '<p class="empty">Las paradas con coordenadas aparecerán en el mapa.</p>'
-  }<ol class="map-stops">${list}</ol></section>`;
+  let mapContent = '<p class="empty">Las paradas con coordenadas aparecerán en el mapa.</p>';
+  if (points && streetMode && trip.streetMap) {
+    mapContent = '<div id="street-holder"></div><small id="street-status" role="status"></small><div class="actions map-tools">' +
+      button("fit-map", "Ver todos los puntos") + button("street-toggle", "Volver al mapa sin conexión") + "</div>";
+  } else if (points) {
+    mapContent = '<canvas class="trip-map" id="trip-map" role="img" aria-label="Paradas numeradas en el mapa. Consulta la lista inferior."></canvas><small id="map-status">Cartografía de Natural Earth · líneas entre paradas</small><div class="actions map-tools">' +
+      button("zoom-map", "Acercar", "", "in") + button("zoom-map", "Alejar", "", "out") +
+      button("fit-map", "Ver todos los puntos") + "</div>";
+    if (trip.streetMap) {
+      mapContent += '<div class="streets-choice">' + button("street-toggle", "Mostrar calles") +
+        '<small>Al abrirlo, ' + esc(trip.streetMap.host) + ' recibe tu IP y la zona visible del mapa.</small></div>';
+    }
+  }
+  return `<section class="panel map-panel"><h2>Mapa del viaje</h2>${mapContent}<ol class="map-stops">${list}</ol></section>`;
 }
 async function drawMap() {
+  const holder = document.querySelector("#street-holder");
+  if (holder && streetMode && trip?.streetMap) {
+    await TripStreets.draw(holder, visibleStops, trip.streetMap);
+    return;
+  }
+  TripStreets.close();
   const canvas = document.querySelector("#trip-map");
   if (!canvas) return;
   const stops = visibleStops;

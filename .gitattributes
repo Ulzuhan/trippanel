@@ -1,1 +1,2 @@
 *.pdf binary
+web/vendor/leaflet/** -text -whitespace linguist-vendored

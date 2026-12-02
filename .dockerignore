@@ -20,3 +20,6 @@
 !web/*.js
 !web/*.css
 !web/land.json
+!web/vendor/
+!web/vendor/leaflet/
+!web/vendor/leaflet/**

@@ -50,6 +50,14 @@ En **Viaje** selecciona un día y alterna **Para mí** y **Todo el grupo**. Las 
 
 **Ideas → Nueva idea** guarda un lugar, un día y una nota. Las coordenadas son opcionales. La idea es privada hasta que su autor marca **Compartir con todo el grupo**. Los enlaces públicos, los calendarios y los avisos solo usan reservas confirmadas.
 
+Para ver las calles dentro de la web puedes usar el mapa alojado por OpenStreetMap. Este ejemplo habilita el botón **Mostrar calles** en una instalación local. Basta con arrancar TripPanel, sin instalar un servidor cartográfico ni descargar Filipinas.
+
+```sh
+TRIPPANEL_STREET_TILES='https://tile.openstreetmap.org/{z}/{x}/{y}.png' python3 server.py
+```
+
+Abre **Viaje → Mostrar calles** (en móvil, abre primero **Mostrar mapa**). Al pulsar el botón, el navegador pide las imágenes de la zona visible y dibuja sobre ellas las paradas autorizadas del filtro actual. El proveedor recibe tu IP y la zona consultada. **Volver al mapa sin conexión** recupera el fondo local. Con la variable vacía, la aplicación usa el fondo local. [Configuración y condiciones del servicio](docs/despliegue-kaicorp.md#mapa-dentro-de-la-web)
+
 **Hoy** muestra la siguiente hora relevante en la zona del viaje, la última sincronización y los cambios que afectan a tus reservas. **Cómo llegar** abre Google Maps con el destino cuando pulsas el enlace. Mientras la pestaña está visible, la agenda se actualiza cada minuto. Para reabrir un viaje sin red, usa **Guardar copia** y marca **Incluir mapa**. El HTML lleva el fondo y los puntos autorizados dentro del archivo. [Formato del enlace de indicaciones](https://developers.google.com/maps/documentation/urls/get-started#directions_action)
 
 El fondo regional se distribuye con TripPanel. Usa los polígonos terrestres de Natural Earth a escala 1:50 millones. Las calles, los tiempos de conducción y los cambios de tráfico requieren otro nivel de detalle. Para reproducir el archivo, descarga la fuente versionada y ejecuta `python3 scripts/build_land.py ne_50m_land.geojson web/land.json`. El script comprueba el SHA-256 de entrada. [Datos originales](https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_50m_land.geojson) · [Condiciones de Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/)
