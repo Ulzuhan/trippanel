@@ -1,6 +1,7 @@
 """Prueba la cobertura del grafo regional servido en un puerto de loopback."""
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from http.server import ThreadingHTTPServer
 import json
@@ -15,6 +16,57 @@ import routing
 import server
 import store
 from test_trip import Browser
+from image_smoke import concurrent_itineraries
+
+
+def trip_connection(port):
+    owner = Browser(port)
+    trip = "/api/trips/" + owner.post("/api/demo")["id"]
+    route = trip + "/connections/ferry-a/flight-a/driving"
+    # Las coordenadas redondeadas del lote caen fuera de la tolerancia en esta edición.
+    owner.get(route, 422)
+    # Dos puntos de carretera del extracto cerca del puerto y del aeropuerto.
+    # Son ubicaciones de ensayo, no instrucciones de recogida o embarque.
+    for booking, slot, lat, lon in (
+        ("ferry-a", "to", 10.293131, 123.905269),
+        ("flight-a", "from", 10.318667, 123.978469),
+    ):
+        owner.post(trip + "/bookings/" + booking + "/place", {
+            "slot": slot, "lat": lat, "lon": lon, "version": 0,
+        })
+    reply = owner.get(route)
+    assert reply["minutes"] > 0 and reply["metres"] > 0
+    for msg in ("m01", "m02", "m03"):
+        owner.post(trip + "/replay/" + msg)
+    owner.post(trip + "/changes/m03/approve")
+    owner.post(trip + "/connection-estimate", {"arriving": "ferry-a", "departing": "flight-a",
+               "minimum": reply["minutes"], "maximum": reply["minutes"], "source": "osrm", "version": 0})
+    link = owner.get(trip)["connections"][0]
+    assert link["gross"] == 25 and link["minimum"] == link["maximum"] == reply["minutes"]
+    remaining = link["gross"] - reply["minutes"]
+    assert link["margin"] == f"Margen estimado de {remaining} min" and link["source"] == "osrm"
+    report = {**reply, "original_stops_http": 422, "gross_minutes": 25,
+              "remaining_minutes": remaining, "display": link["margin"]}
+    return owner, route, report
+
+
+def mixed_load(app_port):
+    """Solo para una instalación de ensayo. Crea dos viajes con datos sintéticos."""
+    owner, route, expected = trip_connection(app_port)
+    times = []
+    with ThreadPoolExecutor(1) as worker:
+        pdfs = worker.submit(concurrent_itineraries, f"http://127.0.0.1:{app_port}", owner.cookie)
+        while not pdfs.done():
+            start = time.monotonic()
+            result = owner.get(route)
+            assert (result["minutes"], result["metres"]) == (expected["minutes"], expected["metres"])
+            times.append(round(1000 * (time.monotonic() - start), 2))
+            time.sleep(0.2)
+        files = pdfs.result()
+        assert len(files) == 2 and all(f.startswith(b"%PDF-") for f in files)
+    assert times
+    print(json.dumps({"route": expected, "pdf": len(files), "route_requests": len(times),
+                      "slowest_route_ms": max(times)}, ensure_ascii=False))
 
 
 def check(port, dataset):
@@ -36,33 +88,7 @@ def check(port, dataset):
             store.initialize(db)
         threading.Thread(target=app.serve_forever, daemon=True).start()
         try:
-            owner = Browser(app.server_port)
-            trip = "/api/trips/" + owner.post("/api/demo")["id"]
-            route = trip + "/connections/ferry-a/flight-a/driving"
-            # Las coordenadas redondeadas del lote caen fuera de la tolerancia en esta edición.
-            owner.get(route, 422)
-            # Dos puntos de carretera del extracto cerca del puerto y del aeropuerto.
-            # Son ubicaciones de ensayo, no instrucciones de recogida o embarque.
-            for booking, slot, lat, lon in (
-                ("ferry-a", "to", 10.293131, 123.905269),
-                ("flight-a", "from", 10.318667, 123.978469),
-            ):
-                owner.post(trip + "/bookings/" + booking + "/place", {
-                    "slot": slot, "lat": lat, "lon": lon, "version": 0,
-                })
-            reply = owner.get(route)
-            assert reply["minutes"] > 0 and reply["metres"] > 0
-            for msg in ("m01", "m02", "m03"):
-                owner.post(trip + "/replay/" + msg)
-            owner.post(trip + "/changes/m03/approve")
-            owner.post(trip + "/connection-estimate", {"arriving": "ferry-a", "departing": "flight-a",
-                       "minimum": reply["minutes"], "maximum": reply["minutes"], "source": "osrm", "version": 0})
-            link = owner.get(trip)["connections"][0]
-            assert link["gross"] == 25 and link["minimum"] == link["maximum"] == reply["minutes"]
-            remaining = link["gross"] - reply["minutes"]
-            assert link["margin"] == f"Margen estimado de {remaining} min" and link["source"] == "osrm"
-            samples["Cebú · viaje de aceptación"] = {**reply, "original_stops_http": 422, "gross_minutes": 25,
-                                                     "remaining_minutes": remaining, "display": link["margin"]}
+            _, _, samples["Cebú · viaje de aceptación"] = trip_connection(app.server_port)
         finally:
             app.shutdown()
     print(json.dumps(samples, indent=2, ensure_ascii=False), flush=True)
@@ -70,7 +96,14 @@ def check(port, dataset):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--port", type=int, required=True)
-    parser.add_argument("--dataset", required=True)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--port", type=int, help="puerto del OSRM regional en loopback")
+    mode.add_argument("--test-app-port", type=int, help="puerto de TripPanel con OSRM, crea viajes de prueba y exporta dos PDF")
+    parser.add_argument("--dataset")
     args = parser.parse_args()
-    check(args.port, args.dataset)
+    if args.test_app_port:
+        mixed_load(args.test_app_port)
+    elif args.dataset:
+        check(args.port, args.dataset)
+    else:
+        parser.error("--port necesita --dataset")
