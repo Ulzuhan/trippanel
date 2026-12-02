@@ -11,7 +11,10 @@ import subprocess
 import tarfile
 import time
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date, timedelta
 from pathlib import Path
+from threading import Barrier
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
@@ -41,6 +44,29 @@ def request(base, path, *, cookie="", data=None, status=200, timeout=5):
 def session(base):
     headers, _ = request(base, "/api/session", data={})
     return headers["Set-Cookie"].split(";")[0]
+
+
+def concurrent_itineraries(base, cookie):
+    result = request(base, "/api/trips", cookie=cookie, data={
+        "title": "Treinta días en Japón", "date": "2027-02-01", "timezone": "Asia/Tokyo", "name": "Ana",
+    })[1]
+    trip = "/api/trips/" + result["id"]
+    member = request(base, trip, cookie=cookie)[1]["me"]
+    for n in range(30):
+        day = date(2027, 2, 1) + timedelta(days=n)
+        request(base, trip + "/bookings", cookie=cookie, data={
+            "kind": "stay", "date": day.isoformat(), "checkIn": "16:00",
+            "location": f"東京 · 第{n + 1}日", "travelers": [member], "note": "Llegada 到着 " * 70,
+        })
+    ready = Barrier(2)
+
+    def download():
+        ready.wait(timeout=5)
+        return request(base, trip + "/itinerary.pdf?scope=mine&private=1", cookie=cookie, timeout=185)[1]
+
+    with ThreadPoolExecutor(2) as workers:
+        downloads = [workers.submit(download) for _ in range(2)]
+        return [job.result() for job in downloads]
 
 
 def check(args):
@@ -268,14 +294,24 @@ def check(args):
         connection = request(base, path, cookie=alex)[1]["connections"][0]
         assert (connection["gross"], connection["minimum"], connection["maximum"]) == (25, 20, 35)
         assert not request(base, path, cookie=noa)[1]["connections"]
+
+        def pdf_text(document):
+            return subprocess.run([*engine, "exec", "-i", name, "pdftotext", "-layout", "-", "-"],
+                                  input=document, capture_output=True, check=True).stdout.decode()
+
         for visitor, scope in ((alex, "mine"), (noa, "group")):
             headers, document = request(base, path + "/itinerary.pdf?private=1&scope=" + scope,
                                         cookie=visitor, timeout=95)
             assert headers.get_content_type() == "application/pdf" and document.startswith(b"%PDF-")
-            itinerary_text = subprocess.run([*engine, "exec", "-i", name, "pdftotext", "-", "-"],
-                                            input=document, capture_output=True, check=True).stdout
-            assert b"13:00" in itinerary_text and b"FICT-B9" not in itinerary_text
-            assert (b"FICT-A7" in itinerary_text) == (scope == "mine")
+            itinerary_text = pdf_text(document)
+            assert "13:00" in itinerary_text and "FICT-B9" not in itinerary_text
+            assert ("FICT-A7" in itinerary_text) == (scope == "mine")
+        for document in concurrent_itineraries(base, alex):
+            itinerary_text = pdf_text(document)
+            assert all(value in itinerary_text for value in ("東京", "第30日", "02/03/2027"))
+            assert itinerary_text.count("\f") > 1
+        peak = cli("exec", name, "sh", "-c", "if test -r /sys/fs/cgroup/memory.peak; then cat /sys/fs/cgroup/memory.peak; fi")
+        print(f"{args.arch} · dos itinerarios internacionales simultáneos", f"· pico {peak} bytes" if peak else "")
         headers, raw = request(base, path + "/export.zip?doc=flight-a&map=1", cookie=alex)
         assert headers.get_content_type() == "application/zip"
         with zipfile.ZipFile(io.BytesIO(raw)) as export:
