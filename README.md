@@ -62,6 +62,12 @@ Abre **Viaje → Mostrar calles** (en móvil, abre primero **Mostrar mapa**). Al
 
 El fondo regional se distribuye con TripPanel. Usa los polígonos terrestres de Natural Earth a escala 1:50 millones. Las calles, los tiempos de conducción y los cambios de tráfico requieren otro nivel de detalle. Para reproducir el archivo, descarga la fuente versionada y ejecuta `python3 scripts/build_land.py ne_50m_land.geojson web/land.json`. El script comprueba el SHA-256 de entrada. [Datos originales](https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_50m_land.geojson) · [Condiciones de Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/)
 
+### Descargar el itinerario en PDF
+
+En **Hoy → Guardar copia → Itinerario en PDF**, elige **Todo el grupo** para llevar los horarios de todos o **Para mí** para incluir tus reservas y el margen de tus conexiones. Las reservas se ordenan por día y hora. La copia indica cuándo se generó y qué zona horaria utiliza. Si cambia un horario, vuelve a descargarla.
+
+Los localizadores y notas privadas solo se añaden si marcas la casilla y tienes acceso a la reserva. Los billetes originales se descargan con las opciones HTML y ZIP. La imagen del servicio incluye WeasyPrint y fuentes para imprimir destinos internacionales. Si arrancas directamente con Python, instala el ejecutable `weasyprint` en el entorno del servidor. En Debian y Ubuntu puedes usar `apt install weasyprint fonts-dejavu-core fonts-noto-cjk`. [Instalación de WeasyPrint en otros sistemas](https://doc.courtbouillon.org/weasyprint/stable/first_steps.html)
+
 ### Exportar la agenda en JSON y los billetes originales
 
 En **Guardar copia**, selecciona los billetes que quieras llevarte y pulsa **Descargar ZIP con JSON**. El archivo `viaje.json` usa UTF-8 y `schemaVersion: 1`. Identifica el viaje, fecha, zona horaria y participantes. Incluye las reservas vigentes, los datos privados que puedes abrir, los cambios visibles, tus conexiones y las ideas que puedes consultar. Activa la casilla de coordenadas para incluir las paradas e ideas geolocalizadas. Guarda el archivo en un dispositivo de confianza.

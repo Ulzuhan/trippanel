@@ -77,7 +77,7 @@ La matriz anterior describe el alcance de las fases. El estado del código al 2 
 | Área | Disponible para probar | Trabajo pendiente |
 | --- | --- | --- |
 | Reservas y captura | Vuelos, ferries, estancias y traslados. Formulario, PDF o captura con revisión, EML, MTA y MCP con permisos por viaje. | Más tipos de reserva, búsqueda, duplicación de viajes e importadores de ICS y CSV. |
-| Coordinación | Invitaciones y roles, aprobación de cambios, enlace de lectura y calendario revocables. Copia HTML con mapa opcional y exportación ZIP con JSON y billetes elegidos. | PDF del itinerario, votaciones y conciliación de ediciones offline. |
+| Coordinación | Invitaciones y roles, aprobación de cambios, enlace de lectura y calendario revocables. PDF del grupo o del viajero con horarios vigentes. Copia HTML con mapa opcional y exportación ZIP con JSON y billetes elegidos. | Votaciones y conciliación de ediciones offline. |
 | Planificación | Ideas y mapa por día y viajero. La vista de calles admite cartografía OSM alojada y la copia offline incluye el fondo local. Los huecos e intervalos de traslado se calculan por viajero. OSRM estima la conducción en la región de Filipinas. | Tareas y equipaje, agrupación de costes por moneda y optimización de rutas con varias paradas. |
 | Avisos y operación | Avisos internos y SMTP con suscripción verificada, cliente Account, ensayo de retorno, CI multiarch y generador de ficha CD v2. | Push, datos aéreos en directo, alta real de Account y correo, release atestada, instalación en el host y anuncio público. |
 

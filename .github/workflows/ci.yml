@@ -26,7 +26,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Instalar extracción de documentos y verificación de identidad
-        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends poppler-utils tesseract-ocr tesseract-ocr-eng python3-jwt python3-cryptography
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends poppler-utils tesseract-ocr tesseract-ocr-eng python3-jwt python3-cryptography weasyprint fonts-dejavu-core fonts-noto-cjk
       - name: Verificar reservas e identidad con firmas reales
         run: |
           /usr/bin/python3 -c 'import jwt, cryptography'

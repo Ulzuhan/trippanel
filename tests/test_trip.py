@@ -778,6 +778,61 @@ class TripPanel(unittest.TestCase):
         self.assertIsNone(self.alex.get(self.path)["connections"][0]["maximum"])
         self.assertEqual(guest.get(link + "/calendar.ics"), calendar)
 
+    def test_itinerary_pdf_respects_scope_permissions_and_current_schedule(self):
+        noa = self.invite("noa")
+        for message in ("m01", "m02", "m03"):
+            self.alex.post(self.path + "/replay/" + message)
+        self.alex.post(self.path + "/changes/m03/approve")
+        endpoint = self.path + "/itinerary.pdf"
+
+        def pdf_text(browser, query=""):
+            document = browser.get(endpoint + query)
+            self.assertTrue(document.startswith(b"%PDF-"))
+            return subprocess.run(
+                ["pdftotext", "-layout", "-", "-"], input=document, capture_output=True, check=True
+            ).stdout.decode()
+
+        group = pdf_text(self.alex)
+        for value in ("Filipinas", "Todo el grupo", "Asia/Manila", "13:00", "15:40", "12:15"):
+            self.assertIn(value, group)
+        for private in ("FICT-A7", "NOTA-LILA-42", "FICT-B9"):
+            self.assertNotIn(private, group)
+        personal = pdf_text(self.alex, "?scope=mine&private=1")
+        for value in ("Para Alex", "25 min de margen bruto", "FICT-A7", "NOTA-LILA-42"):
+            self.assertIn(value, personal)
+        for value in ("15:40", "FICT-B9"):
+            self.assertNotIn(value, personal)
+        reader = pdf_text(noa, "?private=1")
+        self.assertIn("15:40", reader)
+        for private in ("FICT-A7", "FICT-B9", "NOTA-LILA-42"):
+            self.assertNotIn(private, reader)
+        self.assertIn("No hay reservas", pdf_text(noa, "?scope=mine"))
+        self.alex.get(endpoint + "?scope=other", 400)
+        self.browser().get(endpoint, 404)
+        share = self.alex.post(self.path + "/share")["share"]
+        self.browser().get("/s/" + share + "/itinerary.pdf", 404)
+
+    def test_itinerary_pdf_paginated_international_stops(self):
+        for number in range(1, 19):
+            day = f"2027-03-{number:02d}"
+            self.alex.post(self.path + "/bookings", {
+                "kind": "ferry", "from": f"Puerto {number:02d}", "to": "東京 <Mar & Sol>",
+                "date": day, "depart": "23:50", "arrive": "01:30", "arriveDate": f"2027-03-{number + 1:02d}",
+                "travelers": ["alex"], "note": "Puerto " * 110,
+            })
+        document = self.alex.get(self.path + "/itinerary.pdf?scope=mine&private=1")
+        output = subprocess.run(["pdftotext", "-layout", "-", "-"], input=document, capture_output=True, check=True)
+        text = output.stdout.decode()
+        pages = [page for page in text.split("\f") if page.strip()]
+        self.assertGreater(len(pages), 1)
+        for index, page in enumerate(pages, 1):
+            self.assertIn(f"{index} / {len(pages)}", page)
+        self.assertIn("東京", text)
+        self.assertIn("<Mar & Sol>", text)
+        for number in range(1, 19):
+            self.assertIn(f"Puerto {number:02d}", text)
+        self.assertIn("Llegada 01:30 · 19/03/2027", pages[-1])
+
     def test_portable_export_preserves_authorized_data_and_selected_originals(self):
         sam, noa = self.invite("sam"), self.invite("noa")
         share = self.alex.post(self.path + "/share")["share"]

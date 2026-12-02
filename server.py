@@ -29,6 +29,7 @@ import notifications
 import planning
 import routing
 import store
+from itinerary import hour, print_html, render_pdf, title
 
 ROOT = store.ROOT
 LOG = logging.getLogger(__name__)
@@ -64,14 +65,6 @@ def street_map_config():
             or not re.fullmatch(r"[a-zA-Z0-9/_.~%-]+", re.sub(r"\{[xyz]\}", "0", url.path))):
         raise ValueError("TRIPPANEL_STREET_TILES requiere una URL HTTPS con {z}, {x} e {y} en la ruta.")
     return {"tiles": template, "origin": "https://" + url.netloc, "host": url.hostname}
-
-
-def title(b):
-    return b.get("location") or f"{b['from']} → {b['to']}"
-
-
-def hour(b):
-    return b.get("depart") or b.get("checkIn") or ""
 
 
 def offline_map(bookings, places):
@@ -677,6 +670,17 @@ class Handler(BaseHTTPRequestHandler):
                     capture.FORMATS[row["ext"]],
                     "original." + row["ext"],
                 )
+            if action == ["itinerary.pdf"]:
+                query = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
+                scope = query.get("scope", ["group"])
+                details = query.get("private", ["0"])
+                if scope not in (["mine"], ["group"]) or details not in (["0"], ["1"]):
+                    raise store.Problem(400, "Selección de itinerario no válida.")
+                view = store.trip_view(db, trip, member)
+                connections = planning.connections(db, view, member) if scope == ["mine"] else ()
+                db.commit()
+                document = print_html(view, scope[0], details == ["1"], connections)
+                return render_pdf(document), "application/pdf", "itinerario.pdf"
             if action in (["offline"], ["export.zip"]):
                 query = parse_qs(urlsplit(self.path).query)
                 selected = query.get("doc", [])
