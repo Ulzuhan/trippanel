@@ -25,4 +25,6 @@ Alex aporta el vuelo que reservó para tres personas. Sam sube el PDF del ferry 
 
 En la versión local, cada persona con permiso de aportación dispone de una bandeja por viaje. Puede importar un EML o generar una dirección de reenvío si su instalación tiene un servidor de correo configurado. La aprobación automática requiere una regla que un revisor activa para un proveedor y un vuelo concretos. [Configuración y alcance del correo](../README.md#recibir-reservas-por-correo)
 
+En **Hoy** y **Viaje**, cada viajero ve el tiempo entre la llegada de un ferry o vuelo y la siguiente salida o cierre de equipaje. Puede anotar un mínimo y un máximo para el traslado, con la fuente de la estimación. TripPanel descuenta el intervalo del margen disponible y lo recalcula al aprobar un nuevo horario. Con ambas paradas ubicadas, el motor autoalojado puede calcular una ruta en coche. Muestra kilómetros, minutos y la región del mapa. La persona decide si incorpora ese tiempo al intervalo. El ensayo con carreteras de Filipinas verificó en Cebú una conexión del viaje ficticio con ocho minutos de margen negativo. [Configuración de rutas](autoalojamiento.md)
+
 [Volver al índice](../README.md)
