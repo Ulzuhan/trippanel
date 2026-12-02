@@ -378,11 +378,17 @@ def check(args):
             "kind": "train", "date": "2027-02-20", "from": "Norte", "to": "Sur", "depart": "18:50",
             "travelers": [rider], "trainNumber": "IC 20", "seat": "PRIV-3B",
         })
+        plan = {"name": "Visitar el puerto", "day": "2027-02-21", "lat": None, "lon": None, "shared": True, "version": 0}
+        keep_idea, edit_idea = (rail_path + "/ideas/" + suffix for suffix in ("idea-para-conservar", "idea-para-corregir"))
+        for idea_path in (keep_idea, edit_idea):
+            request(base, idea_path, cookie=alex, data=plan)
+            request(base, idea_path + "/vote", cookie=alex, data={"previous": None, "choice": "yes", "version": 1})
         before = verify(base)
         base = start(previous)
         assert verify(base) == before
         previous_rail, = request(base, rail_path, cookie=alex)[1]["bookings"]
         assert previous_rail["kind"] in ("transfer", "train") and previous_rail["depart"] == "18:50"
+        request(base, edit_idea, cookie=alex, data={**plan, "version": 1, "day": "2027-02-22"})
         old_booking = next(b for b in request(base, path, cookie=alex)[1]["bookings"] if b["id"] == booking_id)
         assert old_booking["location"] == "Amapola" and old_booking["private"]["url"] == pasted["url"]
         base = start(candidate)
@@ -393,6 +399,8 @@ def check(args):
         csv_draft = request(base, path + "/pastes/" + csv_id, cookie=alex)[1]
         current_rail, = request(base, rail_path, cookie=alex)[1]["bookings"]
         assert (current_rail["kind"], current_rail["trainNumber"], current_rail["private"]["seat"]) == ("train", "IC 20", "PRIV-3B")
+        votes = {i["id"]: (i["myVote"], i["votesYes"]) for i in request(base, rail_path, cookie=alex)[1]["ideas"]}
+        assert votes == {"idea-para-conservar": ("yes", 1), "idea-para-corregir": (None, 0)}
         assert (csv_draft["format"], csv_draft["fields"]["location"]) == ("csv", "Panay")
         new_stay = request(base, path + "/pastes/" + csv_id + "/confirm", cookie=alex,
                            data={**csv_draft["fields"], "travelers": ["alex"]})[1]["id"]

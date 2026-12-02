@@ -1510,6 +1510,23 @@ document.addEventListener("submit", async (event) => {
 });
 document.addEventListener("change", async (event) => {
   const el = event.target;
+  if (el.dataset.ideaVote) {
+    el.disabled = true;
+    try {
+      await api(route("/ideas/" + el.dataset.ideaVote + "/vote"), {
+        choice: el.value || null, previous: el.dataset.previous || null, version: Number(el.dataset.version),
+      });
+      await refresh();
+      feedback(el.value ? "Voto guardado." : "Voto retirado.");
+    } catch (error) {
+      el.value = el.dataset.previous;
+      await syncVisibleTrip();
+      showError(error);
+    } finally {
+      el.disabled = false;
+    }
+    return;
+  }
   if (el.dataset.checkId) {
     el.disabled = true;
     try {

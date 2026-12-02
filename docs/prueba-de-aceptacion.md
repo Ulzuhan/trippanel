@@ -51,6 +51,10 @@ Para comprobar la extracción, abre un viaje vacío, añade a las personas de pr
 
 Para comprobar el canal de asistente con dos personas, crea una credencial de aportación para Alex y otra de lectura y revisión para Sam desde sus respectivas sesiones. Comprueba que Alex puede aportar un vuelo que incluye a Sam y un cambio de hora, y que Sam puede revisarlo y aprobarlo. Repite la aportación con el mismo `requestId` y verifica que la reserva y el aviso siguen siendo únicos. La prueba `tests/mcp_client_smoke.py` recorre ese flujo con dos clientes del SDK oficial y una base temporal. El aviso comprobado en esta versión es el que se guarda dentro de la aplicación. Conserva para cada versión la agenda antes y después, los dos eventos ICS y los contadores de historial y avisos.
 
+### Votación de una idea compartida
+
+Alex comparte la visita al mercado. En **Viaje → Ideas → Todo el grupo**, Alex elige **Me apunto** y Rai elige **Paso**. Noa, con acceso de lectura, debe ver un voto en cada opción. Rai retira su respuesta con **Sin votar**. Cuando Alex cambie la fecha de la visita, ambos contadores deben volver a cero. Un voto enviado desde una pestaña que aún muestre la fecha anterior debe pedir revisar el plan. El calendario compartido conserva los mismos eventos durante todo el recorrido. [Prueba con sesiones concurrentes](../tests/test_trip.py) · [Prueba móvil con tres perfiles](../tests/idea_votes_browser.cjs)
+
 ### Tren nocturno y conexión
 
 En el viaje de Filipinas, añade un tren ficticio que sale a las 22:35 del 5 de febrero y llega a las 08:50 del día 6. Asigna el billete a Alex e indica el tren REX 82, el andén 6B y un asiento privado. En la agenda de Alex debe haber 60 minutos hasta el ferry de las 09:50. Al buscar por REX 82 se abre el detalle del tren. Asigna coordenadas a la estación y comprueba el filtro por día del mapa. El PDF personal de Alex puede incluir el asiento. El resumen compartido, el calendario, el recordatorio de correo y la vista de Noa deben omitirlo. [Recorrido HTTP](../tests/test_trip.py) · [Navegador móvil](../tests/train_browser.cjs) · [Preferencias de correo](../tests/test_planning_alerts.py)

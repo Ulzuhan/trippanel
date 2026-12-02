@@ -132,10 +132,20 @@ function ideaDialog(id) {
         }</textarea></label>` + coordinatesFields(i) +
         `<label class="check full"><input type="checkbox" name="shared" ${
           i?.shared ? "checked" : ""
-        }>Compartir con todo el grupo</label>`,
+        }>Compartir con todo el grupo</label>` +
+        (i?.votesYes || i?.votesNo ? '<p class="full">Si modificas este plan, el grupo volverá a votar sobre la nueva versión.</p>' : ""),
       "Guardar idea",
     ) + (i ? button("remove-idea", "Eliminar idea", "text-btn", id) : ""),
   );
+}
+function ideaBallot(idea) {
+  if (!idea.shared) return "";
+  const totals = `<p>Me apunto · ${idea.votesYes} &nbsp; Paso · ${idea.votesNo}</p>`;
+  if (me().role === "viewer") return totals;
+  return totals + `<label>Mi voto<select data-idea-vote="${esc(idea.id)}" data-version="${idea.version}"
+    data-previous="${esc(idea.myVote)}" aria-label="Mi voto sobre ${esc(idea.name)}">
+    <option value="">Sin votar</option><option value="yes" ${idea.myVote === "yes" ? "selected" : ""}>Me apunto</option>
+    <option value="no" ${idea.myVote === "no" ? "selected" : ""}>Paso</option></select></label>`;
 }
 function ideaList(ideas) {
   const rows = ideas.map((i) =>
@@ -143,7 +153,7 @@ function ideaList(ideas) {
       i.shared ? "Compartida por " + esc(nameOf(i.owner)) : "Privada"
     }</small><h3>${esc(i.name)}</h3>${
       i.note ? `<p>${esc(i.note)}</p>` : ""
-    }<div class="actions">${
+    }${ideaBallot(i)}<div class="actions">${
       directions({ name: i.name, lat: i.lat, lon: i.lon })
     }${
       i.owner === trip.me ? button("edit-idea", "Editar idea", "", i.id) : ""

@@ -624,6 +624,8 @@ class Handler(BaseHTTPRequestHandler):
             and action[2] == "place"
         ):
             return planning.save_place(db, trip, member, action[1], data)
+        if write and len(action) == 3 and action[0] == "ideas" and action[2] == "vote":
+            return planning.vote(db, trip, member, action[1], data)
         if (
             write
             and action[:1] == ["ideas"]
