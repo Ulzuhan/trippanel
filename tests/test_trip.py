@@ -158,9 +158,15 @@ class TripPanel(unittest.TestCase):
 
     def test_shared_page_calendar_and_documents(self):
         noa = self.invite("noa")
+        preview = self.path + "/share/preview"
+        guest = self.browser()
+        guest.get(preview, 404)
+        noa.get(preview, 403)
+        draft = self.alex.get(preview)
+        self.assertIsNone(self.alex.get(self.path)["share"])
         token = self.alex.post(self.path + "/share")["share"]
         shared = "/s/" + token
-        guest = self.browser()
+        self.assertEqual(draft.split(b"<ul>", 1)[1], guest.get(shared).split(b"<ul>", 1)[1])
         before = guest.get(shared + "/calendar.ics")
         for msg in ["m01", "m02", "m03"]:
             self.alex.post(self.path + "/replay/" + msg)
@@ -180,7 +186,7 @@ class TripPanel(unittest.TestCase):
             error = self.alex.get(self.path + "/offline?doc=flight-a&doc=" + unavailable, 404)
             self.assertEqual(set(error), {"error"})
         guest.get(self.path + "/documents/flight-a", 404)
-        for body in [after, guest.get(shared), json.dumps(noa.get(self.path)).encode()]:
+        for body in [draft, self.alex.get(preview), after, guest.get(shared), json.dumps(noa.get(self.path)).encode()]:
             for secret in [
                 b"FICT-A7",
                 b"FICT-B9",
@@ -195,6 +201,8 @@ class TripPanel(unittest.TestCase):
         self.assertNotIn(base64.b64encode(pdf), self.alex.get(self.path + "/offline"))
         noa.post(self.path + "/share", status=403)
         self.alex.post(self.path + "/share", {"revoke": True})
+        self.alex.get(preview)
+        self.assertIsNone(self.alex.get(self.path)["share"])
         guest.get(shared, 404)
         guest.get(shared + "/calendar.ics", 404)
 

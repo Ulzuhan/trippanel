@@ -189,6 +189,11 @@ h1{{font:3rem Georgia;margin:.4em 0}}h2{{font-size:1.12rem;margin:.3em 0}}li{{bo
     yield "</main></html>"
 
 
+def shared_summary(db, trip):
+    view = store.trip_view(db, trip)
+    return "".join(iter_itinerary_html(view)), "text/html; charset=utf-8", None
+
+
 def attachment_html(original, revision):
     ext = original["name"].rsplit(".", 1)[-1]
     yield f'<p><a href="data:{capture.FORMATS[ext]};base64,'
@@ -623,10 +628,9 @@ class Handler(BaseHTTPRequestHandler):
                 ).fetchone()
                 if not row:
                     raise store.Problem(404, "El enlace no está disponible.")
-                view = store.trip_view(db, row["id"])
                 if len(parts) == 3:
-                    return calendar(view), "text/calendar; charset=utf-8", None
-                return "".join(iter_itinerary_html(view)), "text/html; charset=utf-8", None
+                    return calendar(store.trip_view(db, row["id"])), "text/calendar; charset=utf-8", None
+                return shared_summary(db, row["id"])
         if parts[:1] != ["api"]:
             raise store.Problem(404, "Página no disponible.")
         bootstrap = write and path == "/api/session"
@@ -804,6 +808,9 @@ class Handler(BaseHTTPRequestHandler):
                     raise store.Problem(422, "Ubica ambas paradas en el mapa del viaje.")
                 db.commit()
                 return router.driving(origin, destination)
+            if action == ["share", "preview"]:
+                store.owner_only(db, trip, member)
+                return shared_summary(db, trip)
             if action == ["credentials"]:
                 return {"credentials": assistant_api.credentials(db, trip, member)}
             if len(action) == 2 and action[0] == "imports":
