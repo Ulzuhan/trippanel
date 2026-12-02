@@ -120,6 +120,17 @@ El repositorio público ejecuta la CI en cada push a `main` y en las pull reques
 
 En el ensayo local de la entrega `47239be`, la candidata recibió una confirmación de hotel y guardó una segunda aportación pendiente. Al volver a la imagen anterior con el mismo volumen, el titular recuperó la estancia. Al reactivar la candidata, se recuperaron el texto y el enlace privados, el borrador y el resultado de repetir la aportación. El lector ajeno a la estancia recibió HTTP 404 al solicitar la fuente. La prueba corrió en ARM64 y AMD64 emulado con el límite habitual de 384 MiB. La restauración independiente de SQLite también conservó la evidencia y los permisos. [Ensayo de imagen](../tests/image_smoke.py) · [Restauración](../tests/test_recovery.py)
 
+### Memoria al importar un calendario
+
+En los runners nativos de GitHub, la revisión `911c176` importó un calendario de 454.223 bytes con 200 eventos y volvió a cargarlo en el mismo viaje. El segundo recibo devolvió los mismos 200 borradores. El contenedor de la aplicación acababa de arrancar, tenía un límite de 384 MiB y la swap estaba desactivada. [Ensayo de imagen](../tests/image_smoke.py)
+
+| Arquitectura | Pico del contenedor durante ambas cargas | Procesos terminados por falta de memoria |
+| --- | ---: | ---: |
+| ARM64 | 27,3 MiB | 0 |
+| AMD64 | 28,3 MiB | 0 |
+
+Las cifras proceden de `memory.peak` del cgroup de TripPanel. El mapa y OSRM no intervienen en la importación. Para dimensionar el Mac mini siguen siendo relevantes los ensayos de OCR, generación de PDF y rutas con los demás servicios del host activos. [Registro ARM64](https://github.com/Ulzuhan/trippanel/actions/runs/46895005389/job/143512594356) · [Registro AMD64](https://github.com/Ulzuhan/trippanel/actions/runs/46895005389/job/143512594489)
+
 ### Ejecución local del 2 de diciembre de 2026
 
 Podman rootless ejecutó ambas candidatas de la entrega local `70deec9`, anterior a la incorporación de Account, sobre datos ficticios. El equipo de prueba era ARM64 y ejecutó AMD64 mediante emulación. Trivy 0.76.2, con su base del 2 de diciembre, devolvió cero hallazgos HIGH o CRITICAL con corrección disponible para los dos runtimes. Los digests siguientes identifican los manifiestos OCI locales ensayados.
