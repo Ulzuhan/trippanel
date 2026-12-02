@@ -23,11 +23,13 @@ async function check(base) {
     await modal.getByText("Texto pegado").waitFor();
     assert.equal(await modal.getByLabel("Hora de salida", { exact: true }).inputValue(), "10:35");
     assert.equal(await modal.getByRole("checkbox", { checked: true }).count(), 0);
+    assert.match(await modal.getByRole("status").innerText(), /Viajeros/);
     await button("Cerrar").click();
     await button("Cambios").click();
     await button("Revisar").click();
     await modal.getByLabel("Destino").fill("Leyte Sur");
     await modal.getByRole("checkbox", { name: "Alex" }).check();
+    assert.equal(await modal.getByRole("status").count(), 0);
     await button("Confirmar y guardar reserva").click();
     await modal.waitFor({ state: "hidden" });
     await button("Reservas y billetes").click();
@@ -46,6 +48,9 @@ async function check(base) {
     await modal.getByRole("link", { name: "Consultar enlace original" }).waitFor();
     assert.equal(await modal.getByLabel("Fecha", { exact: true }).inputValue(), "");
     assert.equal(await modal.getByRole("combobox", { name: "Tipo de reserva" }).inputValue(), "");
+    assert.match(await modal.getByRole("status").innerText(), /Tipo de reserva, Fecha y Viajeros/);
+    await modal.getByRole("combobox", { name: "Tipo de reserva" }).selectOption("stay");
+    assert.match(await modal.getByRole("status").innerText(), /Lugar de estancia/);
     await button("Descartar borrador").click();
     await modal.waitFor({ state: "hidden" });
     assert.deepEqual(visits, []);

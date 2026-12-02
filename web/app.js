@@ -574,6 +574,17 @@ function bookingFields(kind) {
         control("bagDropCloses", "Cierre de equipaje", "time")
       : "");
 }
+function updateBookingReview(formElement) {
+  const status = formElement.querySelector("[data-missing-fields]");
+  if (!status) return;
+  const missing = Array.from(formElement.querySelectorAll("[required]"))
+    .filter((field) => !field.value.trim())
+    .map((field) => field.getAttribute("aria-label") || field.labels[0].firstChild.textContent.trim());
+  if (!formElement.querySelector('[name="travelers"]:checked')) missing.push("Viajeros");
+  const message = missing.length ? "Falta completar " + new Intl.ListFormat("es").format(missing) + "." : "";
+  if (status.textContent !== message) status.textContent = message;
+  status.hidden = !message;
+}
 function addBooking(draft = null, defaults = {}) {
   const fields = draft?.fields ?? defaults;
   const kind = fields.kind || (draft ? "" : "flight");
@@ -609,7 +620,7 @@ function addBooking(draft = null, defaults = {}) {
     draft ? "Revisar importación" : "Añadir reserva",
     evidence + form(
       "booking",
-      `<label>Tipo<select aria-label="Tipo de reserva" name="kind" required>${
+      `${draft ? '<p class="full muted" role="status" data-missing-fields hidden></p>' : ""}<label>Tipo<select aria-label="Tipo de reserva" name="kind" required>${
         draft ? '<option value="">Elige el tipo de reserva</option>' : ""
       }${
         Object.entries(types).map(([k, v]) =>
@@ -666,6 +677,10 @@ function addBooking(draft = null, defaults = {}) {
     if (name === "travelers") continue;
     const input = formElement.elements.namedItem(name);
     if (input) input.value = value;
+  }
+  if (draft) {
+    updateBookingReview(formElement);
+    formElement.addEventListener("input", () => updateBookingReview(formElement));
   }
 }
 async function mailDialog() {
@@ -1467,6 +1482,7 @@ document.addEventListener("change", async (event) => {
     document.querySelector("#kind-fields").innerHTML = el.value
       ? bookingFields(el.value)
       : "";
+    updateBookingReview(el.form);
   }
   if (el.name === "member") {
     const section = document.querySelector("#new-person");
