@@ -51,6 +51,10 @@ Para comprobar la extracción, abre un viaje vacío, añade a las personas de pr
 
 Para comprobar el canal de asistente con dos personas, crea una credencial de aportación para Alex y otra de lectura y revisión para Sam desde sus respectivas sesiones. Comprueba que Alex puede aportar un vuelo que incluye a Sam y un cambio de hora, y que Sam puede revisarlo y aprobarlo. Repite la aportación con el mismo `requestId` y verifica que la reserva y el aviso siguen siendo únicos. La prueba `tests/mcp_client_smoke.py` recorre ese flujo con dos clientes del SDK oficial y una base temporal. El aviso comprobado en esta versión es el que se guarda dentro de la aplicación. Conserva para cada versión la agenda antes y después, los dos eventos ICS y los contadores de historial y avisos.
 
+## Captura y PDF simultáneos con 384 MiB
+
+Envía una captura del billete de ferry de 6.000 × 4.000 píxeles mientras descargas un itinerario de treinta días. Comprueba que el borrador reconoce el ferry y la salida a las 09:50, que se recuperan los mismos bytes del original y que el PDF contiene la última fecha. El ensayo de imagen ejecuta ambas peticiones con 384 MiB y swap desactivada. La suite HTTP también ocupa los dos turnos, verifica las respuestas a una tercera petición y repite la carga después de un error. [Ensayo en contenedor](../tests/image_smoke.py) · [Prueba de saturación y recuperación](../tests/test_trip.py)
+
 ## Repetir el ensayo por correo
 
 La suite HTTP construye mensajes MIME con las entradas del lote y adjunta el PDF real a `m01`. Entrega cada uno a Alex y Sam con cambios de cabeceras de transporte. Comprueba cuatro cambios compartidos, un solo cambio aplicado en el vuelo de Alex y el horario original del vuelo de Luz. La copia recibida por cada persona tiene un identificador privado. El contenido del correo tampoco aparece en el calendario público.

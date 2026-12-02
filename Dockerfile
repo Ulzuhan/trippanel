@@ -3,14 +3,14 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 TRIPPANEL_OCR_LANG=spa+eng
 RUN apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-       ca-certificates python3 python3-jwt python3-cryptography poppler-utils tesseract-ocr tesseract-ocr-eng tesseract-ocr-spa tzdata \
+       ca-certificates python3 python3-jwt python3-cryptography python3-pil poppler-utils tesseract-ocr tesseract-ocr-eng tesseract-ocr-spa tzdata \
        weasyprint fonts-dejavu-core fonts-noto-cjk \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --gid 1001 trippanel \
     && useradd --uid 1001 --gid 1001 --no-create-home --home-dir /data --shell /usr/sbin/nologin trippanel \
     && install -d -m 0700 -o 1001 -g 1001 /data
 WORKDIR /app
-COPY server.py identity.py notifications.py store.py planning.py checklist.py costs.py routing.py assistant_api.py capture.py inbound.py reconciliation.py recovery.py itinerary.py ./
+COPY server.py identity.py notifications.py store.py planning.py checklist.py costs.py routing.py assistant_api.py capture.py inbound.py reconciliation.py recovery.py itinerary.py document_work.py ./
 COPY fixtures/ ./fixtures/
 COPY web/ ./web/
 USER 1001:1001

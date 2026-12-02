@@ -8,16 +8,17 @@ import os
 import re
 import subprocess
 import tempfile
-import threading
 from datetime import date
 from pathlib import Path
 
 import store
+from document_work import document_slot
 
 MAX_FILE = 4 * 1024 * 1024
 MAX_TEXT = 24000
 MAX_PAGES = 4
-SLOTS = threading.BoundedSemaphore(2)
+MAX_IMAGE_PIXELS = 24_000_000
+OCR_PIXELS = 6_000_000
 FORMATS = {"pdf": "application/pdf", "png": "image/png", "jpg": "image/jpeg"}
 
 
@@ -37,19 +38,21 @@ def decode(value):
     if raw.startswith(b"%PDF-"):
         return "pdf", raw
     if raw.startswith(b"\x89PNG\r\n\x1a\n") and raw[12:16] == b"IHDR":
-        width, height = (
-            int.from_bytes(raw[16:20], "big"),
-            int.from_bytes(raw[20:24], "big"),
-        )
         ext = "png"
     elif raw.startswith(b"\xff\xd8\xff"):
-        width, height = jpeg_size(raw)
         ext = "jpg"
     else:
         raise store.Problem(415, "Selecciona un PDF, PNG o JPEG.")
-    if not (width and height and width * height <= 24_000_000):
+    width, height = image_size(ext, raw)
+    if not (width and height and width * height <= MAX_IMAGE_PIXELS):
         raise store.Problem(400, "La captura debe tener como máximo 24 megapíxeles.")
     return ext, raw
+
+
+def image_size(ext, raw):
+    if ext == "png":
+        return int.from_bytes(raw[16:20], "big"), int.from_bytes(raw[20:24], "big")
+    return jpeg_size(raw)
 
 
 def jpeg_size(raw):
@@ -119,18 +122,38 @@ def ocr(image, folder):
     return read_text(folder / "ocr.txt")
 
 
-def extract(ext, content):
-    if not SLOTS.acquire(blocking=False):
-        raise store.Problem(
-            429, "Hay otras lecturas en curso. Vuelve a intentarlo en unos segundos."
-        )
+def image_for_ocr(ext, content, source):
+    width, height = image_size(ext, content)
+    if width * height <= OCR_PIXELS:
+        return source
     try:
+        from PIL import Image
+    except ImportError as exc:
+        raise store.Problem(503, "Instala Pillow en el servidor para leer capturas grandes.") from exc
+    target = source.with_name("lectura.png")
+    scale = (OCR_PIXELS / (width * height)) ** 0.5
+    size = max(1, int(width * scale)), max(1, int(height * scale))
+    try:
+        with Image.open(source) as img:
+            if img.size != (width, height):
+                raise store.Problem(422, "No se pudo comprobar el tamaño de la captura.")
+            img.thumbnail(size, Image.Resampling.LANCZOS)
+            if img.mode == "CMYK":
+                img = img.convert("RGB")
+            img.save(target, format="PNG", compress_level=1)
+    except (OSError, ValueError, Image.DecompressionBombError) as exc:
+        raise store.Problem(422, "No se pudo leer la captura.") from exc
+    return target
+
+
+def extract(ext, content):
+    with document_slot(429):
         with tempfile.TemporaryDirectory(prefix="trippanel-") as tmp:
             folder = Path(tmp)
             source = folder / ("original." + ext)
             source.write_bytes(content)
             if ext != "pdf":
-                return ocr(source, folder)
+                return ocr(image_for_ocr(ext, content, source), folder)
             run(
                 [
                     "pdftotext",
@@ -173,8 +196,6 @@ def extract(ext, content):
                     page = ocr(folder / "page.png", folder)
                 result.append(page)
             return "\n\n".join(result)[:MAX_TEXT]
-    finally:
-        SLOTS.release()
 
 
 TIME_PATTERN = r"\b(?:[01]?\d|2[0-3]):[0-5]\d\b"
