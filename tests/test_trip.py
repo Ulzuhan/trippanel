@@ -1301,6 +1301,85 @@ class TripPanel(unittest.TestCase):
         self.browser().get(endpoint, 404)
         self.browser().get("/s/" + share + "/export.zip", 404)
 
+    def test_trip_notes_permissions_copies_and_exports(self):
+        sam, noa = self.invite("sam"), self.invite("noa")
+        collection = self.path + "/notes"
+        shared = {"title": "Muelle", "body": "Puerta <sur>\n\nEsperar allí", "day": "2027-02-07", "shared": True, "version": 0}
+        private = {**shared, "title": "Teléfono personal", "body": "PRIVADO-ALEX", "day": "", "shared": False}
+        group_id, personal_id = "indicaciones-muelle", "telefono-personal"
+        shared_path, private_path = (collection + "/" + k for k in (group_id, personal_id))
+        self.alex.post(private_path, private)
+        self.alex.post(shared_path, shared)
+        sam.post(collection + "/mensajes-personales", {**private, "body": "PRIVADO-SAM"})
+        for reader in (sam, noa):
+            reader.get(private_path, 404)
+            self.assertEqual(reader.get(shared_path)["body"], shared["body"])
+        self.browser().get(collection, 404)
+        noa.post(private_path, private, 403)
+        sam.post(shared_path + "/text", {"version": 1, "body": "ajeno"}, 404)
+        sam.post(shared_path + "/remove", {"version": 1}, 404)
+        self.assertNotIn("PRIVADO-ALEX", json.dumps(self.alex.get(self.path)))
+        share = self.alex.post(self.path + "/share")["share"]
+        for path in ("/s/" + share, "/s/" + share + "/calendar.ics", self.path + "/offline"):
+            output = self.alex.get(path)
+            self.assertNotIn(b"PRIVADO-", output)
+            self.assertNotIn(b"Esperar", output)
+        for reader, scope, expected in ((self.alex, "shared", [group_id]), (self.alex, "personal", [personal_id]),
+                                        (self.alex, "all", [group_id, personal_id]), (noa, "all", [group_id])):
+            with zipfile.ZipFile(io.BytesIO(reader.get(self.path + "/export.zip?notes=" + scope))) as archive:
+                manifest = json.loads(archive.read("viaje.json"))
+                entries = json.loads(archive.read(manifest["notesFile"]))
+                self.assertEqual([n["id"] for n in entries], expected)
+                self.assertNotIn("PRIVADO-SAM", json.dumps(entries))
+            html = reader.get(self.path + "/offline?notes=" + scope)
+            self.assertEqual(b"PRIVADO-ALEX" in html, personal_id in expected)
+            self.assertEqual(b"Puerta &lt;sur&gt;" in html, group_id in expected)
+            self.assertEqual(b"Guardar cambio de esta nota" in html, reader is self.alex)
+        with zipfile.ZipFile(io.BytesIO(self.alex.get(self.path + "/export.zip"))) as archive:
+            self.assertNotIn("notas.json", archive.namelist())
+        self.alex.get(self.path + "/offline?notes=shared&notes=all", 400)
+        dest = noa.post(self.path + "/duplicate/copia-notas-lector", {
+            "title": "Otra visita", "date": "2028-02-28", "sections": ["notes"]})["id"]
+        copy, = noa.get("/api/trips/" + dest + "/notes")["items"]
+        self.assertEqual((copy["title"], copy["day"], copy["shared"]), ("Muelle", "2028-02-29", True))
+        self.assertEqual(copy["owner"], noa.get("/api/trips/" + dest)["me"])
+        self.assertNotEqual(copy["id"], group_id)
+        self.alex.post(shared_path, {**shared, "version": 1, "shared": False})
+        noa.get(shared_path, 404)
+        self.assertEqual(noa.get(collection)["items"], [])
+
+    def test_note_text_conflicts_and_pagination(self):
+        collection = self.path + "/notes"
+        data = {"title": "Indicaciones", "body": "Línea uno\r\nLínea dos", "day": "", "shared": False, "version": 0}
+        first = collection + "/nota-personal-0001"
+        self.assertEqual(self.alex.post(first, data), self.alex.post(first, data))
+        self.assertEqual(self.alex.get(first)["body"], "Línea uno\nLínea dos")
+        self.alex.post(first, {**data, "day": "sin fecha"}, 400)
+        self.alex.post(first, {**data, "body": "a" * 8001}, 400)
+        for i in range(27):
+            self.alex.post(collection + f"/otra-nota-viaje-{i:04d}", {**data, "title": f"Nota {i}"})
+        page = self.alex.get(collection)
+        self.assertEqual((len(page["items"]), page["items"][0]["title"]), (25, "Nota 26"))
+        self.assertNotIn("body", page["items"][0])
+        anchor = page["next"]
+        self.alex.post(collection + "/" + anchor + "/remove", {"version": 1})
+        tail = self.alex.get(collection + "?before=" + anchor)
+        self.assertEqual((tail["next"], [x["title"] for x in tail["items"]]), (None, ["Nota 1", "Nota 0", "Indicaciones"]))
+        self.alex.post(first, {**data, "version": 1, "title": "Editada en el viaje", "shared": True})
+        patch = {"version": 1, "body": "Editada sin red"}
+        self.alex.post(first + "/text", patch, 409)
+        patch["version"] = 2
+        with ThreadPoolExecutor(2) as workers:
+            applied = list(workers.map(lambda _: self.alex.post(first + "/text", patch), range(2)))
+        self.assertEqual(applied, [{"version": 3}, {"version": 3}])
+        note = self.alex.get(first)
+        self.assertEqual((note["title"], note["shared"], note["body"]), ("Editada en el viaje", True, patch["body"]))
+        self.alex.post(first + "/remove", {"version": 2}, 409)
+        self.alex.post(first + "/remove", {"version": 3})
+        self.alex.post(first + "/remove", {"version": 3})
+        self.alex.post(first + "/text", patch, 409)
+        self.alex.get(first, 404)
+
     def test_duplicate_trip_shifts_the_plan_without_copying_access_or_tickets(self):
         sam, noa = self.invite("sam"), self.invite("noa")
         for msg in ("m01", "m02", "m03"):

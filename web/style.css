@@ -471,6 +471,7 @@ dialog::backdrop {
 }
 dialog h2 {
   margin: 0;
+  overflow-wrap: anywhere;
 }
 dialog header {
   display: flex;
@@ -645,6 +646,14 @@ summary {
   overflow-wrap: anywhere;
   max-height: 14rem;
   overflow: auto;
+}
+.note-body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.checklist-items button[data-action="view-note"] {
+  text-align: left;
+  overflow-wrap: anywhere;
 }
 .evidence a {
   color: var(--green);

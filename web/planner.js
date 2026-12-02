@@ -441,6 +441,8 @@ function journey() {
   }${lists || proposed ? "" : mapPanel()}${peopleCard()}<section class="panel"><h2>Herramientas del viaje</h2><div class="tools-list">${
     button("duplicate-trip", "Duplicar viaje")
   }${
+    button("notes-page", "Notas del viaje")
+  }${
     trip.costs ? button("costs", "Costes del viaje", "", me().role === "viewer" ? "shared" : "personal") : ""
   }${
     button("offline", "Guardar para consultar offline")

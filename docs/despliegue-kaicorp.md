@@ -134,6 +134,10 @@ La CI crea una copia de un itinerario, confirma un ferry y aplica una plantilla 
 
 La prueba de imagen duplica doce reservas que llevan un PDF de más de 2 MiB cada una. Arranca un contenedor nuevo con el límite de 384 MiB y la swap desactivada. En la revisión `d3c953b`, los doce documentos ocupaban 25.190.895 bytes en origen y la copia generó doce tramos pendientes con cero bytes de adjuntos. El pico del cgroup fue de 24.813.568 bytes en ARM64 y 24.834.048 bytes en AMD64, unos 23,7 MiB en ambos casos, con cero procesos terminados por falta de memoria. Estas medidas corresponden a la aplicación en los runners nativos de GitHub. [Ensayo de imagen](../tests/image_smoke.py) · [Registro ARM64](https://github.com/Ulzuhan/trippanel/actions/runs/46928768410/job/143632399879) · [Registro AMD64](https://github.com/Ulzuhan/trippanel/actions/runs/46928768410/job/143632399959)
 
+### Notas y copias sin conexión
+
+Las notas se cargan al abrir el cuaderno. Cada página de la lista devuelve hasta 25 títulos. Al abrir una nota se consulta su texto. El HTML y el ZIP recorren las notas seleccionadas una por una. La CI crea 256 notas de casi 8.000 caracteres, arranca un contenedor nuevo con 384 MiB de límite y la swap desactivada, consulta la primera página, descarga 128 notas personales en HTML y las 256 en ZIP. El job de cada arquitectura registra el pico del cgroup. El ensayo de retorno y restauración comprueba también el texto, la visibilidad y la fecha de una nota personal. [Prueba de imagen](../tests/image_smoke.py) · [Retorno con SQLite](../tests/trip_copy_rollback.py)
+
 ### Memoria al importar un calendario
 
 En los runners nativos de GitHub, la revisión `911c176` importó un calendario de 454.223 bytes con 200 eventos y volvió a cargarlo en el mismo viaje. El segundo recibo devolvió los mismos 200 borradores. El contenedor de la aplicación acababa de arrancar, tenía un límite de 384 MiB y la swap estaba desactivada. [Ensayo de imagen](../tests/image_smoke.py)

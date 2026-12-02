@@ -165,6 +165,12 @@ def initialize(db):
             digits INTEGER NOT NULL, shared INTEGER NOT NULL, version INTEGER NOT NULL,
             deleted INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(trip,id),
             FOREIGN KEY(trip,owner) REFERENCES members, FOREIGN KEY(trip,booking) REFERENCES bookings);
+        CREATE TABLE IF NOT EXISTS trip_notes (
+            seq INTEGER PRIMARY KEY, trip TEXT NOT NULL, id TEXT NOT NULL, owner TEXT NOT NULL,
+            title TEXT NOT NULL, body TEXT NOT NULL, day TEXT NOT NULL, shared INTEGER NOT NULL,
+            version INTEGER NOT NULL, deleted INTEGER NOT NULL DEFAULT 0,
+            UNIQUE(trip,id), FOREIGN KEY(trip,owner) REFERENCES members);
+        CREATE INDEX IF NOT EXISTS trip_notes_by_trip ON trip_notes(trip,seq) WHERE deleted=0;
         CREATE TABLE IF NOT EXISTS changes (
             trip TEXT REFERENCES trips, id TEXT, booking TEXT, kind TEXT NOT NULL, subject TEXT NOT NULL,
             body TEXT NOT NULL, source TEXT NOT NULL, received TEXT NOT NULL, base INTEGER,

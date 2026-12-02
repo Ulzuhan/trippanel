@@ -4,13 +4,14 @@ from datetime import date, timedelta
 import json
 
 import checklist
+import notes
 import planning
 import store
 
 
 SCHEDULE = ("kind", "from", "to", "location", "date", "depart", "arrive", "arriveDate",
             "checkIn", "checkOutDate", "flightNumber", "trainNumber")
-SECTIONS = ("itinerary", "ideas", "checklist")
+SECTIONS = ("itinerary", "ideas", "checklist", "notes")
 
 
 def shifted(day, days):
@@ -86,6 +87,9 @@ def duplicate(db, source, member, request, data):
     if "checklist" in sections:
         items = (checklist_item(i, start) for i in checklist.visible_rows(db, source, member))
         add_checklist_items(db, trip, owner, day.isoformat(), items)
+    if "notes" in sections:
+        for item in notes.visible(db, source, member, oldest_first=True):
+            notes.save(db, trip, owner, store.key(), {**item, "version": 0, "day": shifted(item["day"], days)})
     db.execute("INSERT INTO trip_duplicates VALUES(?,?,?,?,?)", (*key, intent, trip))
     return {"id": trip}
 

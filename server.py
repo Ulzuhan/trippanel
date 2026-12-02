@@ -29,6 +29,7 @@ import identity
 import inbound
 import migration
 import notifications
+import notes
 import planning
 import routing
 import store
@@ -43,6 +44,7 @@ ASSETS = {
     "/directory.js": ("directory.js", "text/javascript"),
     "/checklist.js": ("checklist.js", "text/javascript"),
     "/costs.js": ("costs.js", "text/javascript"),
+    "/notes.js": ("notes.js", "text/javascript"),
     "/currencies.json": ("currencies.json", "application/json"),
     "/atlas.js": ("atlas.js", "text/javascript"),
     "/street-map.js": ("street-map.js", "text/javascript"),
@@ -113,7 +115,7 @@ def offline_map(bookings, places):
         <script>{(web / "atlas.js").read_text()}</script><script>{(web / "offline-map.js").read_text()}</script></section>"""
 
 
-def iter_itinerary_html(view, *, places=None, connections=(), extra_sections="", selected=(), load_document=None):
+def iter_itinerary_html(view, *, places=None, connections=(), extra_sections="", note_sections=(), selected=(), load_document=None):
     """Produce fragmentos de una página autónoma, en el orden de la agenda."""
     updated = datetime.now(ZoneInfo(view["timezone"])).strftime("%d/%m/%Y %H:%M")
     yield f"""<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -165,6 +167,7 @@ h1{{font:3rem Georgia;margin:.4em 0}}h2{{font-size:1.12rem;margin:.3em 0}}li{{bo
     )
     connections_html = f"<section><h2>Mis conexiones</h2><ul>{transfers}</ul></section>" if transfers else ""
     yield "</ul>" + connections_html + extra_sections
+    yield from note_sections
     if places is not None:
         yield offline_map(view["bookings"], places)
     yield "</main></html>"
@@ -181,7 +184,7 @@ def attachment_html(original, revision):
     yield f'" download="billete.{ext}">{caption}</a></p>'
 
 
-def write_trip_html(output, db, trip, member, selected, include_places, cost_data):
+def write_trip_html(output, db, trip, member, selected, include_places, cost_data, note_scope="none"):
     places = planning.member_view(db, trip, member)["places"] if include_places else None
     view = store.trip_view(db, trip, member)
     extra = checklist.offline_html(view, checklist.visible(db, trip, member), member["role"] != "viewer")
@@ -193,12 +196,13 @@ def write_trip_html(output, db, trip, member, selected, include_places, cost_dat
         extra += costs.offline_html(cost_data, view["members"], {b["id"]: title(b) for b in view["bookings"]})
     parts = iter_itinerary_html(view, places=places, connections=planning.connections(db, view, member),
                                 extra_sections=extra, selected=selected,
+                                note_sections=notes.offline_html(db, trip, member, note_scope) if note_scope != "none" else (),
                                 load_document=lambda bid: store.document(db, trip, member, bid))
     for part in parts:
         output.write(part.encode())
 
 
-def write_trip_zip(output, db, trip, member, selected, include_places, cost_data=None):
+def write_trip_zip(output, db, trip, member, selected, include_places, cost_data=None, note_scope="none"):
     view = store.trip_view(db, trip, member)
     plan = planning.member_view(db, trip, member)
     manifest = {
@@ -230,6 +234,12 @@ def write_trip_zip(output, db, trip, member, selected, include_places, cost_data
             idea.pop("lat", None)
             idea.pop("lon", None)
     with zipfile.ZipFile(output, "w") as archive:
+        if note_scope != "none":
+            manifest["notesFile"] = "notas.json"
+            info = zipfile.ZipInfo(manifest["notesFile"])
+            info.compress_type = zipfile.ZIP_DEFLATED
+            with archive.open(info, "w", force_zip64=True) as output_notes:
+                notes.write_json(output_notes, db, trip, member, note_scope)
         for index, bid in enumerate(dict.fromkeys(selected), 1):
             row = store.document(db, trip, member, bid)
             content = row["content"]
@@ -611,6 +621,16 @@ class Handler(BaseHTTPRequestHandler):
         trip = parts[2]
         member = store.get_member(db, trip, sid)
         action = parts[3:]
+        if action[:1] == ["notes"]:
+            if len(action) == 1 and not write:
+                query = parse_qs(urlsplit(self.path).query)
+                return notes.page(db, trip, member, query.get("before", [None])[0])
+            if len(action) == 2:
+                if write:
+                    return notes.save(db, trip, member, action[1], data)
+                return notes.read(db, trip, member, action[1])
+            if write and len(action) == 3 and action[2] in ("remove", "text"):
+                return notes.save(db, trip, member, action[1], data, action=action[2])
         if write and len(action) == 2 and action[0] == "duplicate":
             return trip_copy.duplicate(db, trip, member, action[1], data)
         if action[:1] == ["checklist-templates"]:
@@ -783,6 +803,9 @@ class Handler(BaseHTTPRequestHandler):
                 query = parse_qs(urlsplit(self.path).query)
                 selected = query.get("doc", [])
                 include_places = query.get("map") == ["1"]
+                note_scope = query.get("notes", ["none"])
+                if len(note_scope) != 1 or note_scope[0] not in ("none", "personal", "shared", "all"):
+                    raise store.Problem(400, "Selecciona las notas que quieres incluir.")
                 scope = query.get("costs", ["none"])
                 if len(scope) != 1 or scope[0] not in ("none", "personal", "shared", "all"):
                     raise store.Problem(400, "Selecciona los costes que quieres incluir.")
@@ -791,11 +814,11 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     if action == ["export.zip"]:
                         output = downloads.enter_context(tempfile.TemporaryFile(dir=directory))
-                        write_trip_zip(output, db, trip, member, selected, include_places, cost_data)
+                        write_trip_zip(output, db, trip, member, selected, include_places, cost_data, note_scope[0])
                         mime, filename = "application/zip", "viaje.zip"
                     else:
                         output = downloads.enter_context(tempfile.SpooledTemporaryFile(max_size=128 * 1024, dir=directory))
-                        write_trip_html(output, db, trip, member, selected, include_places, cost_data)
+                        write_trip_html(output, db, trip, member, selected, include_places, cost_data, note_scope[0])
                         mime, filename = "text/html; charset=utf-8", "viaje.html"
                     output.flush()
                     return output, mime, filename

@@ -85,7 +85,7 @@ async function api(path, data) {
   const body = await response.json();
   if (!response.ok) {
     if (response.status === 401 && accountMode && signedIn) forgetAccount();
-    throw new Error(body.error || "No se pudo completar la operación.");
+    throw Object.assign(new Error(body.error || "No se pudo completar la operación."), { status: response.status });
   }
   return body;
 }
@@ -957,11 +957,12 @@ function offlineDialog() {
     `<form method="get" action="${route("/itinerary.pdf")}">
     <fieldset><legend>Itinerario en PDF</legend>
     <label>Reservas que incluir<select name="scope"><option value="group">Todo el grupo</option><option value="mine">Para mí, con mis conexiones</option></select></label>
-    <label class="check tall"><input type="checkbox" name="private" value="1">Incluir los localizadores y las notas privadas que puedo ver</label>
+    <label class="check tall"><input type="checkbox" name="private" value="1">Incluir los localizadores y las notas privadas de las reservas que puedo ver</label>
     <button>Descargar itinerario PDF</button></fieldset></form>
     <form method="get" action="${
       route("/offline")
     }"><p>El HTML guarda la agenda y los preparativos que puedes ver. El ZIP también incluye tus cambios e ideas visibles en JSON. Elige qué billetes y coordenadas guardar en este dispositivo.</p>
+    <label class="tall">Notas del viaje que incluir<select name="notes"><option value="none">Ninguna</option><option value="personal">Solo personales</option><option value="shared">Solo compartidas</option><option value="all">Personales y compartidas</option></select></label>
     ${
       docs.length
         ? `<fieldset class="tall"><legend>Billetes</legend>${
@@ -1012,7 +1013,8 @@ async function runAction(action, id) {
         '<fieldset class="full"><legend>Qué quieres llevar al nuevo viaje</legend>' +
         '<label class="check"><input type="checkbox" name="sections" value="itinerary" checked>Itinerario por confirmar</label>' +
         '<label class="check"><input type="checkbox" name="sections" value="ideas" checked>Ideas visibles</label>' +
-        '<label class="check"><input type="checkbox" name="sections" value="checklist" checked>Tareas y equipaje visibles</label></fieldset>' +
+        '<label class="check"><input type="checkbox" name="sections" value="checklist" checked>Tareas y equipaje visibles</label>' +
+        '<label class="check"><input type="checkbox" name="sections" value="notes">Notas visibles</label></fieldset>' +
         '<p class="full">Las fechas se ajustan al nuevo inicio. Empezarás como único viajero. Los billetes, localizadores y costes pertenecen al viaje original.</p>',
         "Crear copia"));
       break;
@@ -1110,6 +1112,20 @@ async function runAction(action, id) {
     case "new-check":
       checklistDialog(id);
       break;
+    case "notes-page":
+      return notesDialog(id);
+    case "view-note":
+      return viewNote(id);
+    case "new-note":
+      return noteEditor();
+    case "edit-note":
+      return viewNote(id, true);
+    case "remove-note":
+      return confirmNoteRemoval(id);
+    case "import-note":
+      return modal("Importar nota editada", form("note-import",
+        '<label class="full">Archivo de la nota editada sin conexión<input type="file" name="file" accept=".json,application/json" required></label>',
+        "Revisar texto"));
     case "costs":
       await refresh();
       return costList(id);
@@ -1329,6 +1345,25 @@ async function asBase64(file) {
 async function submitForm(formElement) {
   const fields = new FormData(formElement), data = Object.fromEntries(fields);
   switch (formElement.dataset.form) {
+    case "note-save":
+      await api(route("/notes/" + data.id), { title: data.title, day: data.day, body: data.body,
+        version: Number(data.version), shared: fields.has("shared") });
+      return viewNote(data.id);
+    case "note-remove":
+      await api(route("/notes/" + data.id + "/remove"), { version: Number(data.version) });
+      return notesDialog();
+    case "note-import":
+      return reviewNoteFile(data.file);
+    case "note-apply": {
+      const version = Number(data.version);
+      try {
+        await api(route("/notes/" + data.id + "/text"), { version, body: data.body });
+      } catch (error) {
+        if (error.status === 409) return reviewNoteText({ id: data.id, version, body: data.body });
+        throw error;
+      }
+      return viewNote(data.id);
+    }
     case "cost":
       return saveCost(data, fields.has("shared"));
     case "checklist":
@@ -1440,6 +1475,7 @@ async function submitForm(formElement) {
       if (trip.planned.length) planMode = "planned";
       else if (trip.ideas.length) planMode = "ideas";
       else if (trip.checklist.length) planMode = "checklist";
+      else if (fields.getAll("sections").includes("notes")) return notesDialog();
       render();
       break;
     }
