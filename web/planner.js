@@ -213,6 +213,122 @@ async function drawMap() {
     });
   }
 }
+const estimateSources = {
+  osrm: "Motor de rutas propio · coche",
+  provider: "Proveedor del traslado",
+  map: "Consulta de un mapa",
+  personal: "Estimación de un viajero",
+};
+function connectionCards(day = "") {
+  return trip.connections.filter((c) => !day || c.day === day).map((c) => {
+    const a = trip.bookings.find((b) => b.id === c.arriving);
+    const b = trip.bookings.find((b) => b.id === c.departing);
+    const cutoff = b.bagDropCloses ? "Cierre de equipaje" : "Salida";
+    const detail = c.minimum === null
+      ? "Duración del traslado pendiente."
+      : `Traslado de ${
+        c.minimum === c.maximum ? c.minimum : c.minimum + "–" + c.maximum
+      } min · ${estimateSources[c.source]}.`;
+    return `<section class="notice"><h3>Mi conexión · ${esc(b.from)}</h3>
+      <p>Llegada a ${esc(a.to)} el ${esc(a.arriveDate || a.date)} a las ${
+      esc(a.arrive)
+    }.
+      ${cutoff} el ${esc(c.day)} a las ${esc(b.bagDropCloses || b.depart)}.</p>
+      <strong>${c.gross} min de margen bruto</strong><p>${esc(detail)}</p>
+      ${c.margin ? "<p><strong>" + esc(c.margin) + "</strong></p>" : ""}
+      ${
+      me().role === "viewer" ? "" : button(
+        "estimate",
+        c.minimum === null ? "Estimar traslado" : "Editar estimación",
+        "text-btn",
+        b.id,
+      )
+    }
+      </section>`;
+  }).join("");
+}
+function estimateDialog(id) {
+  const c = trip.connections.find((item) => item.departing === id);
+  if (!c) throw new Error("La conexión ha cambiado. Vuelve a abrir el viaje.");
+  const start = trip.places[c.arriving]?.to;
+  const end = trip.places[c.departing]?.from;
+  const routerControl = trip.routingAvailable
+    ? (start?.lat != null && end?.lat != null
+      ? button("driving-preview", "Calcular en coche con el motor de rutas") +
+        '<div id="driving-result" role="status"></div>'
+      : "<p>Ubica la llegada y la siguiente salida en el mapa para calcular el traslado en coche.</p>")
+    : "";
+  const limits = 'min="0" max="1440" step="1"';
+  const options = Object.entries(estimateSources).map(([key, label]) =>
+    `<option value="${key}" ${
+      key === c.source ? "selected" : ""
+    }>${label}</option>`
+  ).join("");
+  modal(
+    "Estimar el traslado",
+    `<p>Indica cuántos minutos necesitas desde la llegada hasta la siguiente salida o cierre de equipaje. Si tienes una sola cifra, repítela en ambos campos. La estimación se comparte con quienes hacen esta conexión.</p>${routerControl}` +
+      form(
+        "estimate",
+        `<input type="hidden" name="arriving" value="${
+          esc(c.arriving)
+        }"><input type="hidden" name="departing" value="${
+          esc(c.departing)
+        }"><input type="hidden" name="version" value="${c.version}">` +
+          control(
+            "minimum",
+            "Mínimo (min)",
+            "number",
+            c.minimum ?? "",
+            true,
+            limits,
+          ) +
+          control(
+            "maximum",
+            "Máximo (min)",
+            "number",
+            c.maximum ?? "",
+            true,
+            limits,
+          ) +
+          `<label><span id="estimate-source-label">Fuente de la estimación</span><select name="source" aria-labelledby="estimate-source-label" required><option value="">Selecciona la fuente</option>${options}</select></label>`,
+        "Guardar estimación",
+      ) +
+      (c.minimum === null
+        ? ""
+        : button("clear-estimate", "Quitar estimación", "text-btn")),
+  );
+}
+async function previewDriving() {
+  const form = dialog.querySelector('form[data-form="estimate"]');
+  const result = dialog.querySelector("#driving-result");
+  result.textContent = "Calculando la ruta en coche…";
+  const { arriving, departing } = form.elements;
+  try {
+    const estimate = await api(
+      route(`/connections/${arriving.value}/${departing.value}/driving`),
+    );
+    if (!result.isConnected) return;
+    const km = (estimate.metres / 1000).toLocaleString("es", {
+      maximumFractionDigits: 1,
+    });
+    result.innerHTML =
+      `<p><strong>${estimate.minutes} min en coche · ${esc(km)} km</strong></p>
+      <p>Datos del mapa · ${
+        esc(estimate.dataset)
+      }. Añade tiempo para salir del muelle o llegar al mostrador. El cálculo usa el mapa cargado, sin tráfico en directo.</p>` +
+      (estimate.openStreetMap
+        ? '<p><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a></p>'
+        : "") +
+      button(
+        "use-driving",
+        "Usar este tiempo",
+        "text-btn",
+        String(estimate.minutes),
+      );
+  } catch (error) {
+    result.textContent = error.message;
+  }
+}
 function gapList() {
   const gaps = trip.gaps.filter((g) =>
     (!mine || g.travelers.includes(trip.me)) &&
@@ -274,7 +390,7 @@ function journey() {
   }</div>${
     planMode === "ideas" ? ideaList(ideas) : agenda(bookings, planDay)
   }</section><aside class="stack">${
-    planMode === "bookings" ? gapList() : ""
+    planMode === "bookings" ? connectionCards(planDay) + gapList() : ""
   }${mapPanel()}${peopleCard()}<section class="panel"><h2>Herramientas del viaje</h2><div class="tools-list">${
     button("offline", "Guardar para consultar offline")
   }${

@@ -425,6 +425,23 @@ class Alerts(unittest.TestCase):
 
 
 class Gaps(unittest.TestCase):
+    def test_connection_clock_changes_and_ambiguous_itineraries(self):
+        with closing(store.connect(":memory:")) as db:
+            store.initialize(db)
+            arriving = {"id": "ferry", "kind": "ferry", "date": "2027-03-27", "depart": "23:00",
+                        "arriveDate": "2027-03-28", "arrive": "01:50", "travelers": ["a"]}
+            flight = {"id": "flight", "kind": "flight", "date": "2027-03-28", "depart": "04:00",
+                      "bagDropCloses": "03:15", "travelers": ["a"]}
+            view = {"id": "trip", "timezone": "Europe/Madrid", "bookings": [flight, arriving]}
+            def links():
+                return planning.connections(db, view, {"id": "a"})
+            self.assertEqual(links()[0]["gross"], 25)
+            flight["bagDropCloses"] = "02:15"
+            self.assertEqual(links(), [])
+            flight["bagDropCloses"] = "03:15"
+            view["bookings"].append({**flight, "id": "otro"})
+            self.assertEqual(links(), [])
+
     def test_timezone_transition_and_local_transport_configuration(self):
         for day in ("2027-03-28", "2027-10-31"):
             self.assertIsNone(

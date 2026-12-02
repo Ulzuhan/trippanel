@@ -3,6 +3,7 @@
 import json
 import math
 import re
+from collections import Counter
 from datetime import date
 from itertools import pairwise
 
@@ -159,6 +160,77 @@ def itinerary_gaps(bookings):
             key = tuple(gap.items())
             groups.setdefault(key, {**gap, "travelers": []})["travelers"].append(person)
     return sorted(groups.values(), key=lambda g: (g["start"], g["kind"], g["end"]))
+
+
+def connections(db, view, member):
+    segments = sorted(
+        (b for b in view["bookings"] if b["kind"] in ("ferry", "flight")
+         and member["id"] in b["travelers"] and b.get("depart")),
+        key=lambda b: (b["date"], b["depart"], b["id"]),
+    )
+    estimates = {
+        (row["arriving"], row["departing"]): dict(row) for row in db.execute(
+            "SELECT arriving,departing,minimum,maximum,source,version FROM connection_estimates WHERE trip=?",
+            (view["id"],),
+        )
+    }
+    zone = view["timezone"]
+    result = []
+    departures = Counter((b["date"], b["depart"]) for b in segments)
+    for a, b in pairwise(segments):
+        if not a.get("arrive") or any(departures[(leg["date"], leg["depart"])] > 1 for leg in (a, b)):
+            continue
+        day = a.get("arriveDate") or a["date"]
+        if not 0 <= (date.fromisoformat(b["date"]) - date.fromisoformat(day)).days <= 1:
+            continue
+        deadline = b.get("bagDropCloses") or b["depart"]
+        start = store.local_instant(day, a["arrive"], zone)
+        end = store.local_instant(b["date"], deadline, zone)
+        if start is None or end is None:
+            continue
+        gross = int((end - start).total_seconds() // 60)
+        if gross > 1440:
+            continue
+        estimate = estimates.get((a["id"], b["id"]), {})
+        low, high = estimate.get("minimum"), estimate.get("maximum")
+        margin = ""
+        if low is not None:
+            margin = (f"Margen estimado de {gross - high} a {gross - low} min"
+                      if high != low else f"Margen estimado de {gross - low} min")
+        result.append({
+            "arriving": a["id"], "departing": b["id"], "day": b["date"],
+            "gross": gross, "minimum": low, "maximum": high, "margin": margin,
+            "source": estimate.get("source"), "version": estimate.get("version", 0),
+        })
+    return result
+
+
+def save_estimate(db, trip, member, data):
+    check_writer(member)
+    arriving = store.field(data, "arriving", required=True)
+    departing = store.field(data, "departing", required=True)
+    expected = version(data)
+    options = connections(db, store.trip_view(db, trip, member), member)
+    current = next((c for c in options if (c["arriving"], c["departing"]) == (arriving, departing)), None)
+    if current is None:
+        raise store.Problem(404, "Conexión no disponible.")
+    low, high, source = (data.get(k) for k in ("minimum", "maximum", "source"))
+    if data.get("clear") is True:
+        low, high, source = None, None, None
+    elif not (type(low) is int and type(high) is int and 0 <= low <= high <= 1440
+              and source in ("provider", "map", "personal", "osrm")):
+        raise store.Problem(400, "Indica la fuente y un intervalo de 0 a 1440 minutos.")
+    if (low, high, source) == (current["minimum"], current["maximum"], current["source"]):
+        return {"version": current["version"]}
+    if current["version"] != expected:
+        raise store.Problem(409, "La estimación ha cambiado. Abre de nuevo el viaje.")
+    db.execute(
+        """INSERT INTO connection_estimates VALUES(?,?,?,?,?,?,?)
+           ON CONFLICT(trip,arriving,departing) DO UPDATE SET minimum=excluded.minimum,
+           maximum=excluded.maximum,source=excluded.source,version=excluded.version""",
+        (trip, arriving, departing, low, high, source, expected + 1),
+    )
+    return {"version": expected + 1}
 
 
 def lodging_gaps(bookings):

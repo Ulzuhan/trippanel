@@ -263,38 +263,6 @@ function upcoming(mineBookings, current) {
   }
   return events.sort((a, b) => a.stamp.localeCompare(b.stamp))[0];
 }
-function connection(bookings) {
-  const minutes = (text) => {
-    const [h, m] = text.split(":").map(Number);
-    return h * 60 + m;
-  };
-  for (
-    const flight of bookings.filter((b) =>
-      b.kind === "flight" && b.bagDropCloses
-    )
-  ) {
-    const ferries = bookings.filter((b) =>
-      b.kind === "ferry" && b.arrive && b.to === flight.from &&
-      (b.arriveDate || b.date) === flight.date && b.travelers.some((id) =>
-        flight.travelers.includes(id)
-      )
-    );
-    if (ferries.length !== 1) continue;
-    const ferry = ferries[0];
-    const delta = minutes(flight.bagDropCloses) - minutes(ferry.arrive);
-    return `<div class="notice"><strong>${
-      delta >= 0
-        ? `${delta} min de margen bruto`
-        : `El cierre precede a la llegada en ${-delta} min`
-    }</strong>
-        <p>El ferry llega a las ${
-      esc(ferry.arrive)
-    }. El equipaje cierra a las ${
-      esc(flight.bagDropCloses)
-    }. Falta descontar el traslado.</p></div>`;
-  }
-  return "";
-}
 function peopleCard() {
   return `<section class="panel"><h2>Grupo de viaje</h2><div class="group">${
     trip.members.map((p) =>
@@ -369,7 +337,7 @@ function today() {
     button("tab", "Ver viaje", "text-btn", "Viaje")
   }</div>${agenda(personal, agendaDay)}</section></div>
     <aside class="stack">${
-    connection(personal)
+    connectionCards(agendaDay)
   }${peopleCard()}<div class="panel"><h2>Sin conexión</h2><p class="muted tall">Lleva una copia de la agenda y los billetes que elijas.</p>${
     button("offline", "Guardar copia")
   }</div></aside></div>`;
@@ -459,9 +427,7 @@ function changes() {
       }</section>`
       : ""
   }
-    ${
-    connection(trip.bookings.filter((b) => b.travelers.includes(trip.me)))
-  }</aside></div>`;
+    ${connectionCards()}</aside></div>`;
 }
 function render() {
   toolsBar.innerHTML = `${
@@ -1009,6 +975,32 @@ async function runAction(action, id) {
       mapZoom = Math.min(64, Math.max(.25, mapZoom * (id === "in" ? 2 : .5)));
       await drawMap();
       break;
+    case "estimate":
+      estimateDialog(id);
+      break;
+    case "driving-preview":
+      await previewDriving();
+      break;
+    case "use-driving": {
+      const { elements } = dialog.querySelector('form[data-form="estimate"]');
+      elements.minimum.value = elements.maximum.value = id;
+      elements.source.value = "osrm";
+      elements.maximum.focus();
+      break;
+    }
+    case "clear-estimate": {
+      const form = dialog.querySelector('form[data-form="estimate"]');
+      const fields = Object.fromEntries(new FormData(form));
+      await api(route("/connection-estimate"), {
+        arriving: fields.arriving,
+        departing: fields.departing,
+        version: Number(fields.version),
+        clear: true,
+      });
+      await refresh();
+      dialog.close();
+      break;
+    }
     case "edit-place":
       placeDialog(id);
       break;
@@ -1188,6 +1180,17 @@ async function submitForm(formElement) {
         code: data.code,
       });
       return notificationDialog();
+    case "estimate":
+      await api(route("/connection-estimate"), {
+        arriving: data.arriving,
+        departing: data.departing,
+        version: Number(data.version),
+        minimum: Number(data.minimum),
+        maximum: Number(data.maximum),
+        source: data.source,
+      });
+      await refresh();
+      break;
     case "place": {
       const [id, slot] = data.key.split("/");
       await api(route("/bookings/" + id + "/place"), {
