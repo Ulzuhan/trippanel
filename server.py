@@ -32,6 +32,7 @@ import flight_history
 import identity
 import idea_changes
 import inbound
+import imap_mail
 import import_batches
 import migration
 import notifications
@@ -806,9 +807,15 @@ class Handler(BaseHTTPRequestHandler):
             return capture.pasted_evidence(db, trip, member, action[1])
         if action[:1] == ["mail"]:
             if action == ["mail"] and not write:
-                return inbound.inbox(db, trip, member)
+                result = inbound.inbox(db, trip, member)
+                result["imap"] = imap_mail.settings(db, trip, member, getattr(self.server, "imap", None),
+                                                    self.provider.cfg if self.provider else None)
+                return result
             if action == ["mail", "import"] and write:
                 return inbound.upload(db, trip, member, data.get("file"))
+            if action == ["mail", "imap"]:
+                return imap_mail.route(db, trip, member, getattr(self.server, "imap", None),
+                                       self.provider.cfg if self.provider else None, data, self.session)
             if action == ["mail", "address"] and write:
                 if not isinstance(data.get("enabled"), bool):
                     raise store.Problem(400, "Indica si quieres activar la dirección.")
@@ -1096,6 +1103,7 @@ class Handler(BaseHTTPRequestHandler):
 def serve(path, port, listen="127.0.0.1"):
     cfg = identity.Config.environment()
     provider = identity.Provider(cfg) if cfg else None
+    imap = imap_mail.Config.environment()
     smtp = notifications.SMTPConfig.environment()
     push = device_push.Config.environment()
     router = routing.Router.environment()
@@ -1109,16 +1117,19 @@ def serve(path, port, listen="127.0.0.1"):
         server.db_path = path
         server.provider = provider
         server.smtp = smtp
+        server.imap = imap
         server.push = push
         print(f"TripPanel en http://{listen}:{server.server_port}", flush=True)
         worker = notifications.start(path, smtp, cfg, push) if smtp or push else None
+        mail_worker = imap_mail.start(path, imap, cfg) if imap else None
         try:
             server.serve_forever()
         finally:
-            if worker:
-                stop, thread = worker
-                stop.set()
-                thread.join()
+            for running in (mail_worker, worker):
+                if running:
+                    stop, thread = running
+                    stop.set()
+                    thread.join()
 
 
 if __name__ == "__main__":

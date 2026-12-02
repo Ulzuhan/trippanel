@@ -15,8 +15,9 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 @contextmanager
-def running(root, db):
+def running(root, db, settings=None):
     env = {k: v for k, v in os.environ.items() if not k.startswith("TRIPPANEL_")}
+    env.update(settings or {})
     with subprocess.Popen([sys.executable, "server.py", "--port", "0", "--db", str(db)],
                           cwd=root, env=env, stdout=subprocess.PIPE, text=True) as app:
         try:

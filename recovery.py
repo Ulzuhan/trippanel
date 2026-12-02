@@ -43,6 +43,7 @@ def copy_database(source, destination, *, restore=False):
             validate(copy)
             if restore:
                 for table in (
+                    "imap_sources",
                     "push_outbox",
                     "push_subscriptions",
                     "account_sessions",
