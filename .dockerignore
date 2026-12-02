@@ -2,6 +2,7 @@
 !Dockerfile
 !server.py
 !identity.py
+!notifications.py
 !store.py
 !planning.py
 !assistant_api.py

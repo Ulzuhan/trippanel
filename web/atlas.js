@@ -22,6 +22,16 @@ const TripAtlas = (() => {
           version: point?.version ?? 0,
           editable: Object.hasOwn(places, b.id),
         });
+        if (slot === "location" && b.checkOutDate) {
+          stops.push({
+            ...stops.at(-1),
+            key: b.id + "/checkout",
+            day: b.checkOutDate,
+            hour: "",
+            type: "Salida del alojamiento",
+            editable: false,
+          });
+        }
       }
     }
     return stops.sort((a, b) =>

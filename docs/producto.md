@@ -1,6 +1,6 @@
 # Ficha de producto de TripPanel
 
-**Un solo itinerario para el grupo, aunque cada persona reserve por su cuenta.** Vuelos, ferries, alojamientos y traslados, con horarios, direcciones, localizadores y billetes donde hacen falta. La aplicación propia ya se puede ejecutar en local. La versión alojada está en preparación.
+**Un solo itinerario para el grupo, aunque cada persona reserve por su cuenta.** Vuelos, ferries, alojamientos y traslados, con horarios, direcciones, localizadores y billetes donde hacen falta. La aplicación propia ya se puede ejecutar en local. La versión alojada está en preparación. En **Viaje** ya se pueden revisar noches y traslados por completar. Una instalación con SMTP puede enviar a cada viajero sus cambios y recordatorios por correo. [Configuración de los avisos](../README.md#recibir-avisos-por-correo)
 
 # Cómo se arma un viaje
 
@@ -34,7 +34,7 @@ En modo alojado, una persona entra con su cuenta de KaiCorp Labs y necesita el g
 | Momento | Qué incluiría |
 | --- | --- |
 | **Primera versión usable** | Viajes por invitación, vuelos/ferries/estancias/traslados, formulario, PDF o captura con revisión, aportaciones desde asistentes compatibles vía MCP, bandeja de correo, historial de cambios, mapa por días, ideas y copia del viaje con el mapa y los billetes seleccionados. |
-| **Siguiente entrega** | Alta del dominio de correo de KaiCorp, recordatorios y detección de huecos de alojamiento o transporte. |
+| **Siguiente entrega** | Configuración del correo de KaiCorp, avisos push y estimaciones de ruta. |
 | **Paridad avanzada** | Seguimiento de puertas y retrasos con datos externos, más tipos de reserva, planificación de rutas y migradores. TabUp, cuando pueda recibir gastos vía MCP; no duplicar su reparto de gastos. |
 
 

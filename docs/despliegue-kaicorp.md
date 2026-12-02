@@ -103,3 +103,16 @@ El 2 de diciembre se ensayó en Podman rootless la secuencia imagen anterior →
 Pasaron nueve pruebas de identidad dentro de cada runtime, con la red externa desactivada. Trivy 0.76.2 encontró cero vulnerabilidades HIGH o CRITICAL con corrección disponible en las dos exportaciones. El identificador de configuración de cada archivo exportado coincidió con el de la imagen ejecutada. La suite de aplicación pasó sus 29 pruebas con PyJWT 2.7 y la prueba móvil en Chrome recorrió la demo, la creación de un viaje, el cierre y la recuperación desde otro perfil.
 
 La imagen anterior corresponde a la entrega local `70deec9`. El retorno de un servicio público con Account necesita una versión anterior compatible con su autenticación. Tras restaurar una copia con el comando de TripPanel, se requiere un nuevo inicio de sesión. El viajero recupera sus reservas, su rol y los billetes autorizados.
+
+### Retorno de la instalación alojada con Account
+
+El 2 de diciembre de 2026 se ensayó la entrega de avisos y huecos contra la versión anterior con Account (`7389e69`). En cada arquitectura el ensayo arrancó el servidor real de cada imagen en modo Account. Usó un emisor de prueba, dos navegadores y una base que permaneció en el volumen durante las tres fases. La candidata aprobó la reprogramación y añadió una estancia. Tras el retorno a la anterior, el titular recuperó la estancia, el aviso y el PDF idéntico. El lector conservó el viaje y la denegación del billete. También se verificaron otro inicio de sesión del titular y la denegación de una cuenta sin el grupo de TripPanel. [Ensayo por fase](../tests/account_image_phase.py) · [Ejecución en CI](../tests/image_smoke.py)
+
+| Arquitectura | Candidata en Podman | Retorno en Podman | Manifiesto OCI escaneado |
+| --- | --- | --- | --- |
+| ARM64 | `sha256:8446a708303b1129a31d2c11d8e28fc24abc9eded037480c572ab3d3b79909aa` | `sha256:8175c8377dd4ffa16a115fb91a5e10d1bf542d6a2670dd35c5213e63e1f81615` | `sha256:4565d81d22bbf4c6f86422930eb434d88afa54aeaef750886391e5a6459fe0ce` |
+| AMD64 emulado | `sha256:054f81308bd49ae21eccdf1683362f34f950864cba152a8067d0c87dbeea6075` | `sha256:2bed37eb93fba2d1cc16d65d307cc17b99a760feaa8cc1a37d4aa02ed4329d9b` | `sha256:cfba4fdf4e7792ad43784f0cdabd2f0a46d4dd4d0e3e312d720adc3ac1f65270` |
+
+Para repetir la prueba local usa `tests/image_smoke.py` con la candidata `localhost/trippanel-alerts@sha256:…` y la anterior `localhost/trippanel-account@sha256:…`. Cada candidata pasó nueve pruebas de identidad y once de agenda y correo con SMTP local. Trivy 0.76.2 registró cero vulnerabilidades HIGH o CRITICAL corregibles en las dos exportaciones. El identificador de configuración de cada archivo coincidió con el de la imagen ejecutada. En Chrome móvil se comprobó la creación de una estancia desde el hueco y el alta, verificación, cambio de preferencias y baja de los avisos.
+
+Para activar el correo en KaiCorp hay que elegir el relay y el remitente que autorizará el operador. Las variables SMTP se inyectan en el proceso web desde el almacén del host. El reconciliador seguirá teniendo un solo proceso de aplicación con acceso al volumen. El servicio SMTP de laboratorio recibe únicamente direcciones ficticias. [Configuración del correo de salida](../README.md#configurar-el-envío)

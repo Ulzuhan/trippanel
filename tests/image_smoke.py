@@ -3,10 +3,12 @@
 import argparse
 import base64
 import hashlib
+import io
 import json
 import re
 import secrets
 import subprocess
+import tarfile
 import time
 from pathlib import Path
 from urllib.error import HTTPError, URLError
@@ -130,6 +132,45 @@ def check(args):
 
     cli("volume", "create", volume)
     try:
+        archive = io.BytesIO()
+        with tarfile.open(fileobj=archive, mode="w") as bundle:
+            for source in (
+                "test_account.py",
+                "account_image_phase.py",
+                "test_planning_alerts.py",
+                "test_trip.py",
+            ):
+                bundle.add(Path(__file__).with_name(source), arcname=source)
+        for ref, phase in (
+            (previous, "seed"),
+            (candidate, "update"),
+            (previous, "return"),
+        ):
+            subprocess.run(
+                [
+                    *engine,
+                    "run",
+                    "--rm",
+                    "-i",
+                    "--pull=never",
+                    "--network=none",
+                    "--read-only",
+                    "--cap-drop=ALL",
+                    "--security-opt=no-new-privileges",
+                    "--tmpfs",
+                    "/tmp:rw,nosuid,nodev,noexec,size=96m",
+                    "-v",
+                    volume + ":/data",
+                    ref,
+                    "sh",
+                    "-ec",
+                    'cd /tmp && tar -xf - && PYTHONPATH=/app python3 account_image_phase.py "$1"',
+                    "phase",
+                    phase,
+                ],
+                input=archive.getvalue(),
+                check=True,
+            )
         base = start(previous)
         alex = session(base)
         trip = request(base, "/api/demo", cookie=alex, data={})[1]["id"]

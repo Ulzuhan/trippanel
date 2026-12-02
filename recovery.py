@@ -42,7 +42,12 @@ def copy_database(source, destination, *, restore=False):
             copy.execute("PRAGMA journal_mode=DELETE")
             validate(copy)
             if restore:
-                for table in ("account_sessions", "login_attempts"):
+                for table in (
+                    "account_sessions",
+                    "login_attempts",
+                    "email_outbox",
+                    "email_subscriptions",
+                ):
                     exists = copy.execute(
                         "SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?",
                         (table,),

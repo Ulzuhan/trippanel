@@ -116,6 +116,24 @@ def initialize(db):
         CREATE TABLE IF NOT EXISTS notices (
             trip TEXT, change_id TEXT, member TEXT, PRIMARY KEY(trip,change_id,member),
             FOREIGN KEY(trip,change_id) REFERENCES changes);
+        CREATE TABLE IF NOT EXISTS email_subscriptions (
+            id TEXT PRIMARY KEY,trip TEXT NOT NULL,member TEXT NOT NULL,binding TEXT NOT NULL,principal TEXT NOT NULL,
+            address TEXT NOT NULL,verified INTEGER NOT NULL,proof TEXT NOT NULL,expires INTEGER NOT NULL,
+            lead INTEGER NOT NULL,changes INTEGER NOT NULL,kinds TEXT NOT NULL,UNIQUE(trip,member),
+            FOREIGN KEY(trip,member) REFERENCES members);
+        CREATE TABLE IF NOT EXISTS email_requests (principal TEXT,recipient TEXT,created INTEGER);
+        CREATE TABLE IF NOT EXISTS email_outbox (
+            id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))), subscription TEXT NOT NULL,
+            kind TEXT NOT NULL,ref TEXT NOT NULL,booking TEXT,content TEXT NOT NULL DEFAULT '',
+            deadline INTEGER NOT NULL,state TEXT NOT NULL DEFAULT 'queued',available INTEGER NOT NULL DEFAULT 0,
+            UNIQUE(subscription,kind,ref),FOREIGN KEY(subscription) REFERENCES email_subscriptions ON DELETE CASCADE);
+        CREATE INDEX IF NOT EXISTS email_due ON email_outbox(state,available);
+        CREATE TRIGGER IF NOT EXISTS email_confirmed_change AFTER INSERT ON notices BEGIN
+            INSERT OR IGNORE INTO email_outbox(subscription,kind,ref,booking,deadline)
+            SELECT s.id,'change',NEW.change_id,c.booking,unixepoch()+86400
+            FROM email_subscriptions s JOIN changes c ON c.trip=s.trip AND c.id=NEW.change_id
+            WHERE s.trip=NEW.trip AND s.member=NEW.member AND s.verified=1 AND s.changes=1;
+        END;
     """)
 
 
@@ -255,6 +273,20 @@ def validate_arrival(booking):
         raise Problem(400, "Comprueba la fecha y la hora de llegada.")
 
 
+def checkout_date(data, day):
+    value = field(data, "checkOutDate")
+    if value:
+        try:
+            value = date.fromisoformat(value).isoformat()
+        except ValueError:
+            raise Problem(400, "Comprueba la fecha de salida del alojamiento.")
+        if value <= day:
+            raise Problem(
+                400, "La salida del alojamiento debe ser posterior a la entrada."
+            )
+    return value
+
+
 def new_booking(db, trip, member, data, *, source="manual", attachment=None):
     if member["role"] == "viewer":
         raise Problem(403, "Necesitas permiso de aportación.")
@@ -294,6 +326,7 @@ def new_booking(db, trip, member, data, *, source="manual", attachment=None):
         booking.update(
             location=field(data, "location", required=True),
             checkIn=time_field(data, "checkIn", True),
+            checkOutDate=checkout_date(data, day),
         )
     else:
         booking.update(
@@ -348,7 +381,11 @@ def booking_row(db, trip, booking):
 
 
 def can_read(booking, person):
-    return person in booking.get("private", {}).get("allowedMembers", [])
+    if "private" in booking:
+        return person in booking["private"].get("allowedMembers", [])
+    return person == booking.get("contributor") or person in booking.get(
+        "travelers", []
+    )
 
 
 def document(db, trip, member, booking):
@@ -428,6 +465,10 @@ def propose(db, trip, member, data):
     field_name = "checkIn" if booking["kind"] == "stay" else "depart"
     updated = time_field(data, "time", True)
     patch = {field_name: updated}
+    if booking["kind"] == "stay" and "checkOutDate" in data:
+        checkout = checkout_date(data, booking["date"])
+        if checkout != booking.get("checkOutDate", ""):
+            patch["checkOutDate"] = checkout
     if booking["kind"] == "flight":
         closes = (
             time_field(data, "bagDropCloses")
@@ -498,6 +539,7 @@ def trip_view(db, trip, member=None, *, include_travelers=False):
         b = json.loads(row["data"])
         if member and can_read(b, member["id"]):
             accessible.add(b["id"])
+            b["canPropose"] = member["role"] != "viewer"
         else:
             b.pop("private", None)
         if not member:

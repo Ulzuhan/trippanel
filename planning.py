@@ -4,6 +4,7 @@ import json
 import math
 import re
 from datetime import date
+from itertools import pairwise
 
 import store
 
@@ -144,3 +145,120 @@ def save_idea(db, trip, member, id, data, *, remove=False):
         (trip, id, member["id"], *values, expected + 1),
     )
     return {"id": id, "version": expected + 1}
+
+
+def itinerary_gaps(bookings):
+    """Cada persona tiene su propio intervalo de viaje y sus propias conexiones."""
+    by_traveler = {}
+    for booking in bookings:
+        for person in booking["travelers"]:
+            by_traveler.setdefault(person, []).append(booking)
+    groups = {}
+    for person, assigned in by_traveler.items():
+        for gap in (*lodging_gaps(assigned), *transfer_gaps(assigned)):
+            key = tuple(gap.items())
+            groups.setdefault(key, {**gap, "travelers": []})["travelers"].append(person)
+    return sorted(groups.values(), key=lambda g: (g["start"], g["kind"], g["end"]))
+
+
+def lodging_gaps(bookings):
+    first = min(b["date"] for b in bookings)
+    last = max(
+        b.get("checkOutDate") or b.get("arriveDate") or b["date"] for b in bookings
+    )
+    covered = []
+    for b in bookings:
+        end = b.get("checkOutDate") if b["kind"] == "stay" else b.get("arriveDate")
+        if b["kind"] == "stay" and not end and b["date"] < last:
+            # A legacy check-in establishes the first night only.
+            end = date.fromordinal(
+                date.fromisoformat(b["date"]).toordinal() + 1
+            ).isoformat()
+        if end and end > b["date"]:
+            covered.append((b["date"], end))
+    cursor = first
+    for start, end in sorted(covered):
+        if start > cursor:
+            yield {"kind": "lodging", "start": cursor, "end": start}
+        cursor = max(cursor, end)
+    if cursor < last:
+        yield {"kind": "lodging", "start": cursor, "end": last}
+
+
+def transfer_gaps(bookings):
+    # Compare confirmed stops using shared place names. Coordinates may be private.
+    anchors = sorted(
+        (b for b in bookings if b["kind"] != "transfer"),
+        key=lambda b: (b["date"], b.get("depart") or b.get("checkIn") or "", b["id"]),
+    )
+    transfers = [b for b in bookings if b["kind"] == "transfer"]
+    for a, b in pairwise(anchors):
+        end = b["date"]
+        start = a.get("arriveDate") or a["date"]
+        if a["kind"] == "stay" and a.get("checkOutDate"):
+            start = min(a["checkOutDate"], end)
+        origin = a.get("to") or a.get("location")
+        dest = b.get("from") or b.get("location")
+        if (
+            not origin
+            or not dest
+            or start > end
+            or origin.casefold() == dest.casefold()
+        ):
+            continue
+        # A stay can be a base for excursions; its check-out need not precede them.
+        earliest = (
+            start,
+            a.get("arrive") or (a.get("depart") if a["kind"] != "stay" else "") or "",
+        )
+        latest = (
+            end,
+            b.get("bagDropCloses") or b.get("depart") or b.get("checkIn") or "23:59",
+        )
+        if earliest > latest or transfer_connects(
+            transfers, origin, dest, earliest, latest
+        ):
+            continue
+        yield {
+            "kind": "transfer",
+            "start": start,
+            "end": end,
+            "from": origin,
+            "to": dest,
+            "previous": a["id"],
+            "next": b["id"],
+        }
+
+
+def transfer_connects(transfers, origin, destination, earliest, latest):
+    # A dated transfer without times can cover a route, but cannot prove its duration.
+    legs = [t for t in transfers if earliest[0] <= t["date"] <= latest[0]]
+    reached = {origin.casefold(): earliest}
+    for _ in legs:
+        changed = False
+        for leg in legs:
+            start = reached.get(leg["from"].casefold())
+            if start is None:
+                continue
+            if (
+                leg.get("arrive")
+                and (leg.get("arriveDate") or leg["date"], leg["arrive"]) < start
+            ):
+                continue
+            departure = (leg["date"], leg.get("depart") or "23:59")
+            if departure < start:
+                continue
+            arrival = max(
+                start,
+                (leg["date"], leg.get("depart") or ""),
+                (leg.get("arriveDate") or leg["date"], leg.get("arrive") or ""),
+            )
+            place = leg["to"].casefold()
+            if arrival <= latest and (place not in reached or arrival < reached[place]):
+                reached[place] = arrival
+                changed = True
+        if destination.casefold() in reached:
+            return True
+        if not changed:
+            break
+    return False

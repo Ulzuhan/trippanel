@@ -18,6 +18,7 @@ import assistant_api
 import capture
 import identity
 import inbound
+import notifications
 import planning
 import store
 
@@ -58,6 +59,7 @@ def offline_map(bookings, places):
         "arrive",
         "arriveDate",
         "checkIn",
+        "checkOutDate",
     )
     safe_bookings = [{k: b[k] for k in fields if k in b} for b in bookings]
     payload = json.dumps({"bookings": safe_bookings, "places": places}).replace(
@@ -66,6 +68,7 @@ def offline_map(bookings, places):
     days = sorted(
         {b.get("arriveDate") or b["date"] for b in bookings}
         | {b["date"] for b in bookings}
+        | {b["checkOutDate"] for b in bookings if b.get("checkOutDate")}
     )
     options = "".join(f'<option value="{ESC(day)}">{ESC(day)}</option>' for day in days)
     web = ROOT / "web"
@@ -103,6 +106,9 @@ def itinerary_html(view, files=None, places=None):
                     b.get("flightNumber"),
                     f"Llegada {b.get('arriveDate') or b['date']} · {b['arrive']}"
                     if b.get("arrive")
+                    else "",
+                    "Salida del alojamiento " + b["checkOutDate"]
+                    if b.get("checkOutDate")
                     else "",
                     "Cierre de equipaje " + b["bagDropCloses"]
                     if b.get("bagDropCloses")
@@ -158,6 +164,14 @@ def calendar(view):
                 f"DTSTAMP:{stamp:%Y%m%dT%H%M%SZ}",
                 f"DTSTART:{dt.astimezone(timezone.utc):%Y%m%dT%H%M%SZ}",
                 "SUMMARY:" + ics_text(summary),
+                *(
+                    [
+                        "DESCRIPTION:"
+                        + ics_text("Salida del alojamiento el " + b["checkOutDate"])
+                    ]
+                    if b.get("checkOutDate")
+                    else []
+                ),
                 "END:VEVENT",
             ]
         )
@@ -476,6 +490,12 @@ class Handler(BaseHTTPRequestHandler):
             return planning.save_idea(
                 db, trip, member, action[1], data, remove=len(action) == 3
             )
+        if action == ["notifications"]:
+            cfg = self.provider.cfg if self.provider else None
+            smtp = getattr(self.server, "smtp", None)
+            if write:
+                return notifications.update(db, trip, member, cfg, smtp, data)
+            return notifications.settings(db, trip, member, cfg, smtp)
         if action[:1] == ["mail"]:
             if action == ["mail"] and not write:
                 return inbound.inbox(db, trip, member)
@@ -521,8 +541,10 @@ class Handler(BaseHTTPRequestHandler):
             )
         if not write:
             if not action:
+                view = store.trip_view(db, trip, member)
                 return {
-                    **store.trip_view(db, trip, member),
+                    **view,
+                    "gaps": planning.itinerary_gaps(view["bookings"]),
                     **planning.member_view(db, trip, member),
                 }
             if action == ["credentials"]:
@@ -695,14 +717,23 @@ class Handler(BaseHTTPRequestHandler):
 def serve(path, port, listen="127.0.0.1"):
     cfg = identity.Config.environment()
     provider = identity.Provider(cfg) if cfg else None
+    smtp = notifications.SMTPConfig.environment()
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     with closing(store.connect(path)) as db:
         store.initialize(db)
     with ThreadingHTTPServer((listen, port), Handler) as server:
         server.db_path = path
         server.provider = provider
+        server.smtp = smtp
         print(f"TripPanel en http://{listen}:{server.server_port}", flush=True)
-        server.serve_forever()
+        worker = notifications.start(path, smtp, cfg) if smtp else None
+        try:
+            server.serve_forever()
+        finally:
+            if worker:
+                stop, thread = worker
+                stop.set()
+                thread.join()
 
 
 if __name__ == "__main__":

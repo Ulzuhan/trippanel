@@ -9,7 +9,7 @@ RUN apt-get update \
     && useradd --uid 1001 --gid 1001 --no-create-home --home-dir /data --shell /usr/sbin/nologin trippanel \
     && install -d -m 0700 -o 1001 -g 1001 /data
 WORKDIR /app
-COPY server.py identity.py store.py planning.py assistant_api.py capture.py inbound.py reconciliation.py recovery.py ./
+COPY server.py identity.py notifications.py store.py planning.py assistant_api.py capture.py inbound.py reconciliation.py recovery.py ./
 COPY fixtures/ ./fixtures/
 COPY web/ ./web/
 USER 1001:1001

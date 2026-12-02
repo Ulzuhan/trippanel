@@ -69,3 +69,13 @@ La prueba de entrega local genera una dirección ficticia y pasa el mensaje por 
 4. Repite el consentimiento con una cuenta sin el grupo de TripPanel. Debe recibir una denegación. Verifica por separado que un aviso firmado de cierre puede invalidar una sesión y que, al caducar la última, MCP deniega el acceso y el MTA aplaza la entrega.
 
 La suite de identidad ensaya cookies, permisos, reintentos y rotación de claves con un emisor de pruebas. El ensayo de GoTrue recorre el consentimiento real de la versión utilizada por la plataforma. [Pruebas HTTP](../tests/test_account.py) · [Cómo repetir el ensayo](despliegue-kaicorp.md#identidad-y-demo-pública)
+
+## Huecos y avisos personales
+
+1. Añade a Alex un vuelo de regreso el 10 de febrero en el ejemplo. La estancia del día 6 solo tiene entrada. En **Viaje → Para mí**, comprueba que el tramo de noches por revisar empieza el día 7 y acaba con la salida del día 10. Pulsa **Añadir estancia** y verifica los valores del formulario. Repite en un viaje limpio y propón como fecha de salida el día 10 desde la reserva existente. El hueco desaparece tras la aprobación.
+2. Crea dos pasajeros en un vuelo nocturno, una estancia para uno y dos traslados sucesivos para ese mismo pasajero. Comprueba que el vuelo cubre la noche a bordo y que al segundo pasajero le siguen faltando el hotel y el enlace. Aplaza el segundo traslado hasta después del cierre de equipaje y comprueba de nuevo la agenda.
+3. Con un buzón SMTP de laboratorio, activa avisos para Alex, Sam, Luz y Noa. Introduce cada código desde el perfil que lo solicitó. Procesa los cuatro mensajes ficticios, con dos aprobaciones de `m03`, y deja trabajar a dos procesos de entrega. Debe salir un correo de cambio para Alex y otro para Sam. Luz y Noa conservan sus itinerarios. Rai carece de suscripción. Revisa el destinatario, el asunto y el cuerpo de cada mensaje.
+4. Selecciona recordatorios de vuelo con una hora de antelación. El ensayo adelanta el reloj hasta las 11:15 de Manila. Llegará el aviso para el nuevo cierre de equipaje de las 12:15. Comprueba el rechazo temporal, la pérdida de confirmación después de aceptar el mensaje y la desactivación antes de que el servidor reciba el contenido.
+5. Restaura una copia con suscripciones activas. Los miembros recuperan el viaje y ven sus avisos externos desactivados hasta verificar la dirección de nuevo.
+
+Desde la raíz, `python3 -m unittest discover -s tests -p test_planning_alerts.py -v` ejecuta el recorrido con HTTP, SQLite y un servidor SMTP de loopback. Incluye el arranque del proceso web con SMTP configurado y el aplazamiento de un correo cuando caduca la autorización de Account. [Pruebas de agenda y entrega](../tests/test_planning_alerts.py)
