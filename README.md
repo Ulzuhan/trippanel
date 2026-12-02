@@ -2,7 +2,7 @@
 
 **Cada persona reserva por su cuenta. Todo el grupo consulta el mismo plan.**
 
-TripPanel es una aplicación propia para reunir reservas y revisar cambios de horario. La primera versión se ejecuta en local y guarda viajes, billetes, permisos e historial en SQLite. La interfaz web y el servidor se distribuyen juntos. La meta es ofrecer una versión autoalojable y otra alojada en KaiCorp Labs. La licencia sigue pendiente.
+TripPanel es una aplicación propia para reunir reservas y revisar cambios de horario. Puedes ejecutarla en local o autoalojarla con inicio de sesión mediante Account. Guarda viajes, billetes, permisos e historial en SQLite. La interfaz web y el servidor se distribuyen juntos. La publicación del servicio en KaiCorp Labs está pendiente. La licencia sigue pendiente.
 
 ## Arrancar
 
@@ -26,7 +26,7 @@ podman run --name trippanel --read-only --cap-drop=ALL --security-opt=no-new-pri
   -p 127.0.0.1:8766:8765 localhost/trippanel:local
 ```
 
-Abre [la instalación local en el contenedor](http://127.0.0.1:8766). El proceso usa UID/GID 1001, escribe en `/data` y extrae documentos con Poppler y Tesseract en español e inglés. Puedes sustituir `podman` por `docker`. La sonda HTTP es `/healthz`. La versión alojada requiere la integración con Account y la publicación de su dominio.
+Abre [la instalación local en el contenedor](http://127.0.0.1:8766). El proceso usa UID/GID 1001, escribe en `/data` y extrae documentos con Poppler y Tesseract en español e inglés. Puedes sustituir `podman` por `docker`. La sonda HTTP es `/healthz`. La imagen incluye el cliente OIDC de Account. Para alojarla bajo HTTPS, configura el emisor, el cliente confidencial y el grupo de acceso antes de abrir la ruta pública. [Configuración de Account](docs/despliegue-kaicorp.md#identidad-y-demo-pública)
 
 ## Probarlo en cinco minutos
 
@@ -36,7 +36,7 @@ Abre [la instalación local en el contenedor](http://127.0.0.1:8766). El proceso
 4. En **Añadir reserva → Importar PDF o captura**, elige un PDF, PNG o JPEG y pulsa **Extraer y revisar**. Contrasta el texto con los campos sugeridos, corrige lo que falte y elige los viajeros antes de confirmar. El original queda accesible al aportante y a los viajeros seleccionados.
 5. Con **Crear viaje** puedes empezar desde cero, invitar personas con distintos permisos, añadir vuelos, ferries, traslados y estancias, adjuntar un PDF a cada reserva y proponer cambios de horario.
 
-El buzón de ejemplo permite repetir el ensayo con los cuatro mensajes ficticios. Para aportar tus propios mensajes, abre **Cambios → Abrir bandeja**. La conexión con el correo de KaiCorp y el acceso con Account siguen pendientes.
+El buzón de ejemplo permite repetir el ensayo con los cuatro mensajes ficticios. Para aportar tus propios mensajes, abre **Cambios → Abrir bandeja**. En una instalación con Account, **Crear viaje** inicia el acceso y devuelve al formulario. Una invitación continúa en el mismo navegador después del consentimiento. La demo pública de lectura en `/demo` recorre los cuatro mensajes de Filipinas sin abrir una cuenta. El dominio de correo entrante de KaiCorp está pendiente.
 
 ## Agenda, mapa e ideas
 
@@ -69,7 +69,7 @@ TRIPPANEL_MAIL_DOMAIN=entradas.example python3 inbound.py \
   --db .data/trippanel.sqlite3 --recipient "$destinatario_del_sobre" < reserva.eml
 ```
 
-El destinatario procede del sobre SMTP que recibió el MTA. El código de salida 0 confirma la entrega, 67 indica una dirección desconocida o revocada, 65 indica un mensaje incompatible y 75 permite reintentar un fallo de almacenamiento.
+El destinatario procede del sobre SMTP que recibió el MTA. El código de salida 0 confirma la entrega, 67 indica una dirección desconocida o revocada, 65 indica un mensaje incompatible y 75 indica un fallo temporal. En modo Account, el agente y el proceso web deben recibir la misma configuración de identidad. Si han caducado todas las sesiones del titular del buzón, el agente devuelve 75 para que el MTA conserve el mensaje en su cola hasta el próximo intento.
 
 La aprobación automática de un vuelo requiere que un revisor habilite **Regla de correo** en esa reserva y autorice un remitente. El MTA puede pasar `--verified-sender` únicamente cuando su propia verificación acredita esa dirección. Derivar ese argumento de cabeceras aportadas por el usuario anularía la verificación. Un correo reenviado dentro de otro o subido como EML se revisa manualmente. La regla actual reconoce el asunto **Reprogramación confirmada** con cuerpo de texto plano y los campos `Localizador`, `Fecha`, `Vuelo anterior`, `Salida anterior` y `Nueva salida`, cada uno en su propia línea. Puede incluir `Nuevo vuelo` y `Cierre de equipaje`. El horario y la reserva anteriores deben coincidir. El dominio MX y el proveedor de KaiCorp están pendientes de elección y alta.
 
@@ -95,7 +95,7 @@ python3 recovery.py restore --backup /ruta/copias/viaje.sqlite3 --db /ruta/ensay
 python3 server.py --port 8766 --db /ruta/ensayo/recuperada.sqlite3
 ```
 
-La copia y la restauración comprueban la integridad de SQLite, las referencias entre tablas y el esquema básico de TripPanel. Ambas crean un archivo nuevo con permisos 0600. Para comprobar una restauración, abre el servidor recuperado con un perfil de prueba, revisa una reserva modificada, compara el ICS y los bytes del billete y verifica el acceso con dos viajeros de permisos distintos. La prueba automatizada ejecuta estas comprobaciones con datos ficticios y también guarda un nuevo cambio en la base recuperada.
+La copia y la restauración comprueban la integridad de SQLite, las referencias entre tablas y el esquema básico de TripPanel. Ambas crean un archivo nuevo con permisos 0600. Al restaurar, TripPanel descarta las sesiones de Account y los intentos de acceso en curso. Al identificarse de nuevo, los titulares recuperan sus viajes y permisos. Para comprobar una restauración, abre el servidor recuperado con un perfil de prueba, revisa una reserva modificada, compara el ICS y los bytes del billete y verifica el acceso con dos viajeros de permisos distintos. La prueba automatizada ejecuta estas comprobaciones con datos ficticios y también guarda un nuevo cambio en la base recuperada.
 
 En un relevo de producción, detén el servicio web y la entrega de correo antes de cambiar el volumen activo. Recuperar una instantánea devuelve el viaje al momento de esa copia. La vuelta a una versión previa del programa se ensaya sobre los datos **actuales**. [Procedimiento de despliegue](docs/despliegue-kaicorp.md)
 
@@ -105,7 +105,7 @@ En un relevo de producción, detén el servicio web y la entrega de correo antes
 python3 -m unittest discover -s tests -v
 ```
 
-Para verificar interoperabilidad con dos clientes independientes, ejecuta `uv run --python 3.12 --with mcp==1.29.0 tests/mcp_client_smoke.py`. El SDK se utiliza en esta prueba. El servidor de TripPanel sigue funcionando con la biblioteca estándar de Python.
+Para verificar interoperabilidad con dos clientes independientes, ejecuta `uv run --python 3.12 --with mcp==1.29.0 tests/mcp_client_smoke.py`. El SDK se utiliza en esta prueba. Para probar también el modo Account, instala PyJWT con soporte criptográfico en un entorno virtual (`python -m pip install 'PyJWT[crypto]>=2.7,<3'`) y ejecuta la suite con ese intérprete. La imagen ya incluye estas dependencias.
 
 Las pruebas usan una base temporal y HTTP local. Comprueban la persistencia de las reservas, las aprobaciones simultáneas, la privacidad de los documentos y la revocación del enlace y el calendario.
 

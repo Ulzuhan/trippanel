@@ -60,3 +60,12 @@ La prueba de entrega local genera una dirección ficticia y pasa el mensaje por 
 5. Descarga el HTML con **Incluir mapa**. Cierra la aplicación, desconecta la red y abre el archivo descargado. Cambia el día y compara las paradas numeradas con la lista. El calendario público y una copia descargada sin marcar esa opción omiten las coordenadas.
 
 `node --test tests/atlas.test.cjs` comprueba el cambio de día, el encuadre al cruzar el antimeridiano, los puntos coincidentes y la cartografía de la demo. La suite HTTP comprueba además el alcance de las coordenadas y las ideas, las ediciones simultáneas y qué datos se incluyen en cada exportación.
+
+## Acceso alojado e invitaciones
+
+1. Abre `/demo` sin sesión, avanza hasta el aviso contradictorio y abre el PDF ficticio. La página debe mostrar el cambio a las 13:00 y el vuelo de Luz a las 15:40. Abre una URL privada de otro viaje en el mismo navegador y comprueba la denegación.
+2. Crea un viaje con una cuenta autorizada. Invita a un lector, abre la invitación en un segundo perfil y acepta el acceso con Account. El lector debe poder consultar ese viaje. Comprueba que una cuenta ajena sigue sin verlo y que la invitación usada se ha consumido.
+3. Entra desde otro dispositivo con la cuenta creadora y comprueba que recupera su viaje. Cierra la sesión del primer dispositivo y verifica de nuevo ambos. En la prueba de expiración, la API debe solicitar un acceso nuevo y el itinerario debe seguir disponible al volver con el mismo sujeto.
+4. Repite el consentimiento con una cuenta sin el grupo de TripPanel. Debe recibir una denegación. Verifica por separado que un aviso firmado de cierre puede invalidar una sesión y que, al caducar la última, MCP deniega el acceso y el MTA aplaza la entrega.
+
+La suite de identidad ensaya cookies, permisos, reintentos y rotación de claves con un emisor de pruebas. El ensayo de GoTrue recorre el consentimiento real de la versión utilizada por la plataforma. [Pruebas HTTP](../tests/test_account.py) · [Cómo repetir el ensayo](despliegue-kaicorp.md#identidad-y-demo-pública)

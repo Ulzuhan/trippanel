@@ -1,0 +1,268 @@
+"""Ensayo aislado contra GoTrue. Requiere PostgreSQL local y un binario de Supabase Auth."""
+
+import argparse
+import json
+import os
+import secrets
+import socket
+import subprocess
+import tempfile
+import threading
+import time
+from contextlib import ExitStack, closing
+from http.client import HTTPConnection
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, quote, urlsplit
+
+import jwt
+from cryptography.hazmat.primitives.asymmetric import ec
+from test_account import Client, identity, server, store
+
+
+def call(port, path, data=None, bearer=None, expected=200):
+    headers = {"Content-Type": "application/json", "Origin": f"http://127.0.0.1:{port}"}
+    if bearer:
+        headers["Authorization"] = "Bearer " + bearer
+    with closing(HTTPConnection("127.0.0.1", port, timeout=8)) as conn:
+        conn.request(
+            "GET" if data is None else "POST",
+            path,
+            None if data is None else json.dumps(data),
+            headers,
+        )
+        response = conn.getresponse()
+        raw = response.read()
+        if response.status != expected:
+            reason = {}
+            if raw and response.headers.get_content_type() == "application/json":
+                reason = json.loads(raw)
+            raise RuntimeError(
+                f"GoTrue {path.split('?')[0]}: HTTP {response.status}, {reason.get('error_code', reason.get('msg', ''))}"
+            )
+        if expected == 302:
+            return response.headers["Location"]
+        return json.loads(raw)
+
+
+def setup_auth(stack, folder, binary):
+    pg = folder / "pg"
+    subprocess.run(
+        [
+            "initdb",
+            "-D",
+            str(pg),
+            "-U",
+            "postgres",
+            "-A",
+            "trust",
+            "--no-locale",
+            "--encoding=UTF8",
+        ],
+        check=True,
+        stdout=subprocess.DEVNULL,
+    )
+    # The database only accepts connections over a socket inside the private temporary directory.
+    subprocess.run(
+        [
+            "pg_ctl",
+            "-D",
+            str(pg),
+            "-l",
+            str(folder / "postgres.log"),
+            "-o",
+            f"-h '' -k '{folder}'",
+            "-w",
+            "start",
+        ],
+        check=True,
+        stdout=subprocess.DEVNULL,
+    )
+    stack.callback(
+        subprocess.run,
+        ["pg_ctl", "-D", str(pg), "-m", "fast", "-w", "stop"],
+        stdout=subprocess.DEVNULL,
+        check=True,
+    )
+    sql = """
+        CREATE ROLE supabase_auth_admin LOGIN CREATEROLE;
+        CREATE SCHEMA auth AUTHORIZATION supabase_auth_admin;
+        GRANT CREATE ON DATABASE postgres TO supabase_auth_admin;
+        ALTER ROLE supabase_auth_admin SET search_path TO auth;
+        CREATE FUNCTION public.group_hook(event jsonb) RETURNS jsonb LANGUAGE sql AS
+        $$ SELECT jsonb_set(event, '{claims,groups}', CASE WHEN event #>> '{claims,email}' = 'miembro@example.com'
+            THEN '["trippanel"]'::jsonb ELSE '[]'::jsonb END) $$;
+    """
+    subprocess.run(
+        [
+            "psql",
+            "-X",
+            "-v",
+            "ON_ERROR_STOP=1",
+            "-h",
+            str(folder),
+            "-U",
+            "postgres",
+            "-d",
+            "postgres",
+        ],
+        input=sql,
+        text=True,
+        check=True,
+        stdout=subprocess.DEVNULL,
+    )
+    with closing(socket.socket()) as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    origin = f"http://127.0.0.1:{port}"
+    key = ec.generate_private_key(ec.SECP256R1())
+    private = json.loads(jwt.algorithms.ECAlgorithm.to_jwk(key))
+    private.update(
+        kid="account-lab", alg="ES256", use="sig", key_ops=["sign", "verify"]
+    )
+    db_url = (
+        "postgres://supabase_auth_admin@localhost/postgres?sslmode=disable&host="
+        + quote(str(folder), safe="")
+    )
+    settings = {
+        "PATH": os.environ["PATH"],
+        "DB_NAMESPACE": "auth",
+        "PORT": str(port),
+        "API_EXTERNAL_URL": origin,
+        "GOTRUE_API_HOST": "127.0.0.1",
+        "GOTRUE_API_PORT": str(port),
+        "GOTRUE_SITE_URL": origin,
+        "GOTRUE_DB_DRIVER": "postgres",
+        "GOTRUE_DB_DATABASE_URL": db_url,
+        "GOTRUE_JWT_KEYS": json.dumps([private]),
+        "GOTRUE_JWT_SECRET": secrets.token_urlsafe(48),
+        "GOTRUE_JWT_ISSUER": origin,
+        "GOTRUE_JWT_VALID_METHODS": "ES256",
+        "GOTRUE_JWT_ADMIN_ROLES": "service_role",
+        "GOTRUE_JWT_DEFAULT_GROUP_NAME": "authenticated",
+        "GOTRUE_JWT_AUD": "authenticated",
+        "GOTRUE_OAUTH_SERVER_ENABLED": "true",
+        "GOTRUE_OAUTH_SERVER_AUTHORIZATION_PATH": "/consent",
+        "GOTRUE_EXTERNAL_EMAIL_ENABLED": "true",
+        "GOTRUE_MAILER_AUTOCONFIRM": "true",
+        "GOTRUE_HOOK_CUSTOM_ACCESS_TOKEN_ENABLED": "true",
+        "GOTRUE_HOOK_CUSTOM_ACCESS_TOKEN_URI": "pg-functions://postgres/public/group_hook",
+    }
+    log_path = folder / "auth.log"
+    log = stack.enter_context(log_path.open("w"))
+    auth = subprocess.Popen(
+        [str(binary)], cwd=folder, env=settings, stdout=log, stderr=log
+    )
+
+    def stop():
+        auth.terminate()
+        try:
+            auth.wait(timeout=8)
+        except subprocess.TimeoutExpired:
+            auth.kill()
+            auth.wait()
+
+    stack.callback(stop)
+    for _ in range(160):
+        if auth.poll() is not None:
+            lines = log_path.read_text().splitlines()
+            messages = [
+                json.loads(line).get("msg", "")
+                for line in lines
+                if line.startswith("{")
+            ]
+            raise RuntimeError("GoTrue no arrancó. " + " ".join(messages[-3:]))
+        try:
+            call(port, "/health")
+            break
+        except (OSError, RuntimeError):
+            time.sleep(0.1)
+    else:
+        raise RuntimeError("GoTrue no respondió a la sonda local.")
+    admin = jwt.encode(
+        {
+            "role": "service_role",
+            "iss": origin,
+            "aud": "authenticated",
+            "exp": int(time.time()) + 600,
+        },
+        key,
+        algorithm="ES256",
+        headers={"kid": "account-lab"},
+    )
+    return port, origin, admin
+
+
+def run(binary):
+    with (
+        tempfile.TemporaryDirectory(prefix="tp-oidc-", dir="/tmp") as temp,
+        ExitStack() as stack,
+    ):
+        folder = Path(temp)
+        port, origin, admin = setup_auth(stack, folder, binary)
+        app = stack.enter_context(ThreadingHTTPServer(("127.0.0.1", 0), server.Handler))
+        callback = f"http://127.0.0.1:{app.server_port}" + identity.CALLBACK
+        registration = call(
+            port,
+            "/admin/oauth/clients",
+            {
+                "client_name": "TripPanel",
+                "client_uri": callback.removesuffix(identity.CALLBACK),
+                "grant_types": ["authorization_code", "refresh_token"],
+                "redirect_uris": [callback],
+                "token_endpoint_auth_method": "client_secret_post",
+            },
+            admin,
+            201,
+        )
+        cfg = identity.Config(
+            origin,
+            registration["client_id"],
+            registration["client_secret"],
+            callback,
+            origin,
+            "trippanel",
+            7200,
+            "",
+        )
+        app.db_path = folder / "trip.db"
+        with closing(store.connect(app.db_path)) as db:
+            store.initialize(db)
+        app.provider = identity.Provider(cfg)
+        threading.Thread(target=app.serve_forever, daemon=True).start()
+        stack.callback(app.shutdown)
+
+        def signin(email, status):
+            browser = Client(app)
+            user = call(
+                port, "/signup", {"email": email, "password": secrets.token_urlsafe(24)}
+            )["access_token"]
+            url = urlsplit(browser.request("/api/auth/login", {})["url"])
+            consent = call(port, url.path + "?" + url.query, expected=302)
+            authorization = parse_qs(urlsplit(consent).query)["authorization_id"][0]
+            endpoint = "/oauth/authorizations/" + authorization
+            detail = call(port, endpoint, bearer=user)
+            assert detail["client"]["id"] == cfg.client
+            redirect = call(port, endpoint + "/consent", {"action": "approve"}, user)[
+                "redirect_url"
+            ]
+            assert redirect.startswith(callback + "?")
+            browser.request(redirect.removeprefix(cfg.origin), status=status)
+            return browser
+
+        member = signin("miembro@example.com", 303)
+        member.request("/api/demo", {})
+        assert len(member.request("/api/session", {})["trips"]) == 1
+        guest = signin("lector@example.com", 403)
+        guest.request("/api/demo", {}, status=401)
+        member.request("/api/auth/logout", {})
+        assert not member.request("/api/session", {})["authenticated"]
+        print(
+            "GoTrue · cliente confidencial, consentimiento, PKCE, ES256, grupo permitido y denegado y cierre de sesión correctos."
+        )
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--auth-bin", required=True, type=Path)
+    run(parser.parse_args().auth_bin.resolve())

@@ -37,6 +37,7 @@ const mailStates = {
   discarded: "Descartado",
 };
 let trips = [], trip = null, tab = "Hoy", mine = true, feedbackTimer;
+let accountMode = false, signedIn = false, accountUrl = "";
 let lastSync, syncFailed = false, loadGeneration = 0;
 
 const esc = (value) =>
@@ -78,9 +79,28 @@ async function api(path, data) {
   const response = await fetch(path, options);
   const body = await response.json();
   if (!response.ok) {
+    if (response.status === 401 && accountMode && signedIn) forgetAccount();
     throw new Error(body.error || "No se pudo completar la operación.");
   }
   return body;
+}
+function forgetAccount() {
+  ++loadGeneration;
+  trip = null;
+  trips = [];
+  signedIn = false;
+  resetPlanner();
+  if (dialog.open) dialog.close();
+  document.querySelector("#dialog-body").replaceChildren();
+  document.querySelector("#feedback").textContent = "";
+  document.title = "TripPanel";
+  render();
+}
+async function enterAccount(create = false) {
+  const invite = new URLSearchParams(location.hash.slice(1)).get("invite") ||
+    "";
+  const { url } = await api("/api/auth/login", { invite, create });
+  location.assign(url);
 }
 function feedback(message) {
   const box = document.querySelector("#feedback");
@@ -446,8 +466,29 @@ function render() {
       }</select>`
       : ""
   }${trip ? button("new-trip", "Crear viaje") : ""}`;
+  if (accountMode) {
+    toolsBar.insertAdjacentHTML(
+      "beforeend",
+      signedIn
+        ? (accountUrl
+          ? `<a class="button" href="${
+            esc(accountUrl)
+          }" rel="noreferrer">Mi cuenta</a>`
+          : "") + button("logout", "Cerrar sesión")
+        : button("login", "Entrar con Account"),
+    );
+  }
   if (!trip) {
     app.innerHTML = welcome();
+    if (
+      accountMode && !signedIn &&
+      new URLSearchParams(location.hash.slice(1)).has("invite")
+    ) {
+      app.querySelector(".welcome .actions").insertAdjacentHTML(
+        "beforebegin",
+        "<p>Tienes una invitación al viaje. Entra con tu cuenta para canjearla.</p>",
+      );
+    }
     return;
   }
   document.title = `${trip.title} · TripPanel`;
@@ -839,10 +880,26 @@ async function runAction(action, id) {
     case "close":
       dialog.close();
       break;
+    case "login":
+      await enterAccount();
+      break;
+    case "logout":
+      await api("/api/auth/logout", {});
+      history.replaceState(null, "", "/");
+      forgetAccount();
+      break;
     case "demo":
+      if (accountMode && !signedIn) {
+        location.assign("/demo");
+        break;
+      }
       await loadTrip((await api("/api/demo", {})).id);
       break;
     case "new-trip":
+      if (accountMode && !signedIn) {
+        await enterAccount(true);
+        break;
+      }
       newTrip();
       break;
     case "tab":
@@ -1174,7 +1231,23 @@ document.addEventListener("change", async (event) => {
   }
 });
 async function start() {
-  ({ trips } = await api("/api/session", {}));
+  const bootstrap = await api("/api/session", {});
+  trips = bootstrap.trips;
+  accountMode = bootstrap.mode === "account";
+  signedIn = bootstrap.authenticated;
+  accountUrl = bootstrap.accountUrl;
+  if (accountMode && !signedIn) {
+    render();
+    return;
+  }
+  if (
+    accountMode && new URLSearchParams(location.search).get("crear") === "1"
+  ) {
+    history.replaceState(null, "", "/");
+    render();
+    newTrip();
+    return;
+  }
   const invite = new URLSearchParams(location.hash.slice(1)).get("invite");
   let id = new URLSearchParams(location.search).get("viaje") || trips[0]?.id;
   if (invite) {

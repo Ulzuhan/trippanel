@@ -22,9 +22,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Instalar extracción de PDF y OCR
-        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends poppler-utils tesseract-ocr tesseract-ocr-eng
-      - run: python3 -m unittest discover -s tests -v
+      - name: Instalar extracción de documentos y verificación de identidad
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends poppler-utils tesseract-ocr tesseract-ocr-eng python3-jwt python3-cryptography
+      - name: Verificar reservas e identidad con firmas reales
+        run: |
+          /usr/bin/python3 -c 'import jwt, cryptography'
+          /usr/bin/python3 -m unittest discover -s tests -v
       - name: Comprobar los scripts de la interfaz y el mapa sin conexión
         run: |
           for script in web/*.js; do node --check "$script"; done
@@ -34,9 +37,32 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/trippanel-sdk"
           "$RUNNER_TEMP/trippanel-sdk/bin/pip" install "mcp==1.29.0"
           "$RUNNER_TEMP/trippanel-sdk/bin/python" tests/mcp_client_smoke.py
+  account:
+    name: Consentimiento y sesiones con GoTrue
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Compilar el emisor que utiliza KaiCorp
+        working-directory: ${{ runner.temp }}
+        env:
+          REVISION: 4eee58f296d9698a1c2c0ae14d7a0b379c7622d3
+        run: |
+          git clone --depth 1 --branch v2.197.0 https://github.com/supabase/auth.git gotrue
+          cd gotrue
+          test "$(git rev-parse HEAD)" = "$REVISION"
+          go build -trimpath -o "$RUNNER_TEMP/gotrue-bin" .
+      - name: Ensayar el cliente con cuentas y claves efímeras
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends postgresql python3-jwt python3-cryptography
+          export PATH="$(pg_config --bindir):$PATH"
+          PYTHONPATH=. /usr/bin/python3 tests/gotrue_smoke.py --auth-bin "$RUNNER_TEMP/gotrue-bin"
   image:
     name: OCI linux/${{ matrix.arch }}
-    needs: test
+    needs: [test, account]
     strategy:
       fail-fast: false
       matrix:

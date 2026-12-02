@@ -17,6 +17,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 import capture
+import identity
 import reconciliation
 import store
 
@@ -565,6 +566,11 @@ def deliver(db, recipient, raw, verified_sender=""):
     ).fetchone()
     if not member:
         raise store.Problem(404, "Destinatario no disponible.")
+    cfg = identity.Config.environment()
+    if cfg and not identity.active_grant(db, member, cfg):
+        raise store.Problem(
+            503, "Entrega aplazada hasta renovar el acceso a TripPanel."
+        )
     return receive(db, member["trip"], member, raw, verified_sender)
 
 
@@ -587,6 +593,8 @@ def main():
         return os.EX_OK
     except store.Problem as exc:
         print(str(exc), file=sys.stderr)
+        if exc.status == 503:
+            return os.EX_TEMPFAIL
         return os.EX_NOUSER if exc.status in (403, 404) else os.EX_DATAERR
     except sqlite3.Error:
         print("Almacén no disponible. Reintentar la entrega.", file=sys.stderr)

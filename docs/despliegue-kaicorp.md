@@ -26,16 +26,49 @@ El workflow de infraestructura prueba el motor y las fichas. El corte lo ejecuta
 
 ## Alta y primera publicación
 
-1. **Empaquetar TripPanel.** El contenedor ejecuta TripPanel con UID 1001, raíz de solo lectura, volumen `/data` y temporales en `/tmp`. La publicación del puerto de origen se restringe a loopback. El acceso mediante el dominio de KaiCorp requiere integrar y validar Account. [Arranque en contenedor](../README.md#ejecutar-con-podman-o-docker)
+1. **Empaquetar TripPanel.** El contenedor ejecuta TripPanel con UID 1001, raíz de solo lectura, volumen `/data` y temporales en `/tmp`. La publicación del puerto de origen se restringe a loopback. El acceso mediante el dominio de KaiCorp requiere registrar el cliente y probarlo con el proxy y el emisor del host. [Arranque en contenedor](../README.md#ejecutar-con-podman-o-docker)
 2. **Registrar el servicio en infraestructura.** Preparar un PR con `deploy/services/trippanel.json` siguiendo la ficha de DocDrop. Declarar repositorio e imagen, workflows, política inicial manual, versión base por digest, etiqueta de retorno, contenedor, puerto exclusivo en loopback, límites, volúmenes, referencias a secretos y sondas local y pública. Acordar puerto, subdominio y almacenamiento al darlo de alta. [Ficha de DocDrop](https://github.com/Ulzuhan/kaicorplabs-infra/blob/f47617a3aeb686b84f3c1c35b2f405a705f27e93/deploy/services/docdrop.json)
 3. **Ensayar y desplegar con supervisión.** Probar en privado el arranque ARM64 con Podman sin root, la restauración de reservas y adjuntos y la sonda funcional con un viaje ficticio. Para la versión alojada, registrar el cliente OIDC, su callback y el grupo en Account. Probar inicio de sesión permitido y denegado, además de los permisos por viaje. Registrar arranque, copias, vigilancia y ruta pública en infra. Tras el primer despliegue supervisado, comprobar con `kaicorp-cd preview` que la ficha reproduce el contenedor. El paso a política automática requiere instalar la ficha actualizada, habilitar el servicio en el host y observar la primera promoción. [Guía de alta ARM64](https://github.com/Ulzuhan/kaicorplabs-infra/blob/f47617a3aeb686b84f3c1c35b2f405a705f27e93/runbooks/cicd.md#alta-de-un-servicio-nuevo)
 4. **Anunciar en la web.** Una vez operativas la demo ficticia sin cuenta y la creación de viajes con sesión, preparar en `kaicorplabs-web` la ficha propuesta `/projects/trippanel/`, la tarjeta de portada y catálogo, y las entradas de cuenta, privacidad y pie común. Actualizar `llms.txt` y sitemap, comprobar el diseño móvil y ejecutar Lighthouse. El enlace de demostración debe abrir siempre datos ficticios. La publicación de la portada tiene su propia decisión y fecha. [Runbook de la web](https://github.com/Ulzuhan/kaicorplabs-infra/blob/f47617a3aeb686b84f3c1c35b2f405a705f27e93/runbooks/web.md)
+
+## Identidad y demo pública
+
+El grupo de Account da acceso a la aplicación. Cada invitación concede un rol en un solo viaje cuando su destinatario la canjea. TripPanel identifica al viajero por el emisor y el identificador estable `sub`. Cambiar el correo o cerrar la sesión del navegador conserva sus viajes. Los viajes creados en modo local pertenecen al perfil local original. Al habilitar Account sobre una base con datos locales, el operador debe acordar su traslado con los titulares antes del cambio.
+
+| Variable | Valor o procedencia |
+| --- | --- |
+| `TRIPPANEL_AUTH_MODE` | `account` para la instalación alojada |
+| `TRIPPANEL_OIDC_ISSUER` | `https://id.kaicorplabs.com/auth/v1` |
+| `TRIPPANEL_OIDC_INTERNAL_BASE` | Origen del gateway accesible desde el contenedor. Si se omite, usa el origen del emisor |
+| `TRIPPANEL_OIDC_CLIENT_ID`, `TRIPPANEL_OIDC_CLIENT_SECRET` | Cliente confidencial específico de TripPanel. Inyectar desde el almacén de secretos |
+| `TRIPPANEL_OIDC_REDIRECT_URI` | URL HTTPS exacta del subdominio acordado, con la ruta `/api/auth/callback` |
+| `TRIPPANEL_OIDC_REQUIRED_GROUP` | Nombre exacto del grupo autorizado. La propuesta para el alta es `trippanel` |
+| `TRIPPANEL_SESSION_TTL_HOURS` | Máximo local, de 1 a 24 horas. El valor por defecto es 2 |
+| `TRIPPANEL_ACCOUNT_URL` | Enlace opcional para «Mi cuenta» |
+
+El operador registra el cliente por el procedimiento de infraestructura, vincula el grupo y añade `TRIPPANEL_OIDC_REQUIRED_GROUP` al entorno del servicio y del agente de correo. El proxy debe conservar el `Host` público en sus peticiones al origen. La sonda privada usa `/healthz` en loopback. La configuración incompleta impide el arranque. [Procedimiento de alta de identidad](https://github.com/Ulzuhan/kaicorplabs-infra/blob/f47617a3aeb686b84f3c1c35b2f405a705f27e93/runbooks/nuevo-servicio.md)
+
+El cliente descubre los endpoints, solicita el alcance `openid` y canjea el código con PKCE S256 y `client_secret_post`. Comprueba la firma del ID token, su nonce y su audiencia. Verifica en el token de acceso ES256 el emisor, la audiencia `authenticated`, el cliente y el grupo. UserInfo debe confirmar el mismo sujeto. TripPanel conserva un identificador opaco por navegador en una cookie HTTPS. La sesión caduca al primero de los vencimientos de los tokens y el máximo local. [Implementación de GoTrue fijada por KaiCorp](https://github.com/supabase/auth/tree/4eee58f296d9698a1c2c0ae14d7a0b379c7622d3/internal/api/oauthserver)
+
+**Cerrar sesión** invalida el acceso desde ese navegador. Si el emisor envía un cierre firmado, `POST /api/auth/backchannel` admite cierres por sesión o por sujeto. GoTrue v2.197.0 no anuncia ese canal en discovery. En este despliegue hay que contar con la expiración de los tokens para aplicar una baja de grupo a una sesión ya abierta. MCP exige una sesión de Account vigente del titular además de su credencial de viaje. El agente de correo aplaza la entrega si el titular carece de sesión vigente. La demo pública en `/demo` se construye con el viaje ficticio y un PDF incluido en la imagen. Los enlaces privados compartidos y sus feeds mantienen su mecanismo de revocación por viaje.
+
+El job de CI `Consentimiento y sesiones con GoTrue` compila la revisión de KaiCorp, inicia PostgreSQL y GoTrue en un entorno temporal y registra un cliente con un secreto efímero. Comprueba consentimiento, creación permitida, rechazo por grupo y cierre de sesión. Para repetirlo como usuario sin privilegios instala PostgreSQL con `initdb`, `pg_ctl` y `psql` en el PATH, Go compatible con el `go.mod` del emisor y PyJWT con soporte criptográfico. Desde la raíz de TripPanel puedes reproducirlo con estos comandos.
+
+```sh
+lab=$(mktemp -d)
+git clone --depth 1 --branch v2.197.0 https://github.com/supabase/auth.git "$lab/auth"
+git -C "$lab/auth" rev-parse HEAD
+(cd "$lab/auth" && go build -trimpath -o "$lab/gotrue" .)
+PYTHONPATH=. python3 tests/gotrue_smoke.py --auth-bin "$lab/gotrue"
+```
+
+El commit esperado es `4eee58f296d9698a1c2c0ae14d7a0b379c7622d3`. El ensayo usa un grupo de prueba en PostgreSQL. La validación con grupos reales, TLS, gateway y proxy pertenece al alta supervisada. Antes de autorizar el retorno de una versión alojada, verificar que la imagen anterior aplica las mismas comprobaciones de acceso sobre los datos actuales. [Ensayo de GoTrue](../tests/gotrue_smoke.py) · [Pruebas de sesiones y permisos](../tests/test_account.py)
 
 ## Evidencia de recuperación local
 
 `python3 -m unittest discover -s tests -p test_recovery.py -v` abre una instalación ficticia en WAL, confirma el cambio de las 13:00 y toma la copia mientras la conexión escritora sigue abierta. Tras la copia registra otro mensaje en la base original. La instancia restaurada recupera el instante exacto de la copia, el mismo calendario, el aviso del viajero y un billete idéntico byte a byte. El usuario de lectura sigue sin poder descargarlo. El ensayo termina registrando un mensaje nuevo en la base recuperada y comprueba por separado el rechazo de una copia dañada y de un destino ocupado.
 
-En el host, el operador deberá acordar el almacenamiento cifrado, su retención, la frecuencia y quién puede restaurarlo. Para cumplir el control de un único escritor durante el corte, la entrega de correo local también debe quedar en pausa y el MTA debe conservar su cola. El ensayo local cubre la recuperación de datos. El ensayo de actualización y retorno por digest en contenedores y las sondas del dominio público siguen pendientes. [Comandos de copia y restauración](../README.md#copiar-y-recuperar-una-instalación)
+En el host, el operador deberá acordar el almacenamiento cifrado, su retención, la frecuencia y quién puede restaurarlo. Para cumplir el control de un único escritor durante el corte, la entrega de correo local también debe quedar en pausa y el MTA debe conservar su cola. Las pruebas locales cubren la restauración y el retorno entre dos imágenes por digest. Para el alta quedan las sondas del dominio público y el ensayo con las releases y la configuración del host. [Comandos de copia y restauración](../README.md#copiar-y-recuperar-una-instalación)
 
 ## Ensayo y política de release
 
@@ -49,7 +82,7 @@ Los jobs de GitHub, la atestación de GHCR y la primera transición de CD v2 req
 
 ### Ejecución local del 2 de diciembre de 2026
 
-Podman rootless ejecutó ambas candidatas sobre datos ficticios. El equipo de prueba era ARM64 y ejecutó AMD64 mediante emulación. Trivy 0.76.2, con su base del 2 de diciembre, devolvió cero hallazgos HIGH o CRITICAL con corrección disponible para los dos runtimes. Los digests siguientes identifican los manifiestos OCI locales ensayados.
+Podman rootless ejecutó ambas candidatas de la entrega local `70deec9`, anterior a la incorporación de Account, sobre datos ficticios. El equipo de prueba era ARM64 y ejecutó AMD64 mediante emulación. Trivy 0.76.2, con su base del 2 de diciembre, devolvió cero hallazgos HIGH o CRITICAL con corrección disponible para los dos runtimes. Los digests siguientes identifican los manifiestos OCI locales ensayados.
 
 | Arquitectura | Manifiesto ensayado | Resultado |
 | --- | --- | --- |
@@ -57,3 +90,16 @@ Podman rootless ejecutó ambas candidatas sobre datos ficticios. El equipo de pr
 | linux/amd64 | `sha256:2a432669605cfaa19880eea98361366efab457d26c5fb0bef13ed93fdb318e5e` | Mismo ensayo correcto bajo emulación |
 
 La promoción necesita los digests de los artefactos generados por los runners nativos y su atestación. Los artefactos locales sirven para contrastar el funcionamiento del empaquetado.
+
+### Actualización y retorno con la entrega de Account
+
+El 2 de diciembre se ensayó en Podman rootless la secuencia imagen anterior → candidata con Account → imagen anterior en modo local. El mismo volumen conservó la aprobación hecha con la candidata, la hora de las 13:00, un único aviso, el ICS y los bytes del billete. El lector siguió sin poder descargarlo después del retorno. Para repetirlo con esas imágenes en el almacén local, ejecuta `python3 tests/image_smoke.py --engine podman --arch ARQUITECTURA --candidate CANDIDATA --previous ANTERIOR` usando los repositorios `localhost/trippanel-account` y `localhost/trippanel-qa` con los digests de Podman de esta tabla.
+
+| Arquitectura | Candidata · digest de Podman | Anterior · digest de Podman | Manifiesto del archivo OCI escaneado |
+| --- | --- | --- | --- |
+| ARM64 | `sha256:8175c8377dd4ffa16a115fb91a5e10d1bf542d6a2670dd35c5213e63e1f81615` | `sha256:e35db715ca7bc491026a8700da7a5c051b35e948c56f4e9d829a367d83a21d9f` | `sha256:94c711694c99686d1495703922c240eda82d65fee0bc192c203028be8c9ecde3` |
+| AMD64 emulado | `sha256:2bed37eb93fba2d1cc16d65d307cc17b99a760feaa8cc1a37d4aa02ed4329d9b` | `sha256:9c96c016991128e0ef3e62f9fd8458688faee1ab6044fefcc10b1fda3a7d6691` | `sha256:d7b70a9598cc1ced3cfb95c708b3c5d790f54cee480ffced6145d420a801a065` |
+
+Pasaron nueve pruebas de identidad dentro de cada runtime, con la red externa desactivada. Trivy 0.76.2 encontró cero vulnerabilidades HIGH o CRITICAL con corrección disponible en las dos exportaciones. El identificador de configuración de cada archivo exportado coincidió con el de la imagen ejecutada. La suite de aplicación pasó sus 29 pruebas con PyJWT 2.7 y la prueba móvil en Chrome recorrió la demo, la creación de un viaje, el cierre y la recuperación desde otro perfil.
+
+La imagen anterior corresponde a la entrega local `70deec9`. El retorno de un servicio público con Account necesita una versión anterior compatible con su autenticación. Tras restaurar una copia con el comando de TripPanel, se requiere un nuevo inicio de sesión. El viajero recupera sus reservas, su rol y los billetes autorizados.
