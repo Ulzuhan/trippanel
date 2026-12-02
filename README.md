@@ -34,7 +34,7 @@ Abre [la instalación local en el contenedor](http://127.0.0.1:8766). El proceso
 
 1. Abre **Viaje de ejemplo** para cargar Filipinas. **Hoy** muestra tu siguiente tramo y **Viaje** permite alternar entre tus reservas y las del grupo.
 2. En **Cambios**, recibe los tres primeros mensajes y aprueba el cambio confirmado por la compañía. Alex, Sam y Rai pasan a las 13:00 y Luz conserva las 15:40. Recibe el cuarto mensaje para revisar el horario contradictorio.
-3. En **Compartir**, crea un enlace de lectura y un calendario ICS. Ambos se pueden revocar. Para llevar el viaje sin conexión, usa **Guardar copia** y elige los PDF que incluirá el archivo descargado.
+3. En **Compartir → Ver qué se compartirá**, revisa los horarios que verá un invitado. Solo tú puedes abrir esa vista previa. **Crear enlace de lectura** activa el resumen y el calendario ICS. Ambos se pueden revocar. Para llevar el viaje sin conexión, usa **Guardar copia** y elige los PDF que incluirá el archivo descargado.
 4. En **Añadir reserva → Importar PDF o captura**, elige un PDF, PNG o JPEG y pulsa **Extraer y revisar**. Contrasta el texto con los campos sugeridos, corrige lo que falte y elige los viajeros antes de confirmar. El original queda accesible al aportante y a los viajeros seleccionados.
 5. Con **Crear viaje** puedes empezar desde cero, invitar personas con distintos permisos, añadir transporte, estancias, restaurantes y actividades, adjuntar un PDF a cada reserva y proponer cambios de horario.
 

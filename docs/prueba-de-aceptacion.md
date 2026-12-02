@@ -39,7 +39,7 @@ Comprueba los contadores **después de la carrera y después del reintento**. Re
 
 Abre **Abrir viaje de ejemplo**. La demo carga las cinco reservas iniciales con sus billetes y atribuciones. En **Cambios**, pulsa **Recibir siguiente mensaje** tres veces. Abre la fuente y aprueba la reprogramación. Recibe el cuarto mensaje y consulta **Hoy** para verificar el margen. En **Viaje → Todo el grupo** aparecen los dos vuelos.
 
-Para probar la carrera con dos personas, inicia otra demo desde **Mis viajes**, invita a Sam desde **Grupo de viaje** y abre el enlace de un solo uso en un perfil de navegador independiente. Usa **Compartir** para probar el resumen público, el calendario y la revocación. La descarga de **Guardar copia** produce un HTML autónomo e incluye únicamente los billetes seleccionados.
+Para probar la carrera con dos personas, inicia otra demo desde **Mis viajes**, invita a Sam desde **Grupo de viaje** y abre el enlace de un solo uso en un perfil de navegador independiente. En **Compartir → Ver qué se compartirá**, comprueba los horarios antes de crear el enlace. Al crearlo, abre el resumen desde otro perfil y compara las reservas con la vista previa. Revoca el acceso y comprueba que tanto el resumen como el calendario dejan de abrirse desde ese perfil. La descarga de **Guardar copia** produce un HTML autónomo e incluye únicamente los billetes seleccionados.
 
 Desde la raíz del repo, `python3 -m unittest discover -s tests -v` ejecuta las pruebas HTTP con SQLite temporal y sesiones independientes. Incluyen aprobaciones simultáneas, reentrega del mensaje, permisos de documentos, enlaces revocables y una propuesta que quedó desactualizada.
 

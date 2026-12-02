@@ -964,7 +964,7 @@ function shareDialog() {
         }">Abrir resumen</a>${
           button("share-revoke", "Revocar ambos enlaces")
         }</div>`
-        : `<div class="tall">${
+        : `<div class="tall actions"><a class="button" href="${esc(route("/share/preview"))}" target="_blank" rel="noreferrer">Ver qué se compartirá</a>${
           button("share-create", "Crear enlace de lectura", "primary")
         }</div>`
     }`,

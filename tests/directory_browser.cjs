@@ -17,6 +17,28 @@ async function run(base) {
     await button("Viaje").click();
     const tripId = new URL(page.url()).searchParams.get("viaje");
     const api = base + "/api/trips/" + tripId;
+    await button("Compartir").click();
+    const sharing = page.getByRole("dialog", { name: "Compartir horarios" });
+    const [preview] = await Promise.all([
+      page.waitForEvent("popup"),
+      sharing.getByRole("link", { name: "Ver qué se compartirá" }).click(),
+    ]);
+    await preview.getByRole("heading", { level: 1 }).waitFor();
+    const visible = await preview.locator("main ul").innerText();
+    assert.match(visible, /TPF204/);
+    assert.doesNotMatch(visible, /FICT-A7|FICT-B9|NOTA-LILA/);
+    await preview.close();
+    assert.equal((await (await page.request.get(api)).json()).share, null);
+    await button("Crear enlace de lectura").click();
+    const shared = await sharing.getByLabel("Enlace de lectura").inputValue();
+    const guest = await browser.newPage();
+    await guest.goto(shared);
+    assert.equal(await guest.locator("main ul").innerText(), visible);
+    await button("Revocar ambos enlaces").click();
+    await sharing.getByRole("link", { name: "Ver qué se compartirá" }).waitFor();
+    assert.equal((await guest.reload()).status(), 404);
+    await guest.close();
+    await button("Cerrar").click();
     await button("Reservas y billetes").click();
     const directory = page.getByRole("dialog", { name: "Reservas y billetes" });
     const query = directory.getByRole("searchbox");
