@@ -58,6 +58,7 @@ function bookingDirectory(filters = {}) {
         booking.platform,
         travelers,
         booking.private?.locator,
+        booking.private?.groupLocator,
         booking.private?.address,
         booking.private?.pickupInstructions,
         booking.private?.returnInstructions,
@@ -86,6 +87,7 @@ function bookingDirectory(filters = {}) {
       const info = [
         types[booking.kind],
         booking.flightNumber || booking.trainNumber,
+        booking.multiLeg && legLabel(booking),
         booking.date,
         hourOf(booking),
       ].filter(Boolean);

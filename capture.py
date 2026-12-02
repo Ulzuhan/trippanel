@@ -249,6 +249,28 @@ MONTHS.update(
 
 
 def suggest(text, *, kind_hint=None):
+    markers = list(re.finditer(r"^[ \t]*(?:tramo|leg|segmento?)[ \t]+([0-9]{1,3})(?:[ \t]+(?:de|of)[ \t]+([0-9]{1,3}))?"
+                               r"(?:[ \t]*[:–-][ \t]*|[ \t]*(?=\r?$))", text, re.I | re.M))
+    if len(markers) == 1 and (int(markers[0][1]) != 1 or (markers[0][2] and int(markers[0][2]) > 1)):
+        return {}
+    if len(markers) < 2:
+        return suggest_leg(text, kind_hint=kind_hint)
+    if len(markers) > 200 or any(int(m[1]) != index or (m[2] and int(m[2]) != len(markers))
+                                 for index, m in enumerate(markers, 1)):
+        return {}  # Leave inconsistent numbering to the traveller reviewing the original.
+    common = suggest_leg(text[:markers[0].start()])
+    legs = [suggest_leg(text[m.end():end], kind_hint=kind_hint) for m, end in
+            zip(markers, [m.start() for m in markers[1:]] + [len(text)])]
+    first, *others = legs
+    if common.get("locator") and first.get("locator") and common["locator"] != first["locator"]:
+        first["commonLocator"] = common["locator"]
+    for key in ("provider", "locator"):
+        if common.get(key):
+            first.setdefault(key, common[key])
+    return {**first, "additionalLegs": others}
+
+
+def suggest_leg(text, *, kind_hint=None):
     """Extrae únicamente sugerencias de los campos visibles. La persona confirma los viajeros."""
     fields = {}
     lines = [line.strip() for line in text.splitlines() if line.strip()]
@@ -493,7 +515,9 @@ def pasted_draft(db, trip, member, draft_id):
     if member["role"] == "viewer":
         raise store.Problem(403, "Necesitas permiso de aportación.")
     row = db.execute(
-        """SELECT p.*,m.format,m.fields AS suggestions FROM pasted_sources p
+        """SELECT p.id,p.booking,coalesce(t.original,p.original) AS original,coalesce(t.url,p.url) AS url,
+                  m.format,m.fields AS suggestions FROM pasted_sources p
+           LEFT JOIN multileg_paste_text t ON t.source=p.id
            LEFT JOIN migration_fields m ON m.source=p.id WHERE trip=? AND member=? AND id=?
            AND (booking IS NOT NULL OR created >= unixepoch()-86400)""",
         (trip, member["id"], draft_id),
@@ -537,15 +561,22 @@ def confirm_paste(db, trip, member, row, data):
         return row["booking"]
     fields = {"url": row["url"], **data}
     booking = store.new_booking(db, trip, member, fields, source=row["format"] or "paste")
+    if data.get("additionalLegs"):
+        # A previous version shares pasted_sources.original with everyone on the first leg.
+        db.execute("INSERT INTO multileg_paste_text VALUES(?,?,?)", (row["id"], row["original"], row["url"]))
+        db.execute("UPDATE pasted_sources SET original='',url='' WHERE id=?", (row["id"],))
     db.execute("UPDATE pasted_sources SET booking=? WHERE id=?", (booking, row["id"]))
     return booking
 
 
 def pasted_evidence(db, trip, member, booking):
     record = json.loads(store.booking_row(db, trip, booking)["data"])
+    if record.get("multiLeg") and record.get("contributor") != member["id"]:
+        raise store.Problem(404, "Fuente no disponible.")
     if store.can_read(record, member["id"]):
         row = db.execute(
-            "SELECT original AS text,url FROM pasted_sources WHERE trip=? AND booking=?", (trip, booking),
+            """SELECT coalesce(t.original,p.original) AS text,coalesce(t.url,p.url) AS url FROM pasted_sources p
+               LEFT JOIN multileg_paste_text t ON t.source=p.id WHERE trip=? AND booking=?""", (trip, booking),
         ).fetchone()
         if row:
             return dict(row)

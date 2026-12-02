@@ -126,6 +126,20 @@ async def check(base):
             returned = next(b for b in view if b["id"] == car)
             assert (returned["kind"], returned["to"], returned["arrive"]) == ("car", "Puerto", "17:00")
             assert "CAJA-PRIVADA" not in str(returned)
+            connecting = {**data, "requestId": "smoke-legs", "additionalLegs": [
+                {"kind": "train", "date": "2027-02-07", "depart": "09:30", "from": "Norte", "to": "Sur",
+                 "travelers": ["sam"], "seat": "PRIVADO-230"}]}
+            invalid = {**connecting, "additionalLegs": [*connecting["additionalLegs"], {**rail, "date": "incorrecta"}]}
+            invalid["additionalLegs"][-1].pop("requestId")
+            assert (await author.call_tool("add_booking", invalid)).isError
+            result = (await author.call_tool("add_booking", connecting)).structuredContent
+            assert (await author.call_tool("add_booking", connecting)).structuredContent == result
+            legs = (await reviewer.call_tool("get_itinerary", {})).structuredContent["bookings"]
+            assert len(legs) == len(view) + 2
+            group = [b for b in legs if b.get("multiLeg", {}).get("id") == result["id"]]
+            assert [b["id"] for b in group] == result["legIds"] and len(group) == 2
+            assert [b["travelers"] for b in group] == [["alex", "sam"], ["sam"]]
+            assert "PRIVADO-230" not in str(group)
     print(
         "MCP OK: dos sesiones del SDK oficial, aportación, propuesta, aprobación y lectura."
     )

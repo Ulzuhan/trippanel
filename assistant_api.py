@@ -117,6 +117,11 @@ BOOKING_FIELDS = {
         "PDF autorizado expresamente por el viajero, codificado en base64, máximo 4 MiB."
     ),
 }
+LEG_FIELDS = {k: v for k, v in BOOKING_FIELDS.items() if k != "pdf"}
+MORE_LEGS = {"type": "array", "maxItems": 199, "description": "Tramos adicionales en orden, cada uno con sus viajeros. "
+             "Todos los viajeros seleccionados podrán abrir el mismo billete y ver el localizador.",
+             "items": {"type": "object", "properties": LEG_FIELDS, "required": ["kind", "date", "travelers"],
+                       "additionalProperties": False}}
 TOOLS = {
     "get_itinerary": (
         "read",
@@ -134,7 +139,8 @@ TOOLS = {
         "contribute",
         tool(
             "Registra una reserva aportada por el viajero. Selecciona los viajeros que podrán ver el billete.",
-            {"requestId": REQUEST, **BOOKING_FIELDS},
+            {"requestId": REQUEST, **BOOKING_FIELDS, "commonLocator": string("Localizador común si difiere del primero"),
+             "additionalLegs": MORE_LEGS},
             ["requestId", "kind", "date", "travelers"],
         ),
     ),
@@ -169,6 +175,12 @@ TOOLS = {
 
 def arguments_for(name, args):
     schema = TOOLS[name][1]["inputSchema"]
+    check_arguments(schema, args)
+    if "requestId" in args and not re.fullmatch(r"[a-zA-Z0-9_.:-]{1,120}", args["requestId"]):
+        raise store.Problem(400, "Indica un requestId estable de hasta 120 caracteres.")
+
+
+def check_arguments(schema, args):
     if (
         not isinstance(args, dict)
         or set(schema["required"]) - args.keys()
@@ -178,7 +190,12 @@ def arguments_for(name, args):
             400, "Comprueba los argumentos requeridos de la herramienta."
         )
     for k, v in args.items():
-        if k == "travelers":
+        if k == "additionalLegs":
+            if not isinstance(v, list) or len(v) > MORE_LEGS["maxItems"]:
+                raise store.Problem(400, "Indica hasta 200 tramos por reserva.")
+            for leg in v:
+                check_arguments(MORE_LEGS["items"], leg)
+        elif k == "travelers":
             if (
                 not isinstance(v, list)
                 or not v
@@ -193,10 +210,6 @@ def arguments_for(name, args):
             and v not in schema["properties"][k]["enum"]
         ):
             raise store.Problem(400, "Argumento no válido.")
-    if "requestId" in args and not re.fullmatch(
-        r"[a-zA-Z0-9_.:-]{1,120}", args["requestId"]
-    ):
-        raise store.Problem(400, "Indica un requestId estable de hasta 120 caracteres.")
 
 
 def call(db, member, scopes, name, args):
@@ -255,6 +268,8 @@ def call(db, member, scopes, name, args):
     if name == "add_booking":
         id = store.new_booking(db, trip, member, args, source="assistant")
         result = {"id": id, "status": "created", "source": "assistant"}
+        if args.get("additionalLegs"):
+            result["legIds"] = store.leg_ids(db, trip, id)
     else:
         id = store.propose(db, trip, member, args)
         result = {"id": id, "status": "pending"}

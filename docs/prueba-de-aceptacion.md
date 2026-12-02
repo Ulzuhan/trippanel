@@ -129,6 +129,13 @@ La suite HTTP comprueba permisos, reintentos, ediciones concurrentes, elementos 
 3. Confirma el tren para Alex con su nuevo localizador y comparte el calendario. Debe aparecer un solo evento. El PDF y el localizador originales siguen accesibles para las personas autorizadas en el primer viaje.
 4. Desde el viaje original, guarda una plantilla con la tarea compartida y un artículo personal sin fecha. En un tercer viaje, revisa las fechas y aplica la plantilla. Comprueba con otro perfil que solo ve la tarea compartida. Reabre la plantilla y comprueba que ya consta como aplicada. Elimínala y verifica que los dos preparativos siguen en el viaje. [Pruebas de permisos, fechas y concurrencia](../tests/test_trip.py) · [Recorrido en móvil](../tests/trip_copy_browser.cjs)
 
+## Dos vuelos en un billete
+
+1. En el viaje de ejemplo, añade un vuelo Manila–Cebú a las 08:00 para Alex y un segundo tramo Cebú–Dávao a las 15:00 para Sam. Adjunta un PDF al conjunto. Pon un localizador común y una nota privada distinta en cada tramo. Busca el localizador en **Reservas y billetes** y abre la vuelta desde la ida.
+2. Entra como Sam. Debe poder abrir el PDF completo desde el segundo vuelo y leer solo la nota de ese tramo. Noa puede consultar ambos horarios. El enlace de lectura y el calendario compartido deben omitir las referencias y notas privadas.
+3. Importa un correo de reprogramación con solo el localizador común y la nueva hora. Debe requerir revisión. Si el correo también identifica el vuelo anterior del segundo tramo, aprueba la propuesta. Comprueba que cambia un solo evento del calendario, que el aviso llega a Sam y que el billete original queda identificado como anterior al cambio en ambos tramos.
+4. Como Alex, incluye los dos tramos en el HTML sin conexión y en el ZIP. El HTML debe contener un solo PDF y ambos registros del manifiesto del ZIP deben apuntar al mismo archivo. Duplica el itinerario y comprueba que los vuelos mantienen la agrupación y piden confirmar los nuevos billetes. [Pruebas HTTP](../tests/test_trip.py) · [Prueba móvil](../tests/multileg_browser.cjs) · [Retorno y restauración](../tests/multileg_rollback.py)
+
 ## Coche de alquiler en Cebú
 
 1. Añade un coche para Alex con recogida el 8 de febrero a las 09:00 en la terminal y devolución el 11 a las 11:00 en el puerto. Adjunta el bono. Guarda la ubicación del buzón de llaves en las instrucciones privadas de devolución. Entra como Noa y comprueba que puede ver las oficinas y las horas. Alex es quien puede consultar el bono y las instrucciones.

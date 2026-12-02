@@ -37,6 +37,11 @@ jobs:
           mkdir "$RUNNER_TEMP/before-trains"
           git archive 383387709ed7ca78b687551167448c6e6fc72987 | tar -x -C "$RUNNER_TEMP/before-trains"
           /usr/bin/python3 tests/train_rollback.py --previous "$RUNNER_TEMP/before-trains"
+      - name: Ensayar el retorno y la restauración de reservas multitrayecto
+        run: |
+          mkdir "$RUNNER_TEMP/before-multileg"
+          git archive b4376d5b50b503808729c2bbd24c4bfa4fd91caa | tar -x -C "$RUNNER_TEMP/before-multileg"
+          /usr/bin/python3 tests/multileg_rollback.py --previous "$RUNNER_TEMP/before-multileg"
       - name: Ensayar retorno y restauración de viajes duplicados
         run: |
           mkdir "$RUNNER_TEMP/before-trip-copy"

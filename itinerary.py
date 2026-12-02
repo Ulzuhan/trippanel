@@ -37,6 +37,8 @@ def day_label(day):
 def booking_html(b, members, show_private, connection):
     label = [KINDS[b["kind"]], b.get("flightNumber") or b.get("trainNumber"), b.get("provider")]
     facts = []
+    if group := b.get("multiLeg"):
+        facts.append(f"Tramo {group['position']} de {group['count']}")
     if b.get("platform"):
         facts.append("Andén " + b["platform"])
     if b.get("arrive"):
@@ -51,7 +53,8 @@ def booking_html(b, members, show_private, connection):
     rows = [("Viajeros", travelers)]
     if show_private:
         private = b.get("private", {})
-        rows.extend([("Localizador", private.get("locator")), ("Coche y asiento", private.get("seat")),
+        rows.extend([("Localizador", private.get("locator")), ("Localizador común", private.get("groupLocator")),
+                     ("Coche y asiento", private.get("seat")),
                      ("Instrucciones de recogida", private.get("pickupInstructions")),
                      ("Instrucciones de devolución", private.get("returnInstructions")),
                      ("Nota privada", private.get("note")), ("Dirección o punto de encuentro", private.get("address")),

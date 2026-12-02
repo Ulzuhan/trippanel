@@ -350,14 +350,20 @@ def receive(db, trip, member, raw, verified_sender=""):
     docs = {f[2] for f in mail["files"]}
     exact = set()
     if docs:
-        for r in rows:
+        original = {}
+        for r in all_rows:
+            record = json.loads(r["data"])
+            original[r["id"]] = record.get("private", {}).get("sharedTicket", {}).get("id", r["id"])
+        matching_documents = set()
+        for bid in {original[bid] for bid in accessible}:
             attached = db.execute(
                 "SELECT content FROM documents WHERE trip=? AND booking=?",
-                (trip, r["id"]),
+                (trip, bid),
             ).fetchone()
             if attached and hashlib.sha256(attached[0]).hexdigest() in docs:
-                exact.add(r["id"])
-    candidates = {r["id"] for r in found} | exact
+                matching_documents.add(bid)
+        exact = {bid for bid, source in original.items() if source in matching_documents}
+    candidates = reconciliation.identify_leg(all_rows, {r["id"] for r in found} | exact, mail["body"])
     booking_id = change_id = None
     state = "review" if len(candidates) <= 1 and not conflict_id else "ambiguous"
     if candidates and not candidates <= accessible:

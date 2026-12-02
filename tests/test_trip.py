@@ -505,6 +505,136 @@ class TripPanel(unittest.TestCase):
         self.assertNotIn("private", planned)
         self.assertNotIn(same_office, json.dumps(plans))
 
+    def test_multileg_permissions_reconciliation_and_portable_tickets(self):
+        sam, noa = self.invite("sam"), self.invite("noa")
+        pdf = (store.FIXTURES / "billete-ferry.pdf").read_bytes()
+        flight = {"kind": "flight", "from": "Manila", "to": "Cebú", "date": "2027-02-08", "depart": "08:00",
+                  "flightNumber": "TP101", "travelers": ["alex"], "provider": "Islas"}
+        second = {**flight, "from": "Cebú", "to": "Dávao", "depart": "15:00", "flightNumber": "TP102",
+                  "travelers": ["sam"], "locator": "LOCAL-B", "note": "ASIENTO-B"}
+        payload = {**flight, "pdf": base64.b64encode(pdf).decode(), "requestId": "billete-con-escala",
+                   "locator": "LOCAL-A", "commonLocator": "GROUP-123", "note": "ASIENTO-A", "additionalLegs": [second]}
+        endpoint = self.path + "/bookings"
+        before = len(self.alex.get(self.path)["bookings"])
+        for bad in ({"travelers": []}, {"date": "2027-02-07"}, {"depart": "07:00"}, {"locator": False}, {"additionalLegs": []}):
+            self.alex.post(endpoint, {**payload, "additionalLegs": [second, {**second, **bad}]}, 400)
+        self.assertEqual(len(self.alex.get(self.path)["bookings"]), before)
+        with ThreadPoolExecutor(2) as workers:
+            a, b = workers.map(lambda _: self.alex.post(endpoint, payload), range(2))
+        self.assertEqual(a, b)
+        first, last = a["legIds"]
+        self.assertEqual(first, a["id"])
+        self.alex.post(endpoint, {**payload, "note": "Otro asiento"}, 409)
+        self.assertEqual(len(self.alex.get(self.path)["bookings"]), before + 2)
+        with closing(store.connect(self.db_path)) as db:
+            self.assertEqual(db.execute("SELECT count(*),sum(length(content)) FROM documents WHERE trip=? AND booking IN (?,?)",
+                                        (self.trip_id, first, last)).fetchone()[:], (1, len(pdf)))
+        def legs(person):
+            return [b for b in person.get(self.path)["bookings"] if b.get("multiLeg", {}).get("id") == first]
+        x, y = legs(sam)
+        self.assertNotIn("private", x)
+        self.assertEqual((y["private"]["groupLocator"], y["private"]["locator"], y["private"]["note"]),
+                         ("GROUP-123", "LOCAL-B", "ASIENTO-B"))
+        self.assertNotIn("ASIENTO-A", json.dumps(sam.get(self.path)))
+        self.assertEqual(sam.get(self.path + "/documents/" + last), pdf)
+        sam.get(self.path + "/documents/" + first, 404)
+        noa.get(self.path + "/documents/" + last, 404)
+        for index, leg in enumerate((x, y), 1):
+            self.assertEqual(leg["multiLeg"], {"id": first, "position": index, "count": 2})
+
+        subject = "Reprogramación confirmada GROUP-123"
+        ambiguous = self.upload_mail(self.email(subject, "Nueva salida: 15:30"))
+        self.assertEqual(ambiguous["state"], "ambiguous")
+        identified = self.upload_mail(self.email(subject, "Vuelo anterior: TP102\nNueva salida: 15:30"), sam)
+        self.assertEqual((identified["state"], identified["booking"]), ("proposal", last))
+        self.alex.post(self.path + "/changes/" + identified["change_id"] + "/approve")
+        x, y = legs(self.alex)
+        self.assertEqual((x["depart"], x["revision"], y["depart"], y["revision"]), ("08:00", 0, "15:30", 1))
+        self.assertTrue(x["ticketChanged"] and y["ticketChanged"])
+        self.assertIn(identified["change_id"], sam.get(self.path)["notices"])
+        self.assertNotIn(identified["change_id"], self.alex.get(self.path)["notices"])
+        share = "/s/" + self.alex.post(self.path + "/share")["share"]
+        cal = noa.get(share + "/calendar.ics").decode().replace("\r\n ", "")
+        events = cal.split("BEGIN:VEVENT")[1:]
+        for id, revision in ((first, 0), (last, 1)):
+            event, = [e for e in events if f"UID:{self.trip_id}.{id}@trippanel" in e]
+            self.assertIn(f"SEQUENCE:{revision}", event)
+        self.assertIn(f"RELATED-TO;RELTYPE=SIBLING:{self.trip_id}.{first}@trippanel", event)
+        for output in (cal, noa.get(share).decode(), json.dumps(legs(noa))):
+            for private in ("ASIENTO-", "LOCAL-", "GROUP-123"):
+                self.assertNotIn(private, output)
+        selected = "?doc=" + last + "&doc=" + first
+        offline = self.alex.get(self.path + "/offline" + selected)
+        self.assertEqual(offline.count(base64.b64encode(pdf)), 1)
+        self.assertIn(b"Ver billete compartido", offline)
+        self.assertIn(b"billete anterior al cambio", offline)
+        with zipfile.ZipFile(io.BytesIO(self.alex.get(self.path + "/export.zip" + selected))) as archive:
+            entries = json.loads(archive.read("viaje.json"))["attachments"]
+            self.assertCountEqual([e["bookingId"] for e in entries], [first, last])
+            self.assertEqual(entries[0]["path"], entries[1]["path"])
+            self.assertEqual(archive.read(entries[0]["path"]), pdf)
+            self.assertEqual(len(archive.namelist()), 2)
+        for export in ("/offline", "/export.zip"):
+            sam.get(self.path + export + "?doc=" + last)
+            sam.get(self.path + export + selected, 404)
+
+    def test_multileg_document_and_mail_drafts(self):
+        sam = self.invite("sam")
+        text = ("Tramo 1 de 2: Ferry\n2027-02-08\nOrigen: Bohol\nDestino: Cebú\nSalida: 09:00\n"
+                "Tramo 2 de 2: Ferry\n2027-02-09\nOrigen: Cebú\nDestino: Bohol\nSalida: 13:00")
+        pdf = subprocess.run(["weasyprint", "-", "-"], input=("<pre>" + text + "</pre>").encode(),
+                             stdout=subprocess.PIPE, check=True).stdout
+        imported = self.alex.post(self.path + "/imports", {"file": base64.b64encode(pdf).decode()})
+        eml = self.email("Billete del archipiélago", "Adjuntamos los dos tramos.")
+        eml.add_attachment(pdf, maintype="application", subtype="pdf", filename="ida-y-vuelta.pdf")
+        receipt = self.upload_mail(eml)
+        mail_path = self.path + "/mail/" + receipt["id"]
+        mailed = self.alex.get(mail_path + "/draft?file=0")
+        for draft, path in ((imported, self.path + "/imports/" + imported["id"]), (mailed, mail_path)):
+            fields = draft["fields"]
+            second, = fields["additionalLegs"]
+            self.assertEqual((fields["kind"], second["kind"], second["depart"]), ("ferry", "ferry", "13:00"))
+            payload = {**fields, "travelers": ["alex"], "additionalLegs": [{**second, "travelers": ["sam"]}]}
+            if path == mail_path:
+                payload["fileIndex"] = "0"
+            first = self.alex.post(path + "/confirm", payload)["id"]
+            self.assertEqual(self.alex.post(path + "/confirm", payload)["id"], first)
+            last, = [b["id"] for b in sam.get(self.path)["bookings"] if b.get("multiLeg", {}).get("id") == first and b["id"] != first]
+            self.assertEqual(sam.get(self.path + "/documents/" + last), pdf)
+            sam.get(self.path + "/documents/" + first, 404)
+        incomplete = self.alex.post(self.path + "/pastes", {"text": text.partition("Tramo 2")[0]})
+        self.assertEqual(incomplete["fields"], {})
+
+    def test_multileg_review_and_independent_trip_copy(self):
+        sam = self.invite("sam")
+        original = ("Localizador: COMUN-778\nTramo 1: Ferry\n2027-02-08\nOrigen: Bohol\nDestino: Cebú\nSalida: 09:30\n"
+                    "Leg 2: Ferry\n2027-02-09\nOrigen: Cebú\nDestino: Bohol\nSalida: 16:00")
+        draft = self.alex.post(self.path + "/pastes", {"text": original})
+        fields = draft["fields"]
+        returning, = fields["additionalLegs"]
+        self.assertEqual((fields["to"], returning["to"], returning["date"]), ("Cebú", "Bohol", "2027-02-09"))
+        payload = {**fields, "travelers": ["sam"], "additionalLegs": [{**returning, "travelers": ["alex"]}]}
+        path = self.path + "/pastes/" + draft["id"] + "/confirm"
+        self.alex.post(path, {**payload, "additionalLegs": [returning]}, 400)
+        first = self.alex.post(path, payload)["id"]
+        self.assertEqual(self.alex.post(path, payload)["id"], first)
+        evidence = self.path + "/bookings/" + first + "/source"
+        self.assertEqual(self.alex.get(evidence)["text"], original)
+        sam.get(evidence, 404)
+        spec = {"title": "Vuelta", "date": "2028-03-01", "sections": ["itinerary"]}
+        dest = "/api/trips/" + self.alex.post(self.path + "/duplicate/otra-visita-2028", spec)["id"]
+        state = self.alex.get(dest)
+        x, y = sorted((b for b in state["planned"] if b.get("multiLeg")), key=lambda b: b["multiLeg"]["position"])
+        self.assertEqual(x["multiLeg"]["id"], y["multiLeg"]["id"])
+        self.assertNotEqual(x["multiLeg"]["id"], first)
+        self.assertNotIn("COMUN-778", json.dumps(state))
+        for planned in (y, x):
+            self.alex.post(dest + "/planned/" + planned["id"] + "/confirm", {**planned, "travelers": [state["me"]]})
+        back, out = self.alex.get(dest)["bookings"]
+        self.assertEqual([b["multiLeg"]["position"] for b in (back, out)], [2, 1])
+        self.assertEqual(back["multiLeg"]["id"], out["multiLeg"]["id"])
+        self.assertNotIn("attachment", out["private"])
+
     def test_car_rental_imports_and_traveler_gaps(self):
         self.assertIsNone(store.local_instant("0001-01-01", "00:00", "Etc/GMT-8"))
         text = ("Car rental\nReturn: 2027-02-11 07:45\nPickup: 2027-02-08 09:30\nPickup location: Hotel Bay\n"
