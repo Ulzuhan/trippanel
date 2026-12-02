@@ -76,6 +76,12 @@ En **Viaje → Guardar para consultar offline**, elige las ideas personales, com
 
 Al volver a tener red, entra con el mismo perfil en **Viaje → Ideas → Importar idea editada**. Verás los cambios de nombre, día, nota o coordenadas antes de aplicarlos. Si también cambiaste ese dato desde otra sesión, elige qué valor conservar. La posición se revisa como un par de coordenadas. Los demás campos y la visibilidad vigente se conservan. Al cambiar una idea compartida, el grupo puede volver a votar. [Prueba de aceptación](docs/prueba-de-aceptacion.md#ideas-editadas-en-modo-avión)
 
+### Proponer cambios de horario sin cobertura
+
+En **Viaje → Guardar para consultar offline**, marca **Preparar cambios de horario en la copia HTML**. Abre el archivo en el móvil y pulsa **Preparar cambio de horario** en la reserva. Puedes cambiar la salida y la llegada de un trayecto, las fechas de una estancia o el cierre de equipaje de un vuelo. Si el trayecto termina después de medianoche, indica la fecha de llegada. Añade el motivo y pulsa **Guardar archivo del horario**.
+
+Cuando recuperes la conexión, abre **Cambios → Importar horario** con el mismo perfil. Si otra persona ha modificado la salida o la llegada, verás el horario original, el vigente y el de tu archivo. Elige la fecha y la hora que quieres conservar para cada conflicto y guarda la propuesta. Solo la aprobación actualiza la agenda, el calendario compartido y los avisos. Si vuelves a importar el archivo, verás el estado de la propuesta. Si sigue pendiente y el grupo ha aprobado otra revisión del horario, podrás compararla de nuevo. [Prueba del ferry nocturno](docs/prueba-de-aceptacion.md#cambio-de-horario-del-ferry-sin-cobertura)
+
 ### Descargar el itinerario en PDF
 
 En **Hoy → Guardar copia → Itinerario en PDF**, elige **Todo el grupo** para llevar los horarios de todos o **Para mí** para incluir tus reservas y el margen de tus conexiones. Las reservas se ordenan por día y hora. La copia indica cuándo se generó y qué zona horaria utiliza. Si cambia un horario, vuelve a descargarla.

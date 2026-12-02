@@ -24,6 +24,8 @@ Con **Añadir reserva → Pegar texto o enlace**, un viajero puede copiar los da
 
 En el ferry, Sam puede anotar un plan sin cobertura o corregir la ubicación de una idea propia. Al volver a conectarse, elige entre el valor del archivo y el del viaje si cambió el mismo dato en el otro dispositivo. La nueva idea empieza como personal. [Crear y editar ideas sin cobertura](../README.md#crear-y-editar-ideas-sin-cobertura)
 
+Si la naviera anuncia que el ferry llegará al día siguiente, Sam puede preparar el cambio en la copia HTML y guardar el motivo. Al recuperar la conexión, puede proponer la nueva llegada y conservar una salida que el grupo haya corregido entretanto. Los viajeros reciben el horario aprobado. [Proponer cambios de horario sin cobertura](../README.md#proponer-cambios-de-horario-sin-cobertura)
+
 Alex guarda las indicaciones del muelle como nota del viaje. Puede compartirlas con el grupo y llevar el texto en el móvil. Si corrige el punto de encuentro sin cobertura, podrá comparar su edición con la que encuentre al volver a conectarse. [Notas del viaje](../README.md#notas-del-viaje)
 
 # Qué pasa cuando llega otro correo

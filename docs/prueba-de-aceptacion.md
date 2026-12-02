@@ -135,6 +135,12 @@ La suite HTTP comprueba permisos, reintentos, ediciones concurrentes, elementos 
 2. En otra sesión de Alex, cambia el nombre del mercado y su nota a «Entrada C». Desde **Viaje → Ideas**, importa la primera edición. La revisión debe mostrar las dos notas y permitir elegir cuál conservar. El cambio de nombre se mantiene y las coordenadas se pueden aplicar. Si el viaje cambia otra vez mientras la revisión está abierta, debe pedir una nueva comparación.
 3. Importa dos veces la idea nueva. Debe quedar una sola idea personal. Desde el perfil de Noa, descarga las ideas compartidas. Debe poder leer el mercado, sin controles de edición ni acceso a la idea personal. Repite la descarga sin seleccionar coordenadas y comprueba que el archivo omite el punto. [Pruebas HTTP](../tests/test_trip.py) · [Prueba móvil en modo avión](../tests/offline_ideas_browser.cjs)
 
+## Cambio de horario del ferry sin cobertura
+
+1. Como Alex, guarda el HTML del viaje de Filipinas con **Preparar cambios de horario en la copia HTML**. Abre la copia en modo avión y cambia el ferry Tagbilaran–Cebú del día 6. Propón salir a las 09:20 y llegar a las 08:10 del día 7. Si omites el nuevo día, el formulario debe pedirte que revises el fin del trayecto. Escribe el motivo y guarda el archivo.
+2. Desde otra sesión, aprueba una salida a las 10:00. En **Cambios → Importar horario**, abre el archivo y compara la salida original de las 09:50 con la vigente y la propuesta. Aprueba una segunda corrección a las 10:10 mientras está abierta la revisión. Al guardar, debe volver a mostrar la comparación con las 10:10.
+3. Conserva la salida del viaje y propone la llegada del archivo. Reimpórtalo y comprueba que hay una sola propuesta pendiente. El calendario debe conservar la llegada original hasta la aprobación. Aprueba el cambio, comprueba que el mismo evento termina el día 7 y que el aviso llega a los viajeros afectados. Una nueva importación debe mostrar la propuesta aprobada. [Pruebas HTTP y de permisos](../tests/test_trip.py) · [Recorrido móvil en modo avión](../tests/offline_schedule_browser.cjs)
+
 ## Dos vuelos en un billete
 
 1. En el viaje de ejemplo, añade un vuelo Manila–Cebú a las 08:00 para Alex y un segundo tramo Cebú–Dávao a las 15:00 para Sam. Adjunta un PDF al conjunto. Pon un localizador común y una nota privada distinta en cada tramo. Busca el localizador en **Reservas y billetes** y abre la vuelta desde la ida.

@@ -360,7 +360,8 @@ function changeCard(c, allowApproval = true) {
   const stale = booking && c.base !== booking.revision && !applied;
   const canApprove = allowApproval && c.kind === "proposal" && !applied && !stale &&
     me().role === "reviewer";
-  const intervalLabels = TripAtlas.visits[booking?.kind] || booking?.kind === "car" ? TripAtlas.timeLabels(booking.kind) : {};
+  const intervalLabels = { date: "Fecha", checkIn: "Entrada", checkOutDate: "Salida del alojamiento",
+    flightNumber: "Vuelo", bagDropCloses: "Cierre de equipaje", ...TripAtlas.timeLabels(booking?.kind) };
   const diff = Object.keys(c.patch).map((k) =>
     `${intervalLabels[k] ? intervalLabels[k] + " " : ""}${esc(c.previous[k] || "—")} → ${esc(c.patch[k] || "—")}`
   ).join(" · ");
@@ -397,6 +398,33 @@ function changeCard(c, allowApproval = true) {
     canApprove ? button("approve", "Aprobar cambio", "primary", c.id) : ""
   }</article>`;
 }
+async function reviewSchedule(patch) {
+  const source = dialog.querySelector("form"), tripId = trip.id;
+  const review = await api(route("/proposals/review"), { patch });
+  if (trip?.id !== tripId || !dialog.open || !source?.isConnected) return;
+  if (review.proposal) {
+    modal("Revisar horario", review.status === "applied" ? "<p>Esta propuesta ya está aprobada.</p>" :
+      "<p>Esta propuesta ya está pendiente de aprobación.</p>");
+    return;
+  }
+  const labels = TripSchedule.labels(review.kind);
+  const show = value => esc(TripSchedule.describe(value));
+  const current = Object.entries(review.schedule).map(([key, value]) =>
+    `<dt>${esc(labels[key])}</dt><dd>${show(value)}</dd>`).join("");
+  const details = `<h3>${esc([review.service, review.title].filter(Boolean).join(" · "))}</h3>
+    <h4>Horario vigente</h4><dl>${current}</dl><p>Motivo · ${esc(review.reason)}</p>` +
+    (review.staleProposal ? "<p>Una propuesta anterior de este archivo quedó desactualizada.</p>" : "");
+  const rows = review.changes.map(c => `<fieldset class="full"><legend>${esc(labels[c.field])}</legend>
+    <p>En la copia original · ${show(c.original)}</p><p>En el viaje · ${show(c.current)}</p>
+    <p>Propuesto en el archivo · ${show(c.edited)}</p>${c.conflict
+      ? `<label>Elegir valor de ${esc(labels[c.field])}<select name="${esc(c.field)}" required><option value="">Elige qué conservar</option>
+        <option value="trip">Mantener el del viaje</option><option value="file">Proponer el del archivo</option></select></label>` : ""}</fieldset>`).join("");
+  modal("Revisar horario", details + (rows ? form("schedule-submit", rows +
+    "<p>Los horarios y avisos se actualizarán cuando se apruebe la propuesta.</p>", "Guardar propuesta revisada")
+    : "<p>El viaje ya contiene el horario del archivo.</p>"));
+  const editor = dialog.querySelector("form");
+  if (editor) editor.scheduleReview = { patch, version: review.version };
+}
 function changes() {
   const drafts = (trip.imports || []).map((d) => {
     const received = new Date(d.created * 1000).toLocaleString("es", {
@@ -407,7 +435,7 @@ function changes() {
       esc(received)
     }</span>${button(pasted ? "review-paste" : "review-import", "Revisar", "", d.id)}</div>`;
   }).join("");
-  return `<div class="layout"><section class="panel"><div class="section-head"><h2>Historial de cambios</h2></div>${
+  return `<div class="layout"><section class="panel"><div class="section-head"><h2>Historial de cambios</h2>${me().role !== "viewer" ? button("import-schedule", "Importar horario") : ""}</div>${
     drafts
       ? `<section><h3>Importaciones por revisar</h3>${drafts}</section>`
       : ""
@@ -1002,6 +1030,7 @@ function offlineDialog() {
     <form method="get" action="${
       route("/offline")
     }"><p>El HTML guarda la agenda y los preparativos que puedes ver. El ZIP también incluye tus cambios e ideas visibles en JSON. Elige qué billetes y coordenadas guardar en este dispositivo.</p>
+    ${trip.bookings.some(b => b.canPropose) ? '<label class="check tall"><input type="checkbox" name="schedule" value="1">Preparar cambios de horario en la copia HTML</label>' : ""}
     <label class="tall">Ideas para la copia HTML<select name="ideas"><option value="none">Ninguna</option><option value="personal">Solo personales</option><option value="shared">Solo compartidas</option><option value="all">Personales y compartidas</option></select></label>
     <label class="tall">Notas del viaje que incluir<select name="notes"><option value="none">Ninguna</option><option value="personal">Solo personales</option><option value="shared">Solo compartidas</option><option value="all">Personales y compartidas</option></select></label>
     ${
@@ -1295,44 +1324,17 @@ async function runAction(action, id) {
       addBooking();
       break;
     case "propose": {
-      const booking = trip.bookings.find((b) => b.id === id);
-      const interval = booking.kind === "car" || TripAtlas.visits[booking.kind];
-      const times = TripAtlas.timeLabels(booking.kind);
-      const closes = booking.kind === "flight"
-        ? control(
-          "bagDropCloses",
-          "Cierre de equipaje",
-          "time",
-          booking.bagDropCloses || "",
-        )
-        : "";
-      modal(
-        "Proponer un horario",
-        form(
-          "proposal",
-          `<input type="hidden" name="booking" value="${esc(id)}">${booking.kind === "car"
-            ? control("date", "Fecha de recogida", "date", booking.date, true) : ""}${
-            control(
-              "time",
-              interval ? "Hora de " + times.depart.toLowerCase() : booking.kind === "stay" ? "Hora de entrada" : "Nueva hora",
-              "time",
-              booking.kind === "stay" ? booking.checkIn : interval ? booking.depart : "",
-              true,
-            ) + (booking.kind === "stay"
-              ? control(
-                "checkOutDate",
-                "Fecha de salida del alojamiento",
-                "date",
-                booking.checkOutDate || "",
-              )
-              : "")
-          }${interval ? control("arrive", "Hora de " + times.arrive.toLowerCase(), "time", booking.arrive || "", booking.kind === "car") +
-            control("arriveDate", times.arriveDate + " (si cambia el día)", "date", booking.arriveDate || "") : ""}${closes}${control("reason", "Motivo o fuente", "text", "", true)}`,
-          "Guardar propuesta",
-        ),
-      );
+      const booking = trip.bookings.find(b => b.id === id);
+      modal("Proponer un horario", form("proposal",
+        `<input type="hidden" name="booking" value="${esc(id)}"><div class="full form-grid" data-schedule-fields></div>` +
+        control("reason", "Motivo o fuente", "text", "", true, 'maxlength="160"'), "Guardar propuesta"));
+      dialog.querySelector("[data-schedule-fields]").append(...TripSchedule.controls(booking.kind, TripSchedule.fromBooking(booking)));
       break;
     }
+    case "import-schedule":
+      return modal("Importar horario", form("schedule-import",
+        '<label>Archivo del horario sin conexión<input name="file" type="file" accept=".json,application/json" required></label>',
+        "Comparar horarios"));
     case "approve":
       await api(route(`/changes/${id}/approve`), {});
       await refresh();
@@ -1636,6 +1638,30 @@ async function submitForm(formElement) {
       mine = false;
       await refresh();
       break;
+    case "schedule-import": {
+      const file = data.file;
+      if (!file?.size || file.size > 12 * 1024) throw new Error("Selecciona un archivo de horario de hasta 12 KiB.");
+      let patch;
+      try { patch = JSON.parse(await file.text()); } catch { throw new Error("El archivo de horario debe ser JSON."); }
+      if (!trip || patch?.format !== "trippanel-schedule-v1" || patch.trip !== trip.id || patch.member !== trip.me) {
+        throw new Error("Selecciona un horario de este viaje y perfil.");
+      }
+      return reviewSchedule(patch);
+    }
+    case "schedule-submit": {
+      const { patch, version } = formElement.scheduleReview;
+      let result;
+      try {
+        result = await api(route("/proposals/submit"), { patch, reviewVersion: version, choices: data });
+      } catch (error) {
+        if (error.status === 409) return reviewSchedule(patch);
+        throw error;
+      }
+      await refresh();
+      feedback(result.status === "pending" ? "Propuesta pendiente de aprobación." :
+        result.status === "applied" ? "Esta propuesta ya está aprobada." : "Se conserva el horario del viaje.");
+      break;
+    }
     case "proposal":
       await api(route("/proposals"), data);
       tab = "Cambios";

@@ -23,6 +23,7 @@ from urllib.parse import parse_qs, urlsplit
 from zoneinfo import ZoneInfo
 
 import assistant_api
+import booking_changes
 import capture
 import checklist
 import costs
@@ -45,6 +46,7 @@ ASSETS = {
     "/planner.js": ("planner.js", "text/javascript"),
     "/directory.js": ("directory.js", "text/javascript"),
     "/multileg.js": ("multileg.js", "text/javascript"),
+    "/schedule.js": ("schedule.js", "text/javascript"),
     "/checklist.js": ("checklist.js", "text/javascript"),
     "/costs.js": ("costs.js", "text/javascript"),
     "/notes.js": ("notes.js", "text/javascript"),
@@ -118,7 +120,8 @@ def offline_map(bookings, places):
         <script>{(web / "atlas.js").read_text()}</script><script>{(web / "offline-map.js").read_text()}</script></section>"""
 
 
-def iter_itinerary_html(view, *, places=None, connections=(), extra_sections="", sections=(), selected=(), load_document=None):
+def iter_itinerary_html(view, *, places=None, connections=(), extra_sections="", sections=(), selected=(),
+                        load_document=None, edit_schedule=False):
     """Produce fragmentos de una página autónoma, en el orden de la agenda."""
     updated = datetime.now(ZoneInfo(view["timezone"])).strftime("%d/%m/%Y %H:%M")
     yield f"""<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -127,6 +130,7 @@ body{{font:16px/1.5 system-ui;color:#193d34;background:#f7f6f0;max-width:46rem;m
 h1{{font:3rem Georgia;margin:.4em 0}}h2{{font-size:1.12rem;margin:.3em 0}}li{{border-top:1px solid #ccd2c5;padding:1rem 0;list-style:none}}ul{{padding:0}}p{{margin:.3em 0}}a{{color:#185943}}</style>
 <main><strong>TripPanel</strong><h1>{ESC(view["title"])}</h1><p>Actualizado el {updated} · {ESC(view["timezone"])}</p>
 <ul>"""
+    edit_schedule = edit_schedule and any(b.get("canPropose") for b in view["bookings"])
     remaining = set(selected)
     embedded = set()
     for b in sorted(
@@ -158,6 +162,8 @@ h1{{font:3rem Georgia;margin:.4em 0}}h2{{font-size:1.12rem;margin:.3em 0}}li{{bo
             f"<li><small>{ESC(b['date'])}</small><h2>{ESC(hour(b) or 'Hora pendiente')} · {ESC(title(b))}</h2>"
             f"<p>{ESC(detail)}</p>"
         )
+        if edit_schedule and b.get("canPropose"):
+            yield booking_changes.edit_button(b)
         if b["id"] in remaining:
             remaining.remove(b["id"])
             private = b.get("private", {})
@@ -188,6 +194,9 @@ h1{{font:3rem Georgia;margin:.4em 0}}h2{{font-size:1.12rem;margin:.3em 0}}li{{bo
     yield from sections
     if places is not None:
         yield offline_map(view["bookings"], places)
+    if edit_schedule:
+        yield (f'<script data-trip="{ESC(view["id"])}" data-member="{ESC(view["me"])}">' +
+               (ROOT / "web" / "schedule.js").read_text(encoding="utf-8") + "</script>")
     yield "</main></html>"
 
 
@@ -207,7 +216,8 @@ def attachment_html(original, revision):
     yield f'" download="billete.{ext}">{caption}</a></p>'
 
 
-def write_trip_html(output, db, trip, member, selected, include_places, cost_data, note_scope="none", idea_scope="none"):
+def write_trip_html(output, db, trip, member, selected, include_places, cost_data, note_scope="none", idea_scope="none",
+                    edit_schedule=False):
     places = planning.member_places(db, trip, member) if include_places else None
     view = store.trip_view(db, trip, member)
     extra = checklist.offline_html(view, checklist.visible(db, trip, member), member["role"] != "viewer")
@@ -218,7 +228,7 @@ def write_trip_html(output, db, trip, member, selected, include_places, cost_dat
     if cost_data is not None:
         extra += costs.offline_html(cost_data, view["members"], {b["id"]: title(b) for b in view["bookings"]})
     parts = iter_itinerary_html(view, places=places, connections=planning.connections(db, view, member),
-                                extra_sections=extra, selected=selected,
+                                extra_sections=extra, selected=selected, edit_schedule=edit_schedule,
                                 sections=chain(
                                     notes.offline_html(db, trip, member, note_scope) if note_scope != "none" else (),
                                     idea_changes.offline_html(db, trip, member, idea_scope, include_places, view["date"])
@@ -331,7 +341,7 @@ def calendar(view):
             summary = " ".join(filter(None, ("Tren", b.get("trainNumber"), title(b))))
             if b.get("platform"):
                 details.append("DESCRIPTION:" + ics_text("Andén " + b["platform"]))
-        if (b["kind"] == "train" or b["kind"] in store.TIMED_INTERVALS) and b.get("arrive"):
+        if b.get("arrive"):
             end = store.local_instant(b.get("arriveDate") or b["date"], b["arrive"], view["timezone"])
             if end and end > dt.astimezone(timezone.utc):
                 details.append(f"DTEND:{end:%Y%m%dT%H%M%SZ}")
@@ -870,7 +880,11 @@ class Handler(BaseHTTPRequestHandler):
                         if len(ideas) != 1 or ideas[0] not in ("none", "personal", "shared", "all"):
                             raise store.Problem(400, "Selecciona las ideas que quieres incluir.")
                         output = downloads.enter_context(tempfile.SpooledTemporaryFile(max_size=128 * 1024, dir=directory))
-                        write_trip_html(output, db, trip, member, selected, include_places, cost_data, note_scope[0], ideas[0])
+                        schedule = query.get("schedule", ["0"])
+                        if schedule not in (["0"], ["1"]):
+                            raise store.Problem(400, "Selección de horarios no válida.")
+                        write_trip_html(output, db, trip, member, selected, include_places, cost_data, note_scope[0], ideas[0],
+                                        edit_schedule=schedule == ["1"])
                         mime, filename = "text/html; charset=utf-8", "viaje.html"
                     output.flush()
                     return output, mime, filename
@@ -900,6 +914,8 @@ class Handler(BaseHTTPRequestHandler):
             if action[2] == "discard" and not row["booking"]:
                 db.execute("DELETE FROM imports WHERE id=?", (row["id"],))
                 return {}
+        elif action in (["proposals", "review"], ["proposals", "submit"]):
+            return booking_changes.reconcile(db, trip, member, data, submit=action[1] == "submit")
         elif action == ["proposals"]:
             store.propose(db, trip, member, data)
             return {}

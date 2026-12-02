@@ -23,6 +23,11 @@ def check(previous, directory):
                    "additionalLegs": [{**leg, "from": "Bohol", "to": "Cebú", "depart": "19:00", "travelers": ["sam"]}]}
         result = request(url, path + "/bookings", data=payload, cookie=owner)[1]
         first, second = result["legIds"]
+        schedule = {"format": "trippanel-schedule-v1", "trip": path.split("/")[-1], "member": "sam", "booking": second,
+                    "version": 0, "reason": "Aviso del puerto", "base": {"start": ["2027-02-08", "19:00"]},
+                    "edits": {"start": ["2027-02-08", "18:30"]}}
+        submission = {"patch": schedule, "reviewVersion": 0}
+        change_id = request(url, path + "/proposals/submit", cookie=traveler, data=submission)[1]["proposal"]
         text = "Confirmación · solicitud confidencial del tercer pasajero"
         draft = request(url, path + "/pastes", cookie=owner, data={"text": text})[1]["id"]
         pasted = request(url, path + "/pastes/" + draft + "/confirm", cookie=owner,
@@ -38,8 +43,8 @@ def check(previous, directory):
         assert not request(url, source, cookie=traveler)[1]["text"]
         request(url, path + "/documents/" + first, cookie=traveler, status=404)
         request(url, path + "/documents/" + second, cookie=traveler, status=404)
-        request(url, path + "/proposals", cookie=traveler, data={"booking": second, "reason": "Aviso del puerto", "time": "18:30"})
         change, = [c for c in request(url, path, cookie=owner)[1]["changes"] if c["booking"] == second]
+        assert (change["id"], change["patch"], change["status"]) == (change_id, {"depart": "18:30"}, "pending")
         request(url, path + "/changes/" + change["id"] + "/approve", cookie=owner, data={})
 
     backup, restored = directory / "backup.db", directory / "restored.db"
@@ -52,6 +57,9 @@ def check(previous, directory):
             a, b = [b for b in state["bookings"] if b["id"] in (first, second)]
             assert (a["depart"], a["revision"], b["depart"], b["revision"]) == ("08:00", 0, "18:30", 1)
             assert b["multiLeg"]["id"] == first and b["ticketChanged"] and "SOLO-IDA" not in str(state)
+            assert request(url, path + "/proposals/submit", cookie=traveler, data=submission)[1] == {
+                "proposal": change_id, "status": "applied"}
+            assert state["notices"].count(change_id) == 1
             assert request(url, path + "/documents/" + second, cookie=traveler)[1] == original
             request(url, path + "/documents/" + first, cookie=traveler, status=404)
             assert request(url, source, cookie=owner)[1]["text"] == text

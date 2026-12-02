@@ -11,6 +11,7 @@
 !trip_copy.py
 !planning.py
 !idea_changes.py
+!booking_changes.py
 !checklist.py
 !costs.py
 !routing.py
