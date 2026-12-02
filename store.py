@@ -84,6 +84,19 @@ def initialize(db):
         CREATE TABLE IF NOT EXISTS documents (
             trip TEXT, booking TEXT, name TEXT NOT NULL, content BLOB NOT NULL,
             PRIMARY KEY(trip,booking), FOREIGN KEY(trip,booking) REFERENCES bookings);
+        CREATE TABLE IF NOT EXISTS trip_duplicates (
+            source TEXT,member TEXT,request TEXT,intent TEXT NOT NULL,destination TEXT NOT NULL REFERENCES trips,
+            PRIMARY KEY(source,member,request),FOREIGN KEY(source,member) REFERENCES members);
+        CREATE TABLE IF NOT EXISTS planned_bookings (
+            trip TEXT REFERENCES trips,id TEXT,fields TEXT NOT NULL,booking TEXT,confirmed_by TEXT,confirmation_sha TEXT,
+            discarded INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY(trip,id),FOREIGN KEY(trip,booking) REFERENCES bookings);
+        CREATE TABLE IF NOT EXISTS checklist_templates (
+            principal TEXT REFERENCES sessions,id TEXT,name TEXT NOT NULL,intent TEXT NOT NULL,items TEXT NOT NULL,
+            deleted INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(principal,id));
+        CREATE TABLE IF NOT EXISTS checklist_template_uses (
+            trip TEXT REFERENCES trips,principal TEXT,template TEXT,PRIMARY KEY(trip,principal,template),
+            FOREIGN KEY(principal,template) REFERENCES checklist_templates);
         CREATE TABLE IF NOT EXISTS imports (
             id TEXT PRIMARY KEY, trip TEXT NOT NULL, member TEXT NOT NULL, sha TEXT NOT NULL,
             ext TEXT NOT NULL, content BLOB, evidence TEXT NOT NULL, fields TEXT NOT NULL,

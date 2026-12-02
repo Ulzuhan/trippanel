@@ -2,6 +2,7 @@
 
 from datetime import date
 from html import escape
+import json
 import re
 
 import planning
@@ -12,12 +13,19 @@ KINDS = {"task": "Tareas", "packing": "Equipaje"}
 FORMAT = "trippanel-checklist-v1"
 
 
+def visible_rows(db, trip, member, ids=None):
+    query = """SELECT id,owner,kind,name,day,shared,assignee,done,version FROM checklist
+               WHERE trip=? AND deleted=0 AND (owner=? OR shared=1)"""
+    params = [trip, member["id"]]
+    if ids is not None:
+        query += " AND id IN (SELECT value FROM json_each(?))"
+        params.append(json.dumps(ids))
+    return db.execute(query + " ORDER BY done,day='',day,rowid", params)
+
+
 def visible(db, trip, member):
-    return [dict(row, shared=bool(row["shared"]), done=bool(row["done"])) for row in db.execute(
-        """SELECT id,owner,kind,name,day,shared,assignee,done,version FROM checklist
-           WHERE trip=? AND deleted=0 AND (owner=? OR shared=1)
-           ORDER BY done,day='',day,rowid""", (trip, member["id"])
-    )]
+    return [dict(row, shared=bool(row["shared"]), done=bool(row["done"]))
+            for row in visible_rows(db, trip, member)]
 
 
 def valid_id(key):

@@ -127,7 +127,7 @@ def offline_with_documents(base, cookie, ticket):
         with mmap.mmap(output.fileno(), 0, access=mmap.ACCESS_READ) as html:
             files = re.finditer(rb'data:application/pdf;base64,([^"]+)"', html)
             assert [hashlib.sha256(base64.b64decode(f[1], validate=True)).digest() for f in files] == hashes
-    return size
+    return trip, size
 
 
 def check(args):
@@ -383,11 +383,19 @@ def check(args):
         for idea_path in (keep_idea, edit_idea):
             request(base, idea_path, cookie=alex, data=plan)
             request(base, idea_path + "/vote", cookie=alex, data={"previous": None, "choice": "yes", "version": 1})
+        spec = {"title": "Repetir recorrido", "date": "2027-03-20", "sections": ["itinerary", "ideas"]}
+        duplicated = request(base, rail_path + "/duplicate/copia-para-retorno", cookie=alex, data=spec)[1]["id"]
+        copied = "/api/trips/" + duplicated
+        template = "/checklist-templates/equipaje-para-retorno"
+        request(base, path + template, cookie=alex, data={"name": "Básicos", "items": ["preparar-equipaje"]})
+        request(base, copied + template + "/apply", cookie=alex, data={})
         before = verify(base)
         base = start(previous)
         assert verify(base) == before
         previous_rail, = request(base, rail_path, cookie=alex)[1]["bookings"]
         assert previous_rail["kind"] in ("transfer", "train") and previous_rail["depart"] == "18:50"
+        old_copy = request(base, copied, cookie=alex)[1]
+        assert old_copy["bookings"] == [] and old_copy["checklist"][0]["done"] is False
         request(base, edit_idea, cookie=alex, data={**plan, "version": 1, "day": "2027-02-22"})
         old_booking = next(b for b in request(base, path, cookie=alex)[1]["bookings"] if b["id"] == booking_id)
         assert old_booking["location"] == "Amapola" and old_booking["private"]["url"] == pasted["url"]
@@ -401,6 +409,11 @@ def check(args):
         assert (current_rail["kind"], current_rail["trainNumber"], current_rail["private"]["seat"]) == ("train", "IC 20", "PRIV-3B")
         votes = {i["id"]: (i["myVote"], i["votesYes"]) for i in request(base, rail_path, cookie=alex)[1]["ideas"]}
         assert votes == {"idea-para-conservar": ("yes", 1), "idea-para-corregir": (None, 0)}
+        assert request(base, rail_path + "/duplicate/copia-para-retorno", cookie=alex, data=spec)[1]["id"] == duplicated
+        request(base, copied + template + "/apply", cookie=alex, data={})
+        state = request(base, copied, cookie=alex)[1]
+        assert len(state["planned"]) == len(state["checklist"]) == 1
+        assert state["planned"][0]["trainNumber"] == "IC 20" and "PRIV-3B" not in json.dumps(state)
         assert (csv_draft["format"], csv_draft["fields"]["location"]) == ("csv", "Panay")
         new_stay = request(base, path + "/pastes/" + csv_id + "/confirm", cookie=alex,
                            data={**csv_draft["fields"], "travelers": ["alex"]})[1]["id"]
@@ -455,12 +468,29 @@ def check(args):
             assert (estimate["gross"], estimate["minimum"], estimate["maximum"]) == (25, 20, 35)
         request(base, path + "/export.zip?doc=flight-a", cookie=noa, status=404)
         base = start(candidate)
-        size = offline_with_documents(base, session(base), pdf)
+        library_owner = session(base)
+        library, size = offline_with_documents(base, library_owner, pdf)
         events = cli("exec", name, "cat", "/sys/fs/cgroup/memory.events")
         assert dict(line.split() for line in events.splitlines())["oom_kill"] == "0", events
         proc = dict(line.split(":", 1) for line in cli("exec", name, "cat", "/proc/1/status").splitlines() if ":" in line)
         print(f"{args.arch} · HTML con doce billetes · {size} bytes · pico RSS del servidor {proc['VmHWM'].strip()}"
               f" · pico del contenedor {cli('exec', name, 'cat', '/sys/fs/cgroup/memory.peak')} bytes")
+        base = start(candidate)
+        fresh_copy = request(base, library + "/duplicate/copia-ensayo-memoria", cookie=library_owner, data={
+            "title": "Ruta prevista", "date": "2028-02-01", "sections": ["itinerary"],
+        })[1]["id"]
+        copied_view = request(base, "/api/trips/" + fresh_copy, cookie=library_owner)[1]
+        assert len(copied_view["planned"]) == 12 and not copied_view["bookings"]
+        copy_peak = cli("exec", name, "cat", "/sys/fs/cgroup/memory.peak")
+        counts = cli("exec", name, "python3", "-c",
+                     "import sqlite3,sys; db=sqlite3.connect('/data/trippanel.sqlite3'); "
+                     "print(*[db.execute('SELECT count(*),coalesce(sum(length(content)),0) FROM documents WHERE trip=?', "
+                     "(trip,)).fetchone() for trip in sys.argv[1:]])", library.rsplit("/", 1)[-1], fresh_copy)
+        assert counts.endswith("(0, 0)") and counts.startswith("(12, "), counts
+        assert cli("exec", name, "cat", "/sys/fs/cgroup/memory.swap.max") == "0"
+        assert dict(line.split() for line in cli("exec", name, "cat", "/sys/fs/cgroup/memory.events").splitlines())["oom_kill"] == "0"
+        print(f"{args.arch} · Copia de doce reservas · documentos y bytes en origen y destino {counts}"
+              f" · pico del contenedor {copy_peak} bytes")
         base = start(candidate)
         calendar_file = "\r\n".join(["BEGIN:VCALENDAR", "VERSION:2.0", *(
             f"BEGIN:VEVENT\r\nUID:qa-{i}\r\nSUMMARY:Hotel {i}\r\nDTSTART:20270220T020500Z\r\n"

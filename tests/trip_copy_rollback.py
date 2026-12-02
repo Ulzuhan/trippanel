@@ -1,0 +1,64 @@
+"""Ensaya el retorno y la restauración de un itinerario duplicado sobre SQLite."""
+
+import argparse
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+
+from image_smoke import request, session
+from train_rollback import ROOT, running
+
+sys.path.insert(0, str(ROOT))
+from recovery import copy_database
+
+
+def check(previous, directory):
+    db = directory / "trip.sqlite3"
+    with running(ROOT, db) as url:
+        alex = session(url)
+        src = "/api/trips/" + request(url, "/api/demo", cookie=alex, data={})[1]["id"]
+        template = "/checklist-templates/plantilla-de-viaje"
+        task = {"version": 0, "kind": "packing", "name": "Adaptador", "shared": False}
+        request(url, src + "/checklist/equipaje-adaptador", cookie=alex, data=task)
+        request(url, src + template, cookie=alex, data={"name": "Maleta", "items": ["equipaje-adaptador"]})
+        spec = {"title": "Segunda visita", "date": "2028-03-01", "sections": ["itinerary"]}
+        duplicate = src + "/duplicate/segunda-visita-2028"
+        dst = "/api/trips/" + request(url, duplicate, cookie=alex, data=spec)[1]["id"]
+        request(url, dst + template + "/apply", cookie=alex, data={})
+        state = request(url, dst, cookie=alex)[1]
+        ferry = next(b for b in state["planned"] if b["kind"] == "ferry")
+        booking = request(url, dst + "/planned/" + ferry["id"] + "/confirm", cookie=alex,
+                          data={**ferry, "travelers": [state["me"]], "locator": "NUEVO-FERRY"})[1]["id"]
+        remaining = request(url, dst, cookie=alex)[1]["planned"]
+        assert remaining
+
+    with running(previous, db) as url:
+        state = request(url, dst, cookie=alex)[1]
+        confirmed, = state["bookings"]
+        assert "planned" not in state and confirmed["id"] == booking
+        item, = state["checklist"]
+        request(url, dst + "/checklist/" + item["id"] + "/status", cookie=alex,
+                data={"done": True, "version": item["version"]})
+
+    backup = directory / "backup.sqlite3"
+    restored = directory / "restored.sqlite3"
+    copy_database(db, backup)
+    copy_database(backup, restored, restore=True)
+    for database in (db, restored):
+        with running(ROOT, database) as url:
+            assert dst.endswith(request(url, duplicate, cookie=alex, data=spec)[1]["id"])
+            assert request(url, dst + template, cookie=alex)[1]["applied"]
+            request(url, dst + template + "/apply", cookie=alex, data={})
+            state = request(url, dst, cookie=alex)[1]
+            confirmed, = state["bookings"]
+            item, = state["checklist"]
+            assert confirmed["id"] == booking and confirmed["private"]["locator"] == "NUEVO-FERRY"
+            assert state["planned"] == remaining and (item["name"], item["done"]) == ("Adaptador", True)
+    print("Retorno y restauración verificados con tramos pendientes, reserva confirmada y plantilla personal.")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--previous", type=Path, required=True)
+    with TemporaryDirectory() as tmp:
+        check(parser.parse_args().previous.resolve(), Path(tmp))

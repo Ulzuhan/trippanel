@@ -37,8 +37,38 @@ function checklistPanel(items) {
         : '<p class="empty">La lista está vacía en esta vista.</p>'
     }</section>`;
   }).join("");
-  return sections +
+  return sections + button("templates", "Mis plantillas") +
     (writable ? button("import-check", "Importar cambios sin conexión") : "");
+}
+
+async function templatesDialog() {
+  const id = trip.id;
+  const { templates } = await api(route("/checklist-templates"));
+  if (trip?.id !== id) return;
+  const rows = templates.map(t => `<li><strong>${esc(t.name)}</strong><small>${t.count} preparativos${t.applied ? " · Aplicada al viaje" : ""}</small>
+    ${button("view-template", "Ver plantilla", "", t.id)}</li>`).join("");
+  modal("Mis plantillas", (rows ? `<ul class="checklist-items">${rows}</ul>` : "<p>Aún no tienes plantillas guardadas.</p>") +
+    (trip.checklist.length ? button("save-template", "Guardar una plantilla") : ""));
+}
+
+function saveTemplateDialog() {
+  const options = trip.checklist.map(i => `<label class="check"><input type="checkbox" name="items" value="${esc(i.id)}">
+    ${esc(i.name)} · ${esc(listNames[i.kind])} · ${i.shared ? "Grupo" : "Solo tú"}</label>`).join("");
+  modal("Guardar una plantilla", form("save-template", `<input type="hidden" name="id" value="${crypto.randomUUID()}">` +
+    control("name", "Nombre de la plantilla", "text", "", true) +
+    `<fieldset class="full"><legend>Elige hasta 200 preparativos</legend>${options}</fieldset>`,
+    "Guardar plantilla"));
+}
+
+async function templateDialog(key) {
+  const id = trip.id;
+  const t = await api(route("/checklist-templates/" + key));
+  if (trip?.id !== id) return;
+  const rows = t.items.map(i => `<li>${esc(i.name)}<small>${esc([listNames[i.kind], i.shared ? "Grupo · sin asignar" : "Solo tú",
+    i.day && longDate(i.day)].filter(Boolean).join(" · "))}</small></li>`).join("");
+  const apply = me().role !== "viewer" && !t.applied ? form("apply-template", `<input type="hidden" name="id" value="${esc(key)}">`, "Añadir al viaje") : "";
+  modal(t.name, `<ul class="checklist-items">${rows}</ul>` + (t.applied ? "<p>Aplicada a este viaje.</p>" : "") +
+    apply + button("remove-template", "Eliminar plantilla", "text-btn", key));
 }
 
 function checklistDialog(kind, item) {

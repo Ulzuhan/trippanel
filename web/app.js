@@ -18,6 +18,7 @@ const sources = {
   csv: "Archivo CSV",
   image: "Captura",
   manual: "Formulario",
+  copy: "Plan del viaje duplicado",
   email: "Correo",
 };
 const roles = {
@@ -595,7 +596,7 @@ function updateBookingReview(formElement) {
   if (status.textContent !== message) status.textContent = message;
   status.hidden = !message;
 }
-function addBooking(draft = null, defaults = {}) {
+function addBooking(draft = null, defaults = {}, plannedId = "") {
   const fields = draft?.fields ?? defaults;
   const kind = fields.kind || (draft ? "" : "flight");
   const mail = draft?.channel === "mail";
@@ -624,14 +625,15 @@ function addBooking(draft = null, defaults = {}) {
         ? `<a href="${esc(original)}">Descargar original</a>`
         : ""
     }</section>`
+    : plannedId ? '<p>Comprueba los horarios y selecciona a quienes figuran en la nueva reserva.</p>'
     : '<div class="actions">' + button("paste", "Pegar texto o enlace") +
       button("upload", "Importar PDF o captura") + button("migration", "Importar ICS o CSV") +
       button("assistant", "Conectar por MCP") + "</div>";
   modal(
-    draft ? "Revisar importación" : "Añadir reserva",
+    plannedId ? "Confirmar reserva prevista" : draft ? "Revisar importación" : "Añadir reserva",
     evidence + form(
       "booking",
-      `${draft ? '<p class="full muted" role="status" data-missing-fields hidden></p>' : ""}<label>Tipo<select aria-label="Tipo de reserva" name="kind" required>${
+      `${plannedId ? `<input type="hidden" name="planned" value="${esc(plannedId)}">` : ""}${draft ? '<p class="full muted" role="status" data-missing-fields hidden></p>' : ""}<label>Tipo<select aria-label="Tipo de reserva" name="kind" required>${
         draft ? '<option value="">Elige el tipo de reserva</option>' : ""
       }${
         Object.entries(types).map(([k, v]) =>
@@ -646,7 +648,7 @@ function addBooking(draft = null, defaults = {}) {
           `<label class="check"><input type="checkbox" name="travelers" value="${
             esc(m.id)
           }" ${
-            (defaults.travelers || (pasted ? [] : [trip.me])).includes(m.id) ? "checked" : ""
+            (defaults.travelers || (pasted || plannedId ? [] : [trip.me])).includes(m.id) ? "checked" : ""
           }>${esc(m.name)}</label>`
         ).join("")
       }</fieldset>
@@ -666,7 +668,7 @@ function addBooking(draft = null, defaults = {}) {
           }`
           : '<label class="full">Adjuntar billete PDF (hasta 4 MiB)<input type="file" name="file" accept="application/pdf"></label>'
       }`,
-      draft ? "Confirmar y guardar reserva" : "Guardar reserva",
+      draft || plannedId ? "Confirmar y guardar reserva" : "Guardar reserva",
     ),
   );
   const formElement = dialog.querySelector("form");
@@ -1002,13 +1004,43 @@ async function runAction(action, id) {
       }
       newTrip();
       break;
+    case "duplicate-trip":
+      modal("Duplicar viaje", form("duplicate-trip",
+        `<input type="hidden" name="request" value="${crypto.randomUUID()}">` +
+        control("title", "Nombre del nuevo viaje", "text", trip.title.slice(0, 149) + " · copia", true) +
+        control("date", "Fecha de inicio", "date", trip.date, true) +
+        '<fieldset class="full"><legend>Qué quieres llevar al nuevo viaje</legend>' +
+        '<label class="check"><input type="checkbox" name="sections" value="itinerary" checked>Itinerario por confirmar</label>' +
+        '<label class="check"><input type="checkbox" name="sections" value="ideas" checked>Ideas visibles</label>' +
+        '<label class="check"><input type="checkbox" name="sections" value="checklist" checked>Tareas y equipaje visibles</label></fieldset>' +
+        '<p class="full">Las fechas se ajustan al nuevo inicio. Empezarás como único viajero. Los billetes, localizadores y costes pertenecen al viaje original.</p>',
+        "Crear copia"));
+      break;
+    case "confirm-planned":
+      addBooking(null, trip.planned.find(p => p.id === id), id);
+      break;
+    case "discard-planned":
+      modal("Quitar del plan", form("discard-planned", `<input type="hidden" name="id" value="${esc(id)}"><p>${esc(titleOf(trip.planned.find(p => p.id === id)))}</p>`, "Quitar tramo previsto"));
+      break;
+    case "templates":
+      return templatesDialog();
+    case "save-template":
+      return saveTemplateDialog();
+    case "view-template":
+      return templateDialog(id);
+    case "remove-template":
+      modal("Eliminar plantilla", form("remove-template", `<input type="hidden" name="id" value="${esc(id)}"><p>Las tareas que ya añadiste a un viaje seguirán allí.</p>`, "Eliminar plantilla"));
+      break;
     case "tab":
       tab = id;
       render();
       break;
     case "plan-mode":
       planMode = id;
-      if (id === "checklist") streetMode = false;
+      if (id === "checklist" || id === "planned") {
+        streetMode = false;
+        TripStreets.close();
+      }
       resetMap();
       render();
       break;
@@ -1402,6 +1434,31 @@ async function submitForm(formElement) {
     case "trip":
       await loadTrip((await api("/api/trips", data)).id);
       break;
+    case "duplicate-trip": {
+      const result = await api(route("/duplicate/" + data.request), {...data, sections: fields.getAll("sections")});
+      await loadTrip(result.id, "Viaje");
+      if (trip.planned.length) planMode = "planned";
+      else if (trip.ideas.length) planMode = "ideas";
+      else if (trip.checklist.length) planMode = "checklist";
+      render();
+      break;
+    }
+    case "discard-planned":
+      await api(route("/planned/" + data.id + "/discard"), {});
+      await refresh();
+      break;
+    case "save-template":
+      await api(route("/checklist-templates/" + data.id), { name: data.name, items: fields.getAll("items") });
+      return templatesDialog();
+    case "apply-template":
+      await api(route("/checklist-templates/" + data.id + "/apply"), {});
+      mine = false;
+      planDay = "";
+      await refresh();
+      break;
+    case "remove-template":
+      await api(route("/checklist-templates/" + data.id + "/remove"), {});
+      return templatesDialog();
     case "migration": {
       const file = data.file;
       if (!file?.size || file.size > 512 * 1024) throw new Error("Elige un archivo de hasta 512 KiB.");
@@ -1446,7 +1503,7 @@ async function submitForm(formElement) {
       delete data.file;
       await api(
         route(
-          data.mail
+          data.planned ? "/planned/" + data.planned + "/confirm" : data.mail
             ? "/mail/" + data.mail + "/confirm"
             : data.paste
             ? "/pastes/" + data.paste + "/confirm"
@@ -1457,6 +1514,10 @@ async function submitForm(formElement) {
         data,
       );
       tab = "Viaje";
+      if (data.planned) {
+        planMode = "bookings";
+        planDay = data.date;
+      }
       mine = false;
       await refresh();
       break;
