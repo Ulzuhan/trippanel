@@ -81,7 +81,7 @@ La matriz anterior describe el alcance de las fases. El estado del código al 2 
 | Planificación | Ideas y mapa por día y viajero, cartografía OSM alojada y fondo local offline. Tareas y equipaje con responsable y fecha. Costes personales o compartidos, reembolsos y totales por moneda. Huecos e intervalos de traslado por viajero. OSRM estima la conducción en Filipinas. | Optimización de rutas con varias paradas. |
 | Avisos y operación | Avisos internos y SMTP con suscripción verificada, cliente Account, ensayo de retorno, CI multiarch y generador de ficha CD v2. | Push, datos aéreos en directo, alta real de Account y correo, release atestada, instalación en el host y anuncio público. |
 
-La primera publicación del repositorio, las imágenes y la ficha pública tiene sus propios criterios de alta. [Despliegue en KaiCorp Labs](despliegue-kaicorp.md)
+El código y las pruebas de TripPanel se publican en GitHub. La publicación de las imágenes, la instalación en KaiCorp y el anuncio en la web siguen sus propios criterios de alta. [Repositorio público](https://github.com/Ulzuhan/trippanel) · [Despliegue en KaiCorp Labs](despliegue-kaicorp.md)
 
 TripPanel agrupa los costes por moneda en su propia base de datos. El reparto en TabUp queda pendiente de una herramienta MCP de alta de gastos. En la revisión `28cf4f4` de TabUp (0.8.1), la interfaz disponible era `POST /api/trips/{id}/expense`, que comprueba el permiso de escritura en el grupo. [Rutas de TabUp](https://github.com/Ulzuhan/tabup/blob/28cf4f4d68947598daeaf66557d3ea87ea514b5a/internal/httpapi/server.go#L105) · [Alta de gastos y permisos](https://github.com/Ulzuhan/tabup/blob/28cf4f4d68947598daeaf66557d3ea87ea514b5a/internal/httpapi/trips_money.go#L214)
 

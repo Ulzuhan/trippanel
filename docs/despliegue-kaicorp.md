@@ -114,7 +114,11 @@ Cuando existe una publicación anterior válida, `release/rollback-image` debe c
 
 Para comprobar un escaneo local con Podman, guarda la candidata con `podman save --format oci-archive`, extrae el archivo en un directorio y ejecuta `trivy image --input DIRECTORIO --scanners vuln --ignore-unfixed --severity HIGH,CRITICAL --exit-code 1`. Las sondas del host deben consultar `/healthz` explícitamente. Podman omite la instrucción HEALTHCHECK del Dockerfile cuando exporta en formato OCI.
 
-Los jobs de GitHub, la atestación de GHCR y la primera transición de CD v2 requieren un repositorio remoto y la publicación autorizada de la release. La comprobación de un contenedor local aporta evidencia independiente de esas operaciones.
+El repositorio público ejecuta la CI en cada push a `main` y en las pull requests. Las pruebas de la aplicación se ejecutan en runners AMD64 y ARM64 de GitHub. El workflow de publicación requiere un tag de versión autorizado. La primera admisión en CD v2 se realiza después de verificar la release y configurar el servicio en el host. [CI pública de TripPanel](https://github.com/Ulzuhan/trippanel/actions/workflows/ci.yml) · [Workflow de publicación](../.github/workflows/docker.yml)
+
+### Captura por texto y enlace
+
+En el ensayo local de la entrega `47239be`, la candidata recibió una confirmación de hotel y guardó una segunda aportación pendiente. Al volver a la imagen anterior con el mismo volumen, el titular recuperó la estancia. Al reactivar la candidata, se recuperaron el texto y el enlace privados, el borrador y el resultado de repetir la aportación. El lector ajeno a la estancia recibió HTTP 404 al solicitar la fuente. La prueba corrió en ARM64 y AMD64 emulado con el límite habitual de 384 MiB. La restauración independiente de SQLite también conservó la evidencia y los permisos. [Ensayo de imagen](../tests/image_smoke.py) · [Restauración](../tests/test_recovery.py)
 
 ### Ejecución local del 2 de diciembre de 2026
 
