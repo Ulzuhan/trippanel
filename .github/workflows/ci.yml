@@ -1,0 +1,147 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+    outputs:
+      digest:
+        description: Índice multiarch de los runtimes ensayados y escaneados
+        value: ${{ jobs.merge.outputs.digest }}
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Instalar extracción de PDF y OCR
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends poppler-utils tesseract-ocr tesseract-ocr-eng
+      - run: python3 -m unittest discover -s tests -v
+      - name: Comprobar los scripts de la interfaz y el mapa sin conexión
+        run: |
+          for script in web/*.js; do node --check "$script"; done
+          node --test tests/atlas.test.cjs
+      - name: Verificar con dos clientes MCP oficiales
+        run: |
+          python3 -m venv "$RUNNER_TEMP/trippanel-sdk"
+          "$RUNNER_TEMP/trippanel-sdk/bin/pip" install "mcp==1.29.0"
+          "$RUNNER_TEMP/trippanel-sdk/bin/python" tests/mcp_client_smoke.py
+  image:
+    name: OCI linux/${{ matrix.arch }}
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {arch: amd64, runner: ubuntu-24.04}
+          - {arch: arm64, runner: ubuntu-24.04-arm}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Identificar la versión de retorno declarada
+        id: baseline
+        run: |
+          previous=""
+          if test -f release/rollback-image; then
+            previous=$(cat release/rollback-image)
+            [[ "$previous" =~ ^ghcr\.io/ulzuhan/trippanel@sha256:[0-9a-f]{64}$ ]]
+          fi
+          echo "previous=$previous" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
+        id: build
+        with:
+          context: .
+          platforms: linux/${{ matrix.arch }}
+          outputs: type=oci,dest=${{ runner.temp }}/oci,tar=false
+          tags: trippanel:tested
+          provenance: mode=max
+          sbom: true
+          labels: |
+            org.opencontainers.image.revision=${{ github.sha }}
+            io.kaicorp.trippanel.rollback-image=${{ steps.baseline.outputs.previous }}
+      - name: Cargar y ensayar la imagen identificada por sus bytes
+        env:
+          ARCH: ${{ matrix.arch }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+          PREVIOUS: ${{ steps.baseline.outputs.previous }}
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends skopeo
+          layout="$RUNNER_TEMP/oci"
+          image_id=$(python3 scripts/verify_oci.py --layout "$layout" --digest "$DIGEST" --arch "$ARCH" --revision "$GITHUB_SHA" --previous "$PREVIOUS")
+          skopeo --override-os linux --override-arch "$ARCH" copy "oci:$layout" docker-daemon:trippanel:tested
+          test "$(docker image inspect --format '{{.Id}}' trippanel:tested)" = "$image_id"
+          options=()
+          if test -n "$PREVIOUS"; then
+            docker pull --platform "linux/$ARCH" "$PREVIOUS"
+            options+=(--previous "$PREVIOUS")
+          fi
+          python3 tests/image_smoke.py --arch "$ARCH" --candidate "$image_id" "${options[@]}"
+          docker save --output "$RUNNER_TEMP/runtime.tar" "$image_id"
+      - name: Escanear el runtime ensayado con Trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+        with:
+          input: ${{ runner.temp }}/runtime.tar
+          version: v0.76.2
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: '1'
+          scanners: vuln
+        env:
+          TRIVY_TIMEOUT: 20m
+      - name: Conservar el índice y sus capas para promoción
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          printf '%s\n' "$DIGEST" > "$RUNNER_TEMP/digest.txt"
+          tar -C "$RUNNER_TEMP" -cf "$RUNNER_TEMP/verified.tar" oci digest.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: trippanel-oci-${{ matrix.arch }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/verified.tar
+          if-no-files-found: error
+          retention-days: 5
+
+  merge:
+    needs: image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      digest: ${{ steps.index.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: trippanel-oci-*-${{ github.run_id }}
+          path: ${{ runner.temp }}/inputs
+      - id: index
+        run: |
+          for arch in amd64 arm64; do
+            dst="$RUNNER_TEMP/inputs/$arch"
+            mkdir "$dst"
+            tar -xf "$RUNNER_TEMP/inputs/trippanel-oci-$arch-$GITHUB_RUN_ID/verified.tar" -C "$dst"
+          done
+          previous=""
+          if test -f release/rollback-image; then previous=$(cat release/rollback-image); fi
+          digest=$(python3 scripts/merge_oci.py --arm64 "$RUNNER_TEMP/inputs/arm64" --amd64 "$RUNNER_TEMP/inputs/amd64" --output "$RUNNER_TEMP/multi" --revision "$GITHUB_SHA" --previous "$previous")
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          tar -C "$RUNNER_TEMP" -cf "$RUNNER_TEMP/multi.tar" multi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: trippanel-release-${{ github.run_id }}
+          path: ${{ runner.temp }}/multi.tar
+          if-no-files-found: error
+          retention-days: 5

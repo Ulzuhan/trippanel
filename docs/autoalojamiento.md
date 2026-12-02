@@ -1,0 +1,37 @@
+# Autoalojar TripPanel
+
+Sigue el [arranque con Podman o Docker](../README.md#ejecutar-con-podman-o-docker) para probar la aplicación en tu equipo. El modo local da acceso a los datos a quien pueda abrir el servicio. Mantén el puerto en la interfaz de bucle local hasta que hayas configurado el acceso autenticado y HTTPS.
+
+## Datos y recuperación
+
+El contenedor escribe la base SQLite y los documentos en `/data`. Monta un volumen persistente con permisos de escritura para el usuario de la imagen. Comprueba `/healthz` y vuelve a abrir un viaje de prueba tras reiniciar. Si tu versión admite `TRIPPANEL_REQUIRE_EXISTING_DB`, actívalo con el valor `1` después de inicializar el volumen para evitar que se cree otra base al perder el montaje.
+
+Antes de actualizar, guarda la referencia de la imagen instalada y una copia recuperable de los datos. Ensaya la recuperación en un volumen separado. Para sustituir el volumen, detén la aplicación y los procesos que entreguen correo. Comprueba los permisos y abre un documento de prueba antes de reanudar las escrituras. Consulta en el [README](../README.md) los comandos de copia y las opciones disponibles en tu versión.
+
+## Identidad
+
+Para usar el modo Account, registra un cliente confidencial con el retorno HTTPS exacto de tu instancia. Configura estas variables en un archivo de entorno privado, fuera del repositorio.
+
+| Variable | Uso |
+| --- | --- |
+| `TRIPPANEL_AUTH_MODE` | `account` |
+| `TRIPPANEL_OIDC_ISSUER` | URL HTTPS del emisor configurado |
+| `TRIPPANEL_OIDC_CLIENT_ID` | Identificador del cliente |
+| `TRIPPANEL_OIDC_CLIENT_SECRET` | Secreto entregado por el emisor |
+| `TRIPPANEL_OIDC_REDIRECT_URI` | Por ejemplo, `https://viajes.example.org/api/auth/callback` |
+| `TRIPPANEL_OIDC_REQUIRED_GROUP` | Grupo al que se concede acceso |
+| `TRIPPANEL_ACCOUNT_URL` | Enlace opcional al portal de cuenta |
+
+Comprueba con dos cuentas de prueba que el grupo se exige y que una invitación concede acceso únicamente al viaje elegido. Para configurar clientes de asistentes, consulta la guía de OAuth incluida en las versiones que lo admiten.
+
+## Correo y avisos
+
+Copia solo las plantillas de `deploy/` que necesites y sustituye los valores de ejemplo fuera del repositorio. El correo saliente usa un servidor SMTP con TLS. Comprueba la entrega a una dirección propia antes de habilitar recordatorios. Para IMAPS usa una clave de 32 bytes aleatorios codificada en base64. Conserva la clave separada de los datos y pruébala al restaurar.
+
+Las versiones con Web Push requieren una clave privada P-256 en `TRIPPANEL_PUSH_PRIVATE_KEY` y un contacto `mailto:` en `TRIPPANEL_PUSH_CONTACT`. Verifica la suscripción y la baja con el navegador que vaya a recibir los avisos.
+
+## Mapa y rutas
+
+El fondo local funciona sin proveedor de calles. Antes de habilitar `TRIPPANEL_STREET_TILES`, revisa las condiciones del proveedor elegido. Al pedir el mapa el navegador le comunica la dirección IP y la zona consultada.
+
+Para calcular tiempos de conducción, configura juntos `TRIPPANEL_OSRM_URL` y `TRIPPANEL_OSRM_DATASET` con el origen privado del motor OSRM y la edición de sus datos. Comprueba una ruta dentro de la cobertura. Deja ambas variables vacías para trabajar con estimaciones manuales.

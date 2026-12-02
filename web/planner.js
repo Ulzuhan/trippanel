@@ -1,0 +1,254 @@
+"use strict";
+
+let planDay = "",
+  planMode = "bookings",
+  mapOpen = false,
+  landLoad,
+  focusStop = "",
+  mapZoom = 1;
+let visibleStops = [];
+const narrowMap = window.matchMedia("(max-width: 740px)");
+function resetMap() {
+  focusStop = "";
+  mapZoom = 1;
+}
+function resetPlanner() {
+  planDay = "";
+  planMode = "bookings";
+  mapOpen = false;
+  resetMap();
+}
+function directions(place, label = "Cómo llegar") {
+  const destination = place.lat != null && place.lon != null
+    ? place.lat + "," + place.lon
+    : place.name;
+  if (!destination) return "";
+  const url = new URL("https://www.google.com/maps/dir/");
+  url.search = new URLSearchParams({ api: "1", destination });
+  return `<a class="button" target="_blank" rel="noopener noreferrer" title="Abrir indicaciones en Google Maps" href="${
+    esc(url.href)
+  }">${esc(label)}</a>`;
+}
+function planFilter() {
+  const bookings = mine
+    ? trip.bookings.filter((b) => b.travelers.includes(trip.me))
+    : trip.bookings;
+  const ideas = mine
+    ? trip.ideas.filter((i) => i.owner === trip.me)
+    : trip.ideas;
+  const dates = planMode === "ideas"
+    ? ideas.map((i) => i.day)
+    : bookings.flatMap((b) => [b.date, b.arriveDate].filter(Boolean));
+  const days = Array.from(new Set([trip.date, ...dates])).sort();
+  if (planDay && !days.includes(planDay)) planDay = "";
+  const items = ideas.filter((i) => !planDay || i.day === planDay);
+  const stops = planMode === "bookings"
+    ? TripAtlas.bookingStops(bookings, trip.places)
+    : items.map((i) => ({
+      key: i.id,
+      name: i.name,
+      day: i.day,
+      hour: "",
+      type: "Idea",
+      lat: i.lat,
+      lon: i.lon,
+    }));
+  visibleStops = TripAtlas.markers(
+    stops.filter((s) => !planDay || s.day === planDay),
+  );
+  return { bookings, ideas: items, days };
+}
+function coordinatesFields(p) {
+  return control(
+    "lat",
+    "Latitud",
+    "number",
+    p?.lat ?? "",
+    false,
+    'min="-90" max="90" step="any"',
+  ) +
+    control(
+      "lon",
+      "Longitud",
+      "number",
+      p?.lon ?? "",
+      false,
+      'min="-180" max="180" step="any"',
+    );
+}
+function parseCoordinates(data) {
+  if (Boolean(data.lat) !== Boolean(data.lon)) {
+    throw new Error("Completa ambas coordenadas o deja las dos vacías.");
+  }
+  return {
+    lat: data.lat === "" ? null : Number(data.lat),
+    lon: data.lon === "" ? null : Number(data.lon),
+  };
+}
+function placeDialog(key) {
+  const [id, slot] = key.split("/");
+  const b = trip.bookings.find((x) => x.id === id);
+  const p = trip.places[id]?.[slot];
+  modal(
+    "Ubicar " + b[slot],
+    form(
+      "place",
+      `<input type="hidden" name="key" value="${
+        esc(key)
+      }"><input type="hidden" name="version" value="${
+        p?.version ?? 0
+      }"><p class="full">Las coordenadas son visibles para quienes tienen acceso a esta reserva. Deja ambos campos vacíos para quitar el punto.</p>` +
+        coordinatesFields(p),
+      "Guardar ubicación",
+    ),
+  );
+}
+function ideaDialog(id) {
+  const i = trip.ideas.find((i) => i.id === id);
+  const key = i?.id || crypto.randomUUID();
+  modal(
+    i ? "Editar idea" : "Nueva idea",
+    form(
+      "idea",
+      `<input type="hidden" name="id" value="${
+        esc(key)
+      }"><input type="hidden" name="version" value="${i?.version ?? 0}">` +
+        control("name", "Lugar o plan", "text", i?.name || "", true) +
+        control(
+          "day",
+          "Día de la idea",
+          "date",
+          i?.day || planDay || trip.date,
+          true,
+        ) +
+        `<label class="full">Nota<textarea name="note" maxlength="1000">${
+          esc(i?.note)
+        }</textarea></label>` + coordinatesFields(i) +
+        `<label class="check full"><input type="checkbox" name="shared" ${
+          i?.shared ? "checked" : ""
+        }>Compartir con todo el grupo</label>`,
+      "Guardar idea",
+    ) + (i ? button("remove-idea", "Eliminar idea", "text-btn", id) : ""),
+  );
+}
+function ideaList(ideas) {
+  const rows = ideas.map((i) =>
+    `<article class="change"><small>${esc(longDate(i.day))} · ${
+      i.shared ? "Compartida por " + esc(nameOf(i.owner)) : "Privada"
+    }</small><h3>${esc(i.name)}</h3>${
+      i.note ? `<p>${esc(i.note)}</p>` : ""
+    }<div class="actions">${
+      directions({ name: i.name, lat: i.lat, lon: i.lon })
+    }${
+      i.owner === trip.me ? button("edit-idea", "Editar idea", "", i.id) : ""
+    }</div></article>`
+  ).join("");
+  return (me().role !== "viewer" ? button("edit-idea", "Nueva idea") : "") +
+    (rows || '<p class="empty">Aún no hay ideas en esta vista.</p>');
+}
+function mapPanel() {
+  if (narrowMap.matches && !mapOpen) return "";
+  const points = visibleStops.some((s) => s.number !== null);
+  const list = visibleStops.map((s) =>
+    `<li><div><strong>${s.number !== null ? s.number + ". " : ""}${
+      esc(s.name)
+    }</strong><small>${
+      esc(
+        [s.type, s.hour, s.number === null ? "Sin coordenadas" : ""].filter(
+          Boolean,
+        ).join(" · "),
+      )
+    }</small></div><div class="map-links">${
+      s.number !== null
+        ? button("focus-stop", "Centrar", "text-btn", s.key)
+        : ""
+    }${
+      s.editable && me().role !== "viewer"
+        ? button(
+          "edit-place",
+          s.number === null ? "Ubicar" : "Editar punto",
+          "text-btn",
+          s.key,
+        )
+        : ""
+    }</div></li>`
+  ).join("");
+  return `<section class="panel map-panel"><h2>Mapa del viaje</h2>${
+    points
+      ? '<canvas class="trip-map" id="trip-map" role="img" aria-label="Paradas numeradas en el mapa. Consulta la lista inferior."></canvas><small id="map-status">Cartografía de Natural Earth · líneas entre paradas</small><div class="actions map-tools">' +
+        button("zoom-map", "Acercar", "", "in") +
+        button("zoom-map", "Alejar", "", "out") +
+        button("fit-map", "Ver todos los puntos") + "</div>"
+      : '<p class="empty">Las paradas con coordenadas aparecerán en el mapa.</p>'
+  }<ol class="map-stops">${list}</ol></section>`;
+}
+async function drawMap() {
+  const canvas = document.querySelector("#trip-map");
+  if (!canvas) return;
+  const stops = visibleStops;
+  if (!landLoad) {
+    landLoad = fetch("/land.json").then((r) => {
+      if (!r.ok) throw new Error();
+      return r.json();
+    }).then(TripAtlas.prepare);
+  }
+  let land;
+  try {
+    land = await landLoad;
+  } catch {
+    landLoad = null;
+    land = [];
+    if (canvas.isConnected) {
+      document.querySelector("#map-status").textContent =
+        "Fondo cartográfico no disponible. Las paradas conservan su posición.";
+    }
+  }
+  if (canvas.isConnected) {
+    TripAtlas.draw(canvas, stops, land, {
+      focus: stops.find((s) => s.key === focusStop),
+      zoom: mapZoom,
+    });
+  }
+}
+function journey() {
+  const { bookings, ideas, days } = planFilter();
+  const dateOptions = days.map((day) =>
+    `<option value="${esc(day)}" ${day === planDay ? "selected" : ""}>${
+      esc(longDate(day))
+    }</option>`
+  ).join("");
+  return `<div class="layout"><section class="panel"><div class="section-head"><h2>${
+    planMode === "ideas" ? "Ideas del viaje" : "Agenda de reservas"
+  }</h2><div class="toggle">${
+    button("filter", "Para mí", mine ? "active" : "", "mine")
+  }${
+    button("filter", "Todo el grupo", mine ? "" : "active", "all")
+  }</div></div><div class="planner-controls"><div class="toggle">${
+    button(
+      "plan-mode",
+      "Confirmado",
+      planMode === "bookings" ? "active" : "",
+      "bookings",
+    )
+  }${
+    button("plan-mode", "Ideas", planMode === "ideas" ? "active" : "", "ideas")
+  }</div><label>Día del viaje<select id="plan-day"><option value="">Todos los días</option>${dateOptions}</select></label>${
+    narrowMap.matches
+      ? button("toggle-map", mapOpen ? "Ocultar mapa" : "Mostrar mapa")
+      : ""
+  }</div>${
+    planMode === "ideas" ? ideaList(ideas) : agenda(bookings, planDay)
+  }</section><aside class="stack">${mapPanel()}${peopleCard()}<section class="panel"><h2>Herramientas del viaje</h2><div class="tools-list">${
+    button("offline", "Guardar para consultar offline")
+  }${button("assistant", "Conectar un asistente")}${
+    trip.owner ? button("share", "Gestionar enlace de lectura") : ""
+  }</div></section></aside></div>`;
+}
+narrowMap.addEventListener("change", () => {
+  if (trip && tab === "Viaje") render();
+});
+let resizeTimer;
+window.addEventListener("resize", () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(drawMap, 100);
+});

@@ -1,0 +1,202 @@
+"use strict";
+
+// Coordinates belong to a specific end of a booking, even when two places have the same name.
+const TripAtlas = (() => {
+  function bookingStops(bookings, places) {
+    const stops = [];
+    for (const b of bookings) {
+      const slots = b.kind === "stay" ? ["location"] : ["from", "to"];
+      for (const slot of slots) {
+        const isEnd = slot === "to";
+        const point = places[b.id]?.[slot];
+        stops.push({
+          key: b.id + "/" + slot,
+          booking: b.id,
+          slot,
+          name: b[slot],
+          day: isEnd ? b.arriveDate || b.date : b.date,
+          hour: isEnd ? b.arrive || "" : b.depart || b.checkIn || "",
+          type: slot === "from" ? "Salida" : isEnd ? "Destino" : "Estancia",
+          lat: point?.lat ?? null,
+          lon: point?.lon ?? null,
+          version: point?.version ?? 0,
+          editable: Object.hasOwn(places, b.id),
+        });
+      }
+    }
+    return stops.sort((a, b) =>
+      a.day.localeCompare(b.day) ||
+      (a.hour || "99").localeCompare(b.hour || "99")
+    );
+  }
+
+  function markers(stops) {
+    const seen = new Map();
+    return stops.map((s) => {
+      if (s.lat === null || s.lon === null) return { ...s, number: null };
+      const key = s.lat + "," + s.lon;
+      if (!seen.has(key)) seen.set(key, seen.size + 1);
+      return { ...s, number: seen.get(key) };
+    });
+  }
+
+  function viewport(points, width, height, focus, zoom) {
+    // Fit the shortest longitude interval, including trips across the date line.
+    const xs = points.map((p) => (p.lon + 360) % 360).sort((a, b) => a - b);
+    let gap = -1, start = xs[0];
+    for (let i = 0; i < xs.length; i++) {
+      const next = xs[(i + 1) % xs.length] + (i === xs.length - 1 ? 360 : 0);
+      if (next - xs[i] > gap) {
+        gap = next - xs[i];
+        start = next % 360;
+      }
+    }
+    const ys = points.map((p) => p.lat);
+    const bottom = Math.min(...ys), top = Math.max(...ys);
+    const lat = focus?.lat ?? (bottom + top) / 2,
+      lon = focus?.lon ?? start + (360 - gap) / 2;
+    const aspect = Math.max(.08, Math.cos(lat * Math.PI / 180));
+    const scale = Math.min(
+      (width - 48) / Math.max(.15, (360 - gap) * aspect),
+      (height - 48) / Math.max(.15, top - bottom),
+    ) * zoom;
+    return { lat, lon, scale, aspect };
+  }
+
+  function draw(canvas, stops, land, { focus = null, zoom = 1 } = {}) {
+    const points = stops.filter((s) => s.number !== null);
+    if (!points.length) return;
+    const w = Math.max(
+        180,
+        Math.round(canvas.getBoundingClientRect().width || 400),
+      ),
+      h = 240;
+    const ratio = Math.min(globalThis.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(w * ratio);
+    canvas.height = Math.round(h * ratio);
+    const ctx = canvas.getContext("2d");
+    ctx.scale(ratio, ratio);
+    ctx.fillStyle = "#dcebea";
+    ctx.fillRect(0, 0, w, h);
+    const { lat, lon, scale, aspect } = viewport(points, w, h, focus, zoom);
+    const x = (v) => w / 2 + (v - lon) * scale * aspect;
+    const y = (v) => h / 2 - (v - lat) * scale;
+    const north = lat + h / (2 * scale), south = lat - h / (2 * scale);
+    const west = lon - w / (2 * scale * aspect),
+      east = lon + w / (2 * scale * aspect);
+    ctx.fillStyle = "#eeeeda";
+    ctx.strokeStyle = "#a1b6a4";
+    ctx.lineWidth = .65;
+    for (
+      let copy = Math.floor((west + 180) / 360);
+      copy <= Math.floor((east + 180) / 360);
+      copy++
+    ) {
+      const offset = copy * 360;
+      for (const polygon of land) {
+        if (
+          polygon.north < south || polygon.south > north ||
+          polygon.east + offset < west || polygon.west + offset > east
+        ) continue;
+        ctx.beginPath();
+        for (const ring of polygon.rings) {
+          for (let i = 0; i < ring.length; i += 2) {
+            const px = x(ring[i] / 1000 + offset), py = y(ring[i + 1] / 1000);
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+        }
+        ctx.fill("evenodd");
+        ctx.stroke();
+      }
+    }
+    const px = (point) =>
+      x(point.lon + 360 * Math.round((lon - point.lon) / 360));
+    const origins = new Map(
+      points.filter((s) => s.slot === "from").map((s) => [s.booking, s]),
+    );
+    ctx.strokeStyle = "#586e66";
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([4, 4]);
+    for (const stop of points) {
+      const origin = origins.get(stop.booking);
+      if (stop.slot !== "to" || !origin) continue;
+      const start = px(origin),
+        delta = ((stop.lon - origin.lon + 540) % 360 - 180) * scale * aspect;
+      for (const offset of [-360, 0, 360]) {
+        const shift = offset * scale * aspect;
+        ctx.beginPath();
+        ctx.moveTo(start + shift, y(origin.lat));
+        ctx.lineTo(start + shift + delta, y(stop.lat));
+        ctx.stroke();
+      }
+    }
+    ctx.setLineDash([]);
+    const drawn = new Set(), labels = [];
+    for (const point of points) {
+      if (drawn.has(point.number)) continue;
+      drawn.add(point.number);
+      const x = px(point), anchorY = y(point.lat);
+      if (x < 0 || x > w || anchorY < 0 || anchorY > h) continue;
+      const positions = [[x, anchorY]];
+      for (const radius of [25, 50, 75]) {
+        for (let i = 0; i < 8; i++) {
+          const angle = i * Math.PI / 4;
+          positions.push([
+            x + radius * Math.cos(angle),
+            anchorY + radius * Math.sin(angle),
+          ]);
+        }
+      }
+      const [cx, cy] = positions.find(([a, b]) =>
+        a >= 12 && a <= w - 12 && b >= 12 && b <= h - 12 &&
+        labels.every((other) =>
+          Math.hypot(a - other.cx, b - other.cy) >= 24
+        )
+      ) || positions[0];
+      labels.push({ cx, cy, number: point.number });
+      if (cx !== x || cy !== anchorY) {
+        ctx.strokeStyle = "#375d51";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(x, anchorY);
+        ctx.lineTo(cx, cy);
+        ctx.stroke();
+        ctx.fillStyle = "#375d51";
+        ctx.fillRect(x - 1.5, anchorY - 1.5, 3, 3);
+      }
+    }
+    for (const { cx, cy, number } of labels) {
+      ctx.fillStyle = "#194838";
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 11, 0, 2 * Math.PI);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "white";
+      ctx.font = "bold 11px system-ui";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(String(number), cx, cy);
+    }
+    canvas.dataset.status = "ready";
+  }
+  function prepare(raw) {
+    return raw.map((rings) => {
+      let west = 180, east = -180, north = -90, south = 90;
+      for (const ring of rings) {
+        for (let i = 0; i < ring.length; i += 2) {
+          const x = ring[i] / 1000, y = ring[i + 1] / 1000;
+          west = Math.min(west, x);
+          east = Math.max(east, x);
+          north = Math.max(north, y);
+          south = Math.min(south, y);
+        }
+      }
+      return { rings, west, east, north, south };
+    });
+  }
+  return { bookingStops, markers, draw, prepare };
+})();

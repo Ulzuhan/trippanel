@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="theme-color" content="#173f36">
+    <title>TripPanel · Agenda de viaje</title>
+    <link rel="stylesheet" href="/style.css">
+    <script src="/atlas.js" defer></script>
+    <script src="/planner.js" defer></script>
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <header class="top">
+      <div
+        class="bar"><a class="brand" href="/" aria-label="TripPanel, inicio"><span class="mark" aria-hidden="true">tp</span> TripPanel</a><div id="tools"></div></div>
+    </header>
+    <main id="app">
+      <p>Cargando el viaje…</p>
+    </main>
+    <dialog id="dialog">
+      <div id="dialog-body"></div>
+    </dialog>
+    <div id="feedback" role="status" aria-live="polite"></div>
+  </body>
+</html>

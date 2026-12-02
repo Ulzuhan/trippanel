@@ -1,0 +1,105 @@
+import hashlib
+import json
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import unittest
+from contextlib import closing
+from pathlib import Path
+
+import recovery
+import store
+
+
+class Recovery(unittest.TestCase):
+    def test_restore_committed_wal_state_permissions_evidence_and_calendar(self):
+        import server
+
+        with tempfile.TemporaryDirectory() as td:
+            folder = Path(td)
+            source = folder / "live.sqlite3"
+            snapshot = folder / "snapshot.sqlite3"
+            restored = folder / "restored.sqlite3"
+
+            def run(*args):
+                subprocess.run(
+                    [sys.executable, str(store.ROOT / "recovery.py"), *args],
+                    check=True,
+                    capture_output=True,
+                    timeout=10,
+                )
+
+            with closing(store.connect(source)) as db:
+                store.initialize(db)
+                db.execute("PRAGMA wal_autocheckpoint=0")
+                db.execute("INSERT INTO sessions VALUES('alex-session')")
+                trip = store.create_trip(db, "alex-session", {}, demo=True)
+                alex = store.get_member(db, trip, "alex-session")
+                db.execute("INSERT INTO sessions VALUES('noa-session')")
+                store.join(
+                    db,
+                    "noa-session",
+                    store.invitation(db, trip, alex, {"member": "noa"}),
+                )
+                for message in ("m01", "m02", "m03"):
+                    store.import_demo_message(db, trip, alex, message)
+                db.execute("BEGIN IMMEDIATE")
+                store.approve(db, trip, alex, "m03")
+                db.commit()
+                self.assertGreater(Path(str(source) + "-wal").stat().st_size, 0)
+                calendar = server.calendar(store.trip_view(db, trip))
+                pdf = store.document(db, trip, alex, "flight-a")["content"]
+                run("backup", "--db", source, "--output", snapshot)
+                store.import_demo_message(db, trip, alex, "m04")
+                self.assertTrue(
+                    any(
+                        c["id"] == "m04"
+                        for c in store.trip_view(db, trip, alex)["changes"]
+                    )
+                )
+            checksum = hashlib.sha256(snapshot.read_bytes()).digest()
+            run("restore", "--backup", snapshot, "--db", restored)
+            self.assertEqual(restored.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(hashlib.sha256(snapshot.read_bytes()).digest(), checksum)
+            with closing(store.connect(restored)) as db:
+                store.initialize(db)
+                alex = store.get_member(db, trip, "alex-session")
+                noa = store.get_member(db, trip, "noa-session")
+                recovered = store.trip_view(db, trip, alex)
+                self.assertEqual(
+                    [c["id"] for c in recovered["changes"]], ["m03", "m02", "m01"]
+                )
+                self.assertEqual(recovered["notices"], ["m03"])
+                self.assertEqual(recovered["bookings"][0]["depart"], "13:00")
+                self.assertEqual(server.calendar(store.trip_view(db, trip)), calendar)
+                self.assertEqual(
+                    store.document(db, trip, alex, "flight-a")["content"], pdf
+                )
+                self.assertNotIn("FICT-A7", json.dumps(store.trip_view(db, trip, noa)))
+                with self.assertRaises(store.Problem):
+                    store.document(db, trip, noa, "flight-a")
+                store.import_demo_message(db, trip, alex, "m04")
+                self.assertEqual(
+                    store.trip_view(db, trip, alex)["changes"][0]["id"], "m04"
+                )
+
+    def test_failed_copy_leaves_source_and_existing_destinations_intact(self):
+        with tempfile.TemporaryDirectory() as td:
+            folder = Path(td)
+            source = folder / "source.sqlite3"
+            dest = folder / "target.sqlite3"
+            source.write_bytes(b"not a database")
+            with self.assertRaises(sqlite3.DatabaseError):
+                recovery.copy_database(source, dest)
+            self.assertFalse(dest.exists())
+            self.assertEqual(source.read_bytes(), b"not a database")
+            dest.write_bytes(b"keep")
+            with self.assertRaises(FileExistsError):
+                recovery.copy_database(source, dest)
+            self.assertEqual(dest.read_bytes(), b"keep")
+            target = folder / "another.sqlite3"
+            Path(str(target) + "-wal").write_bytes(b"wal")
+            with self.assertRaises(FileExistsError):
+                recovery.copy_database(source, target)
+            self.assertFalse(target.exists())

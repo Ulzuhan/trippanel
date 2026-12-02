@@ -1,0 +1,759 @@
+import base64
+import http.client
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
+from email.message import EmailMessage
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+from unittest.mock import patch
+
+import server
+import store
+
+
+class Browser:
+    def __init__(self, port):
+        self.port = port
+        self.cookie = ""
+        self.post("/api/session")
+
+    def request(self, method, path, payload=None, status=200, extra_headers=None):
+        headers = {"Cookie": self.cookie, **(extra_headers or {})}
+        if payload is not None:
+            headers["Content-Type"] = "application/json"
+        with closing(
+            http.client.HTTPConnection("127.0.0.1", self.port, timeout=8)
+        ) as conn:
+            conn.request(
+                method,
+                path,
+                json.dumps(payload) if payload is not None else None,
+                headers,
+            )
+            response = conn.getresponse()
+            if response.getheader("Set-Cookie"):
+                self.cookie = response.getheader("Set-Cookie").split(";")[0]
+            body = response.read()
+            assert response.status == status, (status, response.status, body[:300])
+            return (
+                json.loads(body)
+                if body and response.getheader("Content-Type") == "application/json"
+                else body
+            )
+
+    def post(self, path, data=None, status=200):
+        return self.request("POST", path, data or {}, status)
+
+    def get(self, path, status=200):
+        return self.request("GET", path, status=status)
+
+
+class TripPanel(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.temp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.temp.cleanup)
+        cls.db_path = Path(cls.temp.name) / "trip.sqlite3"
+        with closing(store.connect(cls.db_path)) as db:
+            store.initialize(db)
+        cls.http = ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
+        cls.http.db_path = cls.db_path
+        cls.addClassCleanup(cls.http.server_close)
+        threading.Thread(target=cls.http.serve_forever, daemon=True).start()
+        cls.addClassCleanup(cls.http.shutdown)
+
+    def browser(self):
+        return Browser(self.http.server_port)
+
+    def setUp(self):
+        self.alex = self.browser()
+        self.trip_id = self.alex.post("/api/demo")["id"]
+        self.path = "/api/trips/" + self.trip_id
+
+    def invite(self, member):
+        token = self.alex.post(self.path + "/invite", {"member": member})["token"]
+        person = self.browser()
+        self.assertEqual(person.post("/api/join", {"token": token})["id"], self.trip_id)
+        self.browser().post("/api/join", {"token": token}, 404)
+        return person
+
+    def test_replay_concurrent_approval_and_retry(self):
+        sam = self.invite("sam")
+        for msg in ["m01", "m02", "m03"]:
+            self.alex.post(self.path + "/replay/" + msg)
+        pending = self.alex.get(self.path)
+        self.assertEqual(
+            [c["kind"] for c in pending["changes"]], ["proposal", "offer", "duplicate"]
+        )
+        self.assertEqual(pending["bookings"][0]["depart"], "15:40")
+        self.assertEqual(sam.get(self.path)["changes"][0]["base"], 0)
+        barrier = threading.Barrier(2)
+
+        def approve(person):
+            barrier.wait(timeout=2)
+            return person.post(self.path + "/changes/m03/approve")
+
+        with ThreadPoolExecutor(2) as pool:
+            self.assertEqual(list(pool.map(approve, [self.alex, sam])), [{}, {}])
+        self.alex.post(self.path + "/replay/m03")
+        self.alex.post(self.path + "/changes/m03/approve")
+        self.alex.post(self.path + "/replay/m04")
+        view = sam.get(self.path)
+        flights = {b["id"]: b for b in view["bookings"] if b["kind"] == "flight"}
+        self.assertEqual(len(view["bookings"]), 5)
+        self.assertEqual(
+            (
+                flights["flight-a"]["depart"],
+                flights["flight-a"]["bagDropCloses"],
+                flights["flight-a"]["revision"],
+            ),
+            ("13:00", "12:15", 1),
+        )
+        self.assertEqual(
+            (flights["flight-b"]["depart"], flights["flight-b"]["revision"]),
+            ("15:40", 0),
+        )
+        self.assertEqual(view["changes"][0]["kind"], "conflict")
+        self.assertEqual(
+            [c["id"] for c in view["changes"] if c["status"] == "applied"], ["m03"]
+        )
+        self.assertEqual(view["notices"], ["m03"])
+        with closing(store.connect(self.db_path)) as db:
+            targets = db.execute(
+                "SELECT member FROM notices WHERE trip=? ORDER BY member",
+                (self.trip_id,),
+            ).fetchall()
+            self.assertEqual([r[0] for r in targets], ["alex", "rai", "sam"])
+
+    def test_shared_page_calendar_and_documents(self):
+        noa = self.invite("noa")
+        token = self.alex.post(self.path + "/share")["share"]
+        shared = "/s/" + token
+        guest = self.browser()
+        before = guest.get(shared + "/calendar.ics")
+        for msg in ["m01", "m02", "m03"]:
+            self.alex.post(self.path + "/replay/" + msg)
+        self.alex.post(self.path + "/changes/m03/approve")
+        after = guest.get(shared + "/calendar.ics")
+        uid = lambda body: [
+            line for line in body.splitlines() if line.startswith(b"UID:")
+        ]
+        self.assertEqual(uid(before), uid(after))
+        self.assertIn(b"DTSTART:20270206T050000Z", after)
+        self.assertIn(b"DTSTART:20270206T074000Z", after)
+        pdf = (store.FIXTURES / "billete-vuelo.pdf").read_bytes()
+        self.assertEqual(self.alex.get(self.path + "/documents/flight-a"), pdf)
+        noa.get(self.path + "/documents/flight-a", 404)
+        noa.get(self.path + "/offline?doc=flight-a", 404)
+        guest.get(self.path + "/documents/flight-a", 404)
+        for body in [after, guest.get(shared), json.dumps(noa.get(self.path)).encode()]:
+            for secret in [
+                b"FICT-A7",
+                b"FICT-B9",
+                b"NOTA-LILA-42",
+                b"DOC-VUELO-73",
+                b"billete-vuelo.pdf",
+            ]:
+                self.assertNotIn(secret, body)
+        self.assertIn(
+            base64.b64encode(pdf), self.alex.get(self.path + "/offline?doc=flight-a")
+        )
+        self.assertNotIn(base64.b64encode(pdf), self.alex.get(self.path + "/offline"))
+        noa.post(self.path + "/share", status=403)
+        self.alex.post(self.path + "/share", {"revoke": True})
+        guest.get(shared, 404)
+        guest.get(shared + "/calendar.ics", 404)
+
+    def test_custom_trip_booking_attachment_and_stale_proposal(self):
+        own = self.alex.post(
+            "/api/trips",
+            {
+                "title": "Escapada",
+                "date": "2027-05-13",
+                "timezone": "Europe/Madrid",
+                "name": "Ana",
+            },
+        )["id"]
+        path = "/api/trips/" + own
+        view = self.alex.get(path)
+        self.assertEqual(view["bookings"], [])
+        pdf = (store.FIXTURES / "billete-ferry.pdf").read_bytes()
+        booking = self.alex.post(
+            path + "/bookings",
+            {
+                "kind": "stay",
+                "date": "2027-05-13",
+                "location": "Hotel",
+                "checkIn": "14:00",
+                "travelers": [view["me"]],
+                "pdf": base64.b64encode(pdf).decode(),
+            },
+        )["id"]
+        self.assertEqual(self.alex.get(path + "/documents/" + booking), pdf)
+        for hour in ["15:00", "16:00"]:
+            self.alex.post(
+                path + "/proposals",
+                {"booking": booking, "time": hour, "reason": "Recepción"},
+            )
+        newer, older = self.alex.get(path)["changes"]
+        self.alex.post(path + "/changes/" + newer["id"] + "/approve")
+        self.alex.post(path + "/changes/" + older["id"] + "/approve", status=409)
+        self.assertEqual(self.alex.get(path)["bookings"][0]["checkIn"], "16:00")
+        self.alex.post(path + "/replay/m01", status=400)
+        self.browser().get(path, 404)
+
+    def test_reader_cannot_mutate_or_recover_private_sources(self):
+        noa = self.invite("noa")
+        for msg in ["m01", "m02", "m03"]:
+            self.alex.post(self.path + "/replay/" + msg)
+        noa.post(self.path + "/changes/m03/approve", status=403)
+        noa.post(self.path + "/bookings", status=403)
+        noa.post(self.path + "/invite", status=403)
+        self.assertEqual(noa.get(self.path)["changes"], [])
+        luz = self.invite("luz")
+        self.assertEqual(
+            next(b for b in luz.get(self.path)["bookings"] if b["id"] == "flight-b")[
+                "private"
+            ]["locator"],
+            "FICT-B9",
+        )
+        luz.get(self.path + "/documents/flight-a", 404)
+        self.assertEqual(self.alex.get("/healthz"), {"status": "ok"})
+
+    def test_duplicate_locator_requires_identification(self):
+        self.alex.post(
+            self.path + "/bookings",
+            {
+                "kind": "stay",
+                "date": "2027-02-06",
+                "location": "Coron",
+                "checkIn": "16:00",
+                "travelers": ["alex"],
+                "locator": "FICT-A7",
+            },
+        )
+        for msg in ["m01", "m02", "m03"]:
+            self.alex.post(self.path + "/replay/" + msg)
+        item = self.alex.get(self.path)["changes"][0]
+        self.assertIsNone(item["booking"])
+        self.assertEqual(item["kind"], "conflict")
+        self.alex.post(self.path + "/changes/m03/approve", status=404)
+
+    def test_overnight_arrival_and_flight_deadline(self):
+        ferry = {
+            "kind": "ferry",
+            "from": "Bohol",
+            "to": "Cebú",
+            "date": "2027-02-05",
+            "depart": "22:00",
+            "arrive": "07:00",
+            "travelers": ["alex"],
+        }
+        self.alex.post(self.path + "/bookings", ferry, status=400)
+        ferry["arriveDate"] = "2027-02-06"
+        self.alex.post(self.path + "/bookings", ferry)
+        self.assertIn(b"2027-02-06", self.alex.get(self.path + "/offline"))
+        proposed = {"booking": "flight-a", "time": "12:00", "reason": "Nuevo horario"}
+        self.alex.post(self.path + "/proposals", proposed, status=400)
+        proposed["bagDropCloses"] = "11:15"
+        self.alex.post(self.path + "/proposals", proposed)
+        change = self.alex.get(self.path)["changes"][0]
+        self.assertEqual(change["patch"], {"depart": "12:00", "bagDropCloses": "11:15"})
+
+    def test_pdf_import_review_ownership_and_confirmation_retry(self):
+        source = (store.FIXTURES / "billete-ferry.pdf").read_bytes()
+        request = {"file": base64.b64encode(source).decode()}
+        noa = self.invite("noa")
+        sam = self.invite("sam")
+        path = self.path + "/imports"
+        noa.post(path, request, 403)
+        draft = sam.post(path, request)
+        draft_path = path + "/" + draft["id"]
+        expected = next(b for b in store.REPLAY["bookings"] if b["id"] == "ferry-a")
+        for field in ("kind", "provider", "from", "to", "depart", "arrive"):
+            self.assertEqual(draft["fields"][field], expected[field])
+        self.assertEqual(draft["fields"]["date"], store.REPLAY["date"])
+        self.assertIn("DOC-FERRY-28", draft["text"])
+        self.assertEqual(sam.post(path, request)["id"], draft["id"])
+        self.assertEqual(len(sam.get(self.path)["bookings"]), 5)
+        self.assertEqual(sam.get(draft_path + "/document"), source)
+        self.alex.get(draft_path + "/document", 404)
+        noa.get(draft_path + "/document", 403)
+        self.alex.post(draft_path + "/confirm", {}, 404)
+        sam.post(draft_path + "/confirm", {**draft["fields"], "travelers": []}, 400)
+        corrected = {**draft["fields"], "arrive": "11:55", "travelers": ["sam"]}
+        with ThreadPoolExecutor(2) as pool:
+            results = list(
+                pool.map(
+                    lambda _: sam.post(draft_path + "/confirm", corrected), range(2)
+                )
+            )
+        self.assertEqual(results[0], results[1])
+        view = sam.get(self.path)
+        self.assertEqual(len(view["bookings"]), 6)
+        id = results[0]["id"]
+        self.assertEqual(sam.post(path, request)["booking"], id)
+        b = next(b for b in view["bookings"] if b["id"] == id)
+        self.assertEqual(
+            (b["source"], b["arrive"], b["contributor"]), ("pdf", "11:55", "sam")
+        )
+        self.assertEqual(sam.get(self.path + "/documents/" + id), source)
+        self.alex.get(self.path + "/documents/" + id, 404)
+
+    def test_screenshot_ocr_private_original_and_discard(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "capture"
+            subprocess.run(
+                [
+                    "pdftoppm",
+                    "-png",
+                    "-f",
+                    "1",
+                    "-l",
+                    "1",
+                    "-singlefile",
+                    "-scale-to",
+                    "1500",
+                    str(store.FIXTURES / "billete-ferry.pdf"),
+                    str(output),
+                ],
+                check=True,
+            )
+            png = output.with_suffix(".png").read_bytes()
+        path = self.path + "/imports"
+        payload = {"file": base64.b64encode(png).decode()}
+        draft = self.alex.post(path, payload)
+        self.assertEqual(draft["format"], "png")
+        self.assertIn("ferry", draft["text"].lower())
+        self.assertEqual(draft["fields"]["kind"], "ferry")
+        self.alex.post(path + "/" + draft["id"] + "/discard")
+        self.alex.get(path + "/" + draft["id"] + "/document", 404)
+        retry = self.alex.post(path, payload)
+        # An OCR draft may be incomplete on machines with different language packs.
+        confirmed = {
+            **retry["fields"],
+            "kind": "ferry",
+            "date": "2027-02-06",
+            "from": "Tagbilaran",
+            "to": "Cebú",
+            "depart": "09:50",
+            "arrive": "11:50",
+            "travelers": ["alex"],
+        }
+        bid = self.alex.post(path + "/" + retry["id"] + "/confirm", confirmed)["id"]
+        self.assertEqual(self.alex.get(self.path + "/documents/" + bid), png)
+        self.assertIn(
+            b"data:image/png;base64," + base64.b64encode(png),
+            self.alex.get(self.path + "/offline?doc=" + bid),
+        )
+        self.assertEqual(self.alex.get(self.path)["bookings"][-1]["source"], "image")
+
+    def test_import_rejects_unreadable_documents(self):
+        path = self.path + "/imports"
+        self.alex.post(path, {"file": "???"}, 400)
+        self.alex.post(path, {"file": base64.b64encode(b"hello").decode()}, 415)
+        self.alex.post(
+            path, {"file": base64.b64encode(b"%PDF-not a readable file").decode()}, 422
+        )
+        self.assertEqual(len(self.alex.get(self.path)["bookings"]), 5)
+
+    def test_assistants_read_contribute_review_and_revoke(self):
+        sam = self.invite("sam")
+        noa = self.invite("noa")
+        endpoint = self.path + "/credentials"
+        issue = lambda person, scopes: person.post(
+            endpoint, {"label": "Prueba", "scopes": scopes}
+        )
+        reader, contributor, reviewer = (
+            issue(noa, ["read"]),
+            issue(self.alex, ["read", "contribute"]),
+            issue(sam, ["read", "review"]),
+        )
+        noa.post(endpoint, {"label": "No permitido", "scopes": ["review"]}, 403)
+
+        def rpc(key, method, params=None, status=200):
+            return self.alex.request(
+                "POST",
+                "/mcp",
+                {"id": 1, "jsonrpc": "2.0", "method": method, "params": params or {}},
+                status,
+                {
+                    "Authorization": "Bearer " + key["token"],
+                    "Accept": "application/json, text/event-stream",
+                },
+            )
+
+        def call(key, name, args):
+            return rpc(key, "tools/call", {"name": name, "arguments": args})["result"]
+
+        self.assertEqual(
+            rpc(reader, "initialize", {"protocolVersion": "2025-11-25"})["result"][
+                "protocolVersion"
+            ],
+            "2025-11-25",
+        )
+        visible = {t["name"] for t in rpc(reader, "tools/list")["result"]["tools"]}
+        self.assertEqual(visible, {"get_itinerary", "get_changes"})
+        itinerary = call(contributor, "get_itinerary", {})["structuredContent"]
+        self.assertEqual(itinerary["me"], "alex")
+        for value in ["FICT-A7", "NOTA-LILA-42", "allowedMembers", reader["token"]]:
+            self.assertNotIn(value, json.dumps(itinerary))
+        booking = {
+            "requestId": "booking-02",
+            "kind": "stay",
+            "date": "2027-02-06",
+            "location": "Nueva estancia",
+            "checkIn": "15:00",
+            "travelers": ["alex", "sam"],
+        }
+        self.assertTrue(call(reader, "add_booking", booking)["isError"])
+        saved = call(contributor, "add_booking", booking)["structuredContent"]
+        self.assertEqual(
+            saved, call(contributor, "add_booking", booking)["structuredContent"]
+        )
+        self.assertTrue(
+            call(contributor, "add_booking", {**booking, "location": "Otra"})["isError"]
+        )
+        proposal = {
+            "requestId": "time-02",
+            "booking": saved["id"],
+            "time": "16:30",
+            "reason": "Confirmación del hotel",
+        }
+        change = call(contributor, "propose_time", proposal)["structuredContent"]["id"]
+        self.assertEqual(
+            call(contributor, "propose_time", proposal)["structuredContent"]["id"],
+            change,
+        )
+        self.assertTrue(
+            call(contributor, "approve_change", {"change": change})["isError"]
+        )
+        self.assertEqual(
+            call(reviewer, "get_changes", {})["structuredContent"]["changes"][0]["id"],
+            change,
+        )
+        for _ in range(2):
+            self.assertEqual(
+                call(reviewer, "approve_change", {"change": change})[
+                    "structuredContent"
+                ]["status"],
+                "applied",
+            )
+        latest = next(
+            b for b in self.alex.get(self.path)["bookings"] if b["id"] == saved["id"]
+        )
+        self.assertEqual(
+            (latest["source"], latest["revision"], latest["checkIn"]),
+            ("assistant", 1, "16:30"),
+        )
+        self.assertEqual(sam.get(self.path)["notices"], [change])
+        self.assertEqual(
+            call(reader, "get_changes", {})["structuredContent"]["changes"], []
+        )
+        self.assertNotIn(reviewer["token"], json.dumps(sam.get(endpoint)))
+        self.alex.post(endpoint + "/" + reviewer["id"] + "/revoke")
+        self.assertIn("result", rpc(reviewer, "ping"))
+        sam.post(endpoint + "/" + reviewer["id"] + "/revoke")
+        rpc(reviewer, "ping", status=401)
+
+    def email(self, subject, body, filename=None, *, identifier=None):
+        message = EmailMessage()
+        message["From"] = "reservas@aerolinea.example"
+        message["To"] = "viajero@example.org"
+        message["Subject"] = subject
+        if identifier:
+            message["Message-ID"] = identifier
+        message.set_content(body)
+        if filename:
+            message.add_attachment(
+                (store.FIXTURES / filename).read_bytes(),
+                maintype="application",
+                subtype="pdf",
+                filename=filename,
+            )
+        return message
+
+    def upload_mail(self, message, person=None, path=None):
+        return (person or self.alex).post(
+            (path or self.path) + "/mail/import",
+            {"file": base64.b64encode(message.as_bytes()).decode()},
+        )
+
+    def test_mail_replay_permissions_and_two_recipients(self):
+        sam = self.invite("sam")
+        noa = self.invite("noa")
+        inbox = self.path + "/mail"
+        original = self.alex.get(self.path)
+        shared = "/s/" + self.alex.post(self.path + "/share")["share"]
+        for i, m in enumerate(store.REPLAY["messages"]):
+            message = self.email(
+                m["subject"],
+                m["body"] + "\nMARCADOR-CORREO-PRIVADO",
+                next(iter(m.get("attachments", [])), None),
+            )
+            r = self.upload_mail(message)
+            self.assertEqual(
+                r["state"], ["duplicate", "offer", "proposal", "conflict"][i]
+            )
+            message["Received"] = "by relay.example"
+            self.assertEqual(r["id"], self.upload_mail(message)["id"])
+            other = self.upload_mail(message, sam)
+            self.assertNotEqual(r["id"], other["id"])
+            self.assertEqual(r["change_id"], other["change_id"])
+            sam.get(inbox + "/" + r["id"], 404)
+            if i == 0:
+                self.assertEqual(
+                    self.alex.get(inbox + "/" + r["id"] + "/files/0"),
+                    (store.FIXTURES / "billete-vuelo.pdf").read_bytes(),
+                )
+                sam.get(inbox + "/" + r["id"] + "/files/0", 404)
+            if i in (0, 1):
+                self.assertEqual(
+                    self.alex.get(self.path)["bookings"], original["bookings"]
+                )
+                self.assertEqual(self.alex.get(self.path)["notices"], [])
+            if i == 2:
+                with ThreadPoolExecutor(2) as pool:
+                    self.assertEqual(
+                        list(
+                            pool.map(
+                                lambda person, path=self.path + "/changes/" + r["change_id"] + "/approve": (
+                                    person.post(path)
+                                ),
+                                [self.alex, sam],
+                            )
+                        ),
+                        [{}, {}],
+                    )
+                self.assertEqual(
+                    self.alex.get(inbox + "/" + r["id"])["state"], "applied"
+                )
+        final = self.alex.get(self.path)
+        self.assertEqual(len(final["changes"]), 4)
+        self.assertEqual(len(final["notices"]), 1)
+        self.assertEqual(
+            [
+                (b["depart"], b["revision"])
+                for b in final["bookings"]
+                if b["kind"] == "flight"
+            ],
+            [("13:00", 1), ("15:40", 0)],
+        )
+        self.assertNotIn("MARCADOR-CORREO-PRIVADO", json.dumps(sam.get(self.path)))
+        self.assertNotIn(b"MARCADOR-CORREO-PRIVADO", noa.get(shared + "/calendar.ics"))
+        noa.get(inbox, 403)
+        noa.post(inbox + "/import", {"file": ""}, 403)
+
+    def test_mail_review_attachments_manual_link_and_discard(self):
+        path = (
+            "/api/trips/"
+            + self.alex.post(
+                "/api/trips",
+                {
+                    "name": "Ana",
+                    "title": "Mi viaje",
+                    "date": "2027-02-06",
+                    "timezone": "Asia/Manila",
+                },
+            )["id"]
+        )
+        me = self.alex.get(path)["me"]
+        msg = self.email("Mi billete", "Billete de ferry", "billete-ferry.pdf")
+        r = self.upload_mail(msg, path=path)
+        source = path + "/mail/" + r["id"]
+        self.assertEqual(r["state"], "review")
+        draft = self.alex.get(source + "/draft?file=0")
+        self.assertEqual(
+            (draft["fields"]["kind"], draft["fields"]["depart"]), ("ferry", "09:50")
+        )
+        data = {
+            **draft["fields"],
+            "to": "Cebú corregido",
+            "travelers": [me],
+            "fileIndex": "0",
+        }
+        with ThreadPoolExecutor(2) as pool:
+            ids = list(
+                pool.map(
+                    lambda _: self.alex.post(source + "/confirm", data)["id"], range(2)
+                )
+            )
+        self.assertEqual(ids[0], ids[1])
+        (booking,) = self.alex.get(path)["bookings"]
+        self.assertEqual(
+            (booking["to"], booking["source"], booking["contributor"]),
+            ("Cebú corregido", "email", me),
+        )
+        self.assertEqual(
+            self.alex.get(path + "/documents/" + ids[0]),
+            (store.FIXTURES / "billete-ferry.pdf").read_bytes(),
+        )
+        self.assertEqual(self.upload_mail(msg, path=path)["state"], "booked")
+        unknown = self.email("Duda", "Consulta en ventanilla a las 09:40")
+        r = self.upload_mail(unknown, path=path)
+        linked = self.alex.post(
+            path + "/mail/" + r["id"] + "/link", {"booking": ids[0]}
+        )
+        self.assertEqual((linked["state"], linked["booking"]), ("conflict", ids[0]))
+        self.assertEqual(
+            linked,
+            self.alex.post(path + "/mail/" + r["id"] + "/link", {"booking": ids[0]}),
+        )
+        msg = self.email("Descartar", "Marca privada")
+        r = self.upload_mail(msg, path=path)
+        self.alex.post(path + "/mail/" + r["id"] + "/discard")
+        retried = self.upload_mail(msg, path=path)
+        self.assertEqual(
+            (retried["state"], retried["body"], retried["files"]), ("discarded", "", [])
+        )
+        self.alex.post(path + "/mail/import", {"file": "AAAA"}, 422)
+        self.alex.post(path + "/mail/import", {"file": "$"}, 400)
+
+    @patch.dict(os.environ, {"TRIPPANEL_MAIL_DOMAIN": "entradas.example"})
+    def test_mail_mta_verification_revocation_and_rule(self):
+        inbox = self.path + "/mail"
+        alias = self.alex.post(inbox + "/address", {"enabled": True})["address"]
+        self.assertRegex(alias, r"^tp-[a-f0-9]{40}@entradas\.example$")
+        args = [
+            sys.executable,
+            str(store.ROOT / "inbound.py"),
+            "--db",
+            str(self.db_path),
+            "--recipient",
+            alias,
+            "--verified-sender",
+            "reservas@aerolinea.example",
+        ]
+
+        def deliver(msg, code=0):
+            result = subprocess.run(
+                args, input=msg.as_bytes(), capture_output=True, timeout=5, check=False
+            )
+            self.assertEqual(result.returncode, code, result.stderr)
+
+        body = (
+            "Localizador: FICT-A7\nFecha: 2027-02-06\nVuelo anterior: TPF204\nSalida anterior: 15:40\n"
+            "Nueva salida: 13:00\nNuevo vuelo: TPF202\nCierre de equipaje: 12:15"
+        )
+        rule = self.path + "/mail-rule/flight-a"
+        self.invite("rai").post(rule, {"sender": "reservas@aerolinea.example"}, 403)
+        self.alex.post(rule, {"sender": "reservas@aerolinea.example"})
+        forged = self.email("Reprogramación confirmada", body.replace("13:00", "13:15"))
+        forged["Authentication-Results"] = "mx.example; dkim=pass"
+        r = self.upload_mail(forged)
+        self.assertEqual((r["state"], r["verified"]), ("proposal", 0))
+        stale = self.email("Reprogramación confirmada", body.replace("15:40", "15:41"))
+        deliver(stale)
+        self.assertEqual(self.alex.get(inbox)["receipts"][0]["state"], "conflict")
+        forwarded = self.email("RV: Reprogramación confirmada", body)
+        deliver(forwarded)
+        self.assertEqual(self.alex.get(inbox)["receipts"][0]["state"], "proposal")
+        msg = self.email(
+            "Reprogramación confirmada", body, identifier="<aviso@aerolinea.example>"
+        )
+        deliver(msg)
+        deliver(msg)
+        current = self.alex.get(self.path)
+        self.assertEqual(
+            (current["bookings"][0]["depart"], current["bookings"][0]["revision"]),
+            ("13:00", 1),
+        )
+        self.assertTrue(current["changes"][0]["automatic"])
+        self.assertEqual(len(current["notices"]), 1)
+        self.assertEqual(self.alex.get(inbox)["receipts"][0]["state"], "automatic")
+        revised = self.email(
+            "Reprogramación confirmada",
+            body.replace("13:00", "14:00"),
+            identifier="<aviso@aerolinea.example>",
+        )
+        deliver(revised)
+        self.assertEqual(self.alex.get(inbox)["receipts"][0]["state"], "conflict")
+        self.alex.post(inbox + "/address", {"enabled": False})
+        deliver(msg, os.EX_NOUSER)
+        self.assertIsNone(self.alex.get(inbox)["address"])
+
+    def test_map_endpoint_scope_conflicts_and_optional_offline_export(self):
+        sam = self.invite("sam")
+        noa = self.invite("noa")
+        luz = self.invite("luz")
+        path = self.path + "/bookings/flight-a/place"
+        shared = "/s/" + self.alex.post(self.path + "/share")["share"]
+        calendar = noa.get(shared + "/calendar.ics")
+        initial = self.alex.get(self.path)
+        self.assertIn("flight-a", initial["places"])
+        self.assertNotIn("flight-b", initial["places"])
+        self.assertNotIn("flight-a", luz.get(self.path)["places"])
+        edit = {"slot": "from", "version": 0, "lat": 20.123456, "lon": -170.234567}
+        self.assertEqual(self.alex.post(path, edit), {"version": 1})
+        self.assertEqual(sam.post(path, edit), {"version": 1})
+        sam.post(path, {**edit, "lon": -166}, 409)
+        sam.post(path, {**edit, "lat": 91, "version": 1}, 400)
+        sam.post(path, {**edit, "lon": None, "version": 1}, 400)
+        noa.post(path, edit, 403)
+        luz.post(path, edit, 404)
+        edit_display = sam.get(self.path)["places"]["flight-a"]["from"]
+        self.assertEqual(
+            edit_display, {"lat": 20.123456, "lon": -170.234567, "version": 1}
+        )
+        self.assertEqual(sam.get(self.path)["bookings"][0]["revision"], 0)
+        self.assertEqual(noa.get(shared + "/calendar.ics"), calendar)
+        for view in (
+            noa.get(shared),
+            noa.get(self.path + "/offline?map=1"),
+            sam.get(self.path + "/offline"),
+        ):
+            self.assertNotIn(b"20.123456", view)
+            self.assertNotIn(b'id="map-land"', view)
+        exported = sam.get(self.path + "/offline?map=1")
+        self.assertIn(b"20.123456", exported)
+        self.assertIn(b'id="map-land"', exported)
+        self.assertNotIn(b"NOTA-LILA-42", exported)
+        sam.post(path, {"slot": "from", "version": 1, "lat": None, "lon": None})
+        self.assertEqual(
+            self.alex.get(self.path)["places"]["flight-a"]["from"],
+            {"lat": None, "lon": None, "version": 2},
+        )
+
+    def test_saved_ideas_scopes_versions_and_calendar(self):
+        noa = self.invite("noa")
+        sam = self.invite("sam")
+        guest = self.browser()
+        link = "/s/" + self.alex.post(self.path + "/share")["share"]
+        event = guest.get(link + "/calendar.ics")
+        path = self.path + "/ideas/escapada-sabado-2027"
+        idea = {
+            "version": 0,
+            "day": "2027-02-07",
+            "name": "Mirador",
+            "note": "IDEA-PRIVADA-34",
+            "lat": 0,
+            "lon": 0,
+            "shared": False,
+        }
+        first = self.alex.post(path, idea)
+        self.assertEqual(first, self.alex.post(path, idea))
+        self.assertEqual(len(self.alex.get(self.path)["ideas"]), 1)
+        self.assertEqual(sam.get(self.path)["ideas"], [])
+        self.assertEqual(self.alex.get(self.path)["ideas"][0]["lat"], 0)
+        sam.post(path, idea, 404)
+        noa.post(path, idea, 403)
+        self.alex.post(
+            path, {**idea, "note": "Nota compartida", "shared": True, "version": 1}
+        )
+        self.assertEqual(noa.get(self.path)["ideas"][0]["note"], "Nota compartida")
+        self.assertEqual(self.alex.get(self.path)["notices"], [])
+        self.assertEqual(guest.get(link + "/calendar.ics"), event)
+        self.assertNotIn(b"Mirador", guest.get(link))
+        self.assertNotIn(b"Mirador", self.alex.get(self.path + "/offline?map=1"))
+        self.alex.post(path, {**idea, "name": "Antiguo", "version": 1}, 409)
+        self.alex.post(path + "/remove", {"version": 2})
+        self.alex.post(path + "/remove", {"version": 2})
+        self.alex.post(path, idea, 409)
+        self.assertEqual(noa.get(self.path)["ideas"], [])

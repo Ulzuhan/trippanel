@@ -1,0 +1,85 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+const root = path.join(__dirname, "..", "web");
+const atlas = vm.runInNewContext(
+  fs.readFileSync(path.join(root, "atlas.js"), "utf8") + "\nTripAtlas",
+);
+test("Asigna una llegada nocturna a su día y conserva coordenadas cero", () => {
+  const booking = {
+    id: "boat",
+    kind: "ferry",
+    from: "Puerto",
+    to: "Isla",
+    date: "2027-02-06",
+    depart: "23:50",
+    arrive: "00:30",
+    arriveDate: "2027-02-07",
+  };
+  const stops = atlas.bookingStops([booking], {
+    boat: { from: { lat: 0, lon: 0 } },
+  });
+  assert.equal(stops[0].day, "2027-02-06");
+  assert.equal(stops[1].day, "2027-02-07");
+  assert.equal(stops[0].lat, 0);
+  assert.equal(stops[1].lat, null);
+  assert.equal(atlas.markers(stops)[1].number, null);
+});
+test("Agrupa marcadores y encuadra un viaje que cruza el antimeridiano", () => {
+  const plotted = [];
+  const lines = [];
+  const context = new Proxy({
+    arc(x, y) {
+      plotted.push([x, y]);
+    },
+    lineTo(x, y) {
+      lines.push([x, y]);
+    },
+  }, {
+    get(obj, prop) {
+      return obj[prop] || (() => {});
+    },
+  });
+  const canvas = {
+    dataset: {},
+    getBoundingClientRect() {
+      return { width: 340 };
+    },
+    getContext() {
+      return context;
+    },
+  };
+  const positions = [{ lat: 10, lon: 179.6, booking: "a", slot: "from" }, {
+    lat: 10,
+    lon: -179.5,
+    booking: "a",
+    slot: "to",
+  }, { lat: 10, lon: 179.6, booking: "b", slot: "to" }];
+  const markers = atlas.markers(positions);
+  assert.equal(markers[2].number, markers[0].number);
+  atlas.draw(canvas, markers, []);
+  assert.equal(plotted.length, 2);
+  assert.equal(canvas.dataset.status, "ready");
+  for (const [x, y] of plotted) {
+    assert.ok(x >= 15 && x <= 325);
+    assert.ok(y >= 15 && y <= 225);
+  }
+  assert.ok(Math.abs(plotted[0][0] - plotted[1][0]) > 200);
+  assert.ok(
+    lines.some(([x, y]) =>
+      Math.abs(x - plotted[1][0]) < .01 && Math.abs(y - plotted[1][1]) < .01
+    ),
+  );
+});
+test("El fondo de distribución contiene las islas de la demo", () => {
+  const land = atlas.prepare(
+    JSON.parse(fs.readFileSync(path.join(root, "land.json"), "utf8")),
+  );
+  assert.ok(land.length > 1000);
+  const islands = land.filter((p) =>
+    p.east > 123.8 && p.west < 124.1 && p.south < 10.4 && p.north > 10.1
+  );
+  assert.ok(islands.length > 0);
+});

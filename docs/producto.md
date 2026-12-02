@@ -1,10 +1,12 @@
 # Ficha de producto de TripPanel
 
-**Un solo itinerario para el grupo, aunque cada persona reserve por su cuenta.** Vuelos, ferries, alojamientos y traslados, con horarios, direcciones, localizadores y billetes donde hacen falta. Es una propuesta de producto, no un servicio publicado.
+**Un solo itinerario para el grupo, aunque cada persona reserve por su cuenta.** Vuelos, ferries, alojamientos y traslados, con horarios, direcciones, localizadores y billetes donde hacen falta. La aplicación propia ya se puede ejecutar en local. La versión alojada está en preparación.
 
 # Cómo se arma un viaje
 
-# Así se vería
+Alex aporta el vuelo que reservó para tres personas. Sam sube el PDF del ferry y Rai añade el traslado y la estancia a mano. Luz tiene otro billete para el mismo vuelo. Cada persona ve los tramos que le corresponden y puede consultar las horas que el grupo comparte. Si la aerolínea recoloca solo a los pasajeros de Alex, Luz conserva su itinerario. [Probar con el viaje de ejemplo](prueba-de-aceptacion.md)
+
+# Vistas del producto
 
 | Pantalla | Qué resuelve | Qué puedes hacer |
 | --- | --- | --- |
@@ -20,5 +22,7 @@
 | **«Tu vuelo se ha reprogramado»** | Actualiza si la reserva y la fuente están claras; si no, pide revisar. Notifica a quienes viajan y marca las conexiones que conviene comprobar. |
 | **«Adjuntamos de nuevo tu billete»** | Lo vincula a la reserva existente sin duplicar el tramo ni volver a avisar si nada cambió. |
 | **Dos horarios se contradicen** | Mantiene visible el último horario confirmado y abre una revisión. |
+
+En la versión local, cada persona con permiso de aportación dispone de una bandeja por viaje. Puede importar un EML o generar una dirección de reenvío si su instalación tiene un servidor de correo configurado. La aprobación automática requiere una regla que un revisor activa para un proveedor y un vuelo concretos. [Configuración y alcance del correo](../README.md#recibir-reservas-por-correo)
 
 [Volver al índice](../README.md)
