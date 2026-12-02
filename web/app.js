@@ -905,7 +905,12 @@ function offlineDialog() {
   const docs = trip.bookings.filter((b) => b.private?.attachment);
   modal(
     "Guardar copia del viaje",
-    `<form method="get" action="${
+    `<form method="get" action="${route("/itinerary.pdf")}">
+    <fieldset><legend>Itinerario en PDF</legend>
+    <label>Reservas que incluir<select name="scope"><option value="group">Todo el grupo</option><option value="mine">Para mí, con mis conexiones</option></select></label>
+    <label class="check tall"><input type="checkbox" name="private" value="1">Incluir los localizadores y las notas privadas que puedo ver</label>
+    <button>Descargar itinerario PDF</button></fieldset></form>
+    <form method="get" action="${
       route("/offline")
     }"><p>El HTML abre la agenda sin conexión. El ZIP contiene los datos del viaje en JSON, incluidos tus cambios e ideas visibles. Elige qué billetes y coordenadas guardar en este dispositivo.</p>
     ${

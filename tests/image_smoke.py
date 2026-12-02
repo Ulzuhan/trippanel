@@ -16,14 +16,14 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 
-def request(base, path, *, cookie="", data=None, status=200):
+def request(base, path, *, cookie="", data=None, status=200, timeout=5):
     message = Request(
         base + path,
         data=json.dumps(data).encode() if data is not None else None,
         headers={"Cookie": cookie, "Content-Type": "application/json"},
     )
     try:
-        response = urlopen(message, timeout=5)
+        response = urlopen(message, timeout=timeout)
     except HTTPError as exc:
         response = exc
     with response:
@@ -268,6 +268,14 @@ def check(args):
         connection = request(base, path, cookie=alex)[1]["connections"][0]
         assert (connection["gross"], connection["minimum"], connection["maximum"]) == (25, 20, 35)
         assert not request(base, path, cookie=noa)[1]["connections"]
+        for visitor, scope in ((alex, "mine"), (noa, "group")):
+            headers, document = request(base, path + "/itinerary.pdf?private=1&scope=" + scope,
+                                        cookie=visitor, timeout=95)
+            assert headers.get_content_type() == "application/pdf" and document.startswith(b"%PDF-")
+            itinerary_text = subprocess.run([*engine, "exec", "-i", name, "pdftotext", "-", "-"],
+                                            input=document, capture_output=True, check=True).stdout
+            assert b"13:00" in itinerary_text and b"FICT-B9" not in itinerary_text
+            assert (b"FICT-A7" in itinerary_text) == (scope == "mine")
         headers, raw = request(base, path + "/export.zip?doc=flight-a&map=1", cookie=alex)
         assert headers.get_content_type() == "application/zip"
         with zipfile.ZipFile(io.BytesIO(raw)) as export:
