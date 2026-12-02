@@ -1,5 +1,7 @@
 import base64
+import hashlib
 import http.client
+import io
 import json
 import os
 import subprocess
@@ -7,6 +9,7 @@ import sys
 import tempfile
 import threading
 import unittest
+import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from email.message import EmailMessage
@@ -755,6 +758,56 @@ class TripPanel(unittest.TestCase):
         self.alex.post(endpoint, data, 409)
         self.assertIsNone(self.alex.get(self.path)["connections"][0]["maximum"])
         self.assertEqual(guest.get(link + "/calendar.ics"), calendar)
+
+    def test_portable_export_preserves_authorized_data_and_selected_originals(self):
+        sam, noa = self.invite("sam"), self.invite("noa")
+        share = self.alex.post(self.path + "/share")["share"]
+        private_idea = {"day": "2027-02-07", "name": "Paseo privado", "note": "Nota de Alex",
+                        "lat": 10.25, "lon": 123.85, "version": 0, "shared": False}
+        self.alex.post(self.path + "/ideas/escapada-sabado-2027", private_idea)
+        for message in ("m01", "m02", "m03"):
+            self.alex.post(self.path + "/replay/" + message)
+        self.alex.post(self.path + "/changes/m03/approve")
+        endpoint = self.path + "/export.zip"
+        raw = self.alex.get(endpoint + "?doc=ferry-a&doc=ferry-a&map=1")
+        with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+            manifest = json.loads(archive.read("viaje.json"))
+            self.assertNotIn(share, json.dumps(manifest))
+            self.assertEqual(manifest["schemaVersion"], 1)
+            self.assertEqual(manifest["trip"]["id"], self.trip_id)
+            self.assertEqual(manifest["memberId"], "alex")
+            self.assertEqual(manifest["ideas"][0]["lat"], 10.25)
+            self.assertIn("ferry-a", manifest["places"])
+            self.assertNotIn("flight-b", manifest["places"])
+            flights = {b["id"]: b for b in manifest["bookings"]}
+            self.assertEqual(flights["flight-a"]["depart"], "13:00")
+            self.assertNotIn("private", flights["flight-b"])
+            self.assertTrue(any(c["id"] == "m03" for c in manifest["changes"]))
+            self.assertEqual(manifest["connections"][0]["gross"], 25)
+            attachment, = manifest["attachments"]
+            self.assertEqual(attachment["bookingId"], "ferry-a")
+            self.assertCountEqual(archive.namelist(), ["viaje.json", attachment["path"]])
+            original = self.alex.get(self.path + "/documents/ferry-a")
+            self.assertEqual(archive.read(attachment["path"]), original)
+            self.assertEqual(attachment["sha256"], hashlib.sha256(original).hexdigest())
+        for browser in (self.alex, sam, noa):
+            with zipfile.ZipFile(io.BytesIO(browser.get(endpoint))) as archive:
+                self.assertEqual(archive.namelist(), ["viaje.json"])
+                manifest = json.loads(archive.read("viaje.json"))
+                self.assertNotIn("places", manifest)
+                if browser is self.alex:
+                    self.assertNotIn("lat", manifest["ideas"][0])
+                    self.assertNotIn("lon", manifest["ideas"][0])
+                else:
+                    self.assertEqual(manifest["ideas"], [])
+                if browser is noa:
+                    self.assertEqual(manifest["changes"], [])
+                    self.assertEqual(manifest["connections"], [])
+                    self.assertNotIn("FICT-A7", json.dumps(manifest))
+        self.alex.get(endpoint + "?doc=ferry-a&doc=flight-b", 404)
+        noa.get(endpoint + "?doc=ferry-a", 404)
+        self.browser().get(endpoint, 404)
+        self.browser().get("/s/" + share + "/export.zip", 404)
 
     def test_saved_ideas_scopes_versions_and_calendar(self):
         noa = self.invite("noa")
