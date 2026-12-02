@@ -299,6 +299,14 @@ El historial se calcula a petición en SQLite y devuelve hasta 25 tramos por pá
 
 En el ensayo local de 1.024 tramos entre ocho viajes, la primera página ocupó 8.025 bytes. SQLite localizó primero los viajes por el índice de sesión y después sus reservas por viaje. El ensayo de imagen crea los mismos 1.024 tramos por HTTP. Tras reiniciar la candidata, comprueba los totales, la primera y la última página, el tamaño de la respuesta, el pico del contenedor y los contadores de memoria con el límite de 384 MiB. [Ensayo de la imagen](../tests/image_smoke.py) · [Ensayo de retorno](../tests/flight_history_rollback.py)
 
+### Almacenamiento y recuperación de la cartera personal
+
+La cartera comparte el volumen SQLite de TripPanel. Cada entrada pertenece a una cuenta y un tramo. SQLite almacena una sola copia de cada archivo idéntico y elimina el contenido de la base activa cuando desaparece su última referencia. Los backups anteriores conservan sus datos durante el plazo de rotación habitual. Los enlaces de Google y los códigos de embarque del archivo son datos privados del viajero.
+
+El servidor recibe archivos de hasta 4 MiB, limita a dos los envíos simultáneos entre la cartera y los lotes y recorre los recursos comprimidos por bloques de 64 KiB. OpenSSL comprueba localmente la firma sobre el manifiesto. El dispositivo decide si confía en el emisor al abrir el pase. Los enlaces de Google se guardan tal como los entrega el operador y el navegador visita Google cuando el viajero abre el suyo.
+
+La CI ensaya tres viajeros que guardan el mismo archivo de algo más de 1 MiB, con dos solicitudes concurrentes. Mide el pico del contenedor, verifica la descarga y comprueba en SQLite que existe una sola copia. El ensayo de retorno parte de `5dae254`, aprueba allí un cambio de horario después de guardar los pases en la candidata y recupera el horario y la cartera personal al restaurar la base. [Ensayo nativo de la imagen](../tests/image_smoke.py) · [Retorno y restauración](../tests/wallet_rollback.py)
+
 ### Cruceros con escalas
 
 Las etapas utilizan las reservas y los documentos del volumen SQLite. Al volver a la revisión `b9f325c`, cada etapa sigue siendo legible como un ferry con sus puertos, horarios y billete. El ensayo aprueba un cambio de salida con esa versión y después restaura la copia con la candidata. Comprueba que el calendario recupera los eventos de crucero y que el camarote sigue siendo privado. Las suscripciones a ferries y cruceros tienen filtros independientes para correo y Web Push. [Ensayo de retorno y restauración](../tests/cruise_rollback.py)

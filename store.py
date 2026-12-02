@@ -88,6 +88,12 @@ def initialize(db):
         CREATE TABLE IF NOT EXISTS bookings (
             trip TEXT REFERENCES trips, id TEXT, data TEXT NOT NULL,
             revision INTEGER NOT NULL DEFAULT 0, updated TEXT NOT NULL, PRIMARY KEY(trip,id));
+        CREATE TABLE IF NOT EXISTS wallet_files (sha TEXT PRIMARY KEY, content BLOB NOT NULL);
+        CREATE TABLE IF NOT EXISTS booking_wallets (
+            trip TEXT NOT NULL,booking TEXT NOT NULL,principal TEXT NOT NULL REFERENCES sessions,
+            version INTEGER NOT NULL,apple TEXT REFERENCES wallet_files,google TEXT,
+            PRIMARY KEY(trip,booking,principal),FOREIGN KEY(trip,booking) REFERENCES bookings);
+        CREATE INDEX IF NOT EXISTS wallet_file_refs ON booking_wallets(apple) WHERE apple IS NOT NULL;
         CREATE TABLE IF NOT EXISTS flight_outcomes (
             trip TEXT NOT NULL, booking TEXT NOT NULL, principal TEXT NOT NULL REFERENCES sessions,
             state TEXT NOT NULL CHECK(state IN ('pending','flown','missed')), revision INTEGER NOT NULL,

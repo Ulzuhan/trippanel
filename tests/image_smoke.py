@@ -91,6 +91,29 @@ def cruise_stages(base):
     return headers["Content-Length"]
 
 
+def shared_wallets(base):
+    from wallet_fixture import sample_pass
+    alex = session(base)
+    path = "/api/trips/" + request(base, "/api/demo", cookie=alex, data={})[1]["id"]
+    people = [alex]
+    for member in ("sam", "rai"):
+        person = session(base)
+        token = request(base, path + "/invite", cookie=alex, data={"member": member})[1]["token"]
+        request(base, "/api/join", cookie=person, data={"token": token})
+        people.append(person)
+    wallet = path + "/bookings/flight-a/wallet"
+    original = sample_pass(large=True)
+    data = {"kind": "apple", "version": 0, "value": base64.b64encode(original).decode()}
+    def upload(cookie):
+        assert request(base, wallet, cookie=cookie, data=data)[1]["version"] == 1
+    with ThreadPoolExecutor(2) as workers:
+        list(workers.map(upload, people))
+    for person in people:
+        headers, file = request(base, wallet + "/apple.pkpass", cookie=person)
+        assert headers.get_content_type() == "application/vnd.apple.pkpass" and file == original
+    return len(original)
+
+
 def bulk_drafts(base):
     cookie = session(base)
     path = "/api/trips/" + request(base, "/api/trips", cookie=cookie, data={
@@ -729,6 +752,17 @@ def check(args):
         assert cli("exec", name, "cat", "/sys/fs/cgroup/memory.swap.max") == "0"
         assert dict(line.split() for line in cli("exec", name, "cat", "/sys/fs/cgroup/memory.events").splitlines())["oom_kill"] == "0"
         print(f"{args.arch} · crucero de 200 etapas y 199 escalas con billete compartido · vista {length} bytes"
+              f" · pico del contenedor {cli('exec', name, 'cat', '/sys/fs/cgroup/memory.peak')} bytes · cero muertes OOM")
+        base = start(candidate)
+        length = shared_wallets(base)
+        counts = cli("exec", name, "python3", "-c",
+                     "import sqlite3; db=sqlite3.connect('/data/trippanel.sqlite3'); "
+                     "print(*db.execute('SELECT count(*),sum(length(content)) FROM wallet_files').fetchone(), "
+                     "db.execute('SELECT count(*) FROM booking_wallets WHERE apple IS NOT NULL').fetchone()[0])")
+        assert counts == f"1 {length} 3"
+        assert cli("exec", name, "cat", "/sys/fs/cgroup/memory.swap.max") == "0"
+        assert dict(line.split() for line in cli("exec", name, "cat", "/sys/fs/cgroup/memory.events").splitlines())["oom_kill"] == "0"
+        print(f"{args.arch} · cartera de tres viajeros · una copia de {length} bytes"
               f" · pico del contenedor {cli('exec', name, 'cat', '/sys/fs/cgroup/memory.peak')} bytes · cero muertes OOM")
         mode = (
             "retorno a " + args.previous
