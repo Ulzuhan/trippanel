@@ -38,6 +38,61 @@ def check_routing_release(github, lab):
             verified_reference("v0.1.1", github, install)
 
 
+def check_automatic_updates(lab, record, installed_tag):
+    service, name = record["service"], record["container"]["name"]
+    # Start where an operator has completed the supervised installation.
+    lab.engine.corte(service, installed_tag)
+    previous = lab.host.by_name(name)
+    record["policy"] = "auto"
+    patch_tag, next_tag = "v0.1.2", "v0.1.3"
+    lab.releases[service].update({patch_tag: "a" * 40, next_tag: "b" * 40})
+    lab.tested_pair[patch_tag] = record["baseline"]["image"]
+    copies = list(lab.host.copied)
+    lab.assertIn("otro par", lab.engine.cycle(apply=False)["services"][service])
+    lab.tested_pair[patch_tag] = previous["ImageName"]
+    lab.policy[patch_tag] = {"deploy": "manual", "reason": "Migración supervisada"}
+    lab.assertIn("manual (deploy.json)", lab.engine.cycle(apply=False)["services"][service])
+    lab.assertEqual(lab.host.copied, copies)
+    lab.assertEqual(lab.read_pins()[name], previous["Id"])
+
+    lab.policy[patch_tag] = {"deploy": "auto"}
+    image = lab.candidate_ref(service, patch_tag)
+    lab.host.healthy.add(image)
+    lab.assertEqual(lab.engine.cycle(apply=True)["services"][service], "desplegada " + patch_tag)
+    active = lab.host.by_name(name)
+    lab.assertEqual(active["ImageName"], image)
+    lab.assertEqual(lab.read_pins()[name], active["Id"])
+    lab.assertEqual(lab.engine.writers(record), [active["Id"]])
+    lab.assertEqual(len(lab.host.copied), len(copies) + 1)
+
+    lab.tested_pair[next_tag] = image
+    candidate = lab.candidate_ref(service, next_tag)
+    lab.host.healthy.add(candidate)
+    http = lab.host.http
+    public = record["probes"]["public"]["url"]
+    requests = []
+
+    def probe(url, **kwargs):
+        status, body = http(url, **kwargs)
+        if lab.host.by_name(name)["ImageName"] == candidate:
+            if url.split("?", 1)[0] == public:
+                status, body = 503, b""
+            requests.append(status)
+        return status, body
+
+    with patch.object(lab.host, "http", side_effect=probe):
+        result = lab.engine.cycle(apply=True)["services"][service]
+    lab.assertIn("vuelta atrás", result)
+    lab.assertIn(200, requests)
+    lab.assertIn(503, requests)
+    lab.assertTrue(lab.state(service)["blocked"])
+    lab.assertIn(next_tag, lab.state(service)["failed_tags"])
+    lab.assertEqual(lab.host.by_name(name)["Id"], active["Id"])
+    lab.assertEqual(lab.read_pins()[name], active["Id"])
+    lab.assertEqual(lab.engine.writers(record), [active["Id"]])
+    lab.assertIn("bloqueado", lab.engine.cycle(apply=True)["services"][service])
+
+
 def exercise(infra):
     sys.path.insert(0, str(infra / "deploy/cd"))
     from test_engine import EngineCase, digest
@@ -64,6 +119,7 @@ def exercise(infra):
         lab.pins[name] = original
         lab.write_pins()
         lab.releases[service] = {tag: "5" * 40, update: "6" * 40}
+        lab.engine.set_enabled("docdrop", False)
         lab.engine.set_enabled(service, True)
 
         preview = lab.engine.cycle(apply=False)["services"][service]
@@ -81,7 +137,8 @@ def exercise(infra):
         lab.assertTrue(lab.host.by_name(name)["State"]["Running"])
         check_routing_release(github, lab)
         lab.assertEqual(lab.read_pins()[name], original)
-        print("CD v2 simulado · política manual, copia, promoción, retorno y admisión del motor verificados.")
+        check_automatic_updates(lab, record, update)
+        print("CD v2 simulado · alta manual, admisión del motor, parche automático, copia y retorno tras fallo público verificados.")
     finally:
         lab.tearDown()
 
