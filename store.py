@@ -84,9 +84,15 @@ def initialize(db):
             trip TEXT REFERENCES trips, id TEXT, name TEXT NOT NULL, role TEXT NOT NULL,
             session TEXT REFERENCES sessions, invite TEXT UNIQUE,
             PRIMARY KEY(trip,id), UNIQUE(trip,session));
+        CREATE INDEX IF NOT EXISTS joined_trips ON members(session,trip) WHERE session IS NOT NULL;
         CREATE TABLE IF NOT EXISTS bookings (
             trip TEXT REFERENCES trips, id TEXT, data TEXT NOT NULL,
             revision INTEGER NOT NULL DEFAULT 0, updated TEXT NOT NULL, PRIMARY KEY(trip,id));
+        CREATE TABLE IF NOT EXISTS flight_outcomes (
+            trip TEXT NOT NULL, booking TEXT NOT NULL, principal TEXT NOT NULL REFERENCES sessions,
+            state TEXT NOT NULL CHECK(state IN ('pending','flown','missed')), revision INTEGER NOT NULL,
+            version INTEGER NOT NULL, PRIMARY KEY(trip,booking,principal),
+            FOREIGN KEY(trip,booking) REFERENCES bookings);
         CREATE TABLE IF NOT EXISTS documents (
             trip TEXT, booking TEXT, name TEXT NOT NULL, content BLOB NOT NULL,
             PRIMARY KEY(trip,booking), FOREIGN KEY(trip,booking) REFERENCES bookings);

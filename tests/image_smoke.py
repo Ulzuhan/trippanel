@@ -50,6 +50,26 @@ def session(base):
     return headers["Set-Cookie"].split(";")[0]
 
 
+def historical_flights(base):
+    cookie = session(base)
+    for number in range(8):
+        year = 2008 + number
+        first = date(year, 1, 1)
+        trip = request(base, "/api/trips", cookie=cookie, data={
+            "title": f"Vuelos de {year}", "date": first.isoformat(), "timezone": "Asia/Manila", "name": "Mar",
+        })[1]["id"]
+        path = "/api/trips/" + trip
+        member = request(base, path, cookie=cookie)[1]["me"]
+        legs = [{"kind": "flight", "date": (first + timedelta(days=i)).isoformat(), "depart": "12:30",
+                 "flightNumber": f"TP{i}", "from": "Cebú", "to": "Coron", "travelers": [member]}
+                for i in range(128)]
+        booking = request(base, path + "/bookings", cookie=cookie,
+                          data={**legs[0], "additionalLegs": legs[1:]})[1]["id"]
+        request(base, path + "/bookings/" + booking + "/flight-outcome", cookie=cookie,
+                data={"state": "flown", "revision": 0, "version": 0})
+    return cookie
+
+
 def printable_trip(base, cookie):
     result = request(base, "/api/trips", cookie=cookie, data={
         "title": "Treinta días en Japón", "date": "2027-02-01", "timezone": "Asia/Tokyo", "name": "Ana",
@@ -640,6 +660,20 @@ def check(args):
             assert cli("exec", name, "cat", "/sys/fs/cgroup/memory.swap.max") == "0"
             assert dict(line.split() for line in cli("exec", name, "cat", "/sys/fs/cgroup/memory.events").splitlines())["oom_kill"] == "0"
         print(f"{args.arch} · arranque sin push {profile_peaks[0]} bytes · arranque y alta con push {profile_peaks[1]} bytes")
+        history_cookie = historical_flights(base)
+        base = start(candidate)
+        started = time.monotonic()
+        headers, history = request(base, "/api/flight-history", cookie=history_cookie)
+        milliseconds = (time.monotonic() - started) * 1000
+        assert history["stats"] == {"total": 1024, "flown": 8, "trips": 8, "missed": 0, "pending": 1016,
+                                    "destinations": 1, "km": None, "mapped": 0}
+        assert history["pages"] == 41 and len(history["rows"]) == 25
+        assert int(headers["Content-Length"]) < 24000
+        assert len(request(base, "/api/flight-history?page=41", cookie=history_cookie)[1]["rows"]) == 24
+        assert cli("exec", name, "cat", "/sys/fs/cgroup/memory.swap.max") == "0"
+        assert dict(line.split() for line in cli("exec", name, "cat", "/sys/fs/cgroup/memory.events").splitlines())["oom_kill"] == "0"
+        print(f"{args.arch} · historial de 1024 tramos en ocho viajes · primera respuesta {milliseconds:.1f} ms"
+              f" · {headers['Content-Length']} bytes · pico del contenedor {cli('exec', name, 'cat', '/sys/fs/cgroup/memory.peak')} bytes")
         mode = (
             "retorno a " + args.previous
             if args.previous

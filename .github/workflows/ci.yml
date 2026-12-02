@@ -54,6 +54,11 @@ jobs:
           mkdir "$RUNNER_TEMP/before-trip-copy"
           git archive 380cd9536f70ab5266f36cbe9a9cad6b973328bb | tar -x -C "$RUNNER_TEMP/before-trip-copy"
           /usr/bin/python3 tests/trip_copy_rollback.py --previous "$RUNNER_TEMP/before-trip-copy"
+      - name: Ensayar el historial personal tras el retorno y la restauración
+        run: |
+          mkdir "$RUNNER_TEMP/before-flight-history"
+          git archive 471f3054baf03f653daaa1481f1bee7c9148652a | tar -x -C "$RUNNER_TEMP/before-flight-history"
+          /usr/bin/python3 tests/flight_history_rollback.py --previous "$RUNNER_TEMP/before-flight-history"
       - name: Comprobar los scripts de la interfaz y el mapa sin conexión
         run: |
           for script in web/*.js; do node --check "$script"; done
