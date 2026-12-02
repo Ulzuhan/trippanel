@@ -17,7 +17,7 @@ from urllib.parse import parse_qs, quote, urlsplit
 
 import jwt
 from cryptography.hazmat.primitives.asymmetric import ec
-from test_account import Client, identity, server, store
+from test_account import Client, identity, p256_jwk, server, store
 
 
 def call(port, path, data=None, bearer=None, expected=200):
@@ -116,7 +116,7 @@ def setup_auth(stack, folder, binary):
         port = sock.getsockname()[1]
     origin = f"http://127.0.0.1:{port}"
     key = ec.generate_private_key(ec.SECP256R1())
-    private = json.loads(jwt.algorithms.ECAlgorithm.to_jwk(key))
+    private = p256_jwk(key, private=True)
     private.update(
         kid="account-lab", alg="ES256", use="sig", key_ops=["sign", "verify"]
     )

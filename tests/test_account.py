@@ -33,6 +33,18 @@ def query(url):
     return {k: v[0] for k, v in parse_qs(urlsplit(url).query).items()}
 
 
+def p256_jwk(key, *, private=False):
+    # JWK coordinates and the private scalar use the full width of P-256.
+    def encode(number):
+        return base64.urlsafe_b64encode(number.to_bytes(32, "big")).rstrip(b"=").decode("ascii")
+
+    point = key.public_key().public_numbers()
+    jwk = {"kty": "EC", "crv": "P-256", "x": encode(point.x), "y": encode(point.y)}
+    if private:
+        jwk["d"] = encode(key.private_numbers().private_value)
+    return jwk
+
+
 class Issuer(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -59,7 +71,7 @@ class Issuer(BaseHTTPRequestHandler):
                 }
             )
         elif self.path == "/auth/v1/.well-known/jwks.json":
-            key = json.loads(jwt.algorithms.ECAlgorithm.to_jwk(lab.key.public_key()))
+            key = p256_jwk(lab.key)
             self.respond({"keys": [dict(key, kid=lab.kid, alg="ES256", use="sig")]})
         elif self.path == "/auth/v1/oauth/userinfo":
             info = lab.bearers.get(self.headers.get("Authorization"))
@@ -474,6 +486,15 @@ class Account(unittest.TestCase):
             db.execute("UPDATE account_sessions SET expires=unixepoch()")
         self.assertFalse(b.request("/api/session", {})["authenticated"])
         b.request("/api/demo", {}, status=401)
+
+    def test_issuer_pads_p256_coordinates(self):
+        # The y coordinate of this synthetic test point begins with zero.
+        key = ec.derive_private_key(43, ec.SECP256R1())
+        self.assertEqual(len(jwt.utils.base64url_decode(p256_jwk(key)["y"])), 32)
+        self.assertNotIn("d", p256_jwk(key))
+        self.assertEqual(len(jwt.utils.base64url_decode(p256_jwk(key, private=True)["d"])), 32)
+        self.idp.key = key
+        self.login("alice")
 
 
 class Configuration(unittest.TestCase):
