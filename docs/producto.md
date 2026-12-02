@@ -27,6 +27,8 @@ En la versión local, cada persona con permiso de aportación dispone de una ban
 
 En **Hoy** y **Viaje**, cada viajero ve el tiempo entre la llegada de un ferry o vuelo y la siguiente salida o cierre de equipaje. Puede anotar un mínimo y un máximo para el traslado, con la fuente de la estimación. TripPanel descuenta el intervalo del margen disponible y lo recalcula al aprobar un nuevo horario. Con ambas paradas ubicadas, el motor autoalojado puede calcular una ruta en coche. Muestra kilómetros, minutos y la región del mapa. La persona decide si incorpora ese tiempo al intervalo. El ensayo con carreteras de Filipinas verificó en Cebú una conexión del viaje ficticio con ocho minutos de margen negativo. [Cobertura y medidas del ensayo](despliegue-kaicorp.md#ensayo-regional-de-filipinas)
 
+Cada miembro puede llevarse un PDF con los horarios del grupo o con sus propias reservas y conexiones. Al descargarlo elige si añade los localizadores y las notas a los que tiene acceso. La copia lleva la hora de generación y la zona horaria del viaje. [Descargar el itinerario](../README.md#descargar-el-itinerario-en-pdf)
+
 # Cómo encaja en KaiCorp Labs
 
 La ficha preparada para KaiCorp Labs tiene dos entradas. **Ver viaje de ejemplo** abre en `/demo` el itinerario ficticio de Filipinas, incluso para quien ya tiene sesión. **Crear un viaje** abre en `/?crear=1` el formulario después de entrar con Account. La app también se puede instalar en un servidor propio. Los localizadores y billetes quedan fuera de los enlaces de lectura, los avisos y los calendarios.

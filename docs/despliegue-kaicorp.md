@@ -179,6 +179,19 @@ La revisión `6e72bd4` añade la exportación portátil. Se ensayó actualizaci�
 | ARM64 | `sha256:75998eccbc78c9fdb9fc4a7739fc8624123e592bd704ea9ac708fca36bec3490` |
 | AMD64 emulado | `sha256:0004fb8dfb5f343bd6e69532e7a7aa2ac2689a1be863c15f7b8e06c81e2fb754` |
 
+### PDF del itinerario
+
+La imagen incluye WeasyPrint y las fuentes del itinerario. El PDF se genera dentro del contenedor a partir de los horarios confirmados y de la vista autorizada del viajero. El formulario permite elegir la agenda del grupo o la personal con sus conexiones. Localizadores y notas requieren una selección explícita. [Descarga desde la aplicación](../README.md#descargar-el-itinerario-en-pdf)
+
+La revisión `dbc3b0e` se ensayó con el límite de 384 MiB de la ficha de KaiCorp. En el primer intento dos procesos de conversión en paralelo agotaron la memoria al imprimir texto japonés. La aplicación ahora admite una conversión en curso y una en espera. Las dos descargas simultáneas de un viaje de treinta días terminaron en ambas arquitecturas. La prueba abre cada PDF con Poppler y comprueba el nombre japonés, la última fecha y la paginación. En el mismo ensayo se verificaron el retorno a la versión anterior y la reactivación con el volumen original. Trivy registró cero hallazgos HIGH o CRITICAL con corrección disponible. [Ensayo reproducible](../tests/image_smoke.py)
+
+| Arquitectura del laboratorio | Pico de memoria del contenedor | Manifiesto del archivo OCI |
+| --- | ---: | --- |
+| ARM64 | 321,2 MiB | `sha256:87a9a7a89f2345973f80a090315a739bd171a5eb07885bdc75a276428a61c1e8` |
+| AMD64 emulado | 384 MiB | `sha256:f19ec27a0db288c087991cb09b7a111546aff267561bbef73356b905cca77de4` |
+
+El pico incluye la caché de páginas. El ensayo emulado alcanzó el límite configurado. Queda contrastar el consumo con carga representativa en el host antes del alta.
+
 ## Mapa dentro de la web
 
 La imagen de la aplicación incluye el fondo local de Natural Earth y Leaflet 1.9.4. Para ofrecer calles dentro de **Viaje**, configura `TRIPPANEL_STREET_TILES` en el entorno del servicio. Con el valor vacío se conserva el mapa local. Para usar el servicio estándar de OpenStreetMap, el valor es `https://tile.openstreetmap.org/{z}/{x}/{y}.png`. También se admite un proveedor OSM con una plantilla HTTPS, los tres índices en la ruta y acceso anónimo mediante CORS. El mapa muestra la atribución de OpenStreetMap y enlaza al proveedor configurado. Comprueba que esa atribución cumple sus condiciones antes de elegirlo. [Distribución de Leaflet](https://github.com/Leaflet/Leaflet/tree/v1.9.4) · [Licencia incluida](../web/vendor/leaflet/LICENSE)
