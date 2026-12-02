@@ -175,6 +175,9 @@ class TripPanel(unittest.TestCase):
         self.assertEqual(self.alex.get(self.path + "/documents/flight-a"), pdf)
         noa.get(self.path + "/documents/flight-a", 404)
         noa.get(self.path + "/offline?doc=flight-a", 404)
+        for unavailable in ("flight-b", "missing"):
+            error = self.alex.get(self.path + "/offline?doc=flight-a&doc=" + unavailable, 404)
+            self.assertEqual(set(error), {"error"})
         guest.get(self.path + "/documents/flight-a", 404)
         for body in [after, guest.get(shared), json.dumps(noa.get(self.path)).encode()]:
             for secret in [

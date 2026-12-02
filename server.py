@@ -111,24 +111,19 @@ def offline_map(bookings, places):
         <script>{(web / "atlas.js").read_text()}</script><script>{(web / "offline-map.js").read_text()}</script></section>"""
 
 
-def itinerary_html(view, files=None, places=None, connections=(), extra_sections=""):
-    """Una página autónoma que también funciona como copia descargada."""
-    lines = []
+def iter_itinerary_html(view, *, places=None, connections=(), extra_sections="", selected=(), load_document=None):
+    """Produce fragmentos de una página autónoma, en el orden de la agenda."""
+    updated = datetime.now(ZoneInfo(view["timezone"])).strftime("%d/%m/%Y %H:%M")
+    yield f"""<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{ESC(view["title"])} · TripPanel</title><style>
+body{{font:16px/1.5 system-ui;color:#193d34;background:#f7f6f0;max-width:46rem;margin:3rem auto;padding:0 1.2rem}}
+h1{{font:3rem Georgia;margin:.4em 0}}h2{{font-size:1.12rem;margin:.3em 0}}li{{border-top:1px solid #ccd2c5;padding:1rem 0;list-style:none}}ul{{padding:0}}p{{margin:.3em 0}}a{{color:#185943}}</style>
+<main><strong>TripPanel</strong><h1>{ESC(view["title"])}</h1><p>Actualizado el {updated} · {ESC(view["timezone"])}</p>
+<ul>"""
+    remaining = set(selected)
     for b in sorted(
         view["bookings"], key=lambda item: (item["date"], hour(item) or "99")
     ):
-        attachment = ""
-        if files and b["id"] in files:
-            original = files[b["id"]]
-            ext = original["name"].rsplit(".", 1)[-1]
-            mime = capture.FORMATS[ext]
-            encoded = base64.b64encode(original["content"]).decode()
-            caption = (
-                "Guardar billete anterior al cambio"
-                if b["revision"]
-                else "Guardar billete " + ext.upper()
-            )
-            attachment = f'<p><a href="data:{mime};base64,{encoded}" download="billete.{ext}">{caption}</a></p>'
         detail = " · ".join(
             filter(
                 None,
@@ -146,11 +141,18 @@ def itinerary_html(view, files=None, places=None, connections=(), extra_sections
                 ),
             )
         )
-        lines.append(
+        yield (
             f"<li><small>{ESC(b['date'])}</small><h2>{ESC(hour(b) or 'Hora pendiente')} · {ESC(title(b))}</h2>"
-            f"<p>{ESC(detail)}</p>{attachment}</li>"
+            f"<p>{ESC(detail)}</p>"
         )
-    updated = datetime.now(ZoneInfo(view["timezone"])).strftime("%d/%m/%Y %H:%M")
+        if b["id"] in remaining:
+            remaining.remove(b["id"])
+            yield from attachment_html(load_document(b["id"]), b["revision"])
+        yield "</li>"
+    if remaining:
+        raise store.Problem(404, "Reserva no disponible.")
+    if not view["bookings"]:
+        yield "<li>Aún no hay reservas.</li>"
     by_id = {b["id"]: b for b in view["bookings"]}
     transfers = "".join(
         f'<li><strong>{ESC(b["day"])} · {ESC(title(by_id[b["departing"]]))}</strong>'
@@ -158,12 +160,34 @@ def itinerary_html(view, files=None, places=None, connections=(), extra_sections
         for b in connections
     )
     connections_html = f"<section><h2>Mis conexiones</h2><ul>{transfers}</ul></section>" if transfers else ""
-    return f"""<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{ESC(view["title"])} · TripPanel</title><style>
-body{{font:16px/1.5 system-ui;color:#193d34;background:#f7f6f0;max-width:46rem;margin:3rem auto;padding:0 1.2rem}}
-h1{{font:3rem Georgia;margin:.4em 0}}h2{{font-size:1.12rem;margin:.3em 0}}li{{border-top:1px solid #ccd2c5;padding:1rem 0;list-style:none}}ul{{padding:0}}p{{margin:.3em 0}}a{{color:#185943}}</style>
-<main><strong>TripPanel</strong><h1>{ESC(view["title"])}</h1><p>Actualizado el {updated} · {ESC(view["timezone"])}</p>
-<ul>{"".join(lines) or "<li>Aún no hay reservas.</li>"}</ul>{connections_html}{extra_sections}{offline_map(view["bookings"], places) if places is not None else ""}</main></html>"""
+    yield "</ul>" + connections_html + extra_sections
+    if places is not None:
+        yield offline_map(view["bookings"], places)
+    yield "</main></html>"
+
+
+def attachment_html(original, revision):
+    ext = original["name"].rsplit(".", 1)[-1]
+    yield f'<p><a href="data:{capture.FORMATS[ext]};base64,'
+    content = memoryview(original["content"])
+    chunk = 3 * 16384  # Keep intermediate Base64 blocks aligned and free of padding.
+    for offset in range(0, len(content), chunk):
+        yield base64.b64encode(content[offset:offset + chunk]).decode("ascii")
+    caption = "Guardar billete anterior al cambio" if revision else "Guardar billete " + ext.upper()
+    yield f'" download="billete.{ext}">{caption}</a></p>'
+
+
+def write_trip_html(output, db, trip, member, selected, include_places, cost_data):
+    places = planning.member_view(db, trip, member)["places"] if include_places else None
+    view = store.trip_view(db, trip, member)
+    extra = checklist.offline_html(view, checklist.visible(db, trip, member), member["role"] != "viewer")
+    if cost_data is not None:
+        extra += costs.offline_html(cost_data, view["members"], {b["id"]: title(b) for b in view["bookings"]})
+    parts = iter_itinerary_html(view, places=places, connections=planning.connections(db, view, member),
+                                extra_sections=extra, selected=selected,
+                                load_document=lambda bid: store.document(db, trip, member, bid))
+    for part in parts:
+        output.write(part.encode())
 
 
 def write_trip_zip(output, db, trip, member, selected, include_places, cost_data=None):
@@ -300,7 +324,7 @@ def public_example(step):
     if step >= 3:
         intro += "<p>El grupo de Alex tiene 25 minutos entre el ferry y el cierre de equipaje. El vuelo de Luz sigue a las 15:40.</p>"
     intro += '<p><a href="/demo/billete-ferry.pdf">Abrir el billete de ferry de ejemplo</a> · <a href="/">Volver a TripPanel</a></p></section>'
-    return itinerary_html(view).replace("<ul>", intro + "<ul>", 1)
+    return "".join(iter_itinerary_html(view)).replace("<ul>", intro + "<ul>", 1)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -538,7 +562,7 @@ class Handler(BaseHTTPRequestHandler):
                 view = store.trip_view(db, row["id"])
                 if len(parts) == 3:
                     return calendar(view), "text/calendar; charset=utf-8", None
-                return itinerary_html(view), "text/html; charset=utf-8", None
+                return "".join(iter_itinerary_html(view)), "text/html; charset=utf-8", None
         if parts[:1] != ["api"]:
             raise store.Problem(404, "Página no disponible.")
         bootstrap = write and path == "/api/session"
@@ -712,33 +736,22 @@ class Handler(BaseHTTPRequestHandler):
                 if len(scope) != 1 or scope[0] not in ("none", "personal", "shared", "all"):
                     raise store.Problem(400, "Selecciona los costes que quieres incluir.")
                 cost_data = costs.view(db, trip, member, scope[0]) if scope != ["none"] else None
-                if action == ["export.zip"]:
-                    # Write attachments one by one to a temporary file on the data volume.
-                    try:
-                        output = downloads.enter_context(tempfile.TemporaryFile(dir=store.Path(self.server.db_path).parent))
+                directory = store.Path(self.server.db_path).parent
+                try:
+                    if action == ["export.zip"]:
+                        output = downloads.enter_context(tempfile.TemporaryFile(dir=directory))
                         write_trip_zip(output, db, trip, member, selected, include_places, cost_data)
-                    except OSError as exc:
-                        if exc.errno in (errno.ENOSPC, errno.EDQUOT):
-                            raise store.Problem(507, "Espacio insuficiente para generar la exportación.") from exc
-                        raise
-                    return output, "application/zip", "viaje.zip"
-                places = (
-                    planning.member_view(db, trip, member)["places"]
-                    if include_places
-                    else None
-                )
-                files = {
-                    bid: store.document(db, trip, member, bid) for bid in set(selected)
-                }
-                view = store.trip_view(db, trip, member)
-                extra = checklist.offline_html(view, checklist.visible(db, trip, member), member["role"] != "viewer")
-                if cost_data is not None:
-                    extra += costs.offline_html(cost_data, view["members"], {b["id"]: title(b) for b in view["bookings"]})
-                return (
-                    itinerary_html(view, files, places, planning.connections(db, view, member), extra),
-                    "text/html; charset=utf-8",
-                    "viaje.html",
-                )
+                        mime, filename = "application/zip", "viaje.zip"
+                    else:
+                        output = downloads.enter_context(tempfile.SpooledTemporaryFile(max_size=128 * 1024, dir=directory))
+                        write_trip_html(output, db, trip, member, selected, include_places, cost_data)
+                        mime, filename = "text/html; charset=utf-8", "viaje.html"
+                    output.flush()
+                    return output, mime, filename
+                except OSError as exc:
+                    if exc.errno in (errno.ENOSPC, errno.EDQUOT):
+                        raise store.Problem(507, "Espacio insuficiente para generar la exportación.") from exc
+                    raise
         elif action == ["connection-estimate"]:
             return planning.save_estimate(db, trip, member, data)
         elif action == ["bookings"]:
