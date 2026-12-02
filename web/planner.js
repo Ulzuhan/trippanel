@@ -195,6 +195,20 @@ async function reviewIdeaChanges(patch) {
   const reviewForm = dialog.querySelector("form");
   if (reviewForm) reviewForm.ideaReview = { patch, version: review.version };
 }
+function dayRouteDialog() {
+  const bookings = mine ? trip.bookings.filter(b => b.travelers.includes(trip.me)) : trip.bookings;
+  const ideas = (mine ? trip.ideas.filter(i => i.owner === trip.me) : trip.ideas)
+    .map(i => ({ key: "idea/" + i.id, type: "Idea", name: i.name, day: i.day, lat: i.lat, lon: i.lon }));
+  const revisions = new Map(bookings.map(b => [b.id, b.revision]));
+  const points = TripAtlas.bookingStops(bookings, trip.places)
+    .map(p => ({ ...p, revision: revisions.get(p.booking) })).concat(ideas);
+  const endpoint = route("/day-route/driving");
+  const driving = trip.routingAvailable && me().role !== "viewer" ? (day, stops) => api(endpoint, {
+    day, stops: stops.map(({ key, lat, lon, revision }) => ({ key, lat, lon, revision })),
+  }) : null;
+  modal("Ordenar paradas", '<div id="day-route"></div>');
+  TripDayRoute.mount(dialog.querySelector("#day-route"), points, planDay, driving, trip.connections);
+}
 function mapPanel() {
   if (narrowMap.matches && !mapOpen) return "";
   const points = visibleStops.some((s) => s.number !== null);
@@ -474,7 +488,7 @@ function journey() {
   }</section><aside class="stack">${
     planMode === "bookings" ? connectionCards(planDay) + gapList() : ""
   }${lists || proposed ? "" : mapPanel()}${peopleCard()}<section class="panel"><h2>Herramientas del viaje</h2><div class="tools-list">${
-    button("duplicate-trip", "Duplicar viaje")
+    button("day-route", "Ordenar paradas") + button("duplicate-trip", "Duplicar viaje")
   }${
     button("notes-page", "Notas del viaje")
   }${

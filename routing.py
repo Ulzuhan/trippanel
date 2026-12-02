@@ -40,10 +40,10 @@ class Router:
         secure = url.scheme == "https"
         return cls(host, url.port or (443 if secure else 80), secure, dataset)
 
-    def driving(self, origin, destination):
-        coords = ";".join(f"{p['lon']:.6f},{p['lat']:.6f}" for p in (origin, destination))
-        path = (f"/route/v1/driving/{coords}?overview=false&steps=false&alternatives=false"
-                "&skip_waypoints=true&generate_hints=false&radiuses=250;250")
+    def request(self, service, points, options):
+        coords = ";".join(f"{p['lon']:.6f},{p['lat']:.6f}" for p in points)
+        radiuses = ";".join("250" for _ in points)
+        path = f"/{service}/v1/driving/{coords}?{options}&skip_waypoints=true&generate_hints=false&radiuses={radiuses}"
         connection = (http.client.HTTPSConnection if self.secure else http.client.HTTPConnection)(
             self.host, self.port, timeout=4
         )
@@ -54,10 +54,19 @@ class Router:
             if len(raw) > 32768 or response.status not in (200, 400):
                 raise ValueError
             data = json.loads(raw)
-            if data["code"] in ("NoRoute", "NoSegment"):
+            if data["code"] in ("NoRoute", "NoSegment", "NoTable"):
                 raise store.Problem(422, "El mapa disponible no tiene una ruta en coche entre estas paradas.")
             if response.status != 200 or data["code"] != "Ok":
                 raise ValueError
+            return data
+        except (OSError, http.client.HTTPException, ValueError, TypeError, KeyError):
+            raise store.Problem(503, "El motor de rutas no está disponible. Puedes introducir tu estimación.") from None
+        finally:
+            connection.close()
+
+    def driving(self, origin, destination):
+        data = self.request("route", [origin, destination], "overview=false&steps=false&alternatives=false")
+        try:
             route = data["routes"][0]
             seconds, metres = route["duration"], route["distance"]
             if not all(type(n) in (float, int) and n >= 0 and math.isfinite(n) for n in (seconds, metres)):
@@ -67,7 +76,18 @@ class Router:
                 raise store.Problem(422, "El trayecto calculado supera las 24 horas de esta conexión.")
             return {"minutes": minutes, "metres": round(metres), "dataset": self.dataset,
                     "openStreetMap": self.osm_data}
-        except (OSError, http.client.HTTPException, ValueError, TypeError, IndexError, KeyError, OverflowError):
+        except (ValueError, TypeError, IndexError, KeyError, OverflowError):
             raise store.Problem(503, "El motor de rutas no está disponible. Puedes introducir tu estimación.") from None
-        finally:
-            connection.close()
+
+    def duration_table(self, points):
+        size = len(points)
+        if not 2 <= size <= 10:
+            raise store.Problem(400, "Elige de dos a diez paradas.")
+        data = self.request("table", points, "annotations=duration")
+        matrix = data.get("durations")
+        if (not isinstance(matrix, list) or len(matrix) != size or data.get("fallback_speed_cells")
+                or any(not isinstance(row, list) or len(row) != size for row in matrix)
+                or any(n is not None and (type(n) not in (int, float) or not 0 <= n <= 1e12)
+                       for row in matrix for n in row)):
+            raise store.Problem(503, "El motor devolvió una tabla de tiempos no válida.")
+        return {"seconds": matrix, "dataset": self.dataset, "openStreetMap": self.osm_data}

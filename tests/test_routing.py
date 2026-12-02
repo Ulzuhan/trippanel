@@ -25,6 +25,21 @@ class RouteResponse(BaseHTTPRequestHandler):
 
 
 class Routing(unittest.TestCase):
+    def test_directional_table_keeps_missing_roads_and_rejects_invalid_dimensions(self):
+        client = routing.Router("127.0.0.1", 1, False, "Cebú")
+        points = [{"lat": 10, "lon": i} for i in range(3)]
+        matrix = [[0, None, 32], [42, 0, 0], [63, 7.2, 0]]
+        with patch.object(routing.Router, "request", return_value={"durations": matrix}) as request:
+            self.assertEqual(client.duration_table(points), {"seconds": matrix, "dataset": "Cebú", "openStreetMap": True})
+            request.assert_called_once_with("table", points, "annotations=duration")
+            for invalid in ({"durations": matrix[:1]}, {"durations": [row[:2] for row in matrix]},
+                            {"durations": [[True] * 3] * 3}, {"durations": [[float("nan")] * 3] * 3},
+                            {"durations": matrix, "fallback_speed_cells": [[1, 0]]}):
+                request.return_value = invalid
+                with self.assertRaises(store.Problem) as error:
+                    client.duration_table(points)
+                self.assertEqual(error.exception.status, 503)
+
     def test_operator_chooses_a_private_origin_and_labels_coverage(self):
         with patch.dict(os.environ, {}, clear=True):
             self.assertIsNone(routing.Router.environment())

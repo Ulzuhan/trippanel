@@ -70,6 +70,17 @@ osrm-customize -t 1 /data/lab.osrm"""
         trip = "/api/trips/" + owner.post("/api/demo")["id"]
         url = trip + "/connections/ferry-a/flight-a/driving"
         assert owner.get(url) == sample
+        stops = [{"key": "ferry-a/to", "revision": 0, "lat": 10.29, "lon": 123.91}]
+        for i, lon in enumerate((123.95, 123.92)):
+            key = f"visita-del-puerto-{i}"
+            owner.post(trip + "/ideas/" + key, {"name": f"Visita {i}", "day": "2027-02-06", "shared": False,
+                                                "lat": 10.30, "lon": lon, "version": 0})
+            stops.append({"key": "idea/" + key, "lat": 10.30, "lon": lon})
+        stops.append({"key": "flight-a/from", "revision": 0, "lat": 10.31, "lon": 123.98})
+        table = owner.post(trip + "/day-route/driving", {"day": "2027-02-06", "stops": stops})["seconds"]
+        assert all(len(row) == 4 for row in table) and len(table) == 4
+        assert table[0][2] + table[2][1] + table[1][3] < table[0][1] + table[1][2] + table[2][3]
+        print("Cuatro paradas consultadas en una tabla de OSRM con el límite de 128 MiB.", flush=True)
         assert owner.get(trip)["connections"][0]["minimum"] is None
         owner.post(trip + "/connection-estimate", {
             "arriving": "ferry-a", "departing": "flight-a", "version": 0, "source": "osrm",
@@ -84,7 +95,7 @@ osrm-customize -t 1 /data/lab.osrm"""
         owner.get(url, 422)
         print("OSRM real, consulta voluntaria y ausencia de cobertura verificadas.", json.dumps(sample), flush=True)
         if browser_command:
-            subprocess.run([*browser_command, f"http://127.0.0.1:{app.server_port}"], check=True)
+            subprocess.run([*browser_command, f"http://127.0.0.1:{app.server_port}", tmp], check=True)
 
 
 if __name__ == "__main__":

@@ -303,6 +303,12 @@ def check(args):
         ):
             _, asset = request(base, "/vendor/leaflet/" + filename)
             assert base64.b64encode(hashlib.sha256(asset).digest()).decode() == expected
+        _, planner = request(base, "/day-route.js")
+        assert planner == (Path(__file__).resolve().parents[1] / "web/day-route.js").read_bytes()
+        assert request(base, path, cookie=alex)[1]["routingAvailable"] is False
+        _, offline = request(base, path + "/offline?map=1", cookie=alex)
+        assert b'id="offline-route"' in offline and planner in offline
+        assert b'id="offline-route"' not in request(base, "/s/" + share)[1]
         headers, asset = request(base, "/vendor/leaflet/images/marker-icon.png")
         assert headers.get_content_type() == "image/png" and asset.startswith(b"\x89PNG")
         cli(

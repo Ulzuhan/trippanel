@@ -28,6 +28,8 @@ Si la naviera anuncia que el ferry llegará al día siguiente, Sam puede prepara
 
 Alex guarda las indicaciones del muelle como nota del viaje. Puede compartirlas con el grupo y llevar el texto en el móvil. Si corrige el punto de encuentro sin cobertura, podrá comparar su edición con la que encuentre al volver a conectarse. [Notas del viaje](../README.md#notas-del-viaje)
 
+Entre el ferry y el siguiente vuelo, Alex puede elegir varias visitas y comparar el orden propuesto con el tiempo disponible hasta el cierre de equipaje. Con el móvil sin red puede ordenar las visitas por distancia desde el HTML descargado. Si se habilita el motor de carreteras, también puede ordenarlas por minutos de conducción. [Ordenar las paradas de un día](../README.md#ordenar-las-paradas-de-un-día)
+
 # Qué pasa cuando llega otro correo
 
 | Mensaje recibido | Qué haría el producto |

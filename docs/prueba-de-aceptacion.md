@@ -96,6 +96,12 @@ La prueba de entrega local genera una dirección ficticia y pasa el mensaje por 
 
 La suite HTTP repite el guardado, comprueba permisos de lectura y escritura y rechaza una edición que parte de una versión antigua. La prueba de cambio horario usa una llegada antes del salto de primavera de Madrid y un cierre después. [Prueba de permisos y recálculo](../tests/test_trip.py) · [Prueba de horario y ambigüedad](../tests/test_planning_alerts.py)
 
+## Recorrido entre el ferry y el vuelo de Cebú
+
+1. En el viaje de ejemplo, crea dos ideas para el 6 de febrero. En la red ficticia de la CI, coloca «Mercado oriental» en 10,30 / 123,95 y «Museo occidental» en 10,30 / 123,92. Abre **Viaje → Ordenar paradas**. Elige como partida la llegada del ferry a Cebú y como destino la salida del vuelo de Alex. Con ambas visitas seleccionadas, el orden debe ser puerto, museo, mercado y aeropuerto, aunque hayas creado primero el mercado.
+2. Guarda el recorrido en texto. La distancia en línea recta debe aparecer en kilómetros y el margen de la conexión debe ser de 185 minutos antes de la reprogramación. Descarga el HTML con el mapa y las ideas personales, abre el archivo en modo avión y repite el cálculo. Comprueba que el archivo funciona sin peticiones de red. Los horarios confirmados y el calendario se conservan.
+3. Con el motor de ensayo disponible, elige **Tiempo de conducción**. Debe haber una sola petición de tabla para las cuatro paradas. Comprueba el orden, los tiempos por tramo, la edición del mapa y los minutos que quedarían para visitas y esperas. Prueba con otro perfil que carezca de acceso a la idea o a uno de los extremos. El servidor debe rechazar la consulta antes de enviarla a OSRM. Si el punto cambia mientras el formulario está abierto, debe pedir actualizar el viaje. [Recorrido móvil](../tests/day_route_browser.cjs) · [Prueba con OSRM real](../tests/osrm_smoke.py) · [Comprobación del orden óptimo](../tests/day_route.test.cjs)
+
 ## Agenda y mapa sin conexión
 
 1. Abre el ejemplo con un perfil de Alex. En **Hoy**, comprueba que el primer billete corresponde al ferry y que **Cómo llegar** apunta al origen. Después de aprobar la reprogramación, verifica que el aviso aparece para Alex y Sam. Comprueba el horario de Luz desde su propia sesión.

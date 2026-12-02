@@ -1116,6 +1116,8 @@ async function runAction(action, id) {
       resetMap();
       render();
       break;
+    case "day-route":
+      return dayRouteDialog();
     case "toggle-map":
       mapOpen = !mapOpen;
       render();

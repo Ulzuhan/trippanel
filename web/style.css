@@ -122,6 +122,17 @@ main {
   align-items: center;
   flex-wrap: wrap;
 }
+.day-route {
+  display: grid;
+  gap: .85rem;
+}
+.day-route > label, .day-route fieldset {
+  min-width: 0;
+}
+.day-route + div li {
+  overflow-wrap: anywhere;
+  margin-block: .4rem;
+}
 #tools select {
   width: auto;
   max-width: 40vw;
