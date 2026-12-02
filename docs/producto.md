@@ -8,11 +8,13 @@ Los coches de alquiler tienen dos citas en el mapa y un solo bono. La recogida y
 
 Alex aporta el vuelo que reservó para tres personas. Sam sube el PDF del ferry y Rai añade el traslado y la estancia a mano. Luz tiene otro billete para el mismo vuelo. Cada persona ve los tramos que le corresponden y puede consultar las horas que el grupo comparte. Si la aerolínea recoloca solo a los pasajeros de Alex, Luz conserva su itinerario. [Probar con el viaje de ejemplo](prueba-de-aceptacion.md)
 
+Un billete de ida y vuelta o con escalas se puede guardar como una sola reserva. Cada tramo conserva sus viajeros, horarios y avisos. Si adjuntas el billete, todos los viajeros seleccionados pueden abrir ese documento completo desde su propio tramo. Al duplicar el viaje, los tramos quedan agrupados en el nuevo plan y se confirman de forma individual. [Guardar un billete con varios tramos](../README.md#guardar-un-billete-con-varios-tramos)
+
 Si el grupo vuelve a Filipinas otro año, Alex puede duplicar el recorrido y elegir la nueva salida. Revisa el ferry en **Por confirmar** y añade el billete cuando lo reserve. También puede usar su plantilla de equipaje en un viaje a otro destino. [Duplicar un viaje](../README.md#duplicar-un-viaje) · [Plantillas de tareas y equipaje](../README.md#tareas-y-equipaje)
 
 # Vistas del producto
 
-Con **Añadir reserva → Pegar texto o enlace**, un viajero puede copiar los datos de una confirmación o guardar su enlace. Revisa los campos, asigna a las personas y confirma. El detalle conserva el texto y el enlace originales para quien aportó la reserva y quienes viajan en ella. [Captura por texto y enlace](../README.md#pegar-una-confirmación-o-un-enlace)
+Con **Añadir reserva → Pegar texto o enlace**, un viajero puede copiar los datos de una confirmación o guardar su enlace. Revisa los campos, asigna a las personas y confirma. En una reserva de un solo tramo, su aportante y sus viajeros pueden consultar la fuente original. En una confirmación multitrayecto, quien pegó el texto conserva acceso a la fuente completa. [Captura por texto y enlace](../README.md#pegar-una-confirmación-o-un-enlace)
 
 | Pantalla | Qué resuelve | Qué puedes hacer |
 | --- | --- | --- |

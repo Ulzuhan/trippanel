@@ -219,6 +219,7 @@ function agenda(bookings, selectedDay = "") {
           : b.kind === "car" && !ongoing(b) ? "Recogida del coche" : types[b.kind]),
       b.kind === "stay" && b.checkOutDate && "Hasta el " + b.checkOutDate,
       b.flightNumber || b.trainNumber,
+      legLabel(b),
       b.platform && "Andén " + b.platform,
       b.arrive &&
       `${b.kind === "car" ? "Devolución" : TripAtlas.visits[b.kind] ? "Termina" : "Llega"} ${
@@ -333,7 +334,7 @@ function today() {
     }</small>${button("detail", "Ver reserva", "", next.b.id)}${
       next.b.private?.attachment
         ? `<a class="button" href="${route("/documents/" + next.b.id)}">${
-          next.b.revision ? "Abrir billete anterior" : "Abrir billete"
+          next.b.ticketChanged || next.b.revision ? "Abrir billete anterior" : "Abrir billete"
         }</a>`
         : ""
     }${directions(stop)}</div></article>`
@@ -505,7 +506,7 @@ function render() {
 function ticketLink(b, css = "button") {
   if (!b.private?.attachment) return "";
   const documentName = b.kind === "car" ? "bono" : "billete";
-  const label = "Descargar " + documentName + " " + (b.revision ? "anterior al cambio" :
+  const label = "Descargar " + documentName + " " + (b.ticketChanged || b.revision ? "anterior al cambio" :
     b.private.attachment.split(".").at(-1).toUpperCase());
   return `<a class="${css}" href="${esc(route("/documents/" + encodeURIComponent(b.id)))}">${esc(label)}</a>`;
 }
@@ -539,6 +540,7 @@ function detail(id) {
     ["Salida del alojamiento", b.checkOutDate],
     ["Cierre de equipaje", b.bagDropCloses],
     ["Localizador", b.private?.locator],
+    ["Localizador común", b.private?.groupLocator],
     ["Nota privada", b.private?.note],
   ];
   const history = trip.changes.filter(change => change.booking === id);
@@ -556,7 +558,7 @@ function detail(id) {
       b.kind === "flight" && b.private && me().role === "reviewer"
         ? button("mail-rule", "Regla de correo", "", id)
         : ""
-    }</div>${["paste", "csv", "ics"].includes(b.source) && b.private ? button("pasted-source", "Ver aportación original", "", id) : ""}${history.length ? '<section class="tall"><h3>Historial de esta reserva</h3>' +
+    }</div>${["paste", "csv", "ics"].includes(b.source) && b.private && (!b.multiLeg || (b.multiLeg.position === 1 && b.contributor === trip.me)) ? button("pasted-source", "Ver aportación original", "", id) : ""}${relatedLegs(b)}${history.length ? '<section class="tall"><h3>Historial de esta reserva</h3>' +
       history.map(change => changeCard(change, false)).join("") + "</section>" : ""}`,
   );
 }
@@ -619,6 +621,9 @@ function updateBookingReview(formElement) {
     .filter((field) => !field.value.trim())
     .map((field) => field.getAttribute("aria-label") || field.labels[0].firstChild.textContent.trim());
   if (!formElement.querySelector('[name="travelers"]:checked')) missing.push("Viajeros");
+  formElement.querySelectorAll("[data-leg]").forEach((leg, i) => {
+    if (!leg.querySelector("[data-leg-person]:checked")) missing.push("Viajeros del tramo " + (i + 2));
+  });
   const message = missing.length ? "Falta completar " + new Intl.ListFormat("es").format(missing) + "." : "";
   if (status.textContent !== message) status.textContent = message;
   status.hidden = !message;
@@ -694,7 +699,10 @@ function addBooking(draft = null, defaults = {}, plannedId = "") {
               : ""
           }`
           : '<label class="full">Adjuntar billete PDF (hasta 4 MiB)<input type="file" name="file" accept="application/pdf"></label>'
-      }`,
+      }${plannedId ? "" : `<div data-shared-booking class="full" hidden>
+      <p>El billete completo y el localizador común estarán disponibles para quien aporta la reserva y los viajeros de cualquiera de sus tramos. Las notas y asientos se guardan por tramo.</p>
+      ${control("commonLocator", "Localizador común (si difiere del primer tramo)")}</div>
+      <div data-leg-list class="form-grid full"></div><button type="button" data-add-leg>Añadir otro tramo</button>`}`,
       draft || plannedId ? "Confirmar y guardar reserva" : "Guardar reserva",
     ),
   );
@@ -718,6 +726,7 @@ function addBooking(draft = null, defaults = {}, plannedId = "") {
     const input = formElement.elements.namedItem(name);
     if (input) input.value = value;
   }
+  setupBookingLegs(formElement, fields.additionalLegs || [], fields.commonLocator);
   if (draft) {
     formElement.addEventListener("change", (event) => {
       if (event.target.name !== "kind") return;
@@ -1575,6 +1584,15 @@ async function submitForm(formElement) {
     }
     case "booking":
       data.travelers = fields.getAll("travelers");
+      {
+        const legs = additionalLegs(formElement);
+        if (legs.length) {
+          data.additionalLegs = legs;
+          formElement.dataset.bookingRequest ||= Array.from(crypto.getRandomValues(new Uint8Array(16)),
+            value => value.toString(16).padStart(2, "0")).join("");
+          data.requestId = formElement.dataset.bookingRequest;
+        }
+      }
       if (data.partySize) data.partySize = Number(data.partySize);
       else delete data.partySize;
       if (data.file?.size) data.pdf = await asBase64(data.file);

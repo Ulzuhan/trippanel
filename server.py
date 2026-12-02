@@ -42,6 +42,7 @@ ASSETS = {
     "/": ("index.html", "text/html"),
     "/planner.js": ("planner.js", "text/javascript"),
     "/directory.js": ("directory.js", "text/javascript"),
+    "/multileg.js": ("multileg.js", "text/javascript"),
     "/checklist.js": ("checklist.js", "text/javascript"),
     "/costs.js": ("costs.js", "text/javascript"),
     "/notes.js": ("notes.js", "text/javascript"),
@@ -125,6 +126,7 @@ h1{{font:3rem Georgia;margin:.4em 0}}h2{{font-size:1.12rem;margin:.3em 0}}li{{bo
 <main><strong>TripPanel</strong><h1>{ESC(view["title"])}</h1><p>Actualizado el {updated} · {ESC(view["timezone"])}</p>
 <ul>"""
     remaining = set(selected)
+    embedded = set()
     for b in sorted(
         view["bookings"], key=lambda item: (item["date"], hour(item) or "99")
     ):
@@ -134,6 +136,7 @@ h1{{font:3rem Georgia;margin:.4em 0}}h2{{font-size:1.12rem;margin:.3em 0}}li{{bo
                 (
                     b.get("flightNumber"),
                     store.VISITS.get(b["kind"]),
+                    f"Tramo {b['multiLeg']['position']} de {b['multiLeg']['count']}" if b.get("multiLeg") else "",
                     "Coche de alquiler · Recogida" if b["kind"] == "car" else "",
                     " ".join(filter(None, ("Tren", b.get("trainNumber")))) if b["kind"] == "train" else "",
                     "Andén " + b["platform"] if b.get("platform") else "",
@@ -155,7 +158,18 @@ h1{{font:3rem Georgia;margin:.4em 0}}h2{{font-size:1.12rem;margin:.3em 0}}li{{bo
         )
         if b["id"] in remaining:
             remaining.remove(b["id"])
-            yield from attachment_html(load_document(b["id"]), b["revision"])
+            private = b.get("private", {})
+            if not private.get("attachment"):
+                raise store.Problem(404, "Billete no disponible.")
+            original = private.get("documentId", b["id"])
+            anchor = "billete-" + ESC(original)
+            if original in embedded:
+                yield f'<p><a href="#{anchor}">Ver billete compartido</a></p>'
+            else:
+                embedded.add(original)
+                yield f'<div id="{anchor}">'
+                yield from attachment_html(load_document(b["id"]), b.get("ticketChanged") or b["revision"])
+                yield "</div>"
         yield "</li>"
     if remaining:
         raise store.Problem(404, "Reserva no disponible.")
@@ -227,7 +241,7 @@ def write_trip_zip(output, db, trip, member, selected, include_places, cost_data
         entry = {key: value for key, value in booking.items() if key not in ("canPropose", "private")}
         if "private" in booking:
             entry["private"] = {key: value for key, value in booking["private"].items()
-                                if key not in ("allowedMembers", "attachment")}
+                                if key not in ("allowedMembers", "attachment", "documentId")}
         manifest["bookings"].append(entry)
     if include_places:
         manifest["places"] = plan["places"]
@@ -242,16 +256,22 @@ def write_trip_zip(output, db, trip, member, selected, include_places, cost_data
             info.compress_type = zipfile.ZIP_DEFLATED
             with archive.open(info, "w", force_zip64=True) as output_notes:
                 notes.write_json(output_notes, db, trip, member, note_scope)
-        for index, bid in enumerate(dict.fromkeys(selected), 1):
-            row = store.document(db, trip, member, bid)
-            content = row["content"]
-            ext = row["name"].rsplit(".", 1)[-1]
-            path = f"adjuntos/{index:04d}.{ext}"
-            archive.writestr(path, content)
-            manifest["attachments"].append({
-                "bookingId": bid, "path": path, "name": row["name"], "mediaType": capture.FORMATS[ext],
-                "bytes": len(content), "sha256": hashlib.sha256(content).hexdigest(),
-            })
+        written = {}
+        allowed = {b["id"]: b["private"].get("documentId", b["id"]) for b in view["bookings"]
+                   if b.get("private", {}).get("attachment")}
+        for bid in dict.fromkeys(selected):
+            if bid not in allowed:
+                raise store.Problem(404, "Billete no disponible.")
+            original = allowed[bid]
+            if original not in written:
+                row = store.document(db, trip, member, bid)
+                content = row["content"]
+                ext = row["name"].rsplit(".", 1)[-1]
+                path = f"adjuntos/{len(written) + 1:04d}.{ext}"
+                archive.writestr(path, content)
+                written[original] = {"path": path, "name": row["name"], "mediaType": capture.FORMATS[ext],
+                                     "bytes": len(content), "sha256": hashlib.sha256(content).hexdigest()}
+            manifest["attachments"].append({"bookingId": bid, **written[original]})
         archive.writestr("viaje.json", json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
                          compress_type=zipfile.ZIP_DEFLATED)
 
@@ -273,6 +293,8 @@ def calendar(view):
         "PRODID:-//TripPanel//Agenda//ES",
         "CALSCALE:GREGORIAN",
     ]
+    first_legs = {b["multiLeg"]["id"]: b["id"] for b in view["bookings"]
+                  if b.get("multiLeg", {}).get("position") == 1 and hour(b)}
     for b in view["bookings"]:
         if not hour(b):
             continue
@@ -284,6 +306,10 @@ def calendar(view):
         stamp = datetime.fromisoformat(b["updated"]).astimezone(timezone.utc)
         summary = " ".join(filter(None, (b.get("flightNumber"), title(b))))
         details = []
+        if group := b.get("multiLeg"):
+            first = first_legs.get(group["id"])
+            if group["position"] > 1 and first:
+                details.append(f"RELATED-TO;RELTYPE=SIBLING:{view['id']}.{first}@trippanel")
         if b["kind"] in store.VISITS:
             summary = store.VISITS[b["kind"]] + ": " + title(b)
             details.extend(["LOCATION:" + ics_text(b["location"]), "CATEGORIES:" + b["kind"].upper()])
@@ -838,7 +864,8 @@ class Handler(BaseHTTPRequestHandler):
         elif action == ["connection-estimate"]:
             return planning.save_estimate(db, trip, member, data)
         elif action == ["bookings"]:
-            return {"id": store.new_booking(db, trip, member, data)}
+            first = store.new_booking(db, trip, member, data)
+            return {"id": first, "legIds": store.leg_ids(db, trip, first)} if data.get("additionalLegs") else {"id": first}
         elif action == ["credentials"]:
             return assistant_api.issue(db, trip, member, data)
         elif len(action) == 3 and action[0] == "credentials" and action[2] == "revoke":

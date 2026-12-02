@@ -90,6 +90,10 @@ def initialize(db):
         CREATE TABLE IF NOT EXISTS documents (
             trip TEXT, booking TEXT, name TEXT NOT NULL, content BLOB NOT NULL,
             PRIMARY KEY(trip,booking), FOREIGN KEY(trip,booking) REFERENCES bookings);
+        CREATE TABLE IF NOT EXISTS booking_submissions (
+            trip TEXT NOT NULL, member TEXT NOT NULL, request TEXT NOT NULL, sha TEXT NOT NULL, booking TEXT NOT NULL,
+            PRIMARY KEY(trip,member,request), FOREIGN KEY(trip,member) REFERENCES members,
+            FOREIGN KEY(trip,booking) REFERENCES bookings);
         CREATE TABLE IF NOT EXISTS trip_duplicates (
             source TEXT,member TEXT,request TEXT,intent TEXT NOT NULL,destination TEXT NOT NULL REFERENCES trips,
             PRIMARY KEY(source,member,request),FOREIGN KEY(source,member) REFERENCES members);
@@ -114,6 +118,9 @@ def initialize(db):
             UNIQUE(trip,member,sha), UNIQUE(trip,booking), FOREIGN KEY(trip,member) REFERENCES members,
             FOREIGN KEY(trip,booking) REFERENCES bookings);
         CREATE INDEX IF NOT EXISTS pending_pastes_by_date ON pasted_sources(created) WHERE booking IS NULL;
+        CREATE TABLE IF NOT EXISTS multileg_paste_text (
+            source TEXT PRIMARY KEY REFERENCES pasted_sources(id) ON DELETE CASCADE,
+            original TEXT NOT NULL, url TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS migration_fields (
             source TEXT PRIMARY KEY REFERENCES pasted_sources(id) ON DELETE CASCADE,
             format TEXT NOT NULL, label TEXT NOT NULL, fields TEXT NOT NULL, fingerprint TEXT NOT NULL);
@@ -440,9 +447,7 @@ def checkout_date(data, day):
     return value
 
 
-def new_booking(db, trip, member, data, *, source="manual", attachment=None):
-    if member["role"] == "viewer":
-        raise Problem(403, "Necesitas permiso de aportación.")
+def booking_fields(db, trip, member, people, data, source, attachment):
     kind = field(data, "kind")
     if kind not in KINDS:
         raise Problem(400, "Tipo de reserva desconocido.")
@@ -452,7 +457,6 @@ def new_booking(db, trip, member, data, *, source="manual", attachment=None):
     except ValueError:
         raise Problem(400, "Fecha no válida.")
     travelers = data.get("travelers")
-    people = {r[0] for r in db.execute("SELECT id FROM members WHERE trip=?", (trip,))}
     if (
         not isinstance(travelers, list)
         or not travelers
@@ -533,8 +537,70 @@ def new_booking(db, trip, member, data, *, source="manual", attachment=None):
         if not content.startswith(b"%PDF-") or len(content) > 4 * 1024 * 1024:
             raise Problem(400, "Selecciona un PDF de hasta 4 MiB.")
         private["attachment"] = "billete.pdf"
-    insert_booking(db, trip, booking, day, content)
-    return booking["id"]
+    return booking, content
+
+
+def new_booking(db, trip, member, data, *, source="manual", attachment=None, planned_group=None):
+    if member["role"] == "viewer":
+        raise Problem(403, "Necesitas permiso de aportación.")
+    extra = data.get("additionalLegs", [])
+    if not isinstance(extra, list) or len(extra) >= 200 or any(not isinstance(leg, dict) for leg in extra):
+        raise Problem(400, "Indica hasta 200 tramos por reserva.")
+    if extra and planned_group:
+        raise Problem(400, "Confirma cada tramo del itinerario previsto por separado.")
+    people = {r[0] for r in db.execute("SELECT id FROM members WHERE trip=?", (trip,))}
+    first, content = booking_fields(db, trip, member, people, data, source, attachment)
+    common_locator = field(data, "commonLocator") or first["private"]["locator"]
+    if extra and common_locator != first["private"]["locator"]:
+        if first["private"]["locator"]:
+            first["private"]["groupLocator"] = common_locator
+        else:
+            first["private"]["locator"] = common_locator
+    bookings = [first]
+    for leg in extra:
+        if {"pdf", "additionalLegs"} & leg.keys():
+            raise Problem(400, "Adjunta el billete compartido una sola vez.")
+        fields = {**leg, "provider": field(leg, "provider") or first["provider"],
+                  "locator": field(leg, "locator") or common_locator}
+        booking, _ = booking_fields(db, trip, member, people, fields, source, None)
+        if common_locator and booking["private"]["locator"] != common_locator:
+            booking["private"]["groupLocator"] = common_locator
+        previous = bookings[-1]
+        start = booking.get("depart") or booking.get("checkIn")
+        prior = previous.get("depart") or previous.get("checkIn")
+        if booking["date"] < previous["date"] or (booking["date"] == previous["date"] and start and prior and start < prior):
+            raise Problem(400, "Ordena los tramos por fecha de inicio.")
+        bookings.append(booking)
+
+    request = field(data, "requestId") if source == "manual" else ""
+    if request and not re.fullmatch(r"[a-zA-Z0-9_.:-]{1,120}", request):
+        raise Problem(400, "Identificador de solicitud no válido.")
+    db.execute("SAVEPOINT save_booking")
+    try:
+        if request:
+            fingerprint = digest(json.dumps(data, sort_keys=True, separators=(",", ":")))
+            saved = db.execute("SELECT sha,booking FROM booking_submissions WHERE trip=? AND member=? AND request=?",
+                               (trip, member["id"], request)).fetchone()
+            if saved and saved["sha"] != fingerprint:
+                raise Problem(409, "La solicitud ya guardó otra reserva.")
+            if saved:
+                return saved["booking"]
+        for position, booking in enumerate(bookings, 1):
+            if extra:
+                booking["multiLeg"] = {"id": first["id"], "position": position, "count": len(bookings)}
+                if position > 1 and content is not None:
+                    booking["private"]["sharedTicket"] = {"id": first["id"], "name": first["private"]["attachment"]}
+            elif planned_group:
+                booking["multiLeg"] = planned_group
+            insert_booking(db, trip, booking, booking["date"], content if position == 1 else None)
+        if request:
+            db.execute("INSERT INTO booking_submissions VALUES(?,?,?,?,?)", (trip, member["id"], request, fingerprint, first["id"]))
+        return first["id"]
+    except Exception:
+        db.execute("ROLLBACK TO save_booking")
+        raise
+    finally:
+        db.execute("RELEASE save_booking")
 
 
 def booking_row(db, trip, booking):
@@ -546,6 +612,11 @@ def booking_row(db, trip, booking):
     return row
 
 
+def leg_ids(db, trip, first):
+    return [row[0] for row in db.execute("""SELECT id FROM bookings WHERE trip=? AND json_extract(data,'$.multiLeg.id')=?
+                                           ORDER BY json_extract(data,'$.multiLeg.position')""", (trip, first))]
+
+
 def can_read(booking, person):
     if "private" in booking:
         return person in booking["private"].get("allowedMembers", [])
@@ -555,10 +626,12 @@ def can_read(booking, person):
 
 
 def document(db, trip, member, booking):
-    if not can_read(json.loads(booking_row(db, trip, booking)["data"]), member["id"]):
+    record = json.loads(booking_row(db, trip, booking)["data"])
+    if not can_read(record, member["id"]):
         raise Problem(404, "Billete no disponible.")
+    original = record.get("private", {}).get("sharedTicket", {}).get("id", booking)
     row = db.execute(
-        "SELECT * FROM documents WHERE trip=? AND booking=?", (trip, booking)
+        "SELECT * FROM documents WHERE trip=? AND booking=?", (trip, original)
     ).fetchone()
     if not row:
         raise Problem(404, "Billete no disponible.")
@@ -721,13 +794,20 @@ def trip_view(db, trip, member=None, *, include_travelers=False):
     info = db.execute("SELECT * FROM trips WHERE id=?", (trip,)).fetchone()
     bookings = []
     accessible = set()
+    changed_tickets = set()
     for row in db.execute(
         "SELECT * FROM bookings WHERE trip=? ORDER BY rowid", (trip,)
     ):
         b = read_booking(row["data"])
+        details = b.get("private", {})
+        if member and row["revision"] and (details.get("attachment") or details.get("sharedTicket")):
+            changed_tickets.add(details.get("sharedTicket", {}).get("id", b["id"]))
         if member and can_read(b, member["id"]):
             accessible.add(b["id"])
             b["canPropose"] = member["role"] != "viewer"
+            ticket = b.get("private", {}).pop("sharedTicket", None)
+            if ticket:
+                b["private"].update(attachment=ticket["name"], documentId=ticket["id"])
         else:
             b.pop("private", None)
         if not member:
@@ -736,6 +816,10 @@ def trip_view(db, trip, member=None, *, include_travelers=False):
             if not include_travelers:
                 b.pop("travelers", None)
         bookings.append(dict(b, revision=row["revision"], updated=row["updated"]))
+    for b in bookings:
+        private = b.get("private", {})
+        if private.get("attachment") and private.get("documentId", b["id"]) in changed_tickets:
+            b["ticketChanged"] = True
     result = {
         "id": trip,
         "title": info["title"],

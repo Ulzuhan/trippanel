@@ -31,9 +31,14 @@ def copy_schedules(db, source, destination, days):
     rows = db.execute("""SELECT data FROM bookings WHERE trip=?
                          UNION ALL SELECT fields FROM planned_bookings
                          WHERE trip=? AND booking IS NULL AND discarded=0""", (source, source))
+    groups = {}
     for row in rows:
         booking = store.read_booking(row["data"])
         fields = {k: booking[k] for k in SCHEDULE if booking.get(k)}
+        if group := booking.get("multiLeg"):
+            if group["id"] not in groups:
+                groups[group["id"]] = store.key()
+            fields["multiLeg"] = {**group, "id": groups[group["id"]]}
         for key in ("date", "arriveDate", "checkOutDate"):
             if key in fields:
                 fields[key] = shifted(fields[key], days)
@@ -96,7 +101,7 @@ def duplicate(db, source, member, request, data):
 
 def resolve_planned(db, trip, member, item, data, *, discard=False):
     planning.check_writer(member)
-    row = db.execute("SELECT booking,confirmed_by,confirmation_sha,discarded FROM planned_bookings WHERE trip=? AND id=?",
+    row = db.execute("SELECT booking,confirmed_by,confirmation_sha,discarded,fields FROM planned_bookings WHERE trip=? AND id=?",
                      (trip, item)).fetchone()
     if not row:
         raise store.Problem(404, "Tramo previsto no disponible.")
@@ -114,7 +119,7 @@ def resolve_planned(db, trip, member, item, data, *, discard=False):
         if (row["confirmed_by"], row["confirmation_sha"]) != (member["id"], fingerprint):
             raise store.Problem(409, "Este tramo ya se confirmó. Revisa la reserva guardada.")
         return {"id": row["booking"]}
-    booking = store.new_booking(db, trip, member, data, source="copy")
+    booking = store.new_booking(db, trip, member, data, source="copy", planned_group=json.loads(row["fields"]).get("multiLeg"))
     db.execute("UPDATE planned_bookings SET booking=?,confirmed_by=?,confirmation_sha=? WHERE trip=? AND id=?",
                (booking, member["id"], fingerprint, trip, item))
     return {"id": booking}

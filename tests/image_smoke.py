@@ -130,6 +130,29 @@ def offline_with_documents(base, cookie, ticket):
     return trip, size
 
 
+def shared_document(base, cookie, ticket):
+    trip = "/api/trips/" + request(base, "/api/trips", cookie=cookie, data={
+        "title": "Doce tramos", "date": "2027-02-01", "timezone": "Asia/Manila", "name": "Sam",
+    })[1]["id"]
+    traveler = request(base, trip, cookie=cookie)[1]["me"]
+    legs = [{"kind": "ferry", "date": f"2027-02-{day:02d}", "depart": "08:00", "travelers": [traveler],
+             "from": f"Puerto {day}", "to": f"Puerto {day + 1}"} for day in range(1, 13)]
+    pdf = ticket.replace(b"%%EOF", b" " * (2 * 1024**2) + b"\n%%EOF")
+    encoded = base64.b64encode(pdf)
+    ids = request(base, trip + "/bookings", cookie=cookie, data={
+        **legs[0], "pdf": encoded.decode("ascii"), "additionalLegs": legs[1:], "requestId": "doce-tramos",
+    })[1]["legIds"]
+    assert len(ids) == len(legs)
+    query = "?" + urlencode({"doc": ids}, doseq=True)
+    html = request(base, trip + "/offline" + query, cookie=cookie, timeout=30)[1]
+    assert html.count(encoded) == 1 and html.count(b"Ver billete compartido") == len(legs) - 1
+    with zipfile.ZipFile(io.BytesIO(request(base, trip + "/export.zip" + query, cookie=cookie, timeout=30)[1])) as archive:
+        entries = json.loads(archive.read("viaje.json"))["attachments"]
+        assert [e["bookingId"] for e in entries] == ids and len({e["path"] for e in entries}) == 1
+        assert len(archive.namelist()) == 2 and archive.read(entries[0]["path"]) == pdf
+    return len(pdf), len(html)
+
+
 def check(args):
     engine = [args.engine]
     if args.connection:
@@ -505,6 +528,12 @@ def check(args):
         assert dict(line.split() for line in cli("exec", name, "cat", "/sys/fs/cgroup/memory.events").splitlines())["oom_kill"] == "0"
         print(f"{args.arch} · Copia de doce reservas · documentos y bytes en origen y destino {counts}"
               f" · pico del contenedor {copy_peak} bytes")
+        base = start(candidate)
+        pdf_bytes, html_bytes = shared_document(base, library_owner, pdf)
+        events = cli("exec", name, "cat", "/sys/fs/cgroup/memory.events")
+        assert dict(line.split() for line in events.splitlines())["oom_kill"] == "0", events
+        print(f"{args.arch} · Doce tramos comparten un PDF de {pdf_bytes} bytes · HTML de {html_bytes} bytes"
+              f" · pico del contenedor {cli('exec', name, 'cat', '/sys/fs/cgroup/memory.peak')} bytes · cero muertes OOM")
         base = start(candidate)
         calendar_file = "\r\n".join(["BEGIN:VCALENDAR", "VERSION:2.0", *(
             f"BEGIN:VEVENT\r\nUID:qa-{i}\r\nSUMMARY:Hotel {i}\r\nDTSTART:20270220T020500Z\r\n"

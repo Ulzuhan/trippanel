@@ -393,7 +393,7 @@ function plannedList() {
   const items = trip.planned.filter(b => !planDay || b.date === planDay || b.arriveDate === planDay ||
     inProgress(b, planDay))
     .sort((a, b) => a.date.localeCompare(b.date) || hourOf(a).localeCompare(hourOf(b)));
-  return items.map(b => `<article class="change"><small>${esc(types[b.kind])} · ${esc(longDate(b.date))}</small>
+  return items.map(b => `<article class="change"><small>${esc([types[b.kind], legLabel(b), longDate(b.date)].filter(Boolean).join(" · "))}</small>
     <h3>${esc(titleOf(b))}</h3><p>${esc([hourOf(b), b.flightNumber || b.trainNumber, b.arrive && TripAtlas.timeLabels(b.kind).arrive + " " +
       [b.arriveDate, b.arrive].filter(Boolean).join(" "), b.checkOutDate && "Salida " + b.checkOutDate].filter(Boolean).join(" · "))}</p>
     <div class="actions">${me().role !== "viewer" ? button("confirm-planned", "Confirmar reserva", "", b.id) : ""}

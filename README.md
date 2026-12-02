@@ -156,6 +156,14 @@ En **Añadir reserva**, elige **Restaurante** o **Actividad**. Introduce el nomb
 
 La agenda y el calendario compartido muestran el nombre y el horario vigente. Desde el detalle puedes proponer un cambio de inicio o de fin. Para recibir un aviso antes del inicio, selecciona la categoría en **Mis avisos por correo**. La importación CSV admite `lugar`, `inicio`, `fin`, `fecha de fin`, `dirección` y `plazas`. En un evento ICS de categoría `RESTAURANT` o `ACTIVITY`, el título identifica la reserva y una ubicación distinta se propone como dirección privada. [Prueba de aceptación](docs/prueba-de-aceptacion.md#cena-y-actividad-nocturna)
 
+## Guardar un billete con varios tramos
+
+En **Añadir reserva**, introduce el primer trayecto y pulsa **Añadir otro tramo** para cada salida o estancia del mismo billete. Ordénalos por fecha y hora y marca quién viaja en cada uno. Si el proveedor da un localizador para todo el billete y otro para un tramo, puedes guardar ambos. Una confirmación pegada, un PDF o un correo con secciones numeradas como `Tramo 1` y `Tramo 2` prepara los tramos para revisarlos antes de guardarlos.
+
+Quien aporta el billete y las personas asignadas a cualquiera de sus tramos pueden descargar **el documento entero**. Conviene subir billetes por separado cuando contengan datos que un viajero de otro tramo no deba ver. Las notas, los asientos y los enlaces que escribes en cada tramo solo se muestran a su aportante y a quienes viajan en él. Al pegar una confirmación multitrayecto, el texto original completo queda disponible para quien lo pegó.
+
+En **Reservas y billetes**, busca el localizador y abre un tramo para pasar al siguiente. Cada tramo tiene su propio evento de calendario, historial y avisos. Si el proveedor cambia una salida, el resto conserva sus horas. Al guardar varios tramos para usarlos sin cobertura, el archivo HTML y el ZIP incluyen el billete una sola vez. [Prueba con dos vuelos y un billete](docs/prueba-de-aceptacion.md#dos-vuelos-en-un-billete)
+
 ## Añadir un coche de alquiler
 
 En **Añadir reserva → Coche de alquiler**, introduce la fecha, la hora y la oficina de recogida. Indica también la oficina y la hora de devolución. Si lo devuelves otro día, completa la fecha de devolución. Las oficinas pueden coincidir. Marca a los viajeros que tendrán el coche disponible y guarda las indicaciones para recoger o entregar las llaves en sus campos privados. También puedes adjuntar el bono del proveedor.
@@ -168,7 +176,7 @@ El CSV admite `fecha de recogida`, `hora de recogida`, `oficina de recogida` y s
 
 En **Añadir reserva → Pegar texto o enlace**, pega la confirmación, su enlace web o ambos. TripPanel sugiere los campos que reconoce en el texto. Si tienes solo el enlace, completa el tipo, la fecha y los datos de la reserva. Puedes consultar la web del proveedor pulsando **Consultar enlace original**. La revisión funciona en local y cargar el borrador no abre esa página.
 
-La revisión indica qué campos faltan para el tipo de reserva elegido. Corrige los datos y marca a quienes viajan. Puedes cerrar el borrador y recuperarlo durante 24 horas desde **Cambios → Importaciones por revisar**. Al confirmar, quien aportó la reserva y los viajeros asignados pueden consultar **Ver aportación original** en el detalle. Si corriges el enlace, **Abrir enlace de la reserva** usa el nuevo y la aportación conserva el original. Volver a pegar la misma confirmación en el mismo viaje y con la misma cuenta abre la reserva guardada. El formulario manual también admite un enlace privado.
+La revisión indica qué campos faltan para el tipo de reserva elegido. Corrige los datos y marca a quienes viajan. Puedes cerrar el borrador y recuperarlo durante 24 horas desde **Cambios → Importaciones por revisar**. En una reserva de un solo tramo, quien la aportó y sus viajeros pueden consultar **Ver aportación original** en el detalle. Si la confirmación abarca varios tramos, el texto completo queda en el detalle del primero para quien lo pegó. Si corriges el enlace, **Abrir enlace de la reserva** usa el nuevo y la aportación conserva el original. Volver a pegar la misma confirmación en el mismo viaje y con la misma cuenta abre la reserva guardada. El formulario manual también admite un enlace privado.
 
 Las confirmaciones en español e inglés admiten horas en formato de 24 horas y con AM o PM. Por ejemplo, «Departure: 7:30 PM» aparece como 19:30 en la revisión. Una fecha numérica como «03/04/2027» queda por completar porque podría significar el 3 de abril o el 4 de marzo.
 

@@ -25,16 +25,36 @@ CONFIRMED = re.compile(
 def matches(rows, text):
     result = []
     for row in rows:
-        locator = json.loads(row["data"]).get("private", {}).get("locator")
-        if locator and re.search(
-            r"(?<![\w-])" + re.escape(locator) + r"(?![\w-])", text, re.IGNORECASE
-        ):
+        private = json.loads(row["data"]).get("private", {})
+        locators = (private.get("locator"), private.get("groupLocator"))
+        if any(value and re.search(r"(?<![\w-])" + re.escape(value) + r"(?![\w-])", text, re.I) for value in locators):
             result.append(row)
     return result
 
 
 def values(pattern, text):
     return set(re.findall(pattern, text, re.IGNORECASE))
+
+
+def identify_leg(rows, candidates, body):
+    """Use explicit original leg details only within a single multi-leg reservation."""
+    if len(candidates) < 2:
+        return candidates
+    records = [json.loads(r["data"]) for r in rows if r["id"] in candidates]
+    groups = {b.get("multiLeg", {}).get("id") for b in records}
+    if None in groups or len(groups) != 1:
+        return candidates
+    matches = records
+    for key, label in (("date", "fecha|date"), ("flightNumber", "vuelo anterior|previous flight"),
+                       ("trainNumber", "número de tren|train number"), ("from", "origen|from"), ("to", "destino|to"),
+                       ("depart", "salida anterior|previous departure")):
+        supplied = {v.strip().casefold() for v in re.findall(r"^(?:" + label + r"):[ \t]*([^\r\n]+)",
+                                                              body, re.I | re.M)}
+        if supplied:
+            if key == "depart":
+                supplied = {clock_value(CLOCK.fullmatch(v)) for v in supplied}
+            matches = [b for b in matches if supplied == {str(b.get(key, "")).casefold()}]
+    return {matches[0]["id"]} if len(matches) == 1 else candidates
 
 
 def clock_value(match):
