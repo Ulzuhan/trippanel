@@ -507,6 +507,30 @@ def check(args):
         assert cli("exec", name, "cat", "/sys/fs/cgroup/memory.swap.max") == "0"
         print(f"{args.arch} · ICS de 200 eventos y reimportación · {len(calendar_file.encode())} bytes"
               f" · pico del contenedor {cli('exec', name, 'cat', '/sys/fs/cgroup/memory.peak')} bytes")
+        notes_trip = "/api/trips/" + request(base, "/api/trips", cookie=alex, data={
+            "title": "Cuaderno de ruta", "date": "2027-02-01", "timezone": "Asia/Manila", "name": "Alex",
+        })[1]["id"]
+        body = "Viajar en ferry. " * 470
+        for i in range(256):
+            request(base, notes_trip + f"/notes/anotacion-viaje-{i:04d}", cookie=alex, data={
+                "title": f"Nota {i}", "version": 0, "body": body, "shared": i % 2 == 0,
+            })
+        base = start(candidate)
+        summaries = request(base, notes_trip + "/notes", cookie=alex)[1]
+        assert len(summaries["items"]) == 25 and not any("body" in row for row in summaries["items"])
+        assert body not in json.dumps(request(base, notes_trip, cookie=alex)[1])
+        html = request(base, notes_trip + "/offline?notes=personal", cookie=alex)[1]
+        assert html.count(body.encode()) == 128
+        raw = request(base, notes_trip + "/export.zip?notes=all", cookie=alex)[1]
+        with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+            manifest = json.loads(archive.read("viaje.json"))
+            entries = json.loads(archive.read(manifest["notesFile"]))
+            assert len(entries) == 256 and all(n["body"] == body for n in entries)
+        assert cli("exec", name, "cat", "/sys/fs/cgroup/memory.swap.max") == "0"
+        events = dict(line.split() for line in cli("exec", name, "cat", "/sys/fs/cgroup/memory.events").splitlines())
+        assert events["oom_kill"] == "0", events
+        print(f"{args.arch} · 256 notas · {len(body.encode()) * 256} bytes de texto · página de 25, HTML de 128 y ZIP de 256"
+              f" · pico del contenedor {cli('exec', name, 'cat', '/sys/fs/cgroup/memory.peak')} bytes")
         mode = (
             "retorno a " + args.previous
             if args.previous

@@ -116,6 +116,12 @@ Con Playwright y Chromium instalados, `python3 tests/street_map_browser.py` repr
 
 La suite HTTP comprueba permisos, reintentos, ediciones concurrentes, elementos retirados o hechos privados y la recuperación de una copia SQLite. Con Playwright y Chromium instalados, `python3 tests/web_browser.py` recorre la edición de la copia HTML descargada en un navegador desconectado y el regreso a la aplicación.
 
+## Corregir el punto de encuentro sin cobertura
+
+1. Alex escribe la nota personal «Encuentro» con dos líneas de indicaciones. Noa, que tiene acceso de lectura al viaje, no debe verla. Alex selecciona **Solo personales** al descargar el HTML. En un navegador sin red, abre el archivo, corrige el muelle y pulsa **Guardar cambio de esta nota**.
+2. En la web, Alex comparte la nota y corrige la puerta. Noa ya puede leerla. El enlace de lectura público y el ICS siguen mostrando solo el itinerario. En el ZIP de Alex, comprueba que **Solo compartidas** incluye la nota y **Solo personales** la omite.
+3. Alex importa el archivo editado desde **Notas del viaje**. Comprueba que la revisión muestra la puerta que figura en el servidor, el muelle editado offline y la visibilidad actual. Cambia la puerta desde otra pestaña antes de guardar el texto revisado. Debe aparecer la nueva puerta y conservarse la redacción propuesta. Guarda el texto definitivo y vuelve a abrirlo desde el perfil de Noa. [Pruebas HTTP](../tests/test_trip.py) · [Recorrido móvil sin conexión](../tests/notes_browser.cjs)
+
 ## Repetir el viaje de Filipinas
 
 1. Aprueba la reprogramación del vuelo a las 13:00. Añade un tren nocturno con salida el 7 de febrero y llegada el día 8, y guarda un localizador ficticio y un billete. Crea una tarea de grupo para el día 5, asígnala a Sam y márcala como hecha.

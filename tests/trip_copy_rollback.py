@@ -21,7 +21,9 @@ def check(previous, directory):
         task = {"version": 0, "kind": "packing", "name": "Adaptador", "shared": False}
         request(url, src + "/checklist/equipaje-adaptador", cookie=alex, data=task)
         request(url, src + template, cookie=alex, data={"name": "Maleta", "items": ["equipaje-adaptador"]})
-        spec = {"title": "Segunda visita", "date": "2028-03-01", "sections": ["itinerary"]}
+        note = {"version": 0, "title": "Muelle", "body": "Privada\nSegunda planta", "day": "2027-02-07", "shared": False}
+        request(url, src + "/notes/indicaciones-muelle", cookie=alex, data=note)
+        spec = {"title": "Segunda visita", "date": "2028-03-01", "sections": ["itinerary", "notes"]}
         duplicate = src + "/duplicate/segunda-visita-2028"
         dst = "/api/trips/" + request(url, duplicate, cookie=alex, data=spec)[1]["id"]
         request(url, dst + template + "/apply", cookie=alex, data={})
@@ -36,6 +38,7 @@ def check(previous, directory):
         state = request(url, dst, cookie=alex)[1]
         confirmed, = state["bookings"]
         assert "planned" not in state and confirmed["id"] == booking
+        request(url, dst + "/notes", cookie=alex, status=404)
         item, = state["checklist"]
         request(url, dst + "/checklist/" + item["id"] + "/status", cookie=alex,
                 data={"done": True, "version": item["version"]})
@@ -54,7 +57,10 @@ def check(previous, directory):
             item, = state["checklist"]
             assert confirmed["id"] == booking and confirmed["private"]["locator"] == "NUEVO-FERRY"
             assert state["planned"] == remaining and (item["name"], item["done"]) == ("Adaptador", True)
-    print("Retorno y restauración verificados con tramos pendientes, reserva confirmada y plantilla personal.")
+            summary, = request(url, dst + "/notes", cookie=alex)[1]["items"]
+            recovered = request(url, dst + "/notes/" + summary["id"], cookie=alex)[1]
+            assert (recovered["body"], recovered["day"], recovered["shared"]) == (note["body"], "2028-03-02", False)
+    print("Retorno y restauración verificados con tramos pendientes, reserva confirmada, plantilla y nota personal.")
 
 
 if __name__ == "__main__":

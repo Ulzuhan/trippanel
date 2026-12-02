@@ -76,6 +76,14 @@ En **Hoy → Guardar copia → Itinerario en PDF**, elige **Todo el grupo** para
 
 Los localizadores y notas privadas solo se añaden si marcas la casilla y tienes acceso a la reserva. Los billetes originales se descargan con las opciones HTML y ZIP. La imagen del servicio incluye WeasyPrint y fuentes para imprimir destinos internacionales. Si arrancas directamente con Python, instala el ejecutable `weasyprint` en el entorno del servidor. En Debian y Ubuntu puedes usar `apt install weasyprint fonts-dejavu-core fonts-noto-cjk`. [Instalación de WeasyPrint en otros sistemas](https://doc.courtbouillon.org/weasyprint/stable/first_steps.html)
 
+### Notas del viaje
+
+En **Viaje → Herramientas del viaje → Notas del viaje**, escribe las indicaciones para llegar al muelle o guarda una referencia personal. Cada nota tiene título, texto y una fecha opcional. Empieza como personal. Si marcas **Compartir con el grupo del viaje**, también podrán leerla quienes tengan acceso de lectura al viaje. Solo su autor puede editarla o eliminarla. El enlace de lectura público y el calendario muestran las reservas confirmadas.
+
+En **Guardar copia → Notas del viaje que incluir**, elige personales, compartidas o ambas. En el HTML puedes editar el texto de cada nota propia y pulsar **Guardar cambio de esta nota** antes de cerrar el archivo. Cuando recuperes la conexión, abre **Notas del viaje → Importar nota editada** con el mismo perfil. Compara el texto con la versión del servidor y guarda la redacción que quieras conservar. La revisión muestra quién puede leerla en ese momento.
+
+En el ZIP, `viaje.json` identifica el archivo opcional `notas.json` mediante `notesFile`. Cada nota conserva su texto, autor, fecha, visibilidad y versión. También puedes marcar **Notas visibles** al duplicar un viaje si quieres reutilizarlas en el nuevo grupo.
+
 ### Tareas y equipaje
 
 En **Viaje → Preparativos**, añade una tarea o un artículo de equipaje. Por defecto es personal. Para coordinar algo con el grupo, elige una persona responsable o déjalo compartido sin asignar. La fecha es opcional. **Para mí** reúne lo que tienes asignado y tu lista personal. **Todo el grupo** añade los preparativos que el grupo comparte.
