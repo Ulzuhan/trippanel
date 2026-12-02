@@ -48,6 +48,32 @@ En **Viaje** selecciona un día y alterna **Para mí** y **Todo el grupo**. Las 
 
 El fondo regional se distribuye con TripPanel. Usa los polígonos terrestres de Natural Earth a escala 1:50 millones. Las calles, los tiempos de conducción y los cambios de tráfico requieren otro nivel de detalle. Para reproducir el archivo, descarga la fuente versionada y ejecuta `python3 scripts/build_land.py ne_50m_land.geojson web/land.json`. El script comprueba el SHA-256 de entrada. [Datos originales](https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_50m_land.geojson) · [Condiciones de Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/)
 
+### Noches y traslados por completar
+
+En **Viaje → Confirmado**, **Por completar** compara las reservas asignadas a cada viajero. Busca las noches entre su primera y última reserva fechada. Un alojamiento cubre hasta la fecha de salida y un trayecto nocturno cubre las noches a bordo. Para una estancia antigua que solo tiene entrada cuenta la primera noche. Puedes completar la fecha desde **Ver → Proponer horario** y aprobar el cambio en **Cambios**.
+
+Entre dos reservas con lugares distintos, TripPanel busca traslados de esa persona que enlacen origen y destino. Admite varias etapas y comprueba las horas registradas, incluido el cierre de equipaje. Un traslado sin hora puede acreditar el recorrido, aunque su margen sigue pendiente. La comparación usa los nombres compartidos de los lugares. Si dos nombres designan el mismo lugar o pensáis ir andando, corresponde al grupo interpretar la sugerencia. **Añadir estancia** y **Añadir traslado** abren el formulario con las fechas y los viajeros del filtro. El viajero revisa los campos antes de guardar.
+
+## Recibir avisos por correo
+
+Abre **Viaje → Mis avisos por correo**, elige qué tipos de reserva seguir y con cuánta antelación y verifica tu dirección con el código recibido. La suscripción es personal y específica del viaje. Puedes cambiarla o desactivarla desde el mismo sitio. Los cambios aprobados tienen su propia casilla. Una oferta o discrepancia permanece en la bandeja de la aplicación.
+
+El recordatorio usa el cierre de equipaje cuando lo hay, la salida para el resto de los transportes y la entrada para una estancia. La hora se interpreta en la zona del viaje. Si falta o resulta ambigua en un cambio de hora, se omite ese recordatorio. En modo Account, la entrega requiere que el titular conserve al menos una sesión con autorización vigente. El servidor aplaza los mensajes hasta que vuelva a acreditarse, dentro del plazo de cada aviso. Un recordatorio vence a la hora de la actividad y un cambio confirmado, al cabo de 24 horas.
+
+### Configurar el envío
+
+El proceso web gestiona la cola de SQLite y comprueba los envíos cada 30 segundos. Para habilitarlo, el operador configura el relay en el entorno del servicio y lo reinicia. La instalación local funciona también con el envío desactivado.
+
+| Variable | Uso |
+| --- | --- |
+| `TRIPPANEL_SMTP_HOST` | Host del relay autorizado |
+| `TRIPPANEL_SMTP_FROM` | Dirección remitente habilitada en el relay |
+| `TRIPPANEL_SMTP_MODE` | `starttls` por defecto, `tls` para TLS desde la conexión o `local` para un relay de loopback sin credenciales |
+| `TRIPPANEL_SMTP_PORT` | Por defecto 587 para STARTTLS o 465 para TLS. Indica el puerto del buzón de pruebas en modo local |
+| `TRIPPANEL_SMTP_USER`, `TRIPPANEL_SMTP_PASSWORD` | Credenciales opcionales inyectadas juntas desde el almacén de secretos |
+
+**Aceptado por el servidor de correo** indica que el relay aceptó el mensaje. Si responde con un rechazo temporal, TripPanel vuelve a intentarlo con el mismo identificador. Si se interrumpe la conexión durante la entrega y falta confirmación, muestra **Entrega sin confirmar** y conserva el registro para evitar un segundo envío. La baja elimina los envíos que aún estén en cola. Tras restaurar una copia hay que activar de nuevo los avisos y verificar la dirección. [Comportamiento SMTP](https://datatracker.ietf.org/doc/html/rfc5321#section-4.5.4.1)
+
 ## Extracción de documentos
 
 La extracción se ejecuta en el equipo que aloja TripPanel. Instala Poppler y Tesseract con `brew install poppler tesseract` en macOS o `sudo apt install poppler-utils tesseract-ocr tesseract-ocr-eng` en Debian y Ubuntu. El formulario manual también funciona sin estas herramientas. Para usar español e inglés en el OCR, instala los datos de idioma correspondientes y configura `TRIPPANEL_OCR_LANG=spa+eng`.

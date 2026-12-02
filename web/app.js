@@ -176,14 +176,18 @@ function welcome() {
 }
 function agenda(bookings, selectedDay = "") {
   const schedule = bookings.filter((b) =>
-    !selectedDay || b.date === selectedDay || b.arriveDate === selectedDay
+    !selectedDay || b.date === selectedDay || b.arriveDate === selectedDay ||
+    (b.kind === "stay" && b.date < selectedDay && selectedDay <= b.checkOutDate)
   );
   const isArrival = (b) =>
     Boolean(
       selectedDay && b.arriveDate === selectedDay && b.date !== selectedDay,
     );
-  const dayOf = (b) => isArrival(b) ? b.arriveDate : b.date;
-  const timeOf = (b) => isArrival(b) ? b.arrive : hourOf(b);
+  const ongoing = (b) =>
+    b.kind === "stay" && selectedDay && b.date < selectedDay;
+  const dayOf = (b) =>
+    ongoing(b) ? selectedDay : isArrival(b) ? b.arriveDate : b.date;
+  const timeOf = (b) => ongoing(b) ? "" : isArrival(b) ? b.arrive : hourOf(b);
   if (!schedule.length) {
     return `<p class="empty">Aún no hay reservas en esta vista.</p>`;
   }
@@ -198,7 +202,12 @@ function agenda(bookings, selectedDay = "") {
       : "";
     last = dayOf(b);
     const meta = [
-      isArrival(b) ? "Llegada" : types[b.kind],
+      isArrival(b)
+        ? "Llegada"
+        : (ongoing(b) && b.checkOutDate === selectedDay
+          ? "Salida del alojamiento"
+          : types[b.kind]),
+      b.kind === "stay" && b.checkOutDate && "Hasta el " + b.checkOutDate,
       b.flightNumber,
       b.arrive &&
       `Llega ${
@@ -523,6 +532,7 @@ function detail(id) {
     ["Llegada", b.arrive],
     ["Fecha de llegada", b.arriveDate],
     ["Entrada", b.checkIn],
+    ["Salida del alojamiento", b.checkOutDate],
     ["Cierre de equipaje", b.bagDropCloses],
     ["Localizador", b.private?.locator],
     ["Nota privada", b.private?.note],
@@ -544,11 +554,7 @@ function detail(id) {
         }</a>`
         : ""
     }
-    ${
-      b.private && me().role !== "viewer"
-        ? button("propose", "Proponer horario", "", id)
-        : ""
-    }${
+    ${b.canPropose ? button("propose", "Proponer horario", "", id) : ""}${
       b.kind === "flight" && b.private && me().role === "reviewer"
         ? button("mail-rule", "Regla de correo", "", id)
         : ""
@@ -577,7 +583,8 @@ function newTrip() {
 function bookingFields(kind) {
   if (kind === "stay") {
     return control("location", "Lugar de estancia", "text", "", true) +
-      control("checkIn", "Hora de entrada", "time", "", true);
+      control("checkIn", "Hora de entrada", "time", "", true) +
+      control("checkOutDate", "Fecha de salida del alojamiento", "date");
   }
   return control("from", "Origen", "text", "", true) +
     control("to", "Destino", "text", "", true) +
@@ -589,8 +596,8 @@ function bookingFields(kind) {
         control("bagDropCloses", "Cierre de equipaje", "time")
       : "");
 }
-function addBooking(draft = null) {
-  const fields = draft?.fields ?? {};
+function addBooking(draft = null, defaults = {}) {
+  const fields = draft?.fields ?? defaults;
   const kind = fields.kind || (draft ? "" : "flight");
   const mail = draft?.channel === "mail";
   const original = !draft
@@ -635,7 +642,9 @@ function addBooking(draft = null) {
         trip.members.map((m) =>
           `<label class="check"><input type="checkbox" name="travelers" value="${
             esc(m.id)
-          }" ${m.id === trip.me ? "checked" : ""}>${esc(m.name)}</label>`
+          }" ${
+            (defaults.travelers || [trip.me]).includes(m.id) ? "checked" : ""
+          }>${esc(m.name)}</label>`
         ).join("")
       }</fieldset>
     ${control("provider", "Proveedor")}${
@@ -657,15 +666,11 @@ function addBooking(draft = null) {
       draft ? "Confirmar y guardar reserva" : "Guardar reserva",
     ),
   );
+  const formElement = dialog.querySelector("form");
+  formElement.elements.kind.value = kind;
   if (draft) {
-    const formElement = dialog.querySelector("form");
-    formElement.elements.kind.value = kind;
     // A date missing from the document must be explicitly supplied by the reviewer.
     formElement.elements.date.value = "";
-    for (const [name, value] of Object.entries(fields)) {
-      const input = formElement.elements.namedItem(name);
-      if (input) input.value = value;
-    }
     formElement.insertAdjacentHTML(
       "beforeend",
       button(
@@ -675,6 +680,11 @@ function addBooking(draft = null) {
         draft.id,
       ),
     );
+  }
+  for (const [name, value] of Object.entries(fields)) {
+    if (name === "travelers") continue;
+    const input = formElement.elements.namedItem(name);
+    if (input) input.value = value;
   }
 }
 async function mailDialog() {
@@ -810,6 +820,72 @@ async function assistantDialog() {
           }</fieldset>`,
         "Crear credencial",
       ),
+  );
+}
+async function notificationDialog() {
+  const prefs = await api(route("/notifications"));
+  const states = {
+    queued: "En cola",
+    accepted: "Aceptado por el servidor de correo",
+    expired: "Ha caducado",
+    failed: "El servidor ha rechazado el mensaje",
+    uncertain: "Entrega sin confirmar",
+  };
+  const summary = prefs.delivery
+    ? "<p>Último envío · " + esc(states[prefs.delivery]) + "</p>"
+    : "";
+  const disable = prefs.state !== "off"
+    ? button("disable-emails", "Desactivar avisos", "text-btn")
+    : "";
+  if (!prefs.available) {
+    modal(
+      "Avisos por correo",
+      "<p>El administrador debe configurar el correo de salida en esta instalación.</p>" +
+        disable,
+    );
+    return;
+  }
+  if (prefs.state === "pending") {
+    modal(
+      "Verificar correo",
+      "<p>Introduce el código enviado a " + esc(prefs.address) +
+        ". Caduca en 15 minutos.</p>" + summary +
+        form(
+          "verify-email",
+          control("code", "Código de verificación", "text", "", true),
+          "Verificar dirección",
+        ) +
+        button("resend-email", "Solicitar otro código") + disable,
+    );
+    return;
+  }
+  const active = prefs.state === "active";
+  const fields =
+    (active
+      ? '<p class="full">' + esc(prefs.address) + "</p>"
+      : control("address", "Tu correo", "email", "", true)) +
+    '<label>Antelación<select name="lead">' +
+    [[30, "30 minutos"], [60, "1 hora"], [120, "2 horas"], [1440, "1 día"]].map(
+      ([n, v]) =>
+        '<option value="' + n + '"' +
+        (n === (prefs.lead ?? 60) ? " selected" : "") + ">" + v + "</option>",
+    ).join("") + "</select></label>" +
+    '<fieldset class="full"><legend>Reservas con recordatorio</legend>' +
+    Object.entries(types).map(([k, v]) =>
+      '<label class="check"><input type="checkbox" name="kinds" value="' + k +
+      '"' + ((!active || prefs.kinds.includes(k)) ? " checked" : "") + ">" +
+      esc(v) + "</label>"
+    ).join("") + "</fieldset>" +
+    '<label class="check full"><input type="checkbox" name="changes"' +
+    (prefs.changes !== false ? " checked" : "") +
+    ">Avisarme de cambios confirmados en mis reservas</label>";
+  modal(
+    "Avisos por correo",
+    form(
+      active ? "email-prefs" : "email-subscribe",
+      fields,
+      active ? "Guardar preferencias" : "Enviar código",
+    ) + summary + disable,
   );
 }
 function shareDialog() {
@@ -978,6 +1054,18 @@ async function runAction(action, id) {
       await refresh();
       dialog.close();
       break;
+    case "fill-gap": {
+      const g = trip.gaps[Number(id)];
+      if (!g) return;
+      const fields = g.kind === "lodging"
+        ? { kind: "stay", date: g.start, checkOutDate: g.end }
+        : { kind: "transfer", date: g.end, from: g.from, to: g.to };
+      addBooking(null, {
+        ...fields,
+        travelers: mine ? [trip.me] : g.travelers,
+      });
+      break;
+    }
     case "add":
       addBooking();
       break;
@@ -996,7 +1084,20 @@ async function runAction(action, id) {
         form(
           "proposal",
           `<input type="hidden" name="booking" value="${esc(id)}">${
-            control("time", "Nueva hora", "time", "", true)
+            control(
+              "time",
+              booking.kind === "stay" ? "Hora de entrada" : "Nueva hora",
+              "time",
+              booking.kind === "stay" ? booking.checkIn : "",
+              true,
+            ) + (booking.kind === "stay"
+              ? control(
+                "checkOutDate",
+                "Fecha de salida del alojamiento",
+                "date",
+                booking.checkOutDate || "",
+              )
+              : "")
           }${closes}${control("reason", "Motivo o fuente", "text", "", true)}`,
           "Guardar propuesta",
         ),
@@ -1012,6 +1113,24 @@ async function runAction(action, id) {
       await api(route(`/replay/${id}`), {});
       await refresh();
       break;
+    case "emails":
+      return notificationDialog();
+    case "disable-emails":
+      await api(route("/notifications"), { action: "disable" });
+      dialog.close();
+      feedback("Avisos desactivados.");
+      break;
+    case "resend-email": {
+      const p = await api(route("/notifications"));
+      await api(route("/notifications"), {
+        action: "subscribe",
+        address: p.address,
+        lead: p.lead,
+        kinds: p.kinds,
+        changes: p.changes,
+      });
+      return notificationDialog();
+    }
     case "assistant":
       await assistantDialog();
       break;
@@ -1051,6 +1170,24 @@ async function asBase64(file) {
 async function submitForm(formElement) {
   const fields = new FormData(formElement), data = Object.fromEntries(fields);
   switch (formElement.dataset.form) {
+    case "email-subscribe":
+    case "email-prefs":
+      await api(route("/notifications"), {
+        action: formElement.dataset.form === "email-prefs"
+          ? "preferences"
+          : "subscribe",
+        address: data.address,
+        lead: Number(data.lead),
+        kinds: fields.getAll("kinds"),
+        changes: fields.has("changes"),
+      });
+      return notificationDialog();
+    case "verify-email":
+      await api(route("/notifications"), {
+        action: "confirm",
+        code: data.code,
+      });
+      return notificationDialog();
     case "place": {
       const [id, slot] = data.key.split("/");
       await api(route("/bookings/" + id + "/place"), {

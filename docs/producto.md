@@ -1,6 +1,6 @@
 # Ficha de producto de TripPanel
 
-**Un solo itinerario para el grupo, aunque cada persona reserve por su cuenta.** Vuelos, ferries, alojamientos y traslados, con horarios, direcciones, localizadores y billetes donde hacen falta. La aplicación propia ya se puede ejecutar en local. La versión alojada está en preparación.
+**Un solo itinerario para el grupo, aunque cada persona reserve por su cuenta.** Vuelos, ferries, alojamientos y traslados, con horarios, direcciones, localizadores y billetes donde hacen falta. La aplicación propia ya se puede ejecutar en local. La versión alojada está en preparación. En **Viaje** ya se pueden revisar noches y traslados por completar. Una instalación con SMTP puede enviar a cada viajero sus cambios y recordatorios por correo. [Configuración de los avisos](../README.md#recibir-avisos-por-correo)
 
 # Cómo se arma un viaje
 

@@ -39,7 +39,9 @@ function planFilter() {
     : trip.ideas;
   const dates = planMode === "ideas"
     ? ideas.map((i) => i.day)
-    : bookings.flatMap((b) => [b.date, b.arriveDate].filter(Boolean));
+    : bookings.flatMap((b) =>
+      [b.date, b.arriveDate, b.checkOutDate].filter(Boolean)
+    );
   const days = Array.from(new Set([trip.date, ...dates])).sort();
   if (planDay && !days.includes(planDay)) planDay = "";
   const items = ideas.filter((i) => !planDay || i.day === planDay);
@@ -211,6 +213,38 @@ async function drawMap() {
     });
   }
 }
+function gapList() {
+  const gaps = trip.gaps.filter((g) =>
+    (!mine || g.travelers.includes(trip.me)) &&
+    (!planDay ||
+      (g.start <= planDay &&
+        (g.kind === "lodging" ? planDay < g.end : planDay <= g.end)))
+  );
+  if (!gaps.length) return "";
+  return '<section class="panel"><h2>Por completar</h2>' + gaps.map((g) => {
+    const label = g.kind === "lodging"
+      ? "Revisar alojamiento"
+      : "Revisar traslado";
+    const detail = g.kind === "lodging"
+      ? "Comprueba las noches del " + g.start + " hasta la salida del " + g.end
+      : g.from + " → " + g.to + " · " + g.end;
+    return '<article class="change"><strong>' + label + "</strong><p>" +
+      esc(detail) + "</p><small>" +
+      esc(
+        g.travelers.filter((p) => !mine || p === trip.me).map(nameOf).join(
+          ", ",
+        ),
+      ) + "</small>" + (me().role !== "viewer"
+        ? button(
+          "fill-gap",
+          g.kind === "lodging" ? "Añadir estancia" : "Añadir traslado",
+          "text-btn",
+          String(trip.gaps.indexOf(g)),
+        )
+        : "") +
+      "</article>";
+  }).join("") + "</section>";
+}
 function journey() {
   const { bookings, ideas, days } = planFilter();
   const dateOptions = days.map((day) =>
@@ -239,9 +273,14 @@ function journey() {
       : ""
   }</div>${
     planMode === "ideas" ? ideaList(ideas) : agenda(bookings, planDay)
-  }</section><aside class="stack">${mapPanel()}${peopleCard()}<section class="panel"><h2>Herramientas del viaje</h2><div class="tools-list">${
+  }</section><aside class="stack">${
+    planMode === "bookings" ? gapList() : ""
+  }${mapPanel()}${peopleCard()}<section class="panel"><h2>Herramientas del viaje</h2><div class="tools-list">${
     button("offline", "Guardar para consultar offline")
-  }${button("assistant", "Conectar un asistente")}${
+  }${
+    button("emails", "Mis avisos por correo") +
+    button("assistant", "Conectar un asistente")
+  }${
     trip.owner ? button("share", "Gestionar enlace de lectura") : ""
   }</div></section></aside></div>`;
 }
