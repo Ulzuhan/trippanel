@@ -253,7 +253,7 @@ MONTHS.update(
 
 
 def suggest(text, *, kind_hint=None):
-    markers = list(re.finditer(r"^[ \t]*(?:tramo|leg|segmento?)[ \t]+([0-9]{1,3})(?:[ \t]+(?:de|of)[ \t]+([0-9]{1,3}))?"
+    markers = list(re.finditer(r"^[ \t]*(?:tramo|leg|segmento?|etapa|stage)[ \t]+([0-9]{1,3})(?:[ \t]+(?:de|of)[ \t]+([0-9]{1,3}))?"
                                r"(?:[ \t]*[:–-][ \t]*|[ \t]*(?=\r?$))", text, re.I | re.M))
     if len(markers) == 1 and (int(markers[0][1]) != 1 or (markers[0][2] and int(markers[0][2]) > 1)):
         return {}
@@ -263,8 +263,15 @@ def suggest(text, *, kind_hint=None):
                                  for index, m in enumerate(markers, 1)):
         return {}  # Leave inconsistent numbering to the traveller reviewing the original.
     common = suggest_leg(text[:markers[0].start()])
-    legs = [suggest_leg(text[m.end():end], kind_hint=kind_hint) for m, end in
-            zip(markers, [m.start() for m in markers[1:]] + [len(text)])]
+    legs = []
+    for marker, end in zip(markers, [m.start() for m in markers[1:]] + [len(text)]):
+        stage = text[marker.end():end]
+        leg = suggest_leg(stage, kind_hint=kind_hint)
+        if common.get("kind") == "cruise" and not leg.get("kind"):
+            leg = suggest_leg(stage, kind_hint="cruise")
+        if leg.get("kind") == "cruise" and common.get("ship"):
+            leg.setdefault("ship", common["ship"])
+        legs.append(leg)
     first, *others = legs
     if common.get("locator") and first.get("locator") and common["locator"] != first["locator"]:
         first["commonLocator"] = common["locator"]
@@ -289,6 +296,7 @@ def suggest_leg(text, *, kind_hint=None):
         fields["kind"] = "car"
     for kind, pattern in (
         ("flight", r"\b(vuelo|flight|boarding pass)\b"),
+        ("cruise", r"\b(crucero|cruise)\b"),
         ("ferry", r"\b(ferry|ferri)\b"),
         ("train", r"\b(tren|train|rail ticket)\b"),
         ("stay", r"\b(hotel|alojamiento|estancia)\b"),
@@ -318,6 +326,22 @@ def suggest_leg(text, *, kind_hint=None):
         if match:
             fields[name] = match[1].strip()[:160]
     time_labels = TIME_LABELS
+    if fields.get("kind") == "cruise":
+        labels = {"barco": "ship", "ship": "ship", "camarote": "cabin", "cabin": "cabin",
+                  "puerto de salida": "from", "departure port": "from", "puerto de llegada": "to", "arrival port": "to"}
+        schedule_lines = []
+        for line in lines:
+            heading, sep, value = line.partition(":")
+            key = labels.get(heading.strip().casefold())
+            if sep and key:
+                fields[key] = value.strip()[:160]
+            elif sep and heading.strip().casefold() in ("fecha de llegada", "arrival date"):
+                if re.fullmatch(r"20\d{2}-\d{2}-\d{2}", value.strip()):
+                    fields["arriveDate"] = value.strip()
+            else:
+                schedule_lines.append(line)
+        lines = schedule_lines
+        text = "\n".join(lines)
     if fields.get("kind") == "car":
         labels = {
             "from": r"oficina de recogida|pickup location|pick-up location",

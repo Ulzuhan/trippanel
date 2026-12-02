@@ -48,8 +48,8 @@ function planFilter() {
   if (planMode === "planned") dates = trip.planned.flatMap(b => [b.date, b.arriveDate, b.checkOutDate].filter(Boolean));
   const days = Array.from(new Set([trip.date, ...dates])).sort();
   const intervals = planMode === "bookings" ? bookings : planMode === "planned" ? trip.planned : [];
-  const rentalCalendar = intervals.some(b => b.kind === "car" && b.arriveDate > b.date);
-  if (planDay && !days.includes(planDay) && !(rentalCalendar && days[0] <= planDay && planDay <= days.at(-1))) planDay = "";
+  const intervalCalendar = intervals.some(b => (b.kind === "car" || b.kind === "cruise") && (b.arriveDate > b.date || b.portCall?.date > b.date));
+  if (planDay && !days.includes(planDay) && !(intervalCalendar && days[0] <= planDay && planDay <= days.at(-1))) planDay = "";
   const items = ideas.filter((i) => !planDay || i.day === planDay);
   const stops = planMode === "bookings"
     ? TripAtlas.bookingStops(bookings, trip.places)
@@ -63,9 +63,9 @@ function planFilter() {
       lon: i.lon,
     }));
   visibleStops = TripAtlas.markers(
-    stops.filter((s) => !planDay || s.day === planDay),
+    TripAtlas.stopsOnDay(stops, planDay),
   );
-  return { bookings, ideas: items, days, rentalCalendar, preparations: preparations.filter((i) => !planDay || i.day === planDay) };
+  return { bookings, ideas: items, days, intervalCalendar, preparations: preparations.filter((i) => !planDay || i.day === planDay) };
 }
 function coordinatesFields(p) {
   return control(
@@ -434,11 +434,12 @@ function gapList() {
   }).join("") + "</section>";
 }
 function plannedList() {
+  const visibleIds = new Set(trip.planned.map(b => b.id));
   const items = trip.planned.filter(b => !planDay || b.date === planDay || b.arriveDate === planDay ||
-    inProgress(b, planDay))
+    inProgress(b, planDay, visibleIds))
     .sort((a, b) => a.date.localeCompare(b.date) || hourOf(a).localeCompare(hourOf(b)));
   return items.map(b => `<article class="change"><small>${esc([types[b.kind], legLabel(b), longDate(b.date)].filter(Boolean).join(" · "))}</small>
-    <h3>${esc(titleOf(b))}</h3><p>${esc([hourOf(b), b.flightNumber || b.trainNumber, b.arrive && TripAtlas.timeLabels(b.kind).arrive + " " +
+    <h3>${esc(titleOf(b))}</h3><p>${esc([hourOf(b), b.flightNumber || b.trainNumber || b.ship, b.arrive && TripAtlas.timeLabels(b.kind).arrive + " " +
       [b.arriveDate, b.arrive].filter(Boolean).join(" "), b.checkOutDate && "Salida " + b.checkOutDate].filter(Boolean).join(" · "))}</p>
     <div class="actions">${me().role !== "viewer" ? button("confirm-planned", "Confirmar reserva", "", b.id) : ""}
     ${me().role === "reviewer" ? button("discard-planned", "Quitar del plan", "text-btn", b.id) : ""}</div></article>`).join("") ||
@@ -447,7 +448,7 @@ function plannedList() {
 function journey() {
   if (!trip.checklist && planMode === "checklist") planMode = "bookings";
   if (!trip.planned?.length && planMode === "planned") planMode = "bookings";
-  const { bookings, ideas, days, rentalCalendar, preparations } = planFilter();
+  const { bookings, ideas, days, intervalCalendar, preparations } = planFilter();
   const lists = planMode === "checklist";
   const proposed = planMode === "planned";
   const dateOptions = days.map((day) =>
@@ -475,9 +476,9 @@ function journey() {
   }${
     trip.checklist ? button("plan-mode", "Preparativos", lists ? "active" : "", "checklist") : ""
   }</div><label>Día del viaje${
-    rentalCalendar ? `<input id="plan-day" type="date" min="${esc(days[0])}" max="${esc(days.at(-1))}" value="${esc(planDay)}">` :
+    intervalCalendar ? `<input id="plan-day" type="date" min="${esc(days[0])}" max="${esc(days.at(-1))}" value="${esc(planDay)}">` :
       `<select id="plan-day"><option value="">Todos los días</option>${dateOptions}</select>`
-  }</label>${rentalCalendar && planDay ? button("all-days", "Todos los días", "text-btn") : ""}${
+  }</label>${intervalCalendar && planDay ? button("all-days", "Todos los días", "text-btn") : ""}${
     planMode === "bookings" ? button("directory", "Reservas y billetes") : ""
   }${
     narrowMap.matches && !lists && !proposed

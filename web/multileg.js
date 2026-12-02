@@ -2,16 +2,20 @@
 
 function legLabel(booking) {
   const group = booking.multiLeg;
-  return group ? `Tramo ${group.position} de ${group.count}` : "";
+  return group ? `${booking.kind === "cruise" ? "Etapa" : "Tramo"} ${group.position} de ${group.count}` : "";
 }
 
 function relatedLegs(booking) {
   if (!booking.multiLeg) return "";
   const legs = trip.bookings.filter(b => b.multiLeg?.id === booking.multiLeg.id)
     .sort((a, b) => a.multiLeg.position - b.multiLeg.position);
-  return '<section class="tall"><h3>Tramos de esta reserva</h3><ol>' + legs.map(b => {
+  const heading = legs.every(b => b.kind === "cruise") ? "Etapas del crucero" : "Tramos de esta reserva";
+  return '<section class="tall"><h3>' + heading + '</h3><ol>' + legs.map(b => {
     const label = legLabel(b) + " · " + titleOf(b) + " · " + b.date;
-    return "<li>" + (b.id === booking.id ? esc(label) : button("detail", label, "text-btn", b.id)) + "</li>";
+    const call = b.portCall;
+    const stop = call ? `<p>Escala en ${esc(b.to)} · ${esc(b.arriveDate || b.date)} ${esc(b.arrive)} → ${esc(call.date)} ${esc(call.depart)}
+      ${call.overlap ? " · Los horarios de las dos etapas se solapan." : ""}</p>` : "";
+    return "<li>" + (b.id === booking.id ? esc(label) : button("detail", label, "text-btn", b.id)) + stop + "</li>";
   }).join("") + "</ol></section>";
 }
 
@@ -31,7 +35,12 @@ function setupBookingLegs(form, suggestions = [], commonLocator = "") {
   const add = form.querySelector("[data-add-leg]");
   const common = shared.querySelector("input");
   common.value = commonLocator;
+  function labelAddButton() {
+    const kind = list.lastElementChild?.querySelector('[data-leg-field="kind"]').value || form.elements.kind.value;
+    add.textContent = kind === "cruise" ? "Añadir etapa del crucero" : "Añadir otro tramo";
+  }
   function renumber() {
+    labelAddButton();
     Array.from(list.children).forEach((row, i) => { row.querySelector("legend").textContent = "Tramo " + (i + 2); });
     shared.hidden = !list.children.length;
     common.disabled = shared.hidden;
@@ -70,10 +79,15 @@ function setupBookingLegs(form, suggestions = [], commonLocator = "") {
   }
   suggestions.forEach(append);
   add.addEventListener("click", () => {
-    const date = list.lastElementChild?.querySelector('[data-leg-field="date"]').value || form.elements.date.value;
-    const row = append({ kind: form.elements.kind.value, date });
+    const prior = list.lastElementChild;
+    const value = key => prior ? prior.querySelector(`[data-leg-field="${key}"]`)?.value : form.elements.namedItem(key)?.value;
+    const values = value("kind") === "cruise"
+      ? { kind: "cruise", date: value("arriveDate") || value("date"), from: value("to"), ship: value("ship") }
+      : { kind: form.elements.kind.value, date: value("date") };
+    const row = append(values);
     row.querySelector("select").focus();
   });
+  form.addEventListener("change", labelAddButton);
   renumber();
 }
 

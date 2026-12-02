@@ -226,6 +226,24 @@ class Alerts(unittest.TestCase):
         self.assertIn("reserva de tren", text)
         self.assertNotIn("PRIV-11A", text)
 
+    def test_cruise_reminder_requires_its_own_subscription(self):
+        pref = self.subscribe(self.alex, "alex@example.invalid")
+        leg = {"kind": "cruise", "date": "2027-03-02", "from": "Coron", "to": "Manila", "depart": "16:00",
+               "arrive": "22:00", "travelers": ["alex"], "cabin": "PRIV-11A"}
+        bid = self.alex.post(self.root + "/bookings", leg)["id"]
+        when = int(store.local_instant(leg["date"], leg["depart"], "Asia/Manila").timestamp()) - 1800
+        self.alex.post(self.endpoint, {**pref, "action": "preferences", "kinds": ["ferry"]})
+        with closing(store.connect(self.path)) as db, db:
+            db.execute("""INSERT INTO email_outbox(subscription,kind,ref,booking,deadline)
+                          SELECT id,'reminder','legacy',?,? FROM email_subscriptions WHERE trip=?""", (bid, when + 1800, self.trip))
+            self.assertEqual(db.execute("SELECT count(*) FROM email_outbox WHERE booking=?", (bid,)).fetchone()[0], 0)
+        self.tick(when)
+        self.assertEqual(len(self.mail.messages), 1)
+        self.alex.post(self.endpoint, {**pref, "action": "preferences", "kinds": ["cruise"]})
+        self.tick(when)
+        self.assertIn("reserva de crucero", self.mail.messages[-1][1].get_content())
+        self.assertNotIn("PRIV-11A", self.mail.messages[-1][1].get_content())
+
     def test_visit_reminders_respect_categories_and_private_meeting_point(self):
         pref = self.subscribe(self.alex, "alex@example.invalid")
         data = {"date": "2027-03-02", "location": "Reserva", "depart": "16:00", "travelers": ["alex"],

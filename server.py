@@ -40,7 +40,7 @@ import planning
 import routing
 import store
 import trip_copy
-from itinerary import end_label, hour, print_html, render_pdf, title
+from itinerary import end_label, hour, port_call_label, print_html, render_pdf, title
 
 ROOT = store.ROOT
 LOG = logging.getLogger(__name__)
@@ -109,6 +109,7 @@ def offline_map(bookings, places, connections=()):
         "arriveDate",
         "checkIn",
         "checkOutDate",
+        "portCall",
     )
     safe_bookings = [{k: b[k] for k in fields if k in b} for b in bookings]
     windows = [{k: c[k] for k in ("arriving", "departing", "gross")} for c in connections]
@@ -121,9 +122,12 @@ def offline_map(bookings, places, connections=()):
         | {b["checkOutDate"] for b in bookings if b.get("checkOutDate")}
     )
     options = "".join(f'<option value="{ESC(day)}">{ESC(day)}</option>' for day in days)
+    selector = f'<select id="offline-day"><option value="">Todos los días</option>{options}</select>'
+    if any(b.get("portCall", {}).get("date", "") > (b.get("arriveDate") or b["date"]) for b in bookings):
+        selector = f'<input id="offline-day" type="date" min="{ESC(days[0])}" max="{ESC(days[-1])}">'
     web = ROOT / "web"
     return f"""<section><h2>Mapa del viaje</h2>
-        <label>Día del viaje <select id="offline-day"><option value="">Todos los días</option>{options}</select></label>
+        <label>Día del viaje {selector}</label>
         <canvas id="offline-map" role="img" aria-label="Mapa de las paradas numeradas" style="display:block;width:100%;max-width:46rem;height:240px;margin-top:1rem" ></canvas>
         <small>Cartografía de Natural Earth · líneas entre paradas</small><ol id="offline-stops"></ol>
         <script id="map-data" type="application/json">{payload}</script>
@@ -143,6 +147,7 @@ h1{{font:3rem Georgia;margin:.4em 0}}h2{{font-size:1.12rem;margin:.3em 0}}li{{bo
 <main><strong>TripPanel</strong><h1>{ESC(view["title"])}</h1><p>Actualizado el {updated} · {ESC(view["timezone"])}</p>
 <ul>"""
     edit_schedule = edit_schedule and any(b.get("canPropose") for b in view["bookings"])
+    visible = {b["id"] for b in view["bookings"]}
     remaining = set(selected)
     embedded = set()
     for b in sorted(
@@ -154,6 +159,8 @@ h1{{font:3rem Georgia;margin:.4em 0}}h2{{font-size:1.12rem;margin:.3em 0}}li{{bo
                 (
                     b.get("flightNumber"),
                     store.VISITS.get(b["kind"]),
+                    port_call_label(b, visible),
+                    " · ".join(filter(None, ("Crucero", b.get("ship")))) if b["kind"] == "cruise" else "",
                     f"Tramo {b['multiLeg']['position']} de {b['multiLeg']['count']}" if b.get("multiLeg") else "",
                     "Coche de alquiler · Recogida" if b["kind"] == "car" else "",
                     " ".join(filter(None, ("Tren", b.get("trainNumber")))) if b["kind"] == "train" else "",
@@ -351,6 +358,12 @@ def calendar(view):
             summary = "Coche de alquiler: " + title(b)
             offices = f"Oficina de recogida: {b['from']}\nOficina de devolución: {b['to']}"
             details.extend(["CATEGORIES:CAR", "LOCATION:" + ics_text(b["from"]), "DESCRIPTION:" + ics_text(offices)])
+        if b["kind"] == "cruise":
+            summary = " · ".join(filter(None, ("Crucero", b.get("ship"), title(b))))
+            ports = f"Puerto de salida: {b['from']}\nPuerto de llegada: {b['to']}"
+            if b.get("ship"):
+                ports += "\nBarco: " + b["ship"]
+            details.extend(["CATEGORIES:CRUISE", "LOCATION:" + ics_text(b["from"]), "DESCRIPTION:" + ics_text(ports)])
         if b["kind"] == "train":
             summary = " ".join(filter(None, ("Tren", b.get("trainNumber"), title(b))))
             if b.get("platform"):

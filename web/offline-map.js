@@ -10,7 +10,7 @@
     canvas = document.querySelector("#offline-map");
   function paint() {
     const visible = TripAtlas.markers(
-      stops.filter((p) => !select.value || p.day === select.value),
+      TripAtlas.stopsOnDay(stops, select.value),
     );
     table.replaceChildren();
     for (const p of visible) {
@@ -19,6 +19,7 @@
         p.number === null ? "Sin coordenadas" : String(p.number),
         p.day,
         p.hour,
+        p.type === "Escala" ? p.type : "",
         p.name,
       ].filter(Boolean).join(" · ");
       table.append(li);

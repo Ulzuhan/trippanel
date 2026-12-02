@@ -32,7 +32,7 @@ const TripSchedule = (() => {
       input("time", "Hora de " + text.start.toLowerCase(), "time", schedule.start[1], kind !== "transfer"),
     ];
     if (schedule.end) fields.push(
-      input("arrive", "Hora de " + text.end.toLowerCase(), "time", schedule.end[1], kind === "car"),
+      input("arrive", "Hora de " + text.end.toLowerCase(), "time", schedule.end[1], kind === "car" || kind === "cruise"),
       input("arriveDate", "Fecha de " + text.end.toLowerCase() + " (si cambia el día)", "date", schedule.end[0], false));
     if ("checkout" in schedule) fields.push(input("checkOutDate", text.checkout, "date", schedule.checkout, false));
     if ("bagDrop" in schedule) fields.push(input("bagDropCloses", text.bagDrop, "time", schedule.bagDrop, false));
@@ -82,7 +82,7 @@ const TripSchedule = (() => {
         const [endDay, endClock] = updated.end;
         const begin = f.date.value + "T" + f.time.value;
         const end = (endDay || f.date.value) + "T" + endClock;
-        const strict = ["car", "restaurant", "activity"].includes(button.dataset.kind);
+        const strict = ["car", "restaurant", "activity", "cruise"].includes(button.dataset.kind);
         if ((endDay && !endClock) || (f.time.value && endClock && (end < begin || (strict && end === begin)))) {
           info.textContent = "Comprueba la fecha y la hora de fin respecto al inicio.";
           return;

@@ -299,11 +299,19 @@ El historial se calcula a petición en SQLite y devuelve hasta 25 tramos por pá
 
 En el ensayo local de 1.024 tramos entre ocho viajes, la primera página ocupó 8.025 bytes. SQLite localizó primero los viajes por el índice de sesión y después sus reservas por viaje. El ensayo de imagen crea los mismos 1.024 tramos por HTTP. Tras reiniciar la candidata, comprueba los totales, la primera y la última página, el tamaño de la respuesta, el pico del contenedor y los contadores de memoria con el límite de 384 MiB. [Ensayo de la imagen](../tests/image_smoke.py) · [Ensayo de retorno](../tests/flight_history_rollback.py)
 
+### Cruceros con escalas
+
+Las etapas utilizan las reservas y los documentos del volumen SQLite. Al volver a la revisión `b9f325c`, cada etapa sigue siendo legible como un ferry con sus puertos, horarios y billete. El ensayo aprueba un cambio de salida con esa versión y después restaura la copia con la candidata. Comprueba que el calendario recupera los eventos de crucero y que el camarote sigue siendo privado. Las suscripciones a ferries y cruceros tienen filtros independientes para correo y Web Push. [Ensayo de retorno y restauración](../tests/cruise_rollback.py)
+
+Los dos runners nativos crean un crucero de 200 etapas, comprueban las 199 escalas y descargan el billete compartido desde la última etapa. El ensayo registra el tamaño de la respuesta, el pico de memoria y los contadores de OOM bajo el límite de 384 MiB, con swap desactivada. [Ensayo de la imagen](../tests/image_smoke.py)
+
 ### Importación de un viaje por lotes
 
 El perfil de 384 MiB conserva el mismo contenedor y volumen SQLite. El navegador calcula las huellas de los archivos secuencialmente y envía uno por petición. El servidor admite dos subidas de lote simultáneas y responde con HTTP 429 si ambas plazas están ocupadas. Las conversiones de documentos utilizan el turno compartido con la generación de PDF. El viajero puede continuar desde el recibo cuando haya capacidad.
 
 El recibo contiene nombres, tamaños, huellas, etiquetas y referencias a las fuentes del aportante. Caduca a las 24 horas y la siguiente creación de un lote elimina los recibos caducados de la base activa. La retención física de copias depende de la rotación de backups. Las reservas confirmadas conservan sus fuentes. La web carga 25 borradores por página. El ensayo nativo importa 1.000 filas repartidas entre cinco CSV y un PDF, mide el pico del contenedor y comprueba la primera página y el borrador final de la página 41. [Ensayo de imagen](../tests/image_smoke.py)
+
+Con 1.000 filas y un PDF, el contenedor alcanzó 26,5 MiB en ARM64 y 27,1 MiB en AMD64. La respuesta inicial pesó 4.344 bytes en ambas arquitecturas. [Resultados del CI para la carga por lotes](https://github.com/Ulzuhan/trippanel/actions/runs/46984427001)
 
 El ensayo de retorno parte de la revisión `fdd0fbb`. Prepara dos archivos, procesa el primero, vuelve al servidor anterior y confirma allí la reserva. Tras restaurar la copia en la candidata, el recibo enlaza la reserva confirmada y permite preparar el segundo archivo. [Ensayo de actualización, retorno y restauración](../tests/batch_rollback.py)
 

@@ -160,6 +160,13 @@ La suite HTTP comprueba permisos, reintentos, ediciones concurrentes, elementos 
 3. Importa un correo de reprogramación con solo el localizador común y la nueva hora. Debe requerir revisión. Si el correo también identifica el vuelo anterior del segundo tramo, aprueba la propuesta. Comprueba que cambia un solo evento del calendario, que el aviso llega a Sam y que el billete original queda identificado como anterior al cambio en ambos tramos.
 4. Como Alex, incluye los dos tramos en el HTML sin conexión y en el ZIP. El HTML debe contener un solo PDF y ambos registros del manifiesto del ZIP deben apuntar al mismo archivo. Duplica el itinerario y comprueba que los vuelos mantienen la agrupación y piden confirmar los nuevos billetes. [Pruebas HTTP](../tests/test_trip.py) · [Prueba móvil](../tests/multileg_browser.cjs) · [Retorno y restauración](../tests/multileg_rollback.py)
 
+## Crucero de Cebú a Manila
+
+1. En el viaje de Filipinas, crea un crucero de Cebú a Coron con salida el 8 de febrero a las 18:00 y llegada el día 10 a las 07:00. Asigna a Alex y Sam, escribe un camarote y adjunta un billete ficticio.
+2. Añade la segunda etapa de Coron a Manila con salida el día 12 a las 17:30 y llegada el 13 a las 09:00. Asigna solo a Alex y escribe otro camarote. Comprueba el día de navegación del 9 y la estancia en puerto del 11 en la agenda de Alex.
+3. Guarda las coordenadas del puerto de llegada. En la copia HTML con mapa, abre el día 11 sin conexión. Debe aparecer el puerto de Coron. Comprueba en el enlace público que hay dos eventos de calendario, que el segundo está vinculado al primero y que los camarotes permanecen privados.
+4. Propón un retraso que sitúe la llegada a Coron después de la salida hacia Manila. Aprueba la propuesta y comprueba que el detalle muestra el solapamiento y el calendario conserva los identificadores. Abre el viaje como Sam para verificar los permisos de cada etapa. [Prueba de servidor](../tests/test_trip.py) · [Recorrido móvil y offline](../tests/cruise_browser.cjs)
+
 ## Coche de alquiler en Cebú
 
 1. Añade un coche para Alex con recogida el 8 de febrero a las 09:00 en la terminal y devolución el 11 a las 11:00 en el puerto. Adjunta el bono. Guarda la ubicación del buzón de llaves en las instrucciones privadas de devolución. Entra como Noa y comprueba que puede ver las oficinas y las horas. Alex es quien puede consultar el bono y las instrucciones.

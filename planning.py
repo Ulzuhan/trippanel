@@ -257,7 +257,7 @@ def itinerary_gaps(bookings):
 
 def connections(db, view, member):
     segments = sorted(
-        (b for b in view["bookings"] if b["kind"] in ("ferry", "flight", "train")
+        (b for b in view["bookings"] if b["kind"] in ("ferry", "flight", "train", "cruise")
          and member["id"] in b["travelers"] and b.get("depart")),
         key=lambda b: (b["date"], b["depart"], b["id"]),
     )
@@ -271,6 +271,8 @@ def connections(db, view, member):
     result = []
     departures = Counter((b["date"], b["depart"]) for b in segments)
     for a, b in pairwise(segments):
+        if a.get("portCall", {}).get("next") == b["id"]:
+            continue
         if not a.get("arrive") or any(departures[(leg["date"], leg["depart"])] > 1 for leg in (a, b)):
             continue
         day = a.get("arriveDate") or a["date"]
@@ -332,10 +334,14 @@ def lodging_gaps(bookings):
         b.get("checkOutDate") or b.get("arriveDate") or b["date"] for b in bookings
     )
     covered = []
+    assigned = {b["id"] for b in bookings if b["kind"] == "cruise"}
     for b in bookings:
         if b["kind"] in store.TIMED_INTERVALS:
             continue
         end = b.get("checkOutDate") if b["kind"] == "stay" else b.get("arriveDate")
+        call = b.get("portCall")
+        if call and call["next"] in assigned and not call["overlap"]:
+            end = call["date"]
         if b["kind"] == "stay" and not end and b["date"] < last:
             # A legacy check-in establishes the first night only.
             end = date.fromordinal(

@@ -70,6 +70,27 @@ def historical_flights(base):
     return cookie
 
 
+def cruise_stages(base):
+    cookie = session(base)
+    trip = request(base, "/api/trips", cookie=cookie, data={"title": "Escalas", "date": "2027-02-01",
+                   "timezone": "Asia/Manila", "name": "Alex"})[1]["id"]
+    path = "/api/trips/" + trip
+    member = request(base, path, cookie=cookie)[1]["me"]
+    start = date(2027, 2, 1)
+    stages = [{"kind": "cruise", "date": (start + timedelta(days=i)).isoformat(), "from": f"Puerto {i}",
+               "to": f"Puerto {i + 1}", "depart": "08:00", "arrive": "18:00", "ship": "Aurora", "travelers": [member]}
+              for i in range(200)]
+    ticket = (Path(__file__).resolve().parents[1] / "fixtures/billete-ferry.pdf").read_bytes()
+    ids = request(base, path + "/bookings", cookie=cookie, data={**stages[0], "additionalLegs": stages[1:],
+                  "pdf": base64.b64encode(ticket).decode()})[1]["legIds"]
+    headers, view = request(base, path + "?drafts=first", cookie=cookie)
+    assert len(ids) == 200 and len(view["bookings"]) == 200 and not view["gaps"] and not view["connections"]
+    assert [b["portCall"]["next"] for b in view["bookings"] if "portCall" in b] == ids[1:]
+    assert request(base, path + "/documents/" + ids[-1], cookie=cookie)[1] == ticket
+    assert int(headers["Content-Length"]) < 256 * 1024
+    return headers["Content-Length"]
+
+
 def bulk_drafts(base):
     cookie = session(base)
     path = "/api/trips/" + request(base, "/api/trips", cookie=cookie, data={
@@ -702,6 +723,12 @@ def check(args):
         assert cli("exec", name, "cat", "/sys/fs/cgroup/memory.swap.max") == "0"
         assert dict(line.split() for line in cli("exec", name, "cat", "/sys/fs/cgroup/memory.events").splitlines())["oom_kill"] == "0"
         print(f"{args.arch} · lote de 1000 filas y un PDF · vista inicial {length} bytes"
+              f" · pico del contenedor {cli('exec', name, 'cat', '/sys/fs/cgroup/memory.peak')} bytes · cero muertes OOM")
+        base = start(candidate)
+        length = cruise_stages(base)
+        assert cli("exec", name, "cat", "/sys/fs/cgroup/memory.swap.max") == "0"
+        assert dict(line.split() for line in cli("exec", name, "cat", "/sys/fs/cgroup/memory.events").splitlines())["oom_kill"] == "0"
+        print(f"{args.arch} · crucero de 200 etapas y 199 escalas con billete compartido · vista {length} bytes"
               f" · pico del contenedor {cli('exec', name, 'cat', '/sys/fs/cgroup/memory.peak')} bytes · cero muertes OOM")
         mode = (
             "retorno a " + args.previous

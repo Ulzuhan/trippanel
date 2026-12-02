@@ -10,6 +10,7 @@ const TripAtlas = (() => {
   }
   function bookingStops(bookings, places) {
     const stops = [];
+    const visible = new Set(bookings.map(b => b.id));
     for (const b of bookings) {
       const slots = b.location ? ["location"] : ["from", "to"];
       for (const slot of slots) {
@@ -24,11 +25,13 @@ const TripAtlas = (() => {
           day: isEnd ? b.arriveDate || b.date : b.date,
           hour: isEnd ? b.arrive || "" : b.depart || b.checkIn || "",
           type: b.kind === "car" ? (isEnd ? "Devolución" : "Recogida")
+            : b.kind === "cruise" ? (isEnd ? "Llegada a puerto" : "Salida de puerto")
             : slot === "from" ? "Salida" : isEnd ? "Destino" : visits[b.kind] || "Estancia",
           lat: point?.lat ?? null,
           lon: point?.lon ?? null,
           version: point?.version ?? 0,
           editable: Object.hasOwn(places, b.id),
+          ...(isEnd && b.portCall && !b.portCall.overlap && visible.has(b.portCall.next) ? { inPortUntil: b.portCall.date } : {}),
         });
         if (visits[b.kind] && b.arriveDate && b.arriveDate !== b.date) {
           stops.push({ ...stops.at(-1), key: b.id + "/end", day: b.arriveDate,
@@ -49,6 +52,17 @@ const TripAtlas = (() => {
       a.day.localeCompare(b.day) ||
       (a.hour || "99").localeCompare(b.hour || "99")
     );
+  }
+
+  function stopsOnDay(stops, day) {
+    if (!day) return stops;
+    const visible = stops.filter(p => p.day === day);
+    for (const stop of stops) {
+      if (stop.day < day && day < stop.inPortUntil) {
+        visible.push({ ...stop, day, hour: "", type: "Escala", editable: false });
+      }
+    }
+    return visible;
   }
 
   function markers(stops) {
@@ -223,5 +237,5 @@ const TripAtlas = (() => {
       return { rings, west, east, north, south };
     });
   }
-  return { visits, timeLabels, bookingStops, markers, longitudeSpan, draw, prepare };
+  return { visits, timeLabels, bookingStops, stopsOnDay, markers, longitudeSpan, draw, prepare };
 })();

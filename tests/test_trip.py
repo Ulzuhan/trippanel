@@ -547,6 +547,79 @@ class TripPanel(unittest.TestCase):
         self.assertNotIn("private", planned)
         self.assertNotIn(same_office, json.dumps(plans))
 
+    def test_cruise_stages_port_calls_privacy_changes_and_copy(self):
+        sam, noa = self.invite("sam"), self.invite("noa")
+        first = {"kind": "cruise", "date": "2027-02-08", "depart": "18:00", "from": "Cebú", "to": "Coron",
+                 "arriveDate": "2027-02-10", "arrive": "07:00", "ship": "Aurora", "cabin": "PRIV-208",
+                 "travelers": ["alex", "sam"]}
+        second = {**first, "from": "Coron", "to": "Manila", "date": "2027-02-12", "depart": "17:15",
+                  "arriveDate": "2027-02-13", "travelers": ["alex"], "cabin": "PRIV-903"}
+        pdf = (store.FIXTURES / "billete-ferry.pdf").read_bytes()
+        data = {**first, "pdf": base64.b64encode(pdf).decode(), "additionalLegs": [second], "requestId": "crucero"}
+        path = self.path + "/bookings"
+        for invalid in ({"arrive": ""}, {"arriveDate": first["date"], "arrive": first["depart"]},
+                        {"additionalLegs": [{**second, "date": "2027-02-09"}]}):
+            self.alex.post(path, {**data, **invalid}, 400)
+        noa.post(path, data, 403)
+        saved = self.alex.post(path, data)
+        self.assertEqual(saved, self.alex.post(path, data))
+        a, b = saved["legIds"]
+        view = self.alex.get(self.path)
+        days = [item for item in view["bookings"] if item["kind"] == "cruise"]
+        call = {"date": second["date"], "depart": second["depart"], "next": b, "overlap": False}
+        self.assertEqual(days[0]["portCall"], call)
+        self.assertEqual(list(server.planning.lodging_gaps(days)), [])
+        self.assertFalse(any(c["arriving"] == a and c["departing"] == b for c in view["connections"]))
+        self.assertEqual(self.alex.get(self.path + "/documents/" + b), pdf)
+        sam.get(self.path + "/documents/" + b, 404)
+        self.assertEqual(sam.get(self.path + "/documents/" + a), pdf)
+        self.assertNotIn("PRIV-903", json.dumps(sam.get(self.path)))
+        share = "/s/" + self.alex.post(self.path + "/share")["share"]
+        ics = noa.get(share + "/calendar.ics").decode().replace("\r\n ", "")
+        for value in ("CATEGORIES:CRUISE", "Aurora", "DTEND:20270209T230000Z", f"RELATED-TO;RELTYPE=SIBLING:{self.trip_id}.{a}"):
+            self.assertIn(value, ics)
+        for output in (ics, noa.get(share).decode(), json.dumps(noa.get(self.path)), self.alex.get(self.path + "/offline?map=1").decode()):
+            self.assertNotIn("PRIV-", output)
+        self.assertIn("Escala en Coron", noa.get(share).decode())
+        for person, values in ((self.alex, (True, True)), (sam, (True, False)), (noa, (False, False))):
+            doc = person.get(self.path + "/itinerary.pdf?scope=group&private=1")
+            text = subprocess.run(["pdftotext", "-", "-"], input=doc, capture_output=True, check=True).stdout.decode()
+            self.assertEqual(tuple(c in text for c in ("PRIV-208", "PRIV-903")), values)
+        # A confirmed delay can make a later departure impossible. Keep both source times visible.
+        self.alex.post(self.path + "/proposals", {"booking": a, "time": "18:00", "arrive": "18:45",
+                      "arriveDate": second["date"], "reason": "Aviso del barco"})
+        change = self.alex.get(self.path)["changes"][0]["id"]
+        self.alex.post(self.path + "/changes/" + change + "/approve")
+        current = self.alex.get(self.path)
+        self.assertTrue(next(x for x in current["bookings"] if x["id"] == a)["portCall"]["overlap"])
+        dest = self.alex.post(self.path + "/duplicate/copia-crucero-islas", {"title": "Islas", "date": "2028-02-01", "sections": ["itinerary"]})["id"]
+        copied = [r for r in self.alex.get("/api/trips/" + dest)["planned"] if r["kind"] == "cruise"]
+        copied.sort(key=lambda leg: leg["multiLeg"]["position"])
+        self.assertEqual(len(copied), 2)
+        self.assertEqual(copied[0]["portCall"]["next"], copied[1]["id"])
+        self.assertEqual([r["ship"] for r in copied], ["Aurora", "Aurora"])
+        self.assertNotIn("PRIV-", json.dumps(copied))
+
+    def test_import_cruise_csv_ics_and_multistage_text(self):
+        text = "\n".join(("Crucero por Filipinas", "Barco: Aurora", "Etapa 1:", "Puerto de salida: Cebú",
+                          "Puerto de llegada: Coron", "Fecha: 2027-02-08", "Salida: 18:00",
+                          "Fecha de llegada: 2027-02-10", "Llegada: 07:00", "Camarote: C-21", "Etapa 2:",
+                          "Fecha: 2027-02-10", "Departure port: Coron", "Arrival port: Manila", "Departure: 15:30",
+                          "Arrival date: 2027-02-11", "Arrival: 09:00", "Cabin: D-18"))
+        draft = self.alex.post(self.path + "/pastes", {"text": text})["fields"]
+        stages = [draft, *draft["additionalLegs"]]
+        self.assertEqual([(s["kind"], s["ship"], s["cabin"], s["date"], s["arriveDate"]) for s in stages],
+                         [("cruise", "Aurora", "C-21", "2027-02-08", "2027-02-10"),
+                          ("cruise", "Aurora", "D-18", "2027-02-10", "2027-02-11")])
+        csv = "tipo,barco,camarote,puerto de salida,puerto de llegada,fecha,salida,llegada\ncrucero,Sol,A3,Cebú,Coron,2027-02-08,07:00,19:00"
+        ics = "\r\n".join(("BEGIN:VCALENDAR", "VERSION:2.0", "BEGIN:VEVENT", "UID:external-cruise", "CATEGORIES:CRUISE",
+                           "DTSTART:20270208T010000Z", "DTEND:20270208T120000Z", "SUMMARY:Navegación", "LOCATION:Cebú",
+                           r"DESCRIPTION:Puerto de llegada: Coron\nBarco: Sol", "END:VEVENT", "END:VCALENDAR"))
+        for fmt, content in (("csv", csv), ("ics", ics)):
+            [row] = self.alex.post(self.path + "/migrations", {"format": fmt, "text": content})["entries"]
+            f = self.alex.get(self.path + "/pastes/" + row["id"])["fields"]
+            self.assertEqual((f["kind"], f["from"], f["to"], f["ship"]), ("cruise", "Cebú", "Coron", "Sol"))
+
     def test_multileg_permissions_reconciliation_and_portable_tickets(self):
         sam, noa = self.invite("sam"), self.invite("noa")
         pdf = (store.FIXTURES / "billete-ferry.pdf").read_bytes()

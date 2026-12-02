@@ -35,7 +35,7 @@ def normalized(group, value, kind):
     start = group == "start"
     day = store.schedule_day({"date": value[0]}, "date", required=start)
     clock = store.time_field({"time": value[1]}, "time", required=(start and kind != "transfer") or
-                             (not start and (kind == "car" or bool(day))))
+                             (not start and (kind in ("car", "cruise") or bool(day))))
     return [day, clock]
 
 

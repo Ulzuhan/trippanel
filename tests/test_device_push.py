@@ -124,6 +124,23 @@ class DevicePush(unittest.TestCase):
             self.assertEqual(json.loads(http_ece.decrypt(factory.return_value.request.call_args.args[2],
                              private_key=self.private, auth_secret=self.auth))["kind"], "reminder")
 
+    def test_cruise_push_opt_out_survives_a_ferry_scheduler(self):
+        leg = {"kind": "cruise", "date": "2027-03-02", "from": "Coron", "to": "Manila", "depart": "16:00",
+               "arrive": "22:00", "travelers": ["alex"]}
+        bid = self.alex.post(self.root + "/bookings", leg)["id"]
+        deadline = int(store.local_instant(leg["date"], leg["depart"], "Asia/Manila").timestamp())
+        def queue():
+            with self.db:
+                self.db.execute("""INSERT INTO push_outbox(subscription,kind,ref,booking,deadline)
+                                SELECT id,'reminder','legacy',?,? FROM push_subscriptions""", (bid, deadline))
+        self.alex.post(self.api, {**self.data, "kinds": ["cruise"]})
+        queue()
+        self.assertEqual(self.state(), ["queued"])
+        self.alex.post(self.api, {**self.data, "kinds": ["ferry"]})
+        self.assertEqual(self.state(), [])
+        queue()
+        self.assertEqual(self.state(), [])
+
     def test_backoff_expiry_uncertainty_and_unregister(self):
         self.alex.post(self.api, self.data)
         self.change()
