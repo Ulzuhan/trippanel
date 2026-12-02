@@ -22,7 +22,7 @@ def shifted(day, days):
 
 
 def planned(db, trip):
-    return [dict(json.loads(row["fields"]), id=row["id"]) for row in db.execute(
+    return [dict(store.read_booking(row["fields"]), id=row["id"]) for row in db.execute(
         "SELECT id,fields FROM planned_bookings WHERE trip=? AND booking IS NULL AND discarded=0 ORDER BY rowid", (trip,))]
 
 
@@ -38,7 +38,7 @@ def copy_schedules(db, source, destination, days):
             if key in fields:
                 fields[key] = shifted(fields[key], days)
         db.execute("INSERT INTO planned_bookings(trip,id,fields) VALUES(?,?,?)",
-                   (destination, store.key(), json.dumps(fields)))
+                   (destination, store.key(), json.dumps(store.stored_booking(fields))))
 
 
 def checklist_item(item, start):

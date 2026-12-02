@@ -105,6 +105,16 @@ async def check(base):
             train = next(b for b in bookings if b["id"] == added["id"])
             assert (train["kind"], train["trainNumber"], train["platform"]) == ("train", "R82", "3")
             assert "private" not in train and "COCHE-PRIVADO" not in str(train)
+            dinner = {"requestId": "smoke-table", "kind": "restaurant", "date": "2027-02-08", "location": "Casa Lila",
+                      "depart": "19:30", "arrive": "21:00", "partySize": 4, "address": "PUERTA-PRIVADA", "travelers": ["alex", "sam"]}
+            table = (await author.call_tool("add_booking", dinner)).structuredContent["id"]
+            change = (await author.call_tool("propose_time", {"requestId": "smoke-table-end", "booking": table,
+                      "time": "19:30", "arrive": "21:30", "reason": "Nueva hora de cierre"})).structuredContent["id"]
+            assert not (await reviewer.call_tool("approve_change", {"change": change})).isError
+            meetings = (await reviewer.call_tool("get_itinerary", {})).structuredContent["bookings"]
+            visit = next(b for b in meetings if b["id"] == table)
+            assert (visit["kind"], visit["location"], visit["arrive"]) == ("restaurant", "Casa Lila", "21:30")
+            assert "private" not in visit and "PUERTA-PRIVADA" not in str(visit)
     print(
         "MCP OK: dos sesiones del SDK oficial, aportación, propuesta, aprobación y lectura."
     )

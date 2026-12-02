@@ -28,6 +28,7 @@ TYPES = {
     "train": "tren",
     "transfer": "traslado",
     "stay": "alojamiento",
+    **{kind: label.lower() for kind, label in store.VISITS.items()},
 }
 
 
@@ -200,7 +201,7 @@ def update(db, trip, member, cfg, smtp, data):
 def milestone(booking, zone):
     for key, label in (
         ("bagDropCloses", "Cierre de equipaje"),
-        ("depart", "Salida"),
+        ("depart", "Inicio" if booking.get("kind") in store.VISITS else "Salida"),
         ("checkIn", "Entrada"),
     ):
         if booking.get(key):

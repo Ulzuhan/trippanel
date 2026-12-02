@@ -18,17 +18,20 @@ COLUMNS = {
     "id": ("uid", "id"),
     "kind": ("tipo", "kind", "type"), "date": ("fecha", "date"),
     "from": ("origen", "from"), "to": ("destino", "to"),
-    "depart": ("salida", "depart", "departure"), "arrive": ("llegada", "arrive", "arrival"),
-    "arriveDate": ("fecha de llegada", "arrivedate"), "flightNumber": ("numero de vuelo", "flightnumber"),
+    "depart": ("salida", "depart", "departure", "inicio", "start"), "arrive": ("llegada", "arrive", "arrival", "fin", "end"),
+    "arriveDate": ("fecha de llegada", "arrivedate", "fecha de fin", "end date"), "flightNumber": ("numero de vuelo", "flightnumber"),
     "trainNumber": ("numero de tren", "trainnumber"), "platform": ("anden", "platform"),
     "seat": ("asiento", "seat"),
+    "address": ("direccion", "address", "punto de encuentro", "meeting point"),
+    "partySize": ("plazas", "comensales", "party size", "partysize"),
     "bagDropCloses": ("cierre de equipaje", "bagdropcloses"), "location": ("lugar", "location"),
     "checkIn": ("entrada", "checkin"), "checkOutDate": ("fecha de salida del alojamiento", "checkoutdate"),
     "provider": ("proveedor", "provider"), "url": ("enlace", "url"), "locator": ("localizador", "locator"),
     "note": ("nota", "note"), "summary": ("resumen", "summary", "titulo"),
 }
 ALIASES = {alias: key for key, aliases in COLUMNS.items() for alias in aliases}
-KINDS = {"vuelo": "flight", "ferry": "ferry", "estancia": "stay", "hotel": "stay", "traslado": "transfer", "tren": "train"}
+KINDS = {"vuelo": "flight", "ferry": "ferry", "estancia": "stay", "hotel": "stay", "traslado": "transfer", "tren": "train",
+         "restaurante": "restaurant", "actividad": "activity"}
 
 
 def folded(value):
@@ -72,6 +75,12 @@ def csv_entries(text):
                 kind = fields.pop("kind").lower()
                 if kind in store.KINDS or kind in KINDS:
                     fields["kind"] = KINDS.get(kind, kind)
+            if fields.get("kind") in store.VISITS:
+                if summary and not fields.get("location"):
+                    fields["location"] = summary
+                size = fields.get("partySize")
+                if isinstance(size, str) and re.fullmatch(r"[0-9]{1,16}", size):
+                    fields["partySize"] = int(size)
             # A column order change must not duplicate a row without a stable ID.
             fingerprint = hashlib.sha256(json.dumps(sorted(zip(headers, values))).encode()).hexdigest()
             key = "id:" + uid if uid else "row:" + fingerprint
@@ -211,7 +220,21 @@ def ics_entries(text, zone):
                     fields["checkOutDate"] = end.strftime("%Y-%m-%d")
                     if isinstance(end, datetime):
                         fields["arriveDate"] = fields["checkOutDate"]
-            if event.get("LOCATION"):
+            category = event.get("CATEGORIES", [])
+            groups = category if isinstance(category, list) else [category]
+            kinds = {str(tag).lower() for group in groups for tag in getattr(group, "cats", [])} & store.VISITS.keys()
+            if len(kinds) == 1:
+                fields["kind"] = kinds.pop()
+            if fields.get("kind") in store.VISITS:
+                # Use the event title for the shared name. LOCATION may identify a private pickup.
+                if summary:
+                    fields["location"] = re.sub(r"^(?:restaurante?|actividad|activity)\s*:\s*", "", summary, flags=re.I)
+                place = str(event.get("LOCATION", ""))
+                if place and place != fields.get("location"):
+                    fields.setdefault("address", place)
+                fields.pop("checkOutDate", None)
+                fields.pop("checkIn", None)
+            elif event.get("LOCATION"):
                 fields.setdefault("location", str(event["LOCATION"]))
             if event.get("URL"):
                 fields["url"] = str(event["URL"])

@@ -32,7 +32,7 @@ jobs:
         run: |
           /usr/bin/python3 -c 'import jwt, cryptography'
           /usr/bin/python3 -m unittest discover -s tests -v
-      - name: Ensayar la vuelta a la versión anterior al soporte para trenes
+      - name: Ensayar el retorno de trenes, restaurantes y actividades con los datos actuales
         run: |
           mkdir "$RUNNER_TEMP/before-trains"
           git archive 6d48b3fd1c173290c94ca689874648782cf484c6 | tar -x -C "$RUNNER_TEMP/before-trains"

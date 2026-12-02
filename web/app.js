@@ -9,6 +9,7 @@ const types = {
   train: "Tren",
   stay: "Estancia",
   transfer: "Traslado",
+  ...TripAtlas.visits,
 };
 const sources = {
   assistant: "Asistente",
@@ -179,17 +180,20 @@ function welcome() {
     <div class="row"><time>15:40</time><div class="row-body"><h3>Vuelo a Coron</h3><small>Desde Cebú</small></div></div>
     <div class="row"><time>16:00</time><div class="row-body"><h3>Entrada al alojamiento</h3><small>Coron</small></div></div></div></section>`;
 }
+function inProgress(b, day) {
+  return Boolean(day && b.date < day && ((b.kind === "stay" && day <= b.checkOutDate) ||
+    (TripAtlas.visits[b.kind] && day < b.arriveDate)));
+}
 function agenda(bookings, selectedDay = "") {
   const schedule = bookings.filter((b) =>
     !selectedDay || b.date === selectedDay || b.arriveDate === selectedDay ||
-    (b.kind === "stay" && b.date < selectedDay && selectedDay <= b.checkOutDate)
+    inProgress(b, selectedDay)
   );
   const isArrival = (b) =>
     Boolean(
       selectedDay && b.arriveDate === selectedDay && b.date !== selectedDay,
     );
-  const ongoing = (b) =>
-    b.kind === "stay" && selectedDay && b.date < selectedDay;
+  const ongoing = (b) => inProgress(b, selectedDay);
   const dayOf = (b) =>
     ongoing(b) ? selectedDay : isArrival(b) ? b.arriveDate : b.date;
   const timeOf = (b) => ongoing(b) ? "" : isArrival(b) ? b.arrive : hourOf(b);
@@ -208,7 +212,7 @@ function agenda(bookings, selectedDay = "") {
     last = dayOf(b);
     const meta = [
       isArrival(b)
-        ? "Llegada"
+        ? (TripAtlas.visits[b.kind] ? "Fin" : "Llegada")
         : (ongoing(b) && b.checkOutDate === selectedDay
           ? "Salida del alojamiento"
           : types[b.kind]),
@@ -216,7 +220,7 @@ function agenda(bookings, selectedDay = "") {
       b.flightNumber || b.trainNumber,
       b.platform && "Andén " + b.platform,
       b.arrive &&
-      `Llega ${
+      `${TripAtlas.visits[b.kind] ? "Termina" : "Llega"} ${
         b.arriveDate && b.arriveDate !== b.date ? b.arriveDate + " " : ""
       }a las ${b.arrive}`,
       b.travelers.map(nameOf).join(", "),
@@ -255,9 +259,9 @@ function upcoming(mineBookings, current) {
   for (const b of mineBookings) {
     for (
       const [key, label] of [
-        ["depart", "Salida"],
+        ["depart", TripAtlas.visits[b.kind] ? "Inicio" : "Salida"],
         ["bagDropCloses", "Cierre de equipaje"],
-        ["arrive", "Llegada"],
+        ["arrive", TripAtlas.visits[b.kind] ? "Fin" : "Llegada"],
         ["checkIn", "Entrada"],
       ]
     ) {
@@ -310,13 +314,13 @@ function today() {
     hour: "2-digit",
     minute: "2-digit",
   });
-  const slot = next?.b.kind === "stay"
+  const slot = next?.b.location
     ? "location"
     : next?.label === "Llegada"
     ? "to"
     : "from";
   const stop = next
-    ? { name: next.b[slot], ...trip.places[next.b.id]?.[slot] }
+    ? { name: next.b[slot], address: next.b.private?.address, ...trip.places[next.b.id]?.[slot] }
     : null;
   const ticket = next
     ? `<article class="ticket"><p class="kicker">Lo siguiente para ${
@@ -354,8 +358,9 @@ function changeCard(c, allowApproval = true) {
   const stale = booking && c.base !== booking.revision && !applied;
   const canApprove = allowApproval && c.kind === "proposal" && !applied && !stale &&
     me().role === "reviewer";
+  const intervalLabels = TripAtlas.visits[booking?.kind] ? { depart: "Inicio", arrive: "Fin", arriveDate: "Fecha de fin" } : {};
   const diff = Object.keys(c.patch).map((k) =>
-    `${esc(c.previous[k] || "—")} → ${esc(c.patch[k])}`
+    `${intervalLabels[k] ? intervalLabels[k] + " " : ""}${esc(c.previous[k] || "—")} → ${esc(c.patch[k] || "—")}`
   ).join(" · ");
   const stamp = new Date(c.received).toLocaleString("es", {
     timeZone: trip.timezone,
@@ -519,9 +524,11 @@ function detail(id) {
     ["Número de tren", b.trainNumber],
     ["Andén de salida", b.platform],
     ["Coche y asiento", b.private?.seat],
-    ["Salida", b.depart],
-    ["Llegada", b.arrive],
-    ["Fecha de llegada", b.arriveDate],
+    [TripAtlas.visits[b.kind] ? "Inicio" : "Salida", b.depart],
+    [TripAtlas.visits[b.kind] ? "Fin" : "Llegada", b.arrive],
+    [TripAtlas.visits[b.kind] ? "Fecha de fin" : "Fecha de llegada", b.arriveDate],
+    ["Dirección o punto de encuentro", b.private?.address],
+    ["Plazas reservadas", b.private?.partySize],
     ["Entrada", b.checkIn],
     ["Salida del alojamiento", b.checkOutDate],
     ["Cierre de equipaje", b.bagDropCloses],
@@ -567,6 +574,13 @@ function newTrip() {
   );
 }
 function bookingFields(kind) {
+  if (TripAtlas.visits[kind]) {
+    return control("location", kind === "restaurant" ? "Nombre del restaurante" : "Nombre de la actividad", "text", "", true) +
+      control("depart", "Hora de inicio", "time", "", true) +
+      control("arrive", "Hora de fin", "time") + control("arriveDate", "Fecha de fin (si cambia el día)", "date") +
+      control("address", "Dirección o punto de encuentro privado") +
+      control("partySize", "Plazas reservadas (privado)", "number", "", false, 'min="1" step="1"');
+  }
   if (kind === "stay") {
     return control("location", "Lugar de estancia", "text", "", true) +
       control("checkIn", "Hora de entrada", "time", "", true) +
@@ -697,8 +711,12 @@ function addBooking(draft = null, defaults = {}, plannedId = "") {
       // The type can be supplied during review. Keep times and places from the file.
       const section = formElement.querySelector("#kind-fields");
       section.innerHTML = event.target.value ? bookingFields(event.target.value) : "";
+      const selectingVisit = TripAtlas.visits[event.target.value] && !TripAtlas.visits[fields.kind];
+      const suggested = selectingVisit && draft.format === "ics"
+        ? { ...fields, location: fields.summary || "", address: fields.address || fields.location || "" }
+        : fields;
       for (const input of section.querySelectorAll("input")) {
-        if (fields[input.name]) input.value = fields[input.name];
+        if (suggested[input.name]) input.value = suggested[input.name];
       }
       updateBookingReview(formElement);
     });
@@ -1261,9 +1279,9 @@ async function runAction(action, id) {
           `<input type="hidden" name="booking" value="${esc(id)}">${
             control(
               "time",
-              booking.kind === "stay" ? "Hora de entrada" : "Nueva hora",
+              TripAtlas.visits[booking.kind] ? "Hora de inicio" : booking.kind === "stay" ? "Hora de entrada" : "Nueva hora",
               "time",
-              booking.kind === "stay" ? booking.checkIn : "",
+              booking.kind === "stay" ? booking.checkIn : TripAtlas.visits[booking.kind] ? booking.depart : "",
               true,
             ) + (booking.kind === "stay"
               ? control(
@@ -1273,7 +1291,8 @@ async function runAction(action, id) {
                 booking.checkOutDate || "",
               )
               : "")
-          }${closes}${control("reason", "Motivo o fuente", "text", "", true)}`,
+          }${TripAtlas.visits[booking.kind] ? control("arrive", "Hora de fin", "time", booking.arrive || "") +
+            control("arriveDate", "Fecha de fin (si cambia el día)", "date", booking.arriveDate || "") : ""}${closes}${control("reason", "Motivo o fuente", "text", "", true)}`,
           "Guardar propuesta",
         ),
       );
@@ -1535,6 +1554,8 @@ async function submitForm(formElement) {
     }
     case "booking":
       data.travelers = fields.getAll("travelers");
+      if (data.partySize) data.partySize = Number(data.partySize);
+      else delete data.partySize;
       if (data.file?.size) data.pdf = await asBase64(data.file);
       delete data.file;
       await api(

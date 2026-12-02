@@ -80,11 +80,11 @@ def member_view(db, trip, member):
 
 def save_place(db, trip, member, booking_id, data):
     check_writer(member)
-    booking = json.loads(store.booking_row(db, trip, booking_id)["data"])
+    booking = store.read_booking(store.booking_row(db, trip, booking_id)["data"])
     if not visible_place(booking, member):
         raise store.Problem(404, "Parada no disponible.")
     slot = store.field(data, "slot", required=True)
-    if slot not in (("location",) if booking["kind"] == "stay" else ("from", "to")):
+    if slot not in (("location",) if "location" in booking else ("from", "to")):
         raise store.Problem(400, "Parada no válida para esta reserva.")
     key = (trip, booking_id, slot)
     expected = version(data)
@@ -270,6 +270,8 @@ def lodging_gaps(bookings):
     )
     covered = []
     for b in bookings:
+        if b["kind"] in store.VISITS:
+            continue
         end = b.get("checkOutDate") if b["kind"] == "stay" else b.get("arriveDate")
         if b["kind"] == "stay" and not end and b["date"] < last:
             # A legacy check-in establishes the first night only.

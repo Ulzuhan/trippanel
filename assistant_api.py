@@ -95,15 +95,17 @@ BOOKING_FIELDS = {
     "travelers": {"type": "array", "items": {"type": "string"}, "minItems": 1},
     "from": string("Origen del transporte"),
     "to": string("Destino del transporte"),
-    "depart": string("Hora de salida HH:MM"),
-    "arrive": string("Hora de llegada HH:MM"),
-    "arriveDate": string("Fecha de llegada si cambia el día"),
+    "depart": string("Hora de salida o inicio de la reserva HH:MM"),
+    "arrive": string("Hora de llegada o fin de la reserva HH:MM"),
+    "arriveDate": string("Fecha de llegada o fin si cambia el día"),
     "flightNumber": string("Número de vuelo"),
     "trainNumber": string("Número o servicio de tren"),
     "platform": string("Andén de salida"),
     "seat": string("Coche y asiento privados"),
     "bagDropCloses": string("Cierre de equipaje HH:MM"),
-    "location": string("Nombre o dirección de la estancia"),
+    "location": string("Nombre compartido del restaurante, actividad o lugar de estancia"),
+    "address": string("Dirección o punto de encuentro privado de un restaurante o actividad"),
+    "partySize": {"type": "integer", "minimum": 1, "description": "Número privado de plazas reservadas"},
     "checkIn": string("Hora de entrada HH:MM"),
     "checkOutDate": string("Fecha de salida del alojamiento YYYY-MM-DD"),
     "provider": string("Operador"),
@@ -142,6 +144,8 @@ TOOLS = {
                 "requestId": REQUEST,
                 "booking": BOOKING,
                 "time": string("Hora HH:MM"),
+                "arrive": string("Nueva hora de fin de un restaurante o actividad HH:MM"),
+                "arriveDate": string("Fecha de fin de un restaurante o actividad YYYY-MM-DD"),
                 "checkOutDate": string("Fecha de salida propuesta para un alojamiento YYYY-MM-DD"),
                 "reason": string("Motivo o fuente"),
                 "bagDropCloses": string("Cierre de equipaje HH:MM"),
@@ -178,6 +182,9 @@ def arguments_for(name, args):
                 or not all(isinstance(p, str) for p in v)
             ):
                 raise store.Problem(400, "Indica los identificadores de los viajeros.")
+        elif schema["properties"][k]["type"] == "integer":
+            if type(v) is not int or v < 1:
+                raise store.Problem(400, "Indica un número de plazas positivo.")
         elif not isinstance(v, str) or (
             "enum" in schema["properties"][k]
             and v not in schema["properties"][k]["enum"]
