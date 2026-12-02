@@ -9,14 +9,14 @@ from pathlib import Path
 from verify_oci import verify
 
 
-def merge(inputs, output, revision, previous):
+def merge(inputs, output, revision, previous, component=None):
     merged = []
     out_blobs = output / "blobs" / "sha256"
     out_blobs.mkdir(parents=True, exist_ok=False)
     for arch, source in inputs:
         layout = source / "oci"
         digest = (source / "digest.txt").read_text().strip()
-        verify(layout, digest, arch, revision, previous)
+        verify(layout, digest, arch, revision, previous, component)
         outer = (layout / "index.json").read_bytes()
         root = json.loads(
             outer
@@ -56,6 +56,7 @@ if __name__ == "__main__":
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--revision", required=True)
     parser.add_argument("--previous", default="")
+    parser.add_argument("--component", choices=("trippanel", "trippanel-routing"))
     args = parser.parse_args()
     print(
         merge(
@@ -63,5 +64,6 @@ if __name__ == "__main__":
             args.output,
             args.revision,
             args.previous,
+            args.component,
         )
     )

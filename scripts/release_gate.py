@@ -7,8 +7,10 @@ import re
 import subprocess
 from pathlib import Path
 
-VERSION = re.compile(r"v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)")
+VERSION = re.compile(r"v(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})")
 IMAGE = "ghcr.io/ulzuhan/trippanel"
+REPOSITORY = "Ulzuhan/trippanel"
+WORKFLOW = ".github/workflows/docker.yml"
 
 
 def release_version(tag):
@@ -16,6 +18,21 @@ def release_version(tag):
     if not match:
         raise ValueError("Se requiere un tag estable vX.Y.Z.")
     return tuple(map(int, match.groups()))
+
+
+def last_published(earlier, git):
+    for tag in sorted(earlier, key=release_version, reverse=True):
+        commit = git("rev-parse", tag + "^{commit}")
+        endpoint = f"repos/{REPOSITORY}/actions/workflows/docker.yml/runs?head_sha={commit}&event=push&per_page=100"
+        pages = json.loads(subprocess.check_output(["gh", "api", "--paginate", "--slurp", endpoint]))
+        runs = [run for page in pages for run in page["workflow_runs"]
+                if run["head_sha"] == commit and run["path"] == WORKFLOW and run["head_branch"] == tag
+                and run["event"] == "push" and (run["head_repository"] or {}).get("full_name") == REPOSITORY]
+        if any(run["conclusion"] == "success" for run in runs):
+            return tag, commit
+        if not runs or any(run["status"] != "completed" for run in runs):
+            raise ValueError(f"La publicación de {tag} está pendiente. Reintenta cuando termine.")
+    return None
 
 
 def check(tag, sha):
@@ -31,18 +48,19 @@ def check(tag, sha):
         raise ValueError("El tag no corresponde al commit de la ejecución.")
     git("merge-base", "--is-ancestor", sha, "origin/main")
     policy = json.loads(Path("release/deploy.json").read_text())
-    if policy.get("deploy") not in ("manual", "auto") or (
-        policy["deploy"] == "manual" and not policy.get("reason")
-    ):
+    if (not isinstance(policy, dict) or set(policy) - {"deploy", "reason"}
+            or policy.get("deploy") not in ("manual", "auto")):
         raise ValueError("Política de promoción inválida.")
-    earlier = sorted(
-        (release_version(t), t)
-        for t in git("tag", "--list", "v*").splitlines()
-        if VERSION.fullmatch(t) and release_version(t) < current
-    )
+    if policy["deploy"] == "manual" and not (
+        isinstance(policy.get("reason"), str) and 0 < len(policy["reason"]) <= 300
+    ):
+        raise ValueError("La promoción manual necesita un motivo de hasta 300 caracteres.")
+    earlier = [t for t in git("tag", "--list", "v*").splitlines()
+               if VERSION.fullmatch(t) and release_version(t) < current]
+    prior = last_published(earlier, git)
     baseline = Path("release/rollback-image")
     previous = baseline.read_text().strip() if baseline.is_file() else ""
-    if not earlier:
+    if prior is None:
         if previous or policy["deploy"] != "manual":
             raise ValueError(
                 "La primera release requiere alta manual y carece de una imagen anterior."
@@ -50,40 +68,12 @@ def check(tag, sha):
         return
     if not re.fullmatch(re.escape(IMAGE) + r"@sha256:[0-9a-f]{64}", previous):
         raise ValueError("Falta la release anterior por digest.")
-    prior_tag = earlier[-1][1][1:]
+    prior_ref, prior_commit = prior
     raw = subprocess.check_output(
-        ["skopeo", "inspect", "--raw", "docker://" + IMAGE + ":" + prior_tag]
+        ["skopeo", "inspect", "--raw", "docker://" + IMAGE + ":" + prior_ref[1:]]
     )
     if previous != IMAGE + "@sha256:" + hashlib.sha256(raw).hexdigest():
         raise ValueError("La pareja de retorno no coincide con la release anterior.")
-    prior_ref = earlier[-1][1]
-    prior_commit = git("rev-parse", prior_ref + "^{commit}")
-    repo = "Ulzuhan/trippanel"
-    runs = json.loads(
-        subprocess.check_output(
-            [
-                "gh",
-                "run",
-                "list",
-                "--repo",
-                repo,
-                "--workflow",
-                "docker.yml",
-                "--event",
-                "push",
-                "--branch",
-                prior_ref,
-                "--status",
-                "success",
-                "--json",
-                "headSha",
-            ]
-        )
-    )
-    if not any(run.get("headSha") == prior_commit for run in runs):
-        raise ValueError(
-            "La imagen anterior debe proceder de una publicación completada."
-        )
     subprocess.run(
         [
             "gh",
@@ -91,9 +81,9 @@ def check(tag, sha):
             "verify",
             "oci://" + previous,
             "--repo",
-            repo,
+            REPOSITORY,
             "--signer-workflow",
-            repo + "/.github/workflows/docker.yml",
+            REPOSITORY + "/" + WORKFLOW,
             "--source-digest",
             prior_commit,
             "--source-ref",

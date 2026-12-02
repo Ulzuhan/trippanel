@@ -7,7 +7,7 @@ import re
 from pathlib import Path
 
 
-def verify(layout, digest, arch, revision, previous):
+def verify(layout, digest, arch, revision, previous, component=None):
     def blob(descriptor):
         key = descriptor["digest"]
         if not re.fullmatch(r"sha256:[a-f0-9]{64}", key):
@@ -57,6 +57,8 @@ def verify(layout, digest, arch, revision, previous):
         ):
             raise ValueError("Plataforma incorrecta o duplicada.")
         labels = config.get("config", {}).get("Labels", {})
+        if component is not None and labels.get("io.kaicorp.trippanel.component") != component:
+            raise ValueError("La imagen OCI pertenece a otro componente.")
         if (
             labels.get("org.opencontainers.image.revision") != revision
             or labels.get("io.kaicorp.trippanel.rollback-image", "") != previous
@@ -82,5 +84,6 @@ if __name__ == "__main__":
     parser.add_argument("--arch", required=True)
     parser.add_argument("--revision", required=True)
     parser.add_argument("--previous", default="")
+    parser.add_argument("--component", choices=("trippanel", "trippanel-routing"))
     args = parser.parse_args()
-    print(verify(args.layout, args.digest, args.arch, args.revision, args.previous))
+    print(verify(args.layout, args.digest, args.arch, args.revision, args.previous, args.component))
