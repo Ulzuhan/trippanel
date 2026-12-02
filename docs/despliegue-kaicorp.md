@@ -132,6 +132,10 @@ El ensayo anterior también crea un restaurante y una actividad nocturna con bil
 
 La reserva de coche utiliza la misma base y el mismo proceso de avisos de TripPanel. El ensayo de retorno crea un alquiler de varios días, descarga su bono con la revisión `3833877` y cambia la hora de recogida desde esa revisión, que lo presenta como traslado entre las dos oficinas. Al recuperar la candidata se comprueban el tipo de reserva, la recogida modificada, la devolución, las instrucciones privadas y el bono. [Ensayo con la revisión anterior](../tests/train_rollback.py) · [Ensayo en las imágenes](../tests/image_smoke.py)
 
+La prueba de recuperación toma una copia con el diario WAL activo y restaura la base en otro directorio. Comprueba que se recuperan ambas oficinas, el horario de devolución y los mismos bytes del bono. Alex conserva las instrucciones privadas y Noa recibe una denegación al solicitar el documento. [Ensayo de restauración](../tests/test_recovery.py)
+
+Las imágenes de `862df9c` pasaron el recorrido del alquiler con el límite de 384 MiB de la ficha. En la prueba de OCR de 24 megapíxeles e impresión simultánea del itinerario, el contenedor alcanzó 238,1 MiB en el runner ARM64 y 237,8 MiB en AMD64. Ambos terminaron con cero procesos finalizados por falta de memoria. [Medición ARM64](https://github.com/Ulzuhan/trippanel/actions/runs/46951949961/job/143716868252) · [Medición AMD64](https://github.com/Ulzuhan/trippanel/actions/runs/46951949961/job/143716868113)
+
 ### Duplicación de viajes y plantillas
 
 La CI crea una copia de un itinerario, confirma un ferry y aplica una plantilla de equipaje. Con la revisión `3a49b67`, anterior a estas funciones, abre el mismo viaje y marca el equipaje como preparado. Al reactivar la candidata, comprueba el ferry confirmado, los tramos pendientes y la marca de equipaje. Repite las comprobaciones tras restaurar SQLite en un directorio nuevo. Para reproducirlo, extrae esa revisión con `git archive` y ejecuta `python3 tests/trip_copy_rollback.py --previous DIRECTORIO`. [Ensayo con ambas revisiones](../tests/trip_copy_rollback.py)

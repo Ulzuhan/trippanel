@@ -56,7 +56,6 @@ class Recovery(unittest.TestCase):
                 row = capture.pasted_draft(db, trip, alex, draft["id"])
                 bid = capture.confirm_paste(db, trip, alex, row, {**draft["fields"], "travelers": ["alex"]})
                 pending = capture.paste(db, trip, alex, {"text": "Texto aún por revisar"})["id"]
-                calendar = server.calendar(store.trip_view(db, trip))
                 checklist.save(db, trip, alex, "guardar-pasaporte", {
                     "kind": "packing", "name": "Pasaporte personal", "shared": False, "version": 0,
                 })
@@ -66,6 +65,13 @@ class Recovery(unittest.TestCase):
                     "shared": False, "version": 0,
                 })
                 pdf = store.document(db, trip, alex, "flight-a")["content"]
+                voucher = (store.FIXTURES / "billete-ferry.pdf").read_bytes()
+                with db:
+                    car = store.new_booking(db, trip, alex, {
+                        "kind": "car", "from": "Terminal", "to": "Puerto", "date": "2027-02-08", "depart": "10:00",
+                        "arriveDate": "2027-02-11", "arrive": "14:30", "travelers": ["alex"],
+                        "returnInstructions": "BUZON-PRIVADO"}, attachment=("bono.pdf", voucher))
+                calendar = server.calendar(store.trip_view(db, trip))
                 run("backup", "--db", source, "--output", snapshot)
                 store.import_demo_message(db, trip, alex, "m04")
                 self.assertTrue(
@@ -98,6 +104,15 @@ class Recovery(unittest.TestCase):
                     capture.pasted_evidence(db, trip, noa, bid)
                 self.assertEqual(recovered["bookings"][0]["depart"], "13:00")
                 self.assertEqual(server.calendar(store.trip_view(db, trip)), calendar)
+                rental = next(b for b in recovered["bookings"] if b["id"] == car)
+                self.assertEqual((rental["kind"], rental["from"], rental["to"], rental["arriveDate"], rental["arrive"]),
+                                 ("car", "Terminal", "Puerto", "2027-02-11", "14:30"))
+                self.assertEqual(rental["private"]["returnInstructions"], "BUZON-PRIVADO")
+                self.assertEqual(store.document(db, trip, alex, car)["content"], voucher)
+                public = next(b for b in store.trip_view(db, trip, noa)["bookings"] if b["id"] == car)
+                self.assertNotIn("private", public)
+                with self.assertRaises(store.Problem):
+                    store.document(db, trip, noa, car)
                 self.assertEqual(
                     store.document(db, trip, alex, "flight-a")["content"], pdf
                 )
