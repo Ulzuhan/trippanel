@@ -36,7 +36,7 @@ Abre [la instalación local en el contenedor](http://127.0.0.1:8766). El proceso
 2. En **Cambios**, recibe los tres primeros mensajes y aprueba el cambio confirmado por la compañía. Alex, Sam y Rai pasan a las 13:00 y Luz conserva las 15:40. Recibe el cuarto mensaje para revisar el horario contradictorio.
 3. En **Compartir**, crea un enlace de lectura y un calendario ICS. Ambos se pueden revocar. Para llevar el viaje sin conexión, usa **Guardar copia** y elige los PDF que incluirá el archivo descargado.
 4. En **Añadir reserva → Importar PDF o captura**, elige un PDF, PNG o JPEG y pulsa **Extraer y revisar**. Contrasta el texto con los campos sugeridos, corrige lo que falte y elige los viajeros antes de confirmar. El original queda accesible al aportante y a los viajeros seleccionados.
-5. Con **Crear viaje** puedes empezar desde cero, invitar personas con distintos permisos, añadir vuelos, trenes, ferries, traslados y estancias, adjuntar un PDF a cada reserva y proponer cambios de horario.
+5. Con **Crear viaje** puedes empezar desde cero, invitar personas con distintos permisos, añadir transporte, estancias, restaurantes y actividades, adjuntar un PDF a cada reserva y proponer cambios de horario.
 
 El buzón de ejemplo permite repetir el ensayo con los cuatro mensajes ficticios. Para aportar tus propios mensajes, abre **Cambios → Abrir bandeja**. En una instalación con Account, **Crear viaje** inicia el acceso y devuelve al formulario. Una invitación continúa en el mismo navegador después del consentimiento. La demo pública de lectura en `/demo` recorre los cuatro mensajes de Filipinas sin abrir una cuenta. El dominio de correo entrante de KaiCorp está pendiente.
 
@@ -149,6 +149,12 @@ El proceso web gestiona la cola de SQLite y comprueba los envíos cada 30 segund
 En **Añadir reserva → Tipo de reserva → Tren**, introduce las estaciones, el día y la hora de salida. Si el tren llega al día siguiente, completa también la fecha de llegada. Puedes indicar el número de servicio, el andén de salida y las plazas asignadas al grupo en **Coche y asiento privados**. El número y el andén aparecen en la agenda compartida. Las plazas solo están disponibles para quien aporta el billete y quienes viajan con él. El PDF personal permite incluirlas y el calendario compartido convierte las horas locales del viaje a UTC.
 
 Las estaciones pueden situarse en el mapa y las conexiones tienen en cuenta la llegada del tren para calcular el margen hasta la siguiente salida. Para recibir un recordatorio de tren, marca **Tren** en **Mis avisos por correo**. [Prueba del tren nocturno](docs/prueba-de-aceptacion.md#tren-nocturno-y-conexión)
+
+## Reservar un restaurante o una actividad
+
+En **Añadir reserva**, elige **Restaurante** o **Actividad**. Introduce el nombre que verá el grupo, la fecha, la hora de inicio y los viajeros. Puedes añadir la hora de fin y, si termina otro día, su fecha. El punto de encuentro, las plazas reservadas, el localizador y el billete quedan disponibles para quien aporta la reserva y los viajeros seleccionados.
+
+La agenda y el calendario compartido muestran el nombre y el horario vigente. Desde el detalle puedes proponer un cambio de inicio o de fin. Para recibir un aviso antes del inicio, selecciona la categoría en **Mis avisos por correo**. La importación CSV admite `lugar`, `inicio`, `fin`, `fecha de fin`, `dirección` y `plazas`. En un evento ICS de categoría `RESTAURANT` o `ACTIVITY`, el título identifica la reserva y una ubicación distinta se propone como dirección privada. [Prueba de aceptación](docs/prueba-de-aceptacion.md#cena-y-actividad-nocturna)
 
 ## Pegar una confirmación o un enlace
 

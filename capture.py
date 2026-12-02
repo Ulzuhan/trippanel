@@ -252,15 +252,21 @@ def suggest(text):
     """Extrae únicamente sugerencias de los campos visibles. La persona confirma los viajeros."""
     fields = {}
     lines = [line.strip() for line in text.splitlines() if line.strip()]
+    label = re.match(r"^(?:reserva de |reserva en |confirmed )?(restaurant(?:e)?|table reservation|actividad|activity|guided tour)\b",
+                     lines[0] if lines else "", re.IGNORECASE)
+    if label:
+        fields["kind"] = "restaurant" if label[1].lower().startswith(("restaurant", "table")) else "activity"
     for kind, pattern in (
         ("flight", r"\b(vuelo|flight|boarding pass)\b"),
         ("ferry", r"\b(ferry|ferri)\b"),
         ("train", r"\b(tren|train|rail ticket)\b"),
         ("stay", r"\b(hotel|alojamiento|estancia)\b"),
         ("transfer", r"\b(traslado|transfer)\b"),
+        ("restaurant", r"\b(restaurant reservation|table reservation|reserva de restaurante)\b"),
+        ("activity", r"\b(activity booking|guided tour|reserva de actividad)\b"),
     ):
         if re.search(pattern, text, re.IGNORECASE):
-            fields["kind"] = kind
+            fields.setdefault("kind", kind)
             break
     for name, pattern in (
         (
@@ -279,6 +285,27 @@ def suggest(text):
         match = re.search(pattern, text, re.IGNORECASE | re.MULTILINE)
         if match:
             fields[name] = match[1].strip()[:160]
+    time_labels = TIME_LABELS
+    if fields.get("kind") in store.VISITS:
+        fields.pop("location", None)
+        for key, labels in (("location", "restaurant(?:e)?|actividad|activity|guided tour|nombre|name"),
+                            ("address", "dirección|direccion|address|meeting point|punto de encuentro|location"),
+                            ("partySize", "comensales|plazas|party size|guests|participants"),
+                            ("arriveDate", "fecha de fin|end date")):
+            match = re.search(r"^(?:" + labels + r")[ \t]*:[ \t]*([^\r\n]+)", text, re.I | re.M)
+            if match:
+                value = match[1].strip()[:160]
+                if key == "partySize":
+                    if re.fullmatch(r"[1-9][0-9]{0,8}", value):
+                        fields[key] = int(value)
+                else:
+                    fields[key] = value
+        time_labels = {"depart": r"\b(?:inicio|start(?: time)?|hora de (?:inicio|la reserva)|reservation time)\b",
+                       "arrive": r"\b(?:fin|end(?: time)?)\b"}
+        # A dated end or a private address alone cannot establish the start date.
+        lines = [line for line in lines if not re.match(
+            r"^(?:fecha de fin|end date|direcci[oó]n|address|meeting point|punto de encuentro|location)[ \t]*:", line, re.I)]
+        text = "\n".join(lines)
     if fields.get("kind") == "train":
         for name, label in (("trainNumber", r"n[uú]mero de tren|train number|tren|train"),
                             ("platform", r"and[eé]n(?: de salida)?|(?:departure )?platform"),
@@ -306,14 +333,14 @@ def suggest(text):
                 fields.setdefault("to", pair[2].strip())
         positions = sorted(
             (m.start(), name)
-            for name, p in TIME_LABELS.items()
+            for name, p in time_labels.items()
             if (m := re.search(p, line, re.IGNORECASE))
         )
         if positions:
             times = reconciliation.times_in(line)
             if not times and i + 1 < len(lines):
                 next_line = lines[i + 1]
-                if not any(re.search(label, next_line, re.IGNORECASE) for label in TIME_LABELS.values()):
+                if not any(re.search(label, next_line, re.IGNORECASE) for label in time_labels.values()):
                     times = reconciliation.times_in(next_line)
             if len(times) == len(positions):
                 for (_, name), hour in zip(positions, times):

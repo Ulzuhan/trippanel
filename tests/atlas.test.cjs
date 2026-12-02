@@ -27,6 +27,16 @@ test("Asigna una llegada nocturna a su día y conserva coordenadas cero", () => 
   assert.equal(stops[1].lat, null);
   assert.equal(atlas.markers(stops)[1].number, null);
 });
+test("Una actividad nocturna termina en el mismo punto al día siguiente", () => {
+  const activity = { id: "tour", kind: "activity", location: "Observatorio", date: "2027-02-08", depart: "23:00",
+    arriveDate: "2027-02-09", arrive: "01:15", private: { address: "Puerta 4" } };
+  const stops = atlas.bookingStops([activity], { tour: { location: { lat: 10, lon: 124 } } });
+  assert.deepEqual(Array.from(stops, s => [s.type, s.day, s.hour]), [
+    ["Actividad", "2027-02-08", "23:00"], ["Fin", "2027-02-09", "01:15"] ]);
+  assert.equal(stops[0].address, "Puerta 4");
+  assert.equal(stops[1].editable, false);
+  assert.equal(atlas.markers(stops)[1].number, atlas.markers(stops)[0].number);
+});
 test("Agrupa marcadores y encuadra un viaje que cruza el antimeridiano", () => {
   const plotted = [];
   const lines = [];

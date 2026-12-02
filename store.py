@@ -17,7 +17,8 @@ import reconciliation
 ROOT = Path(__file__).resolve().parent
 FIXTURES = ROOT / "fixtures"
 REPLAY = json.loads((FIXTURES / "replay-viaje.json").read_text())
-KINDS = {"flight", "ferry", "stay", "transfer", "train"}
+VISITS = {"restaurant": "Restaurante", "activity": "Actividad"}
+KINDS = {"flight", "ferry", "stay", "transfer", "train", *VISITS}
 
 
 class Problem(Exception):
@@ -210,6 +211,18 @@ def initialize(db):
             FROM email_subscriptions s JOIN changes c ON c.trip=s.trip AND c.id=NEW.change_id
             WHERE s.trip=NEW.trip AND s.member=NEW.member AND s.verified=1 AND s.changes=1;
         END;
+        CREATE TRIGGER IF NOT EXISTS visit_reminder_opt_in BEFORE INSERT ON email_outbox
+        WHEN NEW.kind='reminder' AND EXISTS (
+            SELECT 1 FROM email_subscriptions s JOIN bookings b ON b.trip=s.trip AND b.id=NEW.booking
+            WHERE s.id=NEW.subscription AND json_extract(b.data,'$.visitKind') IS NOT NULL
+            AND NOT EXISTS (SELECT 1 FROM json_each(s.kinds) WHERE value=json_extract(b.data,'$.visitKind'))
+        ) BEGIN SELECT RAISE(IGNORE); END;
+        CREATE TRIGGER IF NOT EXISTS remove_unsubscribed_visit_reminders AFTER UPDATE OF kinds ON email_subscriptions
+        WHEN OLD.kinds!=NEW.kinds BEGIN
+            DELETE FROM email_outbox WHERE subscription=NEW.id AND kind='reminder' AND state='queued'
+            AND booking IN (SELECT id FROM bookings WHERE trip=NEW.trip AND json_extract(data,'$.visitKind') IS NOT NULL
+                AND NOT EXISTS (SELECT 1 FROM json_each(NEW.kinds) WHERE value=json_extract(bookings.data,'$.visitKind')));
+        END;
     """)
 
 
@@ -344,11 +357,19 @@ def join(db, session, token):
     return member["trip"]
 
 
-def insert_booking(db, trip, booking, day, content=None):
-    booking = dict(booking, date=day)
+def stored_booking(fields):
+    booking = dict(fields)
     # Previous releases understand transfers and preserve additional fields on edits.
     if booking["kind"] == "train":
         booking.update(kind="transfer", transportMode="rail")
+    elif booking["kind"] in VISITS:
+        place = booking["location"]
+        booking.update({"visitKind": booking["kind"], "kind": "transfer", "from": place, "to": place})
+    return booking
+
+
+def insert_booking(db, trip, booking, day, content=None):
+    booking = stored_booking(dict(booking, date=day))
     db.execute(
         "INSERT INTO bookings(trip,id,data,updated) VALUES(?,?,?,?)",
         (trip, booking["id"], json.dumps(booking), now()),
@@ -365,13 +386,24 @@ def read_booking(data):
     if booking.get("transportMode") == "rail" and booking["kind"] == "transfer":
         del booking["transportMode"]
         booking["kind"] = "train"
+    elif booking.get("visitKind") in VISITS and booking["kind"] == "transfer":
+        booking["kind"] = booking.pop("visitKind")
+        del booking["from"], booking["to"]
     return booking
 
 
-def validate_arrival(booking):
+def validate_arrival(db, trip, booking):
+    if booking["kind"] in VISITS:
+        zone = db.execute("SELECT zone FROM trips WHERE id=?", (trip,)).fetchone()[0]
+        for day, clock in ((booking["date"], booking["depart"]),
+                           (booking.get("arriveDate") or booking["date"], booking.get("arrive"))):
+            if clock and local_instant(day, clock, zone) is None:
+                raise Problem(400, "La hora coincide con un cambio de reloj en la zona del viaje. Revisa el horario.")
     if not booking.get("arrive") or not booking.get("depart"):
         return
     arrival = (booking.get("arriveDate") or booking["date"], booking["arrive"])
+    if booking["kind"] in VISITS and arrival <= (booking["date"], booking["depart"]):
+        raise Problem(400, "El final debe ser posterior al inicio de la reserva.")
     if arrival < (booking["date"], booking["depart"]):
         raise Problem(400, "Comprueba la fecha y la hora de llegada.")
 
@@ -435,14 +467,18 @@ def new_booking(db, trip, member, data, *, source="manual", attachment=None):
             checkOutDate=checkout_date(data, day),
         )
     else:
-        booking.update(
-            {
-                "from": field(data, "from", required=True),
-                "to": field(data, "to", required=True),
-                "depart": time_field(data, "depart", kind != "transfer"),
-                "arrive": time_field(data, "arrive"),
-            }
-        )
+        if kind in VISITS:
+            booking["location"] = field(data, "location", required=True)
+            private["address"] = field(data, "address")
+            if data.get("partySize") is not None:
+                size = data["partySize"]
+                if type(size) is not int or not 1 <= size <= 9007199254740991:
+                    raise Problem(400, "Las plazas reservadas deben ser un número entero positivo.")
+                private["partySize"] = size
+        else:
+            booking["from"] = field(data, "from", required=True)
+            booking["to"] = field(data, "to", required=True)
+        booking.update(depart=time_field(data, "depart", kind != "transfer"), arrive=time_field(data, "arrive"))
         arrival_day = field(data, "arriveDate")
         if arrival_day:
             try:
@@ -451,7 +487,7 @@ def new_booking(db, trip, member, data, *, source="manual", attachment=None):
                 raise Problem(400, "Fecha de llegada no válida.")
             if not booking["arrive"]:
                 raise Problem(400, "Indica la hora de llegada.")
-        validate_arrival(booking)
+        validate_arrival(db, trip, booking)
     if kind == "flight":
         booking.update(
             flightNumber=field(data, "flightNumber", required=True),
@@ -568,12 +604,25 @@ def import_demo_message(db, trip, member, msg_id):
 
 def propose(db, trip, member, data):
     row = booking_row(db, trip, field(data, "booking", required=True))
-    booking = json.loads(row["data"])
+    booking = read_booking(row["data"])
     if member["role"] == "viewer" or not can_read(booking, member["id"]):
         raise Problem(403, "Necesitas acceso a la reserva.")
     field_name = "checkIn" if booking["kind"] == "stay" else "depart"
     updated = time_field(data, "time", True)
     patch = {field_name: updated}
+    if booking["kind"] in VISITS and ("arrive" in data or "arriveDate" in data):
+        end = time_field(data, "arrive") if "arrive" in data else booking.get("arrive", "")
+        end_day = field(data, "arriveDate") if "arriveDate" in data else booking.get("arriveDate", "")
+        if end_day:
+            try:
+                end_day = date.fromisoformat(end_day).isoformat()
+            except ValueError:
+                raise Problem(400, "Comprueba la fecha de fin.")
+            if not end:
+                raise Problem(400, "Indica también la hora de fin.")
+        for name, value in (("arrive", end), ("arriveDate", end_day)):
+            if value != booking.get(name, ""):
+                patch[name] = value
     if booking["kind"] == "stay" and "checkOutDate" in data:
         checkout = checkout_date(data, booking["date"])
         if checkout != booking.get("checkOutDate", ""):
@@ -590,7 +639,9 @@ def propose(db, trip, member, data):
             patch["bagDropCloses"] = closes
     if all(booking.get(k) == v for k, v in patch.items()):
         raise Problem(400, "La hora coincide con la vigente.")
-    validate_arrival({**booking, **patch})
+    if booking["kind"] in VISITS and updated == booking["depart"]:
+        del patch["depart"]
+    validate_arrival(db, trip, {**booking, **patch})
     proposal_id = key()
     save_change(
         db,

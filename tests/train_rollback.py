@@ -1,4 +1,4 @@
-"""Ensaya una reserva nueva con el servidor anterior al soporte para trenes."""
+"""Ensaya trenes, restaurantes y actividades con un servidor anterior a esas categorías."""
 
 import argparse
 import base64
@@ -39,34 +39,54 @@ def check(previous, db):
             "depart": "21:00", "arrive": "08:00", "arriveDate": "2027-02-11", "travelers": ["alex"],
             "trainNumber": "IC 82", "platform": "4A", "seat": "PRIV-C2", "pdf": base64.b64encode(ticket).decode(),
         })[1]["id"]
+        visits = {}
+        for kind, name in (("activity", "Observatorio"), ("restaurant", "Casa Lila")):
+            visits[kind] = request(url, path + "/bookings", cookie=alex, data={
+                "kind": kind, "location": name, "date": "2027-02-10", "depart": "23:15", "arrive": "01:00",
+                "arriveDate": "2027-02-11", "travelers": ["alex"], "address": "PUERTA-PRIVADA", "partySize": 4,
+                "pdf": base64.b64encode(ticket).decode(),
+            })[1]["id"]
 
-    def booking(url):
-        return next(b for b in request(url, path, cookie=alex)[1]["bookings"] if b["id"] == bid)
+    def booking(url, booking_id):
+        return next(b for b in request(url, path, cookie=alex)[1]["bookings"] if b["id"] == booking_id)
 
     def calendar(url):
         result = request(url, "/s/" + share + "/calendar.ics")[1].decode().replace("\r\n ", "")
         assert f"UID:{trip}.{bid}@trippanel" in result and "PRIV-C2" not in result
+        assert all(f"UID:{trip}.{vid}@trippanel" in result for vid in visits.values())
+        assert "PUERTA-PRIVADA" not in result
         return result
 
     with running(previous, db) as url:
-        assert booking(url)["kind"] == "transfer"
+        assert booking(url, bid)["kind"] == "transfer"
         assert request(url, path + "/documents/" + bid, cookie=alex)[1] == ticket
         assert request(url, path + "/itinerary.pdf", cookie=alex, timeout=30)[1].startswith(b"%PDF")
         assert "DTSTART:20270210T130000Z" in calendar(url)
-        request(url, path + "/proposals", cookie=alex, data={
-            "booking": bid, "time": "21:10", "reason": "Cambio confirmado en taquilla",
-        })
-        changes = request(url, path, cookie=alex)[1]["changes"]
-        proposal, = (c["id"] for c in changes if c["booking"] == bid and c["status"] == "pending")
-        request(url, path + "/changes/" + proposal + "/approve", cookie=alex, data={})
+        for vid in visits.values():
+            old = booking(url, vid)
+            assert old["kind"] == "transfer" and old["from"] == old["to"] == old["location"]
+            assert request(url, path + "/documents/" + vid, cookie=alex)[1] == ticket
+        for booking_id, clock in ((bid, "21:10"), (visits["activity"], "23:25")):
+            request(url, path + "/proposals", cookie=alex, data={
+                "booking": booking_id, "time": clock, "reason": "Cambio confirmado",
+            })
+            changes = request(url, path, cookie=alex)[1]["changes"]
+            proposal, = (c["id"] for c in changes if c["booking"] == booking_id and c["status"] == "pending")
+            request(url, path + "/changes/" + proposal + "/approve", cookie=alex, data={})
 
     with running(ROOT, db) as url:
-        train = booking(url)
+        train = booking(url, bid)
         assert (train["kind"], train["trainNumber"], train["platform"], train["private"]["seat"]) == (
             "train", "IC 82", "4A", "PRIV-C2")
         assert (train["depart"], train["revision"]) == ("21:10", 1)
         assert "DTSTART:20270210T131000Z" in calendar(url)
         assert request(url, path + "/documents/" + bid, cookie=alex)[1] == ticket
+        for kind, vid in visits.items():
+            visit = booking(url, vid)
+            assert (visit["kind"], visit["arrive"], visit["arriveDate"]) == (kind, "01:00", "2027-02-11")
+            assert visit["depart"] == ("23:25" if kind == "activity" else "23:15")
+            assert visit["private"]["address"] == "PUERTA-PRIVADA" and visit["private"]["partySize"] == 4
+            assert request(url, path + "/documents/" + vid, cookie=alex)[1] == ticket
     print("Retorno verificado entre dos servidores con la misma base, billete, evento y horario aprobado.")
 
 

@@ -226,6 +226,33 @@ class Alerts(unittest.TestCase):
         self.assertIn("reserva de tren", text)
         self.assertNotIn("PRIV-11A", text)
 
+    def test_visit_reminders_respect_categories_and_private_meeting_point(self):
+        pref = self.subscribe(self.alex, "alex@example.invalid")
+        data = {"date": "2027-03-02", "location": "Reserva", "depart": "16:00", "travelers": ["alex"],
+                "address": "PUNTO-PRIVADO", "partySize": 7}
+        ids = {kind: self.alex.post(self.root + "/bookings", {**data, "kind": kind})["id"]
+               for kind in ("restaurant", "activity")}
+        when = int(store.local_instant(data["date"], data["depart"], "Asia/Manila").timestamp()) - 1800
+        self.alex.post(self.endpoint, {**pref, "action": "preferences", "kinds": list(ids)})
+        with closing(store.connect(self.path)) as db:
+            notifications.schedule(db, when, "local")
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM email_outbox WHERE kind='reminder'").fetchone()[0], 2)
+            db.commit()
+        self.alex.post(self.endpoint, {**pref, "action": "preferences", "kinds": ["restaurant", "transfer"]})
+        with closing(store.connect(self.path)) as db:
+            db.execute("""INSERT OR IGNORE INTO email_outbox(subscription,kind,ref,booking,deadline)
+                          SELECT id,'reminder','previous',?,? FROM email_subscriptions WHERE trip=?""",
+                       (ids["activity"], when + 1800, self.trip))
+            self.assertEqual([r[0] for r in db.execute("SELECT booking FROM email_outbox WHERE kind='reminder'")],
+                             [ids["restaurant"]])
+            db.commit()
+        self.tick(when)
+        self.assertEqual(len(self.mail.messages), 2)
+        body = self.mail.messages[-1][1].get_content()
+        self.assertIn("restaurante", body)
+        self.assertIn("Inicio", body)
+        self.assertNotIn("PUNTO-PRIVADO", body)
+
     def test_reminders_use_deadline_zone_preferences_and_latest_schedule(self):
         pref = self.subscribe(self.alex, "alex@example.invalid")
 

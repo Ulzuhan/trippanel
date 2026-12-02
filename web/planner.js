@@ -26,7 +26,7 @@ function resetPlanner() {
 function directions(place, label = "Cómo llegar") {
   const destination = place.lat != null && place.lon != null
     ? place.lat + "," + place.lon
-    : place.name;
+    : place.address || place.name;
   if (!destination) return "";
   const url = new URL("https://www.google.com/maps/dir/");
   url.search = new URLSearchParams({ api: "1", destination });
@@ -389,10 +389,10 @@ function gapList() {
 }
 function plannedList() {
   const items = trip.planned.filter(b => !planDay || b.date === planDay || b.arriveDate === planDay ||
-    (b.checkOutDate && b.date < planDay && planDay <= b.checkOutDate))
+    inProgress(b, planDay))
     .sort((a, b) => a.date.localeCompare(b.date) || hourOf(a).localeCompare(hourOf(b)));
   return items.map(b => `<article class="change"><small>${esc(types[b.kind])} · ${esc(longDate(b.date))}</small>
-    <h3>${esc(titleOf(b))}</h3><p>${esc([hourOf(b), b.flightNumber || b.trainNumber, b.arrive && "Llegada " +
+    <h3>${esc(titleOf(b))}</h3><p>${esc([hourOf(b), b.flightNumber || b.trainNumber, b.arrive && (TripAtlas.visits[b.kind] ? "Fin " : "Llegada ") +
       [b.arriveDate, b.arrive].filter(Boolean).join(" "), b.checkOutDate && "Salida " + b.checkOutDate].filter(Boolean).join(" · "))}</p>
     <div class="actions">${me().role !== "viewer" ? button("confirm-planned", "Confirmar reserva", "", b.id) : ""}
     ${me().role === "reviewer" ? button("discard-planned", "Quitar del plan", "text-btn", b.id) : ""}</div></article>`).join("") ||

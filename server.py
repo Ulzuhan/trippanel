@@ -133,9 +133,10 @@ h1{{font:3rem Georgia;margin:.4em 0}}h2{{font-size:1.12rem;margin:.3em 0}}li{{bo
                 None,
                 (
                     b.get("flightNumber"),
+                    store.VISITS.get(b["kind"]),
                     " ".join(filter(None, ("Tren", b.get("trainNumber")))) if b["kind"] == "train" else "",
                     "Andén " + b["platform"] if b.get("platform") else "",
-                    f"Llegada {b.get('arriveDate') or b['date']} · {b['arrive']}"
+                    f"{'Fin' if b['kind'] in store.VISITS else 'Llegada'} {b.get('arriveDate') or b['date']} · {b['arrive']}"
                     if b.get("arrive")
                     else "",
                     "Salida del alojamiento " + b["checkOutDate"]
@@ -281,15 +282,18 @@ def calendar(view):
         )
         stamp = datetime.fromisoformat(b["updated"]).astimezone(timezone.utc)
         summary = " ".join(filter(None, (b.get("flightNumber"), title(b))))
-        train_details = []
+        details = []
+        if b["kind"] in store.VISITS:
+            summary = store.VISITS[b["kind"]] + ": " + title(b)
+            details.extend(["LOCATION:" + ics_text(b["location"]), "CATEGORIES:" + b["kind"].upper()])
         if b["kind"] == "train":
             summary = " ".join(filter(None, ("Tren", b.get("trainNumber"), title(b))))
             if b.get("platform"):
-                train_details.append("DESCRIPTION:" + ics_text("Andén " + b["platform"]))
-            if b.get("arrive"):
-                end = store.local_instant(b.get("arriveDate") or b["date"], b["arrive"], view["timezone"])
-                if end and end > dt.astimezone(timezone.utc):
-                    train_details.append(f"DTEND:{end:%Y%m%dT%H%M%SZ}")
+                details.append("DESCRIPTION:" + ics_text("Andén " + b["platform"]))
+        if (b["kind"] == "train" or b["kind"] in store.VISITS) and b.get("arrive"):
+            end = store.local_instant(b.get("arriveDate") or b["date"], b["arrive"], view["timezone"])
+            if end and end > dt.astimezone(timezone.utc):
+                details.append(f"DTEND:{end:%Y%m%dT%H%M%SZ}")
         lines.extend(
             [
                 "BEGIN:VEVENT",
@@ -298,7 +302,7 @@ def calendar(view):
                 f"DTSTAMP:{stamp:%Y%m%dT%H%M%SZ}",
                 f"DTSTART:{dt.astimezone(timezone.utc):%Y%m%dT%H%M%SZ}",
                 "SUMMARY:" + ics_text(summary),
-                *train_details,
+                *details,
                 *(
                     [
                         "DESCRIPTION:"

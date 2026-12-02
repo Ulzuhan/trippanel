@@ -129,6 +129,14 @@ La suite HTTP comprueba permisos, reintentos, ediciones concurrentes, elementos 
 3. Confirma el tren para Alex con su nuevo localizador y comparte el calendario. Debe aparecer un solo evento. El PDF y el localizador originales siguen accesibles para las personas autorizadas en el primer viaje.
 4. Desde el viaje original, guarda una plantilla con la tarea compartida y un artículo personal sin fecha. En un tercer viaje, revisa las fechas y aplica la plantilla. Comprueba con otro perfil que solo ve la tarea compartida. Reabre la plantilla y comprueba que ya consta como aplicada. Elimínala y verifica que los dos preparativos siguen en el viaje. [Pruebas de permisos, fechas y concurrencia](../tests/test_trip.py) · [Recorrido en móvil](../tests/trip_copy_browser.cjs)
 
+## Cena y actividad nocturna
+
+1. Añade **Casa Lila** como restaurante para Alex. Introduce cuatro plazas y una dirección privada. Abre **Reservas y billetes**, filtra por restaurante y busca la dirección. Repite con Noa, que puede ver el nombre y la hora en el itinerario del grupo.
+2. Añade una actividad de 23:15 a 01:00 del día siguiente. Sitúa el punto en el mapa, propón terminar a la 01:30 y aprueba el cambio. En **Viaje**, elige el segundo día y comprueba la hora de fin. En el calendario compartido, comprueba que el evento conserva su UID, aumenta su revisión y termina a la nueva hora.
+3. Descarga el HTML compartido y el PDF personal con datos privados desde la cuenta de Alex. La dirección y las plazas solo deben aparecer en el PDF personal. Duplica el itinerario para otra semana y comprueba el nuevo horario en los tramos previstos. Los viajeros del segundo viaje aportarán sus propias confirmaciones.
+
+[Pruebas HTTP y de exportación](../tests/test_trip.py) · [Recorrido móvil](../tests/visits_browser.cjs) · [Entrega de recordatorios](../tests/test_planning_alerts.py)
+
 ## Costes del viaje de Filipinas
 
 1. En **Viaje → Costes del viaje → Personales**, Alex anota el ferry por `1250,25` PHP, lo vincula a la reserva y registra un reembolso de `-50,25` PHP. Comprueba que el total es 1.200,00 PHP.

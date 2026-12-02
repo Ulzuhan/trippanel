@@ -2,10 +2,11 @@
 
 // Coordinates belong to a specific end of a booking, even when two places have the same name.
 const TripAtlas = (() => {
+  const visits = { restaurant: "Restaurante", activity: "Actividad" };
   function bookingStops(bookings, places) {
     const stops = [];
     for (const b of bookings) {
-      const slots = b.kind === "stay" ? ["location"] : ["from", "to"];
+      const slots = b.location ? ["location"] : ["from", "to"];
       for (const slot of slots) {
         const isEnd = slot === "to";
         const point = places[b.id]?.[slot];
@@ -14,15 +15,19 @@ const TripAtlas = (() => {
           booking: b.id,
           slot,
           name: b[slot],
+          address: slot === "location" ? b.private?.address : "",
           day: isEnd ? b.arriveDate || b.date : b.date,
           hour: isEnd ? b.arrive || "" : b.depart || b.checkIn || "",
-          type: slot === "from" ? "Salida" : isEnd ? "Destino" : "Estancia",
+          type: slot === "from" ? "Salida" : isEnd ? "Destino" : visits[b.kind] || "Estancia",
           lat: point?.lat ?? null,
           lon: point?.lon ?? null,
           version: point?.version ?? 0,
           editable: Object.hasOwn(places, b.id),
         });
-        if (slot === "location" && b.checkOutDate) {
+        if (visits[b.kind] && b.arriveDate && b.arriveDate !== b.date) {
+          stops.push({ ...stops.at(-1), key: b.id + "/end", day: b.arriveDate,
+            hour: b.arrive, type: "Fin", editable: false });
+        } else if (slot === "location" && b.checkOutDate) {
           stops.push({
             ...stops.at(-1),
             key: b.id + "/checkout",
@@ -212,5 +217,5 @@ const TripAtlas = (() => {
       return { rings, west, east, north, south };
     });
   }
-  return { bookingStops, markers, longitudeSpan, draw, prepare };
+  return { visits, bookingStops, markers, longitudeSpan, draw, prepare };
 })();

@@ -360,6 +360,88 @@ class TripPanel(unittest.TestCase):
             self.assertEqual([fields[k] for k in ("kind", "trainNumber", "platform", "seat")],
                              ["train", "REX 82", "6B", "PRIV-12C"])
 
+    def test_restaurant_and_activity_permissions_calendar_and_copy(self):
+        noa = self.invite("noa")
+        secret = "PUERTA-347"
+        dinner = {"kind": "restaurant", "location": "Casa Lila", "date": "2027-02-08", "depart": "19:00",
+                  "travelers": ["alex"], "locator": "MESA-488", "address": secret, "partySize": 4}
+        path = self.path + "/bookings"
+        for invalid in ({"depart": ""}, {"location": ""}, {"partySize": 0}, {"partySize": 2.5},
+                        {"partySize": True}, {"arrive": "19:00"}, {"arriveDate": "2027-02-09"}):
+            self.alex.post(path, {**dinner, **invalid}, 400)
+        noa.post(path, dinner, 403)
+        table = self.alex.post(path, dinner)["id"]
+        raw = ("Actividad: Paseo nocturno\nFecha: 2027-02-08\nInicio: 23:15\nFin: 01:00\n"
+               "Fecha de fin: 2027-02-09\nPunto de encuentro: HOTEL-PRIVADO\nPlazas: 3")
+        draft = self.alex.post(self.path + "/pastes", {"text": raw})
+        fields = draft["fields"]
+        self.assertEqual([fields[k] for k in ("kind", "location", "depart", "arrive", "arriveDate", "address", "partySize")],
+                         ["activity", "Paseo nocturno", "23:15", "01:00", "2027-02-09", "HOTEL-PRIVADO", 3])
+        bid = self.alex.post(self.path + "/pastes/" + draft["id"] + "/confirm", {**fields, "travelers": ["alex"]})["id"]
+        self.alex.post(path + "/" + bid + "/place", {"slot": "location", "version": 0, "lat": 10, "lon": 124})
+        self.alex.post(path + "/" + bid + "/place", {"slot": "from", "version": 0, "lat": 10, "lon": 124}, 400)
+        proposal = {"booking": bid, "time": "23:15", "arrive": "01:30", "reason": "Regreso confirmado"}
+        self.alex.post(self.path + "/proposals", proposal)
+        change, = (c["id"] for c in self.alex.get(self.path)["changes"] if c["booking"] == bid)
+        self.alex.post(self.path + "/changes/" + change + "/approve")
+        view = self.alex.get(self.path)
+        restaurant = next(b for b in view["bookings"] if b["id"] == table)
+        self.assertEqual((restaurant["location"], restaurant["private"]["partySize"]), ("Casa Lila", 4))
+        self.assertEqual(view["places"][bid]["location"]["lon"], 124)
+        activity = next(b for b in view["bookings"] if b["id"] == bid)
+        self.assertEqual((activity["kind"], activity["arrive"], activity["revision"]), ("activity", "01:30", 1))
+        self.assertEqual(list(server.planning.lodging_gaps([activity])),
+                         [{"kind": "lodging", "start": "2027-02-08", "end": "2027-02-09"}])
+        token = self.alex.post(self.path + "/share")["share"]
+        calendar = noa.get("/s/" + token + "/calendar.ics").decode().replace("\r\n ", "")
+        event, = (e for e in calendar.split("BEGIN:VEVENT") if f"UID:{self.trip_id}.{bid}@trippanel" in e)
+        for value in ("DTSTART:20270208T151500Z", "DTEND:20270208T173000Z", "SEQUENCE:1", "CATEGORIES:ACTIVITY",
+                      "SUMMARY:Actividad: Paseo nocturno", "LOCATION:Paseo nocturno"):
+            self.assertIn(value, event)
+        self.assertIn("CATEGORIES:RESTAURANT", calendar)
+        self.assertNotIn(bid, noa.get(self.path)["places"])
+        for document in (calendar, noa.get("/s/" + token).decode(), json.dumps(noa.get(self.path)),
+                         self.alex.get(self.path + "/offline?map=1").decode()):
+            self.assertIn("Casa Lila", document)
+            for private in (secret, "MESA-488", "HOTEL-PRIVADO"):
+                self.assertNotIn(private, document)
+        for person, private in ((self.alex, True), (noa, False)):
+            pdf = person.get(self.path + "/itinerary.pdf?scope=group&private=1")
+            content = subprocess.run(["pdftotext", "-", "-"], input=pdf, capture_output=True, check=True).stdout.decode()
+            self.assertEqual(secret in content, private)
+            with zipfile.ZipFile(io.BytesIO(person.get(self.path + "/export.zip"))) as archive:
+                self.assertEqual(secret in archive.read("viaje.json").decode(), private)
+        copy = self.alex.post(self.path + "/duplicate/solicitud-visitas",
+                              {"title": "Otro viaje", "date": "2027-02-16", "sections": ["itinerary"]})
+        planned = self.alex.get("/api/trips/" + copy["id"])["planned"]
+        visit, = (b for b in planned if b["kind"] == "activity")
+        self.assertEqual((visit["location"], visit["date"], visit["arriveDate"]), ("Paseo nocturno", "2027-02-18", "2027-02-19"))
+        self.assertNotIn("private", visit)
+        self.assertNotIn(secret, json.dumps(planned))
+
+    def test_visit_imports_and_clock_changes(self):
+        csv = "tipo,fecha,lugar,inicio,fin,comensales,dirección\nrestaurante,2027-02-07,Casa Lila,20:00,21:30,4,CALLE-PRIVADA"
+        ics = ("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:external-visit\r\n"
+               "CATEGORIES:ACTIVITY\r\nSUMMARY:Observatorio\r\nDTSTART:20270208T151500Z\r\nDTEND:20270208T173000Z\r\n"
+               "LOCATION:PUNTO-PRIVADO\r\nEND:VEVENT\r\nEND:VCALENDAR")
+        for fmt, text, expected in (("csv", csv, ("restaurant", "Casa Lila", "20:00", "21:30", "CALLE-PRIVADA")),
+                                    ("ics", ics, ("activity", "Observatorio", "23:15", "01:30", "PUNTO-PRIVADO"))):
+            row, = self.alex.post(self.path + "/migrations", {"format": fmt, "text": text})["entries"]
+            fields = self.alex.get(self.path + "/pastes/" + row["id"])["fields"]
+            self.assertEqual(tuple(fields[k] for k in ("kind", "location", "depart", "arrive", "address")), expected)
+            if fmt == "csv":
+                self.assertEqual(fields["partySize"], 4)
+            else:
+                self.assertEqual(fields["arriveDate"], "2027-02-09")
+        text = ("Table reservation\nName: Casa Lila\nStart time: 19:30\nGuests: 4\nAddress: Room 12\n2027-02-08")
+        self.assertEqual(self.alex.post(self.path + "/pastes", {"text": text})["fields"]["depart"], "19:30")
+        trip = self.alex.post("/api/trips", {"title": "Madrid", "date": "2027-03-28", "timezone": "Europe/Madrid", "name": "Alex"})
+        path = "/api/trips/" + trip["id"]
+        traveler = self.alex.get(path)["me"]
+        for day in ("2027-03-28", "2027-10-31"):
+            self.alex.post(path + "/bookings", {"kind": "activity", "location": "Paseo", "travelers": [traveler],
+                           "date": day, "depart": "01:00", "arrive": "02:15"}, 400)
+
     def test_csv_migration_receipt_confirmation_and_reimport(self):
         route = self.path + "/migrations"
         sam, noa = self.invite("sam"), self.invite("noa")
