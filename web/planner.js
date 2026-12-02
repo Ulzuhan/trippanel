@@ -403,6 +403,8 @@ function journey() {
   }${
     trip.checklist ? button("plan-mode", "Preparativos", lists ? "active" : "", "checklist") : ""
   }</div><label>Día del viaje<select id="plan-day"><option value="">Todos los días</option>${dateOptions}</select></label>${
+    planMode === "bookings" ? button("directory", "Reservas y billetes") : ""
+  }${
     narrowMap.matches && !lists
       ? button("toggle-map", mapOpen ? "Ocultar mapa" : "Mostrar mapa")
       : ""

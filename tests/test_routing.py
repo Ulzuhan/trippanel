@@ -51,7 +51,8 @@ class Routing(unittest.TestCase):
                 self.assertEqual(client.driving(*points), {"minutes": 11, "metres": 8966,
                                  "dataset": "Mapa de ensayo", "openStreetMap": True})
                 self.assertEqual(http.paths, ["/route/v1/driving/123.910000,10.290000;123.980000,10.310000"
-                                              "?overview=false&steps=false&alternatives=false&radiuses=250;250"])
+                                              "?overview=false&steps=false&alternatives=false"
+                                              "&skip_waypoints=true&generate_hints=false&radiuses=250;250"])
                 for status, response, expected in (
                     (400, {"code": "NoSegment"}, 422), (200, {"code": "NoRoute"}, 422),
                     (302, {}, 503), (200, {"code": "Ok", "routes": []}, 503),

@@ -435,6 +435,21 @@ small,
 .tools-list button {
   text-align: left;
 }
+.directory-results {
+  list-style: none;
+  padding: 0;
+  margin: .5rem 0 0;
+}
+.directory-results li {
+  display: grid;
+  gap: .28rem;
+  padding: .85rem 0;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.directory-results .actions {
+  margin-top: .35rem;
+}
 .days {
   margin: 1rem 0 .3rem;
   color: var(--sub);

@@ -116,7 +116,7 @@ function showError(error) {
   }
 }
 function modal(title, content) {
-  document.querySelector("#dialog-body").innerHTML = `<header><h2>${
+  document.querySelector("#dialog-body").innerHTML = `<header><h2 id="dialog-title">${
     esc(title)
   }</h2>${
     button("close", "Cerrar")
@@ -342,19 +342,19 @@ function today() {
     button("offline", "Guardar copia")
   }</div></aside></div>`;
 }
-function changeCard(c) {
+function changeCard(c, allowApproval = true) {
   const booking = trip.bookings.find((b) => b.id === c.booking);
   const applied = c.status === "applied";
   const stale = booking && c.base !== booking.revision && !applied;
-  const canApprove = c.kind === "proposal" && !applied && !stale &&
+  const canApprove = allowApproval && c.kind === "proposal" && !applied && !stale &&
     me().role === "reviewer";
   const diff = Object.keys(c.patch).map((k) =>
     `${esc(c.previous[k] || "—")} → ${esc(c.patch[k])}`
   ).join(" · ");
-  const stamp = new Date(c.received).toLocaleTimeString("es", {
+  const stamp = new Date(c.received).toLocaleString("es", {
     timeZone: trip.timezone,
-    hour: "2-digit",
-    minute: "2-digit",
+    dateStyle: "short",
+    timeStyle: "short",
   });
   return `<article class="change"><div class="card-top"><span class="pill ${
     applied ? "" : c.kind === "duplicate" ? "gray" : "amber"
@@ -399,7 +399,7 @@ function changes() {
       : ""
   }
     ${
-    trip.changes.map(changeCard).join("") ||
+    trip.changes.map(c => changeCard(c)).join("") ||
     '<p class="empty">Aquí aparecerán las propuestas y los cambios de tus reservas.</p>'
   }</section><aside class="stack">
     ${
@@ -489,12 +489,19 @@ function render() {
   }</nav>${tab === "Hoy" ? today() : tab === "Viaje" ? journey() : changes()}`;
   if (tab === "Viaje") void drawMap();
 }
+function ticketLink(b, css = "button") {
+  if (!b.private?.attachment) return "";
+  const label = b.revision ? "Descargar billete anterior al cambio" :
+    "Descargar billete " + b.private.attachment.split(".").at(-1).toUpperCase();
+  return `<a class="${css}" href="${esc(route("/documents/" + encodeURIComponent(b.id)))}">${esc(label)}</a>`;
+}
 function detail(id) {
   const b = trip.bookings.find((b) => b.id === id);
   const fields = [
     ["Tipo", types[b.kind]],
     ["Fecha", b.date],
     ["Viajeros", b.travelers.map(nameOf).join(", ")],
+    ["Aportado por", nameOf(b.contributor)],
     ["Fuente", sources[b.source]],
     ["Proveedor", b.provider],
     ["Vuelo", b.flightNumber],
@@ -507,6 +514,7 @@ function detail(id) {
     ["Localizador", b.private?.locator],
     ["Nota privada", b.private?.note],
   ];
+  const history = trip.changes.filter(change => change.booking === id);
   modal(
     titleOf(b),
     `<dl>${
@@ -515,20 +523,14 @@ function detail(id) {
       ).join("")
     }</dl>
     <div class="actions">${
-      b.private?.attachment
-        ? `<a class="button primary" href="${route(`/documents/${b.id}`)}">${
-          b.revision
-            ? "Descargar billete anterior al cambio"
-            : "Descargar billete " +
-              esc(b.private.attachment.split(".").at(-1).toUpperCase())
-        }</a>`
-        : ""
+      ticketLink(b, "button primary")
     }
     ${b.canPropose ? button("propose", "Proponer horario", "", id) : ""}${
       b.kind === "flight" && b.private && me().role === "reviewer"
         ? button("mail-rule", "Regla de correo", "", id)
         : ""
-    }</div>`,
+    }</div>${history.length ? '<section class="tall"><h3>Historial de esta reserva</h3>' +
+      history.map(change => changeCard(change, false)).join("") + "</section>" : ""}`,
   );
 }
 function newTrip() {
@@ -1080,6 +1082,12 @@ async function runAction(action, id) {
       break;
     case "detail":
       detail(id);
+      break;
+    case "directory":
+      bookingDirectory();
+      break;
+    case "directory-detail":
+      directoryDetail(id);
       break;
     case "mail":
       return mailDialog();
