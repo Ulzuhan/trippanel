@@ -16,7 +16,7 @@ Recorrido directo en [la demo de TREK](https://demo.liketrek.com/) por el tabler
 | [Tripsy](https://tripsy.app/) | Las capturas separan categorías con iconos claros. [Su vista general](https://tripsy.help/article/100-trip-overview) pone primero la próxima actividad relevante para el usuario y permite ordenar accesos y módulos. [Invitados](https://tripsy.help/article/11-share-my-trips) y [MCP](https://tripsy.app/mcp) incluyen permisos y asignaciones. | Abrir en «lo próximo para mí», con un conmutador Todo el grupo. No poner gastos, estadísticas ni fotos al mismo nivel que el siguiente embarque. |
 | [TripIt](https://www.tripit.com/web) | La pantalla pública ilustra la alerta de puerta como un mensaje de una línea. [TripIt Pro](https://www.tripit.com/web/pro/pricing) y su [ayuda](https://help.tripit.com/en/support/solutions/articles/103000063351-updating-flight-changes) distinguen seguimiento operativo y actualización del itinerario desde la confirmación. | Cada aviso empieza por el hecho y la acción. Mantener horario confirmado, operativo y propuesta como campos distintos. El calendario nunca sustituye un aviso urgente. |
 | [Wanderlog](https://wanderlog.com/travel-maps) | La pantalla móvil pública de Oahu tiene pestañas Overview, Itinerary y Explore, selector de fecha, paradas numeradas, fotos y el tiempo entre sitios colocado entre filas. El mapa se filtra por días o categorías. | Copiar la relación entre paradas y trayectos, no la densidad visual. Mostrar mapa y agenda juntos al editar en escritorio; mapa bajo demanda en el móvil durante el viaje. |
-| [TREK](https://github.com/liketrek/TREK) | En la demo real, la portada destaca el próximo viaje, fechas y viajeros; en el plan de Islandia conviven columna diaria, mapa y panel de búsqueda. Vuelo, recogida del coche y hotel aparecen el mismo día, con check-in visible. Bookings tiene su propia lista, filtros e importación. | Separar «dónde están mis reservas» de «qué orden siguen hoy». No replicar todas sus pestañas de inicio. TREK es la base a evaluar si el objetivo acaba siendo un planificador generalista. |
+| [TREK](https://github.com/liketrek/TREK) | En la demo real, la portada destaca el próximo viaje, fechas y viajeros; en el plan de Islandia conviven columna diaria, mapa y panel de búsqueda. Vuelo, recogida del coche y hotel aparecen el mismo día, con check-in visible. Bookings tiene su propia lista, filtros e importación. | Separar «dónde están mis reservas» de «qué orden siguen hoy». No replicar todas sus pestañas de inicio. La agenda y la bandeja de cambios se implementan en TripPanel. |
 
 # Matriz de paridad y fases
 
@@ -50,11 +50,11 @@ Ejemplo de tarjeta de cambio con datos ficticios:
 
 ~~~text
 HOY · Hora local de Cebú                 Última sync 10:12
-14:30  Vuelo · Cebú → Coron              Confirmado
-       Antes 15:40 → Ahora 14:30
+13:00  Vuelo · Cebú → Coron              Confirmado
+       Antes 15:40 → Ahora 13:00
        Afecta a 3 viajeros · Fuente: aerolínea, 10:05
-       Margen estimado desde el ferry: 35 min
-       Falta confirmar traslado y cierre de equipaje
+       Ferry 11:50 → cierre de equipaje 12:15
+       25 min de margen bruto, pendiente del traslado
        [Ver impacto]  [Abrir billete]
 ~~~
 
@@ -66,14 +66,15 @@ HOY · Hora local de Cebú                 Última sync 10:12
 
 - **Resiliencia y privacidad:** avisos repetibles sin duplicados, eventos ICS con identidad estable y reintentos; distinguir «guardado en TripPanel» de «ya lo actualizó tu calendario». La asistencia no es necesaria para abrir un billete. El núcleo funciona sin servicios comerciales; los mapas, OCR/IA, correo y datos aéreos son adaptadores con estado y cobertura visibles. No copiar credenciales de correo ni documentos personales al asistente por defecto.
 
-- **La promesa abierta es comprobable:** demo pública ficticia, instalador reproducible ARM64/AMD64, esquema y exportación documentados, migraciones y prueba de restauración. Si se reutiliza TREK, revisar primero si el diseño y su licencia [AGPL-3.0](https://github.com/liketrek/TREK/blob/main/LICENSE) encajan. También cabe un proyecto independiente usando solo una pieza de importación o contribuyendo el flujo al original.
+- **La promesa abierta es comprobable:** demo pública ficticia, instalador reproducible ARM64/AMD64, esquema y exportación documentados, migraciones y prueba de restauración. TripPanel mantiene su propio código, modelo de reservas e imagen de distribución. La licencia del proyecto sigue pendiente.
 
-# Prueba que decide si vale la pena
+# Cómo validar la aplicación propia
 
-Preparar el mismo lote ficticio para TREK, TripWaffle y el prototipo: tres personas; ferry, vuelo, hotel y traslado separados; un PDF duplicado; dos pasajeros distintos en el mismo vuelo; una oferta sin aceptar; un cambio confirmado que reduce el margen; una confirmación contradictoria; pérdida de cobertura. Medir tiempo y número de pasos para aportar cada reserva, encontrar el billete en móvil, identificar el horario válido, ver a quién afecta y abrirlo sin señal. Comprobar con otro usuario que los enlaces e ICS no revelan los localizadores.
+Ejecutar el lote ficticio sobre cada versión de TripPanel. Tres viajeros comparten una reserva de vuelo y Luz tiene otra en la misma salida. Los mensajes y billetes se entregan sin clasificar. Medir los pasos y el tiempo para aportar cada reserva, identificar el horario vigente y abrir el billete en móvil sin cobertura. Comparar también el historial tras dos aprobaciones simultáneas y el contenido del enlace y el calendario que recibe Noa. [Lote de entrada](../fixtures/replay-viaje.json) · [Procedimiento y resultados esperados](prueba-de-aceptacion.md)
 
-**Criterio para elegir:** si TREK resuelve el caso con una extensión pequeña, probar esa vía antes de mantener un fork de toda la suite. Si el principal trabajo es reconciliar cambios de múltiples fuentes y su impacto, construir ese núcleo y un prototipo de **Hoy**, **Viaje** y **Cambios**. No decidir stack completo, API aérea ni apps nativas hasta comprobar que esas tres pantallas hacen el trabajo mejor que el chat del grupo.
+## Orden de implementación
 
-## Experimento de extensión de TREK
-
-La [guía de plugins de TREK 5.2.2](https://github.com/liketrek/TREK/blob/v5.2.2/wiki/Plugin-Development.md) documenta una pestaña por viaje, un panel en la reserva y almacenamiento separado. Probar una pestaña Cambios antes de plantear un fork. Fijar la versión del host: la guía advierte que el generador declara un rango 4.x por defecto. El [permiso genérico de escritura](https://github.com/liketrek/TREK/blob/v5.2.2/wiki/MCP-Scopes.md) permite borrar y reordenar reservas: no equivale a aportar sin editar. Probar roles separados y no asumir atomicidad entre el almacenamiento del plugin y las reservas del núcleo.
+1. **Núcleo local disponible.** Servidor Python, SQLite y las vistas Hoy, Viaje y Cambios. El servidor decide quién puede proponer o aprobar. La aprobación guarda el nuevo horario, la revisión y un aviso interno por viajero en la misma transacción. Cada reserva conserva su identidad en el calendario.
+2. **Captura de reservas.** El formulario, la extracción local de PDF o captura y las herramientas MCP autenticadas usan el mismo núcleo. La vista previa permite corregir el OCR antes de guardar y conserva el original. La aportación por MCP devuelve el mismo resultado al reintentar una operación. La bandeja personal admite EML y entrega desde un servidor de correo propio. Reconcilia duplicados y ofertas, propone horarios y admite una regla explícita por remitente y reserva para reprogramaciones verificadas. El buzón de ejemplo permite repetir el ensayo con datos sintéticos.
+3. **Versión alojada.** Incorporar Account/OIDC, sesiones HTTPS, caducidad y recuperación de acceso y alta en el host. Hay una imagen autoalojable y CI para construir, escanear y ensayar ambas arquitecturas. La copia y restauración de SQLite ya tienen un ensayo local con billetes y permisos. Ensayar el cambio de versión y la vuelta atrás antes del alta supervisada. [Despliegue en KaiCorp Labs](despliegue-kaicorp.md)
+4. **Beta.** Elegir y conectar el dominio de correo de KaiCorp. La agenda y el mapa ya comparten los filtros de día y viajero. Las ideas se pueden guardar en privado o compartir con el grupo. Quedan los recordatorios externos, los huecos del itinerario y las estimaciones de ruta. Validar las integraciones con las pruebas de privacidad y reintento del mismo viaje.

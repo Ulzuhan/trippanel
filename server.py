@@ -1,0 +1,520 @@
+"""Servidor local de TripPanel. Arranque: python3 server.py."""
+
+import argparse
+import base64
+import html
+import json
+import logging
+from contextlib import closing
+from datetime import datetime, time, timezone
+from http.cookies import SimpleCookie
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlsplit
+from zoneinfo import ZoneInfo
+
+import assistant_api
+import capture
+import inbound
+import planning
+import store
+
+ROOT = store.ROOT
+LOG = logging.getLogger(__name__)
+ASSETS = {
+    "/": ("index.html", "text/html"),
+    "/planner.js": ("planner.js", "text/javascript"),
+    "/atlas.js": ("atlas.js", "text/javascript"),
+    "/land.json": ("land.json", "application/json"),
+    "/app.js": ("app.js", "text/javascript"),
+    "/style.css": ("style.css", "text/css"),
+}
+ESC = html.escape
+
+
+def title(b):
+    return b.get("location") or f"{b['from']} → {b['to']}"
+
+
+def hour(b):
+    return b.get("depart") or b.get("checkIn") or ""
+
+
+def offline_map(bookings, places):
+    if not any(
+        p.get("lat") is not None for slots in places.values() for p in slots.values()
+    ):
+        return "<section><h2>Mapa del viaje</h2><p>No hay paradas con coordenadas disponibles.</p></section>"
+    fields = (
+        "id",
+        "kind",
+        "from",
+        "to",
+        "location",
+        "date",
+        "depart",
+        "arrive",
+        "arriveDate",
+        "checkIn",
+    )
+    safe_bookings = [{k: b[k] for k in fields if k in b} for b in bookings]
+    payload = json.dumps({"bookings": safe_bookings, "places": places}).replace(
+        "<", r"\u003c"
+    )
+    days = sorted(
+        {b.get("arriveDate") or b["date"] for b in bookings}
+        | {b["date"] for b in bookings}
+    )
+    options = "".join(f'<option value="{ESC(day)}">{ESC(day)}</option>' for day in days)
+    web = ROOT / "web"
+    return f"""<section><h2>Mapa del viaje</h2>
+        <label>Día del viaje <select id="offline-day"><option value="">Todos los días</option>{options}</select></label>
+        <canvas id="offline-map" role="img" aria-label="Mapa de las paradas numeradas" style="display:block;width:100%;max-width:46rem;height:240px;margin-top:1rem" ></canvas>
+        <small>Cartografía de Natural Earth · líneas entre paradas</small><ol id="offline-stops"></ol>
+        <script id="map-data" type="application/json">{payload}</script>
+        <script id="map-land" type="application/json">{(web / "land.json").read_text()}</script>
+        <script>{(web / "atlas.js").read_text()}</script><script>{(web / "offline-map.js").read_text()}</script></section>"""
+
+
+def itinerary_html(view, files=None, places=None):
+    """Una página autónoma que también funciona como copia descargada."""
+    lines = []
+    for b in sorted(
+        view["bookings"], key=lambda item: (item["date"], hour(item) or "99")
+    ):
+        attachment = ""
+        if files and b["id"] in files:
+            original = files[b["id"]]
+            ext = original["name"].rsplit(".", 1)[-1]
+            mime = capture.FORMATS[ext]
+            encoded = base64.b64encode(original["content"]).decode()
+            caption = (
+                "Guardar billete anterior al cambio"
+                if b["revision"]
+                else "Guardar billete " + ext.upper()
+            )
+            attachment = f'<p><a href="data:{mime};base64,{encoded}" download="billete.{ext}">{caption}</a></p>'
+        detail = " · ".join(
+            filter(
+                None,
+                (
+                    b.get("flightNumber"),
+                    f"Llegada {b.get('arriveDate') or b['date']} · {b['arrive']}"
+                    if b.get("arrive")
+                    else "",
+                    "Cierre de equipaje " + b["bagDropCloses"]
+                    if b.get("bagDropCloses")
+                    else "",
+                ),
+            )
+        )
+        lines.append(
+            f"<li><small>{ESC(b['date'])}</small><h2>{ESC(hour(b) or 'Hora pendiente')} · {ESC(title(b))}</h2>"
+            f"<p>{ESC(detail)}</p>{attachment}</li>"
+        )
+    updated = datetime.now(ZoneInfo(view["timezone"])).strftime("%d/%m/%Y %H:%M")
+    return f"""<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{ESC(view["title"])} · TripPanel</title><style>
+body{{font:16px/1.5 system-ui;color:#193d34;background:#f7f6f0;max-width:46rem;margin:3rem auto;padding:0 1.2rem}}
+h1{{font:3rem Georgia;margin:.4em 0}}h2{{font-size:1.12rem;margin:.3em 0}}li{{border-top:1px solid #ccd2c5;padding:1rem 0;list-style:none}}ul{{padding:0}}p{{margin:.3em 0}}a{{color:#185943}}</style>
+<main><strong>TripPanel</strong><h1>{ESC(view["title"])}</h1><p>Actualizado el {updated} · {ESC(view["timezone"])}</p>
+<ul>{"".join(lines) or "<li>Aún no hay reservas.</li>"}</ul>{offline_map(view["bookings"], places) if places is not None else ""}</main></html>"""
+
+
+def ics_text(value):
+    return (
+        value.replace("\\", "\\\\")
+        .replace("\r", "")
+        .replace("\n", "\\n")
+        .replace(",", "\\,")
+        .replace(";", "\\;")
+    )
+
+
+def calendar(view):
+    lines = [
+        "BEGIN:VCALENDAR",
+        "VERSION:2.0",
+        "PRODID:-//TripPanel//Agenda//ES",
+        "CALSCALE:GREGORIAN",
+    ]
+    for b in view["bookings"]:
+        if not hour(b):
+            continue
+        dt = datetime.combine(
+            datetime.fromisoformat(b["date"]).date(),
+            time.fromisoformat(hour(b)),
+            ZoneInfo(view["timezone"]),
+        )
+        stamp = datetime.fromisoformat(b["updated"]).astimezone(timezone.utc)
+        summary = " ".join(filter(None, (b.get("flightNumber"), title(b))))
+        lines.extend(
+            [
+                "BEGIN:VEVENT",
+                f"UID:{view['id']}.{b['id']}@trippanel",
+                f"SEQUENCE:{b['revision']}",
+                f"DTSTAMP:{stamp:%Y%m%dT%H%M%SZ}",
+                f"DTSTART:{dt.astimezone(timezone.utc):%Y%m%dT%H%M%SZ}",
+                "SUMMARY:" + ics_text(summary),
+                "END:VEVENT",
+            ]
+        )
+    lines.append("END:VCALENDAR")
+    output = []
+    for line in lines:
+        current = bytearray()
+        for char in line:
+            encoded = char.encode()
+            if len(current) + len(encoded) > 75:
+                output.append(bytes(current))
+                current = bytearray(b" ")
+            current.extend(encoded)
+        output.append(bytes(current))
+    return b"\r\n".join(output) + b"\r\n"
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, fmt, *args):
+        # Shared links are bearer credentials and must stay out of access logs.
+        pass
+
+    def send(self, status, body, mime, filename=None):
+        if isinstance(body, str):
+            body = body.encode()
+        self.send_response(status)
+        self.send_header("Content-Type", mime)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        if self.path == "/mcp" and status == 401:
+            self.send_header("WWW-Authenticate", 'Bearer realm="TripPanel"')
+        if status == 405:
+            self.send_header("Allow", "POST")
+        self.send_header(
+            "Content-Security-Policy",
+            "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+        )
+        if filename:
+            self.send_header(
+                "Content-Disposition", f'attachment; filename="{filename}"'
+            )
+        if getattr(self, "new_token", None):
+            self.send_header(
+                "Set-Cookie",
+                f"tp_session={self.new_token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000",
+            )
+        self.end_headers()
+        self.wfile.write(body)
+
+    def session(self, db, create=False):
+        jar = SimpleCookie()
+        jar.load(self.headers.get("Cookie", ""))
+        item = jar.get("tp_session")
+        sid = store.digest(item.value) if item else ""
+        if sid and db.execute("SELECT 1 FROM sessions WHERE id=?", (sid,)).fetchone():
+            if create:
+                self.new_token = item.value
+            return sid
+        if not create:
+            raise store.Problem(401, "Abre TripPanel para iniciar una sesión local.")
+        self.new_token = store.key()
+        sid = store.digest(self.new_token)
+        db.execute("INSERT INTO sessions VALUES(?)", (sid,))
+        return sid
+
+    def body(self):
+        origin = self.headers.get("Origin")
+        if origin and urlsplit(origin).netloc != self.headers.get("Host"):
+            raise store.Problem(403, "Origen no permitido.")
+        if self.headers.get_content_type() != "application/json":
+            raise store.Problem(415, "Se requiere JSON.")
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 0 < length <= 6 * 1024 * 1024:
+                raise store.Problem(413, "Petición vacía o demasiado grande.")
+            data = json.loads(self.rfile.read(length))
+        except (ValueError, UnicodeError):
+            raise store.Problem(400, "JSON no válido.")
+        if not isinstance(data, dict):
+            raise store.Problem(400, "Se requiere un objeto JSON.")
+        return data
+
+    def route(self, db, path, data):
+        write = data is not None
+        parts = path.strip("/").split("/")
+        if not write:
+            if path in ASSETS:
+                file, mime = ASSETS[path]
+                return (
+                    (ROOT / "web" / file).read_bytes(),
+                    mime + "; charset=utf-8",
+                    None,
+                )
+            if path == "/healthz":
+                db.execute("SELECT 1").fetchone()
+                return {"status": "ok"}
+            if (
+                len(parts) in (2, 3)
+                and parts[0] == "s"
+                and (len(parts) == 2 or parts[2] == "calendar.ics")
+            ):
+                row = db.execute(
+                    "SELECT id FROM trips WHERE share=?", (parts[1],)
+                ).fetchone()
+                if not row:
+                    raise store.Problem(404, "El enlace no está disponible.")
+                view = store.trip_view(db, row["id"])
+                if len(parts) == 3:
+                    return calendar(view), "text/calendar; charset=utf-8", None
+                return itinerary_html(view), "text/html; charset=utf-8", None
+        if parts[:1] != ["api"]:
+            raise store.Problem(404, "Página no disponible.")
+        bootstrap = write and path == "/api/session"
+        sid = self.session(db, create=bootstrap)
+        if bootstrap:
+            trips = [
+                dict(r)
+                for r in db.execute(
+                    "SELECT t.id,t.title FROM trips t JOIN members m ON m.trip=t.id WHERE m.session=? ORDER BY t.rowid DESC",
+                    (sid,),
+                )
+            ]
+            return {"trips": trips}
+        if write and path in ("/api/demo", "/api/trips"):
+            return {"id": store.create_trip(db, sid, data, demo=path == "/api/demo")}
+        if write and path == "/api/join":
+            return {
+                "id": store.join(db, sid, store.field(data, "token", required=True))
+            }
+        if len(parts) < 3 or parts[:2] != ["api", "trips"]:
+            raise store.Problem(404, "Ruta desconocida.")
+        trip = parts[2]
+        member = store.get_member(db, trip, sid)
+        action = parts[3:]
+        if (
+            write
+            and len(action) == 3
+            and action[0] == "bookings"
+            and action[2] == "place"
+        ):
+            return planning.save_place(db, trip, member, action[1], data)
+        if (
+            write
+            and action[:1] == ["ideas"]
+            and (len(action) == 2 or (len(action) == 3 and action[2] == "remove"))
+        ):
+            return planning.save_idea(
+                db, trip, member, action[1], data, remove=len(action) == 3
+            )
+        if action[:1] == ["mail"]:
+            if action == ["mail"] and not write:
+                return inbound.inbox(db, trip, member)
+            if action == ["mail", "import"] and write:
+                return inbound.upload(db, trip, member, data.get("file"))
+            if action == ["mail", "address"] and write:
+                if not isinstance(data.get("enabled"), bool):
+                    raise store.Problem(400, "Indica si quieres activar la dirección.")
+                return inbound.set_mailbox(db, trip, member, data["enabled"])
+            if len(action) >= 2:
+                row = inbound.receipt(db, trip, member, action[1])
+                if len(action) == 2 and not write:
+                    return inbound.receipt_view(db, row)
+                if action[2:] == ["draft"] and not write:
+                    index = parse_qs(urlsplit(self.path).query).get("file", [""])[0]
+                    return inbound.draft(db, row, index)
+                if len(action) == 4 and action[2] == "files" and not write:
+                    f = inbound.selected_file(db, row, action[3])
+                    return (
+                        f["content"],
+                        capture.FORMATS[f["ext"]],
+                        "billete." + f["ext"],
+                    )
+                if action[2:] == ["confirm"] and write:
+                    return {"id": inbound.confirm(db, trip, member, row, data)}
+                if action[2:] == ["discard"] and write:
+                    return inbound.discard(db, row)
+                if action[2:] == ["link"] and write:
+                    return inbound.link(
+                        db,
+                        trip,
+                        member,
+                        row,
+                        store.field(data, "booking", required=True),
+                    )
+        if len(action) == 2 and action[0] == "mail-rule":
+            return inbound.rule(
+                db,
+                trip,
+                member,
+                action[1],
+                store.field(data, "sender", limit=254) if write else None,
+            )
+        if not write:
+            if not action:
+                return {
+                    **store.trip_view(db, trip, member),
+                    **planning.member_view(db, trip, member),
+                }
+            if action == ["credentials"]:
+                return {"credentials": assistant_api.credentials(db, trip, member)}
+            if len(action) == 2 and action[0] == "imports":
+                return capture.draft_view(
+                    capture.get_draft(db, trip, member, action[1])
+                )
+            if len(action) == 2 and action[0] == "documents":
+                row = store.document(db, trip, member, action[1])
+                ext = row["name"].rsplit(".", 1)[-1]
+                return row["content"], capture.FORMATS[ext], "billete." + ext
+            if len(action) == 3 and action[0] == "imports" and action[2] == "document":
+                row = capture.get_draft(db, trip, member, action[1])
+                if row["booking"]:
+                    raise store.Problem(404, "El original ya está en la reserva.")
+                return (
+                    row["content"],
+                    capture.FORMATS[row["ext"]],
+                    "original." + row["ext"],
+                )
+            if action == ["offline"]:
+                query = parse_qs(urlsplit(self.path).query)
+                selected = query.get("doc", [])
+                places = (
+                    planning.member_view(db, trip, member)["places"]
+                    if query.get("map") == ["1"]
+                    else None
+                )
+                files = {
+                    bid: store.document(db, trip, member, bid) for bid in set(selected)
+                }
+                return (
+                    itinerary_html(store.trip_view(db, trip, member), files, places),
+                    "text/html; charset=utf-8",
+                    "viaje.html",
+                )
+        elif action == ["bookings"]:
+            return {"id": store.new_booking(db, trip, member, data)}
+        elif action == ["credentials"]:
+            return assistant_api.issue(db, trip, member, data)
+        elif len(action) == 3 and action[0] == "credentials" and action[2] == "revoke":
+            db.execute(
+                "DELETE FROM assistant_keys WHERE trip=? AND member=? AND id=?",
+                (trip, member["id"], action[1]),
+            )
+            return {}
+        elif action == ["imports"]:
+            return capture.preview(db, trip, member, data.get("file"))
+        elif len(action) == 3 and action[0] == "imports":
+            row = capture.get_draft(db, trip, member, action[1])
+            if action[2] == "confirm":
+                return {"id": capture.confirm(db, trip, member, row, data)}
+            if action[2] == "discard" and not row["booking"]:
+                db.execute("DELETE FROM imports WHERE id=?", (row["id"],))
+                return {}
+        elif action == ["proposals"]:
+            store.propose(db, trip, member, data)
+            return {}
+        elif action == ["invite"]:
+            return {"token": store.invitation(db, trip, member, data)}
+        elif action == ["share"]:
+            store.owner_only(db, trip, member)
+            token = None if data.get("revoke") is True else store.key()
+            db.execute("UPDATE trips SET share=? WHERE id=?", (token, trip))
+            return {"share": token}
+        elif len(action) == 2 and action[0] == "replay":
+            store.import_demo_message(db, trip, member, action[1])
+            return {}
+        elif len(action) == 3 and action[0] == "changes" and action[2] == "approve":
+            store.approve(db, trip, member, action[1])
+            return {}
+        raise store.Problem(404, "Ruta desconocida.")
+
+    def handle_request(self, write):
+        try:
+            if urlsplit("//" + self.headers.get("Host", "")).hostname not in (
+                "127.0.0.1",
+                "localhost",
+                "::1",
+            ):
+                raise store.Problem(403, "Usa la dirección local de TripPanel.")
+            data = self.body() if write else None
+            path = urlsplit(self.path).path
+            with closing(store.connect(self.server.db_path)) as db:
+                db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+                if path == "/mcp":
+                    origin = self.headers.get("Origin")
+                    if origin and urlsplit(origin).netloc != self.headers.get("Host"):
+                        raise store.Problem(403, "Origen no permitido.")
+                    member, scopes = assistant_api.authenticate(
+                        db, self.headers.get("Authorization", "")
+                    )
+                    if not write:
+                        raise store.Problem(
+                            405, "Este servicio MCP recibe solicitudes por POST."
+                        )
+                    version = self.headers.get("MCP-Protocol-Version")
+                    if version is not None and version not in assistant_api.VERSIONS:
+                        raise store.Problem(400, "Versión de protocolo no admitida.")
+                    accept = self.headers.get("Accept", "")
+                    if (
+                        "application/json" not in accept
+                        or "text/event-stream" not in accept
+                    ):
+                        raise store.Problem(
+                            406, "El cliente debe aceptar JSON y eventos de servidor."
+                        )
+                    status, result = assistant_api.rpc(db, member, scopes, data)
+                    db.commit()
+                    self.send(
+                        status,
+                        "" if result is None else json.dumps(result),
+                        "application/json",
+                    )
+                    return
+                result = self.route(db, path, data)
+                db.commit()
+            if isinstance(result, tuple):
+                self.send(200, *result)
+            else:
+                self.send(200, json.dumps(result), "application/json")
+        except store.Problem as exc:
+            self.send(exc.status, json.dumps({"error": str(exc)}), "application/json")
+        except (BrokenPipeError, ConnectionResetError):
+            return
+        except Exception:
+            LOG.exception("Error al procesar una petición")
+            self.send(
+                500,
+                json.dumps({"error": "No se pudo completar la operación."}),
+                "application/json",
+            )
+
+    def do_GET(self):
+        self.handle_request(False)
+
+    def do_POST(self):
+        self.handle_request(True)
+
+
+def serve(path, port, listen="127.0.0.1"):
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with closing(store.connect(path)) as db:
+        store.initialize(db)
+    with ThreadingHTTPServer((listen, port), Handler) as server:
+        server.db_path = path
+        print(f"TripPanel en http://{listen}:{server.server_port}", flush=True)
+        server.serve_forever()
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="TripPanel local")
+    parser.add_argument(
+        "--listen",
+        default="127.0.0.1",
+        choices=["127.0.0.1", "0.0.0.0"],
+        help="Interfaz de escucha en este equipo o contenedor.",
+    )
+    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument(
+        "--db", type=store.Path, default=ROOT / ".data" / "trippanel.sqlite3"
+    )
+    args = parser.parse_args()
+    serve(args.db, args.port, args.listen)

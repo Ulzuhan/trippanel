@@ -1,0 +1,213 @@
+"""Ensaya el arranque de la imagen y la vuelta a la anterior con un volumen temporal."""
+
+import argparse
+import base64
+import hashlib
+import json
+import re
+import secrets
+import subprocess
+import time
+from pathlib import Path
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
+
+
+def request(base, path, *, cookie="", data=None, status=200):
+    message = Request(
+        base + path,
+        data=json.dumps(data).encode() if data is not None else None,
+        headers={"Cookie": cookie, "Content-Type": "application/json"},
+    )
+    try:
+        response = urlopen(message, timeout=5)
+    except HTTPError as exc:
+        response = exc
+    with response:
+        body = response.read()
+        assert response.status == status, (
+            path.split("?")[0].split("/")[-1],
+            response.status,
+            status,
+        )
+        return response.headers, json.loads(
+            body
+        ) if response.headers.get_content_type() == "application/json" else body
+
+
+def session(base):
+    headers, _ = request(base, "/api/session", data={})
+    return headers["Set-Cookie"].split(";")[0]
+
+
+def check(args):
+    engine = [args.engine]
+    if args.connection:
+        engine += ["--connection", args.connection]
+
+    def cli(*cmd):
+        return subprocess.run(
+            [*engine, *cmd], check=True, text=True, stdout=subprocess.PIPE
+        ).stdout.strip()
+
+    def image(ref):
+        arch = cli("image", "inspect", "--format", "{{.Architecture}}", ref)
+        assert arch == args.arch, (arch, args.arch)
+        return cli("image", "inspect", "--format", "{{.Id}}", ref)
+
+    candidate = image(args.candidate)
+    if args.previous and not re.fullmatch(
+        r"[a-z0-9./_-]+@sha256:[a-f0-9]{64}", args.previous
+    ):
+        raise ValueError("La versión anterior debe estar fijada por digest.")
+    previous = image(args.previous) if args.previous else candidate
+    name = "trippanel-qa-" + secrets.token_hex(8)
+    volume = name + "-data"
+    live = False
+
+    def stop():
+        nonlocal live
+        if live:
+            cli("rm", "-f", name)
+            live = False
+
+    def start(ref):
+        nonlocal live
+        stop()
+        cli(
+            "run",
+            "-d",
+            "--name",
+            name,
+            "--pull=never",
+            "--read-only",
+            "--cap-drop=ALL",
+            "--security-opt=no-new-privileges",
+            "--pids-limit=120",
+            "--memory=384m",
+            "--tmpfs",
+            "/tmp:rw,nosuid,nodev,noexec,size=96m",
+            "-v",
+            volume + ":/data",
+            "-p",
+            "127.0.0.1::8765",
+            ref,
+        )
+        live = True
+        port = cli("port", name, "8765/tcp").splitlines()[0].rsplit(":", 1)[1]
+        base = "http://127.0.0.1:" + port
+        deadline = time.monotonic() + 30
+        while True:
+            try:
+                if request(base, "/healthz")[1] == {"status": "ok"}:
+                    return base
+            except (ConnectionError, URLError, TimeoutError):
+                pass
+            if time.monotonic() >= deadline:
+                raise TimeoutError("La imagen no respondió a /healthz.")
+            time.sleep(0.2)
+
+    cli("volume", "create", volume)
+    try:
+        base = start(previous)
+        alex = session(base)
+        trip = request(base, "/api/demo", cookie=alex, data={})[1]["id"]
+        path = "/api/trips/" + trip
+        noa = session(base)
+        invite = request(base, path + "/invite", cookie=alex, data={"member": "noa"})[
+            1
+        ]["token"]
+        request(base, "/api/join", cookie=noa, data={"token": invite})
+        share = request(base, path + "/share", cookie=alex, data={})[1]["share"]
+        pdf = request(base, path + "/documents/flight-a", cookie=alex)[1]
+        for msg in ("m01", "m02", "m03"):
+            request(base, path + "/replay/" + msg, cookie=alex, data={})
+        base = start(candidate)
+        cli(
+            "exec",
+            name,
+            "python3",
+            "-c",
+            "import os; assert os.getuid()==1001 and os.statvfs('/').f_flag & os.ST_RDONLY",
+        )
+        payload = {
+            "file": base64.b64encode(
+                (
+                    Path(__file__).resolve().parents[1]
+                    / "fixtures"
+                    / "billete-ferry.pdf"
+                ).read_bytes()
+            ).decode()
+        }
+        draft = request(base, path + "/imports", cookie=alex, data=payload)[1]
+        assert draft["fields"]["depart"] == "09:50"
+        assert {"eng", "spa"}.issubset(
+            cli("exec", name, "tesseract", "--list-langs").splitlines()
+        )
+        for _ in range(2):
+            request(base, path + "/changes/m03/approve", cookie=alex, data={})
+        cli(
+            "exec",
+            name,
+            "python3",
+            "recovery.py",
+            "backup",
+            "--db",
+            "/data/trippanel.sqlite3",
+            "--output",
+            "/tmp/backup.sqlite3",
+        )
+        cli(
+            "exec",
+            name,
+            "python3",
+            "recovery.py",
+            "restore",
+            "--backup",
+            "/tmp/backup.sqlite3",
+            "--db",
+            "/tmp/restored.sqlite3",
+        )
+
+        def verify(url):
+            state = request(url, path, cookie=alex)[1]
+            flights = {b["id"]: b for b in state["bookings"] if b["kind"] == "flight"}
+            assert (flights["flight-a"]["depart"], flights["flight-a"]["revision"]) == (
+                "13:00",
+                1,
+            )
+            assert flights["flight-b"]["depart"] == "15:40"
+            assert state["notices"] == ["m03"]
+            assert sum(c["status"] == "applied" for c in state["changes"]) == 1
+            assert request(url, path + "/documents/flight-a", cookie=alex)[1] == pdf
+            request(url, path + "/documents/flight-a", cookie=noa, status=404)
+            calendar = request(url, "/s/" + share + "/calendar.ics")[1]
+            assert (
+                b"FICT-A7" not in calendar and b"DTSTART:20270206T050000Z" in calendar
+            )
+            return hashlib.sha256(calendar).digest()
+
+        before = verify(base)
+        base = start(previous)
+        assert verify(base) == before
+        mode = (
+            "retorno a " + args.previous
+            if args.previous
+            else "reinicio de la candidata"
+        )
+        print(
+            f"{args.arch} · {candidate} · {mode} · permisos, PDF, revisión, ICS y aviso recuperados"
+        )
+    finally:
+        stop()
+        cli("volume", "rm", volume)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--engine", choices=["podman", "docker"], default="docker")
+    parser.add_argument("--connection")
+    parser.add_argument("--arch", choices=["amd64", "arm64"], required=True)
+    parser.add_argument("--candidate", required=True)
+    parser.add_argument("--previous", help="Imagen anterior ya descargada por digest.")
+    check(parser.parse_args())

@@ -1,0 +1,59 @@
+# Despliegue de TripPanel en KaiCorp Labs
+
+La versión alojada tendría una ficha en la web de KaiCorp Labs y un servicio con sus propias versiones. La referencia para el servicio es **DocDrop**, que también conserva documentos privados y ya figura entre las aplicaciones con CD v2 habilitado. La portada se publica por separado. TripPanel ya tiene una imagen autoalojable con SQLite y un flujo de construcción y publicación en el repositorio. La primera release en GHCR, la ficha del host y la ruta pública siguen pendientes. Referencia revisada el 2 de diciembre de 2026 en `main` de infraestructura, commit `f47617a`. [Inventario y estado del automático](https://github.com/Ulzuhan/kaicorplabs-infra/blob/f47617a3aeb686b84f3c1c35b2f405a705f27e93/estado/servicios.md)
+
+## Qué prepara el repositorio de la aplicación
+
+El CI define pruebas HTTP, de la interfaz y del mapa, construcción en dos runners nativos, ensayo del contenedor y escaneo Trivy. Un trabajo posterior reúne las capas ensayadas en un índice multiarch. El workflow de publicación vuelve a ejecutar ese CI al recibir un tag estable de un commit en `main`, copia el índice por digest a GHCR, comprueba la atestación de GitHub y asigna la etiqueta de versión. [CI](../.github/workflows/ci.yml) · [Publicación](../.github/workflows/docker.yml)
+
+| Entrega | Criterio para TripPanel |
+| --- | --- |
+| CI en PR y en el commit de la release | Probar los permisos por reserva, el replay y la persistencia con datos ficticios. Construir en runners nativos de GitHub para `linux/amd64` y `linux/arm64`. Antes de publicar, Trivy debe bloquear las imágenes con vulnerabilidades HIGH o CRITICAL que tengan corrección disponible. La imagen debe arrancar sin privilegios, con raíz de solo lectura y los directorios de datos declarados. |
+| Vuelta atrás con datos actuales | A partir de la segunda release, arrancar la anterior por digest, crear el viaje, pasar a la candidata y aprobar el cambio de horario. Volver a la anterior sobre los mismos datos. Comprobar el horario actualizado, el historial, los permisos y los bytes del PDF. Grabar la referencia completa de la imagen anterior ensayada en la etiqueta OCI propuesta `io.kaicorp.trippanel.rollback-image`. |
+| Publicación por tag | Sobre un commit de `main` con CI verde, el tag Git `vX.Y.Z` dispara `.github/workflows/docker.yml`. Publicar en GHCR con la etiqueta `X.Y.Z` y generar una atestación de procedencia para el digest del índice OCI. Se promueven los mismos bytes que pasaron las pruebas. La ficha de infra debe identificar también `.github/workflows/ci.yml`. |
+| Política por release | Declarar `release/deploy.json` en el commit etiquetado. Usar `{"deploy":"auto"}` para una versión compatible y, por ejemplo, `{"deploy":"manual","reason":"La versión anterior no puede leer el nuevo esquema"}` cuando el cambio requiere una ventana supervisada. |
+
+El patrón de publicación y sus permisos se pueden consultar en el [CI de DocDrop](https://github.com/Ulzuhan/docdrop/blob/e25eaee86cb7f04b6bbc92722f33e717f898d3ee/.github/workflows/ci.yml) y en su [workflow de publicación](https://github.com/Ulzuhan/docdrop/blob/e25eaee86cb7f04b6bbc92722f33e717f898d3ee/.github/workflows/docker.yml).
+
+## Qué hace el CD v2
+
+1. Cada cinco minutos el reconciliador del host busca el siguiente tag de versión. Espera si su publicación está en curso. Si todas las ejecuciones de publicación de ese tag han fallado, avisa y pasa al siguiente. Para admitir una imagen comprueba el commit en `main`, la publicación del tag, el CI configurado, el digest del índice, el manifiesto ARM64 y la atestación emitida por el workflow de confianza para ese tag y commit.
+2. Un parche o una versión menor puede entrar en automático cuando la ficha y la release lo permiten, el servicio está habilitado en el host y la imagen anterior ensayada coincide con la activa. La primera transición desde una base sin release, una versión mayor, una release marcada manual o una pareja de imágenes distinta requieren intervención.
+3. Antes del corte descarga por digest y comprueba que el contenedor activo coincide con la ficha. Bajo bloqueo, prepara la candidata, detiene al escritor, copia los datos y arranca la nueva imagen. Solo tras pasar las sondas local y pública y verificar un único escritor actualiza el identificador que usará el lanzador al arrancar.
+4. Si el relevo falla, recupera la anterior con los **datos actuales**, bloquea el servicio para revisión y avisa por Hermes. La copia previa queda disponible para una restauración decidida por el operador. En el ensayo de TripPanel se debe verificar que un cambio de vuelo ya confirmado sobrevive a la vuelta atrás.
+
+El workflow de infraestructura prueba el motor y las fichas. El corte lo ejecuta el reconciliador instalado en el host. El verificador actual consulta los tags públicos, la atestación pública y GHCR con acceso de lectura anónimo. Esta disponibilidad forma parte del alta de la versión alojada. [Verificación de releases](https://github.com/Ulzuhan/kaicorplabs-infra/blob/f47617a3aeb686b84f3c1c35b2f405a705f27e93/deploy/cd/github.py) · [Runbook de CD v2](https://github.com/Ulzuhan/kaicorplabs-infra/blob/f47617a3aeb686b84f3c1c35b2f405a705f27e93/runbooks/cd-v2.md) · [CI de infraestructura](https://github.com/Ulzuhan/kaicorplabs-infra/blob/f47617a3aeb686b84f3c1c35b2f405a705f27e93/.github/workflows/cd-v2.yml)
+
+## Alta y primera publicación
+
+1. **Empaquetar TripPanel.** El contenedor ejecuta TripPanel con UID 1001, raíz de solo lectura, volumen `/data` y temporales en `/tmp`. La publicación del puerto de origen se restringe a loopback. El acceso mediante el dominio de KaiCorp requiere integrar y validar Account. [Arranque en contenedor](../README.md#ejecutar-con-podman-o-docker)
+2. **Registrar el servicio en infraestructura.** Preparar un PR con `deploy/services/trippanel.json` siguiendo la ficha de DocDrop. Declarar repositorio e imagen, workflows, política inicial manual, versión base por digest, etiqueta de retorno, contenedor, puerto exclusivo en loopback, límites, volúmenes, referencias a secretos y sondas local y pública. Acordar puerto, subdominio y almacenamiento al darlo de alta. [Ficha de DocDrop](https://github.com/Ulzuhan/kaicorplabs-infra/blob/f47617a3aeb686b84f3c1c35b2f405a705f27e93/deploy/services/docdrop.json)
+3. **Ensayar y desplegar con supervisión.** Probar en privado el arranque ARM64 con Podman sin root, la restauración de reservas y adjuntos y la sonda funcional con un viaje ficticio. Para la versión alojada, registrar el cliente OIDC, su callback y el grupo en Account. Probar inicio de sesión permitido y denegado, además de los permisos por viaje. Registrar arranque, copias, vigilancia y ruta pública en infra. Tras el primer despliegue supervisado, comprobar con `kaicorp-cd preview` que la ficha reproduce el contenedor. El paso a política automática requiere instalar la ficha actualizada, habilitar el servicio en el host y observar la primera promoción. [Guía de alta ARM64](https://github.com/Ulzuhan/kaicorplabs-infra/blob/f47617a3aeb686b84f3c1c35b2f405a705f27e93/runbooks/cicd.md#alta-de-un-servicio-nuevo)
+4. **Anunciar en la web.** Una vez operativas la demo ficticia sin cuenta y la creación de viajes con sesión, preparar en `kaicorplabs-web` la ficha propuesta `/projects/trippanel/`, la tarjeta de portada y catálogo, y las entradas de cuenta, privacidad y pie común. Actualizar `llms.txt` y sitemap, comprobar el diseño móvil y ejecutar Lighthouse. El enlace de demostración debe abrir siempre datos ficticios. La publicación de la portada tiene su propia decisión y fecha. [Runbook de la web](https://github.com/Ulzuhan/kaicorplabs-infra/blob/f47617a3aeb686b84f3c1c35b2f405a705f27e93/runbooks/web.md)
+
+## Evidencia de recuperación local
+
+`python3 -m unittest discover -s tests -p test_recovery.py -v` abre una instalación ficticia en WAL, confirma el cambio de las 13:00 y toma la copia mientras la conexión escritora sigue abierta. Tras la copia registra otro mensaje en la base original. La instancia restaurada recupera el instante exacto de la copia, el mismo calendario, el aviso del viajero y un billete idéntico byte a byte. El usuario de lectura sigue sin poder descargarlo. El ensayo termina registrando un mensaje nuevo en la base recuperada y comprueba por separado el rechazo de una copia dañada y de un destino ocupado.
+
+En el host, el operador deberá acordar el almacenamiento cifrado, su retención, la frecuencia y quién puede restaurarlo. Para cumplir el control de un único escritor durante el corte, la entrega de correo local también debe quedar en pausa y el MTA debe conservar su cola. El ensayo local cubre la recuperación de datos. El ensayo de actualización y retorno por digest en contenedores y las sondas del dominio público siguen pendientes. [Comandos de copia y restauración](../README.md#copiar-y-recuperar-una-instalación)
+
+## Ensayo y política de release
+
+La primera release declara promoción manual. La suite de contenedor crea un viaje en un volumen temporal, inicia dos sesiones, ensaya la extracción de un PDF y aprueba una reprogramación. Tras reemplazar el contenedor exige el mismo evento ICS, el mismo billete byte a byte, una sola revisión y la denegación de descarga al lector. También comprueba la copia y la restauración dentro del runtime. [Prueba ejecutable](../tests/image_smoke.py) · [Política inicial](../release/deploy.json)
+
+Desde la segunda release, `release/rollback-image` debe contener una línea con la referencia completa por digest de la release anterior. El control del tag contrasta esa referencia con GHCR, el commit anterior, una publicación correcta y su atestación de GitHub. El CI arranca la versión anterior, cambia a la candidata, aprueba la operación y vuelve a la anterior sobre el mismo volumen. Una primera instalación solo puede demostrar el reinicio persistente de la propia candidata.
+
+Para comprobar un escaneo local con Podman, guarda la candidata con `podman save --format oci-archive`, extrae el archivo en un directorio y ejecuta `trivy image --input DIRECTORIO --scanners vuln --ignore-unfixed --severity HIGH,CRITICAL --exit-code 1`. Las sondas del host deben consultar `/healthz` explícitamente. Podman omite la instrucción HEALTHCHECK del Dockerfile cuando exporta en formato OCI.
+
+Los jobs de GitHub, la atestación de GHCR y la primera transición de CD v2 requieren un repositorio remoto y la publicación autorizada de la release. La comprobación de un contenedor local aporta evidencia independiente de esas operaciones.
+
+### Ejecución local del 2 de diciembre de 2026
+
+Podman rootless ejecutó ambas candidatas sobre datos ficticios. El equipo de prueba era ARM64 y ejecutó AMD64 mediante emulación. Trivy 0.76.2, con su base del 2 de diciembre, devolvió cero hallazgos HIGH o CRITICAL con corrección disponible para los dos runtimes. Los digests siguientes identifican los manifiestos OCI locales ensayados.
+
+| Arquitectura | Manifiesto ensayado | Resultado |
+| --- | --- | --- |
+| linux/arm64 | `sha256:021b21628f1a0034a7ad699b77187687076416f117c2429b3890700eecbba94a` | Reinicio sobre el mismo volumen, controles de acceso, PDF, calendario y aviso correctos |
+| linux/amd64 | `sha256:2a432669605cfaa19880eea98361366efab457d26c5fb0bef13ed93fdb318e5e` | Mismo ensayo correcto bajo emulación |
+
+La promoción necesita los digests de los artefactos generados por los runners nativos y su atestación. Los artefactos locales sirven para contrastar el funcionamiento del empaquetado.

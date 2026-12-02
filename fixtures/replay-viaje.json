@@ -4,22 +4,11 @@
   "timezone": "Asia/Manila",
   "date": "2027-02-06",
   "members": [
-    {
-      "id": "alex",
-      "role": "reviewer"
-    },
-    {
-      "id": "sam",
-      "role": "contributor"
-    },
-    {
-      "id": "rai",
-      "role": "contributor"
-    },
-    {
-      "id": "noa",
-      "role": "viewer"
-    }
+    {"id": "alex", "role": "reviewer"},
+    {"id": "sam", "role": "reviewer"},
+    {"id": "rai", "role": "contributor"},
+    {"id": "luz", "role": "contributor"},
+    {"id": "noa", "role": "viewer"}
   ],
   "bookings": [
     {
@@ -28,15 +17,35 @@
       "provider": "Aerolínea de prueba",
       "source": "assistant",
       "contributor": "alex",
-      "travelers": [
-        "alex",
-        "sam",
-        "rai"
-      ],
+      "travelers": ["alex", "sam", "rai"],
+      "flightNumber": "TPF204",
       "from": "Cebú",
       "to": "Coron",
       "depart": "15:40",
-      "bagDropCloses": "14:55"
+      "bagDropCloses": "14:55",
+      "private": {
+        "allowedMembers": ["alex", "sam", "rai"],
+        "locator": "FICT-A7",
+        "note": "NOTA-LILA-42",
+        "attachment": "billete-vuelo.pdf"
+      }
+    },
+    {
+      "id": "flight-b",
+      "kind": "flight",
+      "provider": "Aerolínea de prueba",
+      "source": "manual",
+      "contributor": "luz",
+      "travelers": ["luz"],
+      "flightNumber": "TPF204",
+      "from": "Cebú",
+      "to": "Coron",
+      "depart": "15:40",
+      "bagDropCloses": "14:55",
+      "private": {
+        "allowedMembers": ["luz"],
+        "locator": "FICT-B9"
+      }
     },
     {
       "id": "ferry-a",
@@ -44,49 +53,72 @@
       "provider": "Naviera de prueba",
       "source": "pdf",
       "contributor": "sam",
-      "arrive": "11:50",
+      "travelers": ["alex", "sam", "rai"],
       "from": "Tagbilaran",
-      "to": "Cebú"
+      "to": "Cebú",
+      "depart": "09:50",
+      "arrive": "11:50",
+      "private": {
+        "allowedMembers": ["alex", "sam", "rai"],
+        "attachment": "billete-ferry.pdf"
+      }
+    },
+    {
+      "id": "transfer-a",
+      "kind": "transfer",
+      "source": "manual",
+      "contributor": "rai",
+      "travelers": ["alex", "sam", "rai"],
+      "from": "Muelle de Cebú",
+      "to": "Aeropuerto de Cebú",
+      "durationMinutes": null
     },
     {
       "id": "stay-a",
       "kind": "stay",
       "source": "manual",
       "contributor": "rai",
+      "travelers": ["alex", "sam", "rai"],
       "location": "Coron",
       "checkIn": "16:00"
     }
   ],
-  "events": [
+  "places": {
+    "flight-a": {"from": [10.31, 123.98], "to": [12.12, 120.10]},
+    "flight-b": {"from": [10.31, 123.98], "to": [12.12, 120.10]},
+    "ferry-a": {"from": [9.65, 123.85], "to": [10.29, 123.91]},
+    "transfer-a": {"from": [10.29, 123.91], "to": [10.31, 123.98]},
+    "stay-a": {"location": [12.00, 120.20]}
+  },
+  "messages": [
     {
-      "id": "dup",
-      "kind": "reissue_unmodified",
-      "booking": "flight-a"
+      "id": "m01",
+      "receivedAt": "2027-02-06T08:10:00+08:00",
+      "from": "reservas@aerolinea.example",
+      "subject": "Tu copia del billete",
+      "body": "Alex, aquí tienes otra copia para FICT-A7. Cebú a Coron, 6 de febrero, TPF204 a las 15:40. Cierre de equipaje a las 14:55.",
+      "attachments": ["billete-vuelo.pdf"]
     },
     {
-      "id": "offer",
-      "kind": "optional_offer",
-      "booking": "flight-a",
-      "proposedDepart": "13:00"
+      "id": "m02",
+      "receivedAt": "2027-02-06T08:20:00+08:00",
+      "from": "reservas@aerolinea.example",
+      "subject": "Una plaza en la salida anterior",
+      "body": "Podéis cambiar la reserva FICT-A7 al vuelo TPF202 de las 13:00. Responded si os interesa. Vuestros billetes para el TPF204 de las 15:40 siguen vigentes."
     },
     {
-      "id": "confirmed",
-      "kind": "confirmed_reschedule",
-      "booking": "flight-a",
-      "depart": "13:00",
-      "bagDropCloses": "12:15",
-      "expectedGrossConnectionMinutes": 25
+      "id": "m03",
+      "receivedAt": "2027-02-06T10:05:00+08:00",
+      "from": "reservas@aerolinea.example",
+      "subject": "Vuestro itinerario del 6 de febrero",
+      "body": "Hemos trasladado a Alex, Sam y Rai (FICT-A7) del TPF204 al TPF202 de Cebú a Coron. La salida es a las 13:00 y el mostrador de equipaje cierra a las 12:15. Este itinerario sustituye al anterior."
     },
     {
-      "id": "conflict",
-      "kind": "unresolved_conflict",
-      "booking": "flight-a",
-      "claimedDepart": "13:50"
-    },
-    {
-      "id": "separate",
-      "kind": "separate_booking_same_flight",
-      "booking": "flight-b"
+      "id": "m04",
+      "receivedAt": "2027-02-06T10:12:00+08:00",
+      "from": "mostrador@agencia.example",
+      "subject": "Consulta sobre el horario",
+      "body": "En nuestra hoja de la agencia figura FICT-A7, TPF202 Cebú a Coron, con salida a las 13:50 el 6 de febrero. Estamos esperando respuesta de la compañía."
     }
   ]
 }

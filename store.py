@@ -1,0 +1,581 @@
+"""Modelo local de viajes, reservas y revisiones de TripPanel."""
+
+import base64
+import binascii
+import hashlib
+import json
+import re
+import secrets
+import sqlite3
+from datetime import date, datetime, timezone
+from pathlib import Path
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+import reconciliation
+
+ROOT = Path(__file__).resolve().parent
+FIXTURES = ROOT / "fixtures"
+REPLAY = json.loads((FIXTURES / "replay-viaje.json").read_text())
+KINDS = {"flight", "ferry", "stay", "transfer"}
+
+
+class Problem(Exception):
+    def __init__(self, status, message):
+        super().__init__(message)
+        self.status = status
+
+
+def now():
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def key():
+    return secrets.token_urlsafe(24)
+
+
+def digest(token):
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def connect(path):
+    db = sqlite3.connect(path, isolation_level=None, timeout=10)
+    db.row_factory = sqlite3.Row
+    db.execute("PRAGMA foreign_keys=ON")
+    return db
+
+
+def initialize(db):
+    db.executescript("""
+        PRAGMA journal_mode=WAL;
+        CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY);
+        CREATE TABLE IF NOT EXISTS trips (
+            id TEXT PRIMARY KEY, title TEXT NOT NULL, day TEXT NOT NULL, zone TEXT NOT NULL,
+            demo INTEGER NOT NULL, owner TEXT NOT NULL, share TEXT UNIQUE);
+        CREATE TABLE IF NOT EXISTS members (
+            trip TEXT REFERENCES trips, id TEXT, name TEXT NOT NULL, role TEXT NOT NULL,
+            session TEXT REFERENCES sessions, invite TEXT UNIQUE,
+            PRIMARY KEY(trip,id), UNIQUE(trip,session));
+        CREATE TABLE IF NOT EXISTS bookings (
+            trip TEXT REFERENCES trips, id TEXT, data TEXT NOT NULL,
+            revision INTEGER NOT NULL DEFAULT 0, updated TEXT NOT NULL, PRIMARY KEY(trip,id));
+        CREATE TABLE IF NOT EXISTS documents (
+            trip TEXT, booking TEXT, name TEXT NOT NULL, content BLOB NOT NULL,
+            PRIMARY KEY(trip,booking), FOREIGN KEY(trip,booking) REFERENCES bookings);
+        CREATE TABLE IF NOT EXISTS imports (
+            id TEXT PRIMARY KEY, trip TEXT NOT NULL, member TEXT NOT NULL, sha TEXT NOT NULL,
+            ext TEXT NOT NULL, content BLOB, evidence TEXT NOT NULL, fields TEXT NOT NULL,
+            booking TEXT, created INTEGER NOT NULL DEFAULT (unixepoch()), UNIQUE(trip,member,sha),
+            FOREIGN KEY(trip,member) REFERENCES members, FOREIGN KEY(trip,booking) REFERENCES bookings);
+        CREATE TABLE IF NOT EXISTS assistant_keys (
+            id TEXT PRIMARY KEY, trip TEXT, member TEXT, label TEXT NOT NULL, secret TEXT NOT NULL UNIQUE,
+            scopes TEXT NOT NULL, expires INTEGER NOT NULL, FOREIGN KEY(trip,member) REFERENCES members);
+        CREATE TABLE IF NOT EXISTS assistant_requests (
+            trip TEXT, member TEXT, tool TEXT, request TEXT, sha TEXT NOT NULL, result TEXT NOT NULL,
+            PRIMARY KEY(trip,member,tool,request), FOREIGN KEY(trip,member) REFERENCES members);
+        CREATE TABLE IF NOT EXISTS mail_aliases (
+            trip TEXT, member TEXT, address TEXT NOT NULL UNIQUE, PRIMARY KEY(trip,member),
+            FOREIGN KEY(trip,member) REFERENCES members);
+        CREATE TABLE IF NOT EXISTS mail_rules (
+            trip TEXT, member TEXT, booking TEXT, sender TEXT NOT NULL,
+            PRIMARY KEY(trip,member,booking), FOREIGN KEY(trip,member) REFERENCES members,
+            FOREIGN KEY(trip,booking) REFERENCES bookings);
+        CREATE TABLE IF NOT EXISTS mail_receipts (
+            id TEXT PRIMARY KEY, trip TEXT NOT NULL, member TEXT NOT NULL, sha TEXT NOT NULL,
+            message_id TEXT NOT NULL, sender TEXT NOT NULL, subject TEXT NOT NULL, body TEXT NOT NULL,
+            verified INTEGER NOT NULL, received TEXT NOT NULL, state TEXT NOT NULL,
+            booking TEXT, change_id TEXT, UNIQUE(trip,member,sha),
+            FOREIGN KEY(trip,member) REFERENCES members, FOREIGN KEY(trip,booking) REFERENCES bookings);
+        CREATE TABLE IF NOT EXISTS mail_files (
+            receipt TEXT REFERENCES mail_receipts ON DELETE CASCADE, idx INTEGER NOT NULL,
+            ext TEXT NOT NULL, name TEXT NOT NULL, sha TEXT NOT NULL, content BLOB NOT NULL,
+            PRIMARY KEY(receipt,idx));
+        CREATE TABLE IF NOT EXISTS booking_places (
+            trip TEXT, booking TEXT, slot TEXT, lat REAL, lon REAL, version INTEGER NOT NULL,
+            PRIMARY KEY(trip,booking,slot), FOREIGN KEY(trip,booking) REFERENCES bookings);
+        CREATE TABLE IF NOT EXISTS ideas (
+            trip TEXT, id TEXT, owner TEXT NOT NULL, name TEXT NOT NULL, day TEXT NOT NULL,
+            note TEXT NOT NULL, lat REAL, lon REAL, shared INTEGER NOT NULL, version INTEGER NOT NULL,
+            deleted INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(trip,id), FOREIGN KEY(trip,owner) REFERENCES members);
+        CREATE TABLE IF NOT EXISTS changes (
+            trip TEXT REFERENCES trips, id TEXT, booking TEXT, kind TEXT NOT NULL, subject TEXT NOT NULL,
+            body TEXT NOT NULL, source TEXT NOT NULL, received TEXT NOT NULL, base INTEGER,
+            patch TEXT NOT NULL, previous TEXT NOT NULL, status TEXT NOT NULL, actor TEXT, PRIMARY KEY(trip,id));
+        CREATE TABLE IF NOT EXISTS notices (
+            trip TEXT, change_id TEXT, member TEXT, PRIMARY KEY(trip,change_id,member),
+            FOREIGN KEY(trip,change_id) REFERENCES changes);
+    """)
+
+
+def field(data, name, *, limit=160, required=False):
+    value = data.get(name, "")
+    if (
+        not isinstance(value, str)
+        or len(value) > limit
+        or any(ord(c) < 32 for c in value if c not in "\r\n\t")
+    ):
+        raise Problem(400, "Campo no válido.")
+    value = " ".join(value.split())
+    if required and not value:
+        raise Problem(400, "Completa los campos obligatorios.")
+    return value
+
+
+def time_field(data, name, required=False):
+    value = field(data, name, required=required)
+    if value and not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", value):
+        raise Problem(400, "Usa una hora válida en formato HH:MM.")
+    return value
+
+
+def get_member(db, trip, session):
+    member = db.execute(
+        "SELECT * FROM members WHERE trip=? AND session=?", (trip, session)
+    ).fetchone()
+    if not member:
+        raise Problem(404, "Viaje no disponible.")
+    return member
+
+
+def owner_only(db, trip, member):
+    owner = db.execute("SELECT owner FROM trips WHERE id=?", (trip,)).fetchone()[0]
+    if member["id"] != owner:
+        raise Problem(403, "Solo quien creó el viaje puede gestionar el acceso.")
+
+
+def create_trip(db, session, data, demo=False):
+    trip = key()
+    if demo:
+        title, day, zone, owner = (
+            "Filipinas",
+            REPLAY["date"],
+            REPLAY["timezone"],
+            "alex",
+        )
+        people = [(m["id"], m["id"].capitalize(), m["role"]) for m in REPLAY["members"]]
+    else:
+        title = field(data, "title", required=True)
+        day = field(data, "date", required=True)
+        zone = field(data, "timezone", required=True)
+        try:
+            day = date.fromisoformat(day).isoformat()
+            ZoneInfo(zone)
+        except (ValueError, ZoneInfoNotFoundError):
+            raise Problem(400, "Comprueba la fecha y la zona horaria.")
+        owner = key()
+        people = [(owner, field(data, "name", required=True), "reviewer")]
+    db.execute(
+        "INSERT INTO trips VALUES(?,?,?,?,?,?,NULL)",
+        (trip, title, day, zone, int(demo), owner),
+    )
+    for person, name, role in people:
+        db.execute(
+            "INSERT INTO members VALUES(?,?,?,?,?,NULL)",
+            (trip, person, name, role, session if person == owner else None),
+        )
+    if demo:
+        for booking in REPLAY["bookings"]:
+            file = booking.get("private", {}).get("attachment")
+            insert_booking(
+                db, trip, booking, day, (FIXTURES / file).read_bytes() if file else None
+            )
+    return trip
+
+
+def invitation(db, trip, member, data):
+    owner_only(db, trip, member)
+    person = field(data, "member")
+    token = key()
+    if person:
+        updated = db.execute(
+            "UPDATE members SET invite=? WHERE trip=? AND id=? AND session IS NULL",
+            (digest(token), trip, person),
+        ).rowcount
+        if not updated:
+            raise Problem(409, "Esa persona ya se ha unido o no pertenece al viaje.")
+    else:
+        name = field(data, "name", required=True)
+        role = field(data, "role")
+        if role not in {"viewer", "contributor", "reviewer"}:
+            raise Problem(400, "Rol no válido.")
+        db.execute(
+            "INSERT INTO members VALUES(?,?,?,?,NULL,?)",
+            (trip, key(), name, role, digest(token)),
+        )
+    return token
+
+
+def join(db, session, token):
+    member = db.execute(
+        "SELECT * FROM members WHERE invite=?", (digest(token),)
+    ).fetchone()
+    if not member:
+        raise Problem(404, "La invitación ya se usó o no está disponible.")
+    if db.execute(
+        "SELECT 1 FROM members WHERE trip=? AND session=?", (member["trip"], session)
+    ).fetchone():
+        raise Problem(409, "Ya formas parte del viaje con esta sesión.")
+    db.execute(
+        "UPDATE members SET session=?, invite=NULL WHERE invite=?",
+        (session, digest(token)),
+    )
+    return member["trip"]
+
+
+def insert_booking(db, trip, booking, day, content=None):
+    booking = dict(booking, date=day)
+    db.execute(
+        "INSERT INTO bookings(trip,id,data,updated) VALUES(?,?,?,?)",
+        (trip, booking["id"], json.dumps(booking), now()),
+    )
+    if content is not None:
+        db.execute(
+            "INSERT INTO documents VALUES(?,?,?,?)",
+            (trip, booking["id"], booking["private"]["attachment"], content),
+        )
+
+
+def validate_arrival(booking):
+    if not booking.get("arrive") or not booking.get("depart"):
+        return
+    arrival = (booking.get("arriveDate") or booking["date"], booking["arrive"])
+    if arrival < (booking["date"], booking["depart"]):
+        raise Problem(400, "Comprueba la fecha y la hora de llegada.")
+
+
+def new_booking(db, trip, member, data, *, source="manual", attachment=None):
+    if member["role"] == "viewer":
+        raise Problem(403, "Necesitas permiso de aportación.")
+    kind = field(data, "kind")
+    if kind not in KINDS:
+        raise Problem(400, "Tipo de reserva desconocido.")
+    day = field(data, "date", required=True)
+    try:
+        day = date.fromisoformat(day).isoformat()
+    except ValueError:
+        raise Problem(400, "Fecha no válida.")
+    travelers = data.get("travelers")
+    people = {r[0] for r in db.execute("SELECT id FROM members WHERE trip=?", (trip,))}
+    if (
+        not isinstance(travelers, list)
+        or not travelers
+        or not all(isinstance(p, str) and p in people for p in travelers)
+    ):
+        raise Problem(400, "Selecciona los viajeros de la reserva.")
+    travelers = list(dict.fromkeys(travelers))
+    private = {
+        "allowedMembers": list(dict.fromkeys([member["id"], *travelers])),
+        "locator": field(data, "locator"),
+        "note": field(data, "note", limit=1000),
+    }
+    booking = {
+        "id": key(),
+        "date": day,
+        "kind": kind,
+        "source": source,
+        "contributor": member["id"],
+        "travelers": travelers,
+        "private": private,
+        "provider": field(data, "provider"),
+    }
+    if kind == "stay":
+        booking.update(
+            location=field(data, "location", required=True),
+            checkIn=time_field(data, "checkIn", True),
+        )
+    else:
+        booking.update(
+            {
+                "from": field(data, "from", required=True),
+                "to": field(data, "to", required=True),
+                "depart": time_field(data, "depart", kind != "transfer"),
+                "arrive": time_field(data, "arrive"),
+            }
+        )
+        arrival_day = field(data, "arriveDate")
+        if arrival_day:
+            try:
+                booking["arriveDate"] = date.fromisoformat(arrival_day).isoformat()
+            except ValueError:
+                raise Problem(400, "Fecha de llegada no válida.")
+            if not booking["arrive"]:
+                raise Problem(400, "Indica la hora de llegada.")
+        validate_arrival(booking)
+    if kind == "flight":
+        booking.update(
+            flightNumber=field(data, "flightNumber", required=True),
+            bagDropCloses=time_field(data, "bagDropCloses"),
+        )
+        if booking["bagDropCloses"] > booking["depart"]:
+            raise Problem(400, "El equipaje debe cerrar antes de la salida.")
+    content = None
+    if attachment is not None:
+        private["attachment"], content = attachment
+    elif data.get("pdf"):
+        encoded = data["pdf"]
+        if not isinstance(encoded, str) or len(encoded) > 5600000:
+            raise Problem(400, "El PDF debe ocupar como máximo 4 MiB.")
+        try:
+            content = base64.b64decode(encoded, validate=True)
+        except (ValueError, binascii.Error):
+            raise Problem(400, "Archivo no válido.")
+        if not content.startswith(b"%PDF-") or len(content) > 4 * 1024 * 1024:
+            raise Problem(400, "Selecciona un PDF de hasta 4 MiB.")
+        private["attachment"] = "billete.pdf"
+    insert_booking(db, trip, booking, day, content)
+    return booking["id"]
+
+
+def booking_row(db, trip, booking):
+    row = db.execute(
+        "SELECT * FROM bookings WHERE trip=? AND id=?", (trip, booking)
+    ).fetchone()
+    if not row:
+        raise Problem(404, "Reserva no disponible.")
+    return row
+
+
+def can_read(booking, person):
+    return person in booking.get("private", {}).get("allowedMembers", [])
+
+
+def document(db, trip, member, booking):
+    if not can_read(json.loads(booking_row(db, trip, booking)["data"]), member["id"]):
+        raise Problem(404, "Billete no disponible.")
+    row = db.execute(
+        "SELECT * FROM documents WHERE trip=? AND booking=?", (trip, booking)
+    ).fetchone()
+    if not row:
+        raise Problem(404, "Billete no disponible.")
+    return row
+
+
+def save_change(db, trip, change_id, row, kind, subject, body, source, received, patch):
+    booking = json.loads(row["data"]) if row else {}
+    before = {name: booking.get(name) for name in patch}
+    db.execute(
+        "INSERT OR IGNORE INTO changes VALUES(?,?,?,?,?,?,?,?,?,?,?,?,NULL)",
+        (
+            trip,
+            change_id,
+            row["id"] if row else None,
+            kind,
+            subject,
+            body,
+            source,
+            received,
+            row["revision"] if row else None,
+            json.dumps(patch),
+            json.dumps(before),
+            "pending" if kind == "proposal" else "recorded",
+        ),
+    )
+
+
+def import_demo_message(db, trip, member, msg_id):
+    owner_only(db, trip, member)
+    if not db.execute("SELECT demo FROM trips WHERE id=?", (trip,)).fetchone()[0]:
+        raise Problem(400, "El buzón de ejemplo solo existe en el viaje ficticio.")
+    messages = REPLAY["messages"]
+    known = {r[0] for r in db.execute("SELECT id FROM changes WHERE trip=?", (trip,))}
+    if msg_id in known:
+        return
+    msg = next((m for m in messages if m["id"] not in known), None)
+    if not msg or msg["id"] != msg_id:
+        raise Problem(409, "Actualiza el buzón antes de continuar.")
+    rows = db.execute("SELECT * FROM bookings WHERE trip=?", (trip,)).fetchall()
+    body = msg["body"]
+    candidates = reconciliation.matches(rows, body)
+    row = candidates[0] if len(candidates) == 1 else None
+    kind, patch = "conflict", {}
+    if row:
+        booking = json.loads(row["data"])
+        duplicate = booking.get("private", {}).get("attachment") in msg.get(
+            "attachments", []
+        )
+        kind, patch = reconciliation.classify(booking, msg["subject"], body, duplicate)
+    save_change(
+        db,
+        trip,
+        msg_id,
+        row,
+        kind,
+        msg["subject"],
+        body,
+        msg["from"],
+        msg["receivedAt"],
+        patch,
+    )
+
+
+def propose(db, trip, member, data):
+    row = booking_row(db, trip, field(data, "booking", required=True))
+    booking = json.loads(row["data"])
+    if member["role"] == "viewer" or not can_read(booking, member["id"]):
+        raise Problem(403, "Necesitas acceso a la reserva.")
+    field_name = "checkIn" if booking["kind"] == "stay" else "depart"
+    updated = time_field(data, "time", True)
+    patch = {field_name: updated}
+    if booking["kind"] == "flight":
+        closes = (
+            time_field(data, "bagDropCloses")
+            if "bagDropCloses" in data
+            else booking.get("bagDropCloses", "")
+        )
+        if closes > updated:
+            raise Problem(400, "Revisa el cierre de equipaje para la nueva salida.")
+        if closes != booking.get("bagDropCloses", ""):
+            patch["bagDropCloses"] = closes
+    if all(booking.get(k) == v for k, v in patch.items()):
+        raise Problem(400, "La hora coincide con la vigente.")
+    validate_arrival({**booking, **patch})
+    proposal_id = key()
+    save_change(
+        db,
+        trip,
+        proposal_id,
+        row,
+        "proposal",
+        "Propuesta de horario",
+        field(data, "reason", required=True),
+        member["name"],
+        now(),
+        patch,
+    )
+    return proposal_id
+
+
+def approve(db, trip, member, change_id):
+    change = db.execute(
+        "SELECT * FROM changes WHERE trip=? AND id=?", (trip, change_id)
+    ).fetchone()
+    if not change or change["kind"] != "proposal":
+        raise Problem(404, "Propuesta no disponible.")
+    row = booking_row(db, trip, change["booking"])
+    booking = json.loads(row["data"])
+    if member["role"] != "reviewer" or not can_read(booking, member["id"]):
+        raise Problem(403, "Necesitas permiso de revisión sobre esta reserva.")
+    if change["status"] == "applied":
+        return
+    if row["revision"] != change["base"]:
+        raise Problem(
+            409, "La reserva ha cambiado. Revisa el horario y crea una propuesta nueva."
+        )
+    booking.update(json.loads(change["patch"]))
+    db.execute(
+        "UPDATE bookings SET data=?, revision=revision+1, updated=? WHERE trip=? AND id=?",
+        (json.dumps(booking), now(), trip, row["id"]),
+    )
+    db.execute(
+        "UPDATE changes SET status='applied', actor=? WHERE trip=? AND id=?",
+        (member["id"], trip, change_id),
+    )
+    db.executemany(
+        "INSERT INTO notices VALUES(?,?,?)",
+        [(trip, change_id, who) for who in booking["travelers"]],
+    )
+
+
+def trip_view(db, trip, member=None, *, include_travelers=False):
+    info = db.execute("SELECT * FROM trips WHERE id=?", (trip,)).fetchone()
+    bookings = []
+    accessible = set()
+    for row in db.execute(
+        "SELECT * FROM bookings WHERE trip=? ORDER BY rowid", (trip,)
+    ):
+        b = json.loads(row["data"])
+        if member and can_read(b, member["id"]):
+            accessible.add(b["id"])
+        else:
+            b.pop("private", None)
+        if not member:
+            for name in ("contributor", "source", "provider"):
+                b.pop(name, None)
+            if not include_travelers:
+                b.pop("travelers", None)
+        bookings.append(dict(b, revision=row["revision"], updated=row["updated"]))
+    result = {
+        "id": trip,
+        "title": info["title"],
+        "date": info["day"],
+        "timezone": info["zone"],
+        "bookings": bookings,
+    }
+    if not member:
+        return result
+    changes = []
+    for r in db.execute(
+        """SELECT c.*, EXISTS(SELECT 1 FROM mail_receipts m WHERE m.trip=c.trip AND m.change_id=c.id AND m.state='automatic') AS automatic FROM changes c WHERE c.trip=? ORDER BY c.rowid DESC""",
+        (trip,),
+    ):
+        if r["booking"] in accessible or (
+            r["booking"] is None and member["id"] == info["owner"]
+        ):
+            changes.append(
+                {
+                    **{
+                        k: r[k]
+                        for k in (
+                            "id",
+                            "booking",
+                            "kind",
+                            "subject",
+                            "body",
+                            "source",
+                            "received",
+                            "base",
+                            "status",
+                            "actor",
+                        )
+                    },
+                    "automatic": bool(r["automatic"]),
+                    "patch": json.loads(r["patch"]),
+                    "previous": json.loads(r["previous"]),
+                }
+            )
+    people = [
+        dict(r)
+        for r in db.execute(
+            "SELECT id,name,role,session IS NOT NULL AS joined FROM members WHERE trip=? ORDER BY rowid",
+            (trip,),
+        )
+    ]
+    result.update(
+        members=people,
+        me=member["id"],
+        owner=member["id"] == info["owner"],
+        demo=bool(info["demo"]),
+        changes=changes,
+        share=info["share"] if member["id"] == info["owner"] else None,
+    )
+    result["imports"] = (
+        [
+            dict(r)
+            for r in db.execute(
+                """SELECT id,ext,created FROM imports WHERE trip=? AND member=? AND booking IS NULL
+               AND created >= unixepoch()-86400 ORDER BY created DESC,rowid DESC""",
+                (trip, member["id"]),
+            )
+        ]
+        if member["role"] != "viewer"
+        else []
+    )
+    result["notices"] = [
+        r[0]
+        for r in db.execute(
+            "SELECT change_id FROM notices WHERE trip=? AND member=?",
+            (trip, member["id"]),
+        )
+    ]
+    if info["demo"]:
+        imported = {
+            r[0] for r in db.execute("SELECT id FROM changes WHERE trip=?", (trip,))
+        }
+        result["demoClock"] = max(
+            (m["receivedAt"][:16] for m in REPLAY["messages"] if m["id"] in imported),
+            default=info["day"] + "T08:00",
+        )
+        if result["owner"]:
+            result["nextMessage"] = next(
+                (m["id"] for m in REPLAY["messages"] if m["id"] not in imported), None
+            )
+    return result

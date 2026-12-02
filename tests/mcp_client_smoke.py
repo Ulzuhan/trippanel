@@ -1,0 +1,131 @@
+"""Recorrido de dos cuentas con el cliente oficial. Se ejecuta aparte de unittest."""
+
+import asyncio
+import os
+import subprocess
+import sys
+import tempfile
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+import httpx
+from mcp import ClientSession
+from mcp.client.streamable_http import streamable_http_client
+
+
+@asynccontextmanager
+async def assistant(base, token):
+    async with (
+        httpx.AsyncClient(headers={"Authorization": "Bearer " + token}) as client,
+        streamable_http_client(base + "/mcp", http_client=client) as (
+            receive,
+            send,
+            _,
+        ),
+        ClientSession(receive, send) as session,
+    ):
+        await session.initialize()
+        yield session
+
+
+async def check(base):
+    async with (
+        httpx.AsyncClient(base_url=base) as alex,
+        httpx.AsyncClient(base_url=base) as sam,
+    ):
+        for person in (alex, sam):
+            (await person.post("/api/session", json={})).raise_for_status()
+        trip = (await alex.post("/api/demo", json={})).raise_for_status().json()["id"]
+        path = "/api/trips/" + trip
+        invitation = (
+            (await alex.post(path + "/invite", json={"member": "sam"}))
+            .raise_for_status()
+            .json()
+        )
+        (await sam.post("/api/join", json=invitation)).raise_for_status()
+
+        async def key_for(client, scopes):
+            return (
+                (
+                    await client.post(
+                        path + "/credentials",
+                        json={"label": "SDK smoke", "scopes": scopes},
+                    )
+                )
+                .raise_for_status()
+                .json()["token"]
+            )
+
+        one = await key_for(alex, ["read", "contribute"])
+        two = await key_for(sam, ["read", "review"])
+        async with assistant(base, one) as author, assistant(base, two) as reviewer:
+            tools = await author.list_tools()
+            assert "add_booking" in {t.name for t in tools.tools}
+            data = {
+                "requestId": "smoke-flight",
+                "kind": "flight",
+                "date": "2027-02-06",
+                "from": "Manila",
+                "to": "Coron",
+                "depart": "12:00",
+                "flightNumber": "SIM301",
+                "travelers": ["alex", "sam"],
+            }
+            booking = (await author.call_tool("add_booking", data)).structuredContent[
+                "id"
+            ]
+            change = (
+                await author.call_tool(
+                    "propose_time",
+                    {
+                        "requestId": "smoke-new-time",
+                        "booking": booking,
+                        "time": "13:00",
+                        "reason": "Horario revisado",
+                    },
+                )
+            ).structuredContent["id"]
+            found = (await reviewer.call_tool("get_changes", {})).structuredContent[
+                "changes"
+            ]
+            assert [item["id"] for item in found] == [change]
+            assert not (
+                await reviewer.call_tool("approve_change", {"change": change})
+            ).isError
+            view = (await author.call_tool("get_itinerary", {})).structuredContent
+            flight = next(b for b in view["bookings"] if b["id"] == booking)
+            assert flight["depart"] == "13:00" and flight["revision"] == 1
+            assert "private" not in flight
+    print(
+        "MCP OK: dos sesiones del SDK oficial, aportación, propuesta, aprobación y lectura."
+    )
+
+
+def main():
+    with tempfile.TemporaryDirectory() as tmp:
+        app = subprocess.Popen(
+            [
+                sys.executable,
+                "-u",
+                "server.py",
+                "--port",
+                "0",
+                "--db",
+                os.path.join(tmp, "trip.db"),
+            ],
+            cwd=Path(__file__).resolve().parents[1],
+            stdout=subprocess.PIPE,
+            text=True,
+        )
+        try:
+            line = app.stdout.readline()
+            if not line.startswith("TripPanel en "):
+                raise RuntimeError("No arrancó el servidor de prueba.")
+            asyncio.run(check(line.split()[-1]))
+        finally:
+            app.terminate()
+            app.wait(timeout=5)
+
+
+if __name__ == "__main__":
+    main()

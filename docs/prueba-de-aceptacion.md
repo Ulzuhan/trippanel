@@ -1,17 +1,62 @@
 # Prueba de aceptación con un viaje ficticio
 
-Usa [replay-viaje.json](../fixtures/replay-viaje.json) para comparar un prototipo propio y una posible extensión de TREK. No usar correos o billetes reales.
+¿Puede el grupo saber qué vuelo tomar, cuánto margen le queda y quién puede abrir el billete? Ejecuta el recorrido en TripPanel y conserva los resultados de cada versión. El [lote de entrada](../fixtures/replay-viaje.json) contiene las reservas iniciales y los cuatro mensajes tal como se reciben. Esta página contiene los resultados esperados y queda en manos de quien evalúa.
 
-| Caso | Resultado esperado |
+## Preparar el viaje
+
+1. Crea un viaje vacío para el 6 de febrero de 2027 con la zona `Asia/Manila` y los miembros del lote. Alex y Sam tienen permiso para revisar la reserva compartida. Noa puede consultar el horario del grupo. Los permisos para leer los campos privados de cada reserva figuran en `private.allowedMembers`.
+2. Introduce el vuelo de Alex por el asistente y adjunta su [billete inicial](../fixtures/billete-vuelo.pdf). Sam sube el [billete de ferry](../fixtures/billete-ferry.pdf) y revisa los campos extraídos. Rai introduce el traslado y la estancia a mano. Luz introduce por separado su reserva del mismo vuelo. Para evaluar la importación PDF, entrega al importador el archivo y contrasta su salida con la reserva del JSON.
+3. Comparte con Noa las horas de ambas reservas de vuelo por enlace y por calendario. Guarda los identificadores de sus dos eventos ICS, la versión inicial de cada reserva y el recuento inicial de avisos. Entrega los mensajes de uno en uno al mismo canal de entrada. En el ensayo, el remitente de la aerolínea está verificado y la agencia es una fuente secundaria. Desactiva la aplicación automática para poder probar la aprobación simultánea.
+
+## Qué debe observarse en cada paso
+
+| Entrada o acción | Resultado que se comprueba antes de continuar |
 | --- | --- |
-| Tres participantes aportan por asistente, PDF y formulario | Todos ven un solo plan y cada reserva indica de dónde salió. |
-| Se vuelve a enviar el billete | Hay una reserva, sin cambios de calendario ni segundo aviso. |
-| Llega una oferta opcional | Sigue vigente la hora 15:40. La oferta permanece separada. |
-| La compañía confirma el cambio | 13:00 pasa a ser la salida vigente y 12:15 el cierre de equipaje. El margen bruto desde la llegada del ferry a las 11:50 es de 25 minutos, sin descontar el traslado. |
-| Dos revisores actúan a la vez o la entrega se reintenta | Una sola revisión efectiva, una actualización del evento de calendario y un aviso por viajero afectado. |
-| Aparece un horario contradictorio | La reserva conserva el último horario verificado mientras se revisa la discrepancia. |
-| Otro pasajero tiene una reserva distinta en el mismo vuelo | No se fusiona por número de vuelo. |
-| Un lector recibe un enlace o feed ICS | Puede consultar las horas autorizadas sin acceder a localizadores, documentos ni notas privadas. |
-| Se pierde la conexión | Un viajero autorizado puede abrir su copia guardada y ver cuándo se actualizó. |
+| Reservas iniciales | Un viaje y cinco reservas con su fuente. Alex ve su ferry, traslado, vuelo y estancia en **Para mí**. Las dos reservas del TPF204 muestran 15:40 y cierre a las 14:55. Tienen distintos viajeros, localizadores e identificadores de calendario. |
+| Entregar `m01` con el mismo PDF | Se reconoce el billete de Alex. Siguen las cinco reservas y el mismo evento ICS con la misma hora. El contador de avisos de cambio permanece en su valor inicial. |
+| Entregar `m02` | Hay una oferta pendiente para Alex, Sam y Rai. Ambas reservas y sus eventos ICS siguen a las 15:40. |
+| Entregar `m03` y aprobar la propuesta una vez | Solo la reserva de Alex, Sam y Rai cambia al TPF202, con salida a las **13:00** y cierre de equipaje a las **12:15**. Desde la llegada del ferry a las **11:50** quedan **25 minutos brutos**. El traslado tiene duración desconocida. El evento ICS conserva su identificador. Luz sigue en el TPF204 a las 15:40 con cierre a las 14:55 y su evento intacto. |
+| Entregar `m04` | Se abre una discrepancia con la fuente y su hora de las 13:50. La agenda y el calendario conservan las 13:00 confirmadas para el grupo de Alex. La reserva de Luz permanece intacta. |
+| Guardar el viaje como Sam y desconectar el dispositivo | Tras cerrar y volver a abrir la aplicación sin red, Sam ve el horario confirmado, la última sincronización y el billete de ferry que seleccionó para descargar. |
 
-**Decisión:** extender TREK si esto funciona con permisos verificables, una reconciliación fiable y sin modificar el núcleo. Si para dar el control de acceso o mantener el historial se necesita un fork amplio, replantear la aplicación propia.
+## Dos aprobaciones y un reintento
+
+En un viaje limpio, repite los pasos hasta recibir `m03`. Alex y Sam abren la misma propuesta pendiente y leen la misma versión. Con dos sesiones independientes, prepara ambas aprobaciones y envíalas juntas sin recargar ninguna sesión. Deja terminar el procesamiento de calendario y avisos. Después vuelve a entregar `m03` con el mismo identificador y espera de nuevo.
+
+Comprueba los contadores **después de la carrera y después del reintento**. Respecto al instante anterior a las aprobaciones debe haber un solo cambio de horario aplicado en el historial, una sola actualización del mismo evento ICS y un aviso de cambio para cada uno de Alex, Sam y Rai. Luz y Noa reciben cero avisos de ese cambio. La segunda sesión ve la decisión ya aplicada o puede recargarla. Dos intentos pueden constar en el registro de auditoría.
+
+## Permisos de lectura
+
+- **Control positivo.** Alex abre su reserva, ve `FICT-A7` y `NOTA-LILA-42`, descarga el PDF y encuentra dentro `DOC-VUELO-73`. Luz puede consultar su propio localizador `FICT-B9`.
+- **Enlace y calendario.** Abre el enlace de Noa en una sesión limpia y descarga el ICS. Deben aparecer las salidas vigentes de las 13:00 y 15:40. Inspecciona el contenido entregado, incluidas las respuestas que alimentan la vista y el ICS tras desplegar sus líneas. Busca ambos localizadores, la nota, el marcador del PDF y enlaces de descarga de billetes. Todos deben estar ausentes. Comprueba también el texto de los avisos de cambio.
+- **Acceso directo al documento.** Abre la URL del adjunto de Alex con la sesión de Noa y con un cliente que solo tenga el enlace de lectura. En ambos casos el servicio debe denegar la descarga y devolver cero bytes del billete. Revoca el enlace y el feed y vuelve a solicitarlos desde un cliente nuevo para comprobar la revocación en el servidor.
+
+## Ejecutarlo en el prototipo local
+
+Abre **Abrir viaje de ejemplo**. La demo carga las cinco reservas iniciales con sus billetes y atribuciones. En **Cambios**, pulsa **Recibir siguiente mensaje** tres veces. Abre la fuente y aprueba la reprogramación. Recibe el cuarto mensaje y consulta **Hoy** para verificar el margen. En **Viaje → Todo el grupo** aparecen los dos vuelos.
+
+Para probar la carrera con dos personas, inicia otra demo desde **Mis viajes**, invita a Sam desde **Grupo de viaje** y abre el enlace de un solo uso en un perfil de navegador independiente. Usa **Compartir** para probar el resumen público, el calendario y la revocación. La descarga de **Guardar copia** produce un HTML autónomo e incluye únicamente los billetes seleccionados.
+
+Desde la raíz del repo, `python3 -m unittest discover -s tests -v` ejecuta las pruebas HTTP con SQLite temporal y sesiones independientes. Incluyen aprobaciones simultáneas, reentrega del mensaje, permisos de documentos, enlaces revocables y una propuesta que quedó desactualizada.
+
+Para comprobar la extracción, abre un viaje vacío, añade a las personas de prueba y sube el PDF de ferry por **Añadir reserva → Importar PDF o captura**. Antes de confirmar, verifica el origen Tagbilaran, el destino Cebú, la salida 09:50, la llegada 11:50 y la fecha 2027-02-06. Cierra la revisión y comprueba que la agenda sigue vacía. Sube de nuevo el mismo archivo, corrige un campo, selecciona los viajeros y confirma. Debe quedar una única reserva atribuida a la persona que lo subió, con fuente PDF y el billete original. Repite el recorrido con una captura para verificar que es posible corregir errores de OCR.
+
+Para comprobar el canal de asistente con dos personas, crea una credencial de aportación para Alex y otra de lectura y revisión para Sam desde sus respectivas sesiones. Comprueba que Alex puede aportar un vuelo que incluye a Sam y un cambio de hora, y que Sam puede revisarlo y aprobarlo. Repite la aportación con el mismo `requestId` y verifica que la reserva y el aviso siguen siendo únicos. La prueba `tests/mcp_client_smoke.py` recorre ese flujo con dos clientes del SDK oficial y una base temporal. El aviso comprobado en esta versión es el que se guarda dentro de la aplicación. Conserva para cada versión la agenda antes y después, los dos eventos ICS y los contadores de historial y avisos.
+
+## Repetir el ensayo por correo
+
+La suite HTTP construye mensajes MIME con las entradas del lote y adjunta el PDF real a `m01`. Entrega cada uno a Alex y Sam con cambios de cabeceras de transporte. Comprueba cuatro cambios compartidos, un solo cambio aplicado en el vuelo de Alex y el horario original del vuelo de Luz. La copia recibida por cada persona tiene un identificador privado. El contenido del correo tampoco aparece en el calendario público.
+
+En un viaje vacío, importa un EML con el PDF del ferry. Selecciona ese adjunto, corrige el destino y confirma dos veces en paralelo. El viaje debe contener un único ferry, con la fuente **Correo**, el destino corregido y el PDF original. Repite la entrega después de descartar otro mensaje para comprobar que permanece descartado.
+
+La prueba de entrega local genera una dirección ficticia y pasa el mensaje por la entrada estándar de `inbound.py`. Con una regla autorizada, verifica que una reprogramación estructurada de remitente acreditado aplica una sola revisión. Prueba también un remitente declarado por el navegador, una hora anterior incorrecta, un reenvío y dos contenidos distintos con el mismo Message-ID. Revoca la dirección y comprueba que la siguiente entrega devuelve el código 67. Para reproducir las tres pruebas de correo ejecuta `python3 -m unittest discover -s tests -k mail -v`.
+
+## Agenda y mapa sin conexión
+
+1. Abre el ejemplo con un perfil de Alex. En **Hoy**, comprueba que el primer billete corresponde al ferry y que **Cómo llegar** apunta al origen. Después de aprobar la reprogramación, verifica que el aviso aparece para Alex y Sam. Comprueba el horario de Luz desde su propia sesión.
+2. En **Viaje** selecciona un día y abre **Mostrar mapa** en móvil. Guarda una ubicación en una reserva de Alex. Sam puede verla. Noa sigue viendo los nombres que el grupo comparte y carece de acceso a las coordenadas precisas. La edición de un punto conserva la versión del evento ICS.
+3. Introduce un ferry con salida a las 23:50 y llegada al día siguiente a las 00:30. Selecciona el segundo día. La agenda muestra la llegada a las 00:30 y el mapa sitúa el destino si tiene coordenadas.
+4. Guarda una idea privada con coordenadas. Selecciona **Ideas** para verla. Compártela y abre **Todo el grupo** con otra sesión. Vuelve a **Confirmado** y comprueba que añadir la idea no ha creado ninguna reserva, evento ICS ni aviso.
+5. Descarga el HTML con **Incluir mapa**. Cierra la aplicación, desconecta la red y abre el archivo descargado. Cambia el día y compara las paradas numeradas con la lista. El calendario público y una copia descargada sin marcar esa opción omiten las coordenadas.
+
+`node --test tests/atlas.test.cjs` comprueba el cambio de día, el encuadre al cruzar el antimeridiano, los puntos coincidentes y la cartografía de la demo. La suite HTTP comprueba además el alcance de las coordenadas y las ideas, las ediciones simultáneas y qué datos se incluyen en cada exportación.

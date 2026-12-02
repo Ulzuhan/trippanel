@@ -2,24 +2,122 @@
 
 **Cada persona reserva por su cuenta. Todo el grupo consulta el mismo plan.**
 
-Propuesta de una herramienta para reunir vuelos, ferries, estancias y traslados en una agenda visual. Se puede aportar una reserva a mano, desde un documento o con un asistente compatible. El producto distingue una oferta de un cambio confirmado y muestra a quién afecta.
+TripPanel es una aplicación propia para reunir reservas y revisar cambios de horario. La primera versión se ejecuta en local y guarda viajes, billetes, permisos e historial en SQLite. La interfaz web y el servidor se distribuyen juntos. La meta es ofrecer una versión autoalojable y otra alojada en KaiCorp Labs. La licencia sigue pendiente.
 
-**Estado:** concepto y documentación; todavía no hay una aplicación funcional.
+## Arrancar
 
-| Vista | Para qué sirve |
-| --- | --- |
-| **Hoy** | Consultar el próximo tramo, el billete y cómo llegar. |
-| **Viaje** | Ver la agenda propia o la del grupo, y consultar reservas y mapa. |
-| **Cambios** | Comparar horarios, revisar fuentes y detectar conexiones afectadas. |
+Necesitas Python 3.11 o posterior con SQLite y la base de zonas horarias del sistema. Desde la raíz del repositorio ejecuta:
+
+```sh
+python3 server.py
+```
+
+Abre [TripPanel en tu equipo](http://127.0.0.1:8765). Puedes elegir otro puerto o archivo de datos con `--port` y `--db`. Por defecto la base está en `.data/trippanel.sqlite3`. El servidor de desarrollo escucha en loopback. La sesión se identifica por una cookie de este navegador. Para probar invitaciones usa otro perfil en el mismo equipo.
+
+## Ejecutar con Podman o Docker
+
+Desde este repositorio puedes construir la imagen y arrancar una instalación para uso local. Estos comandos crean un volumen y publican el puerto únicamente en el equipo anfitrión. Elige otro puerto de origen si ya tienes el servidor Python en marcha.
+
+```sh
+podman build -t localhost/trippanel:local .
+podman volume create trippanel-data
+podman run --name trippanel --read-only --cap-drop=ALL --security-opt=no-new-privileges \
+  --tmpfs /tmp:rw,nosuid,nodev,noexec,size=96m -v trippanel-data:/data \
+  -p 127.0.0.1:8766:8765 localhost/trippanel:local
+```
+
+Abre [la instalación local en el contenedor](http://127.0.0.1:8766). El proceso usa UID/GID 1001, escribe en `/data` y extrae documentos con Poppler y Tesseract en español e inglés. Puedes sustituir `podman` por `docker`. La sonda HTTP es `/healthz`. La versión alojada requiere la integración con Account y la publicación de su dominio.
+
+## Probarlo en cinco minutos
+
+1. Abre **Viaje de ejemplo** para cargar Filipinas. **Hoy** muestra tu siguiente tramo y **Viaje** permite alternar entre tus reservas y las del grupo.
+2. En **Cambios**, recibe los tres primeros mensajes y aprueba el cambio confirmado por la compañía. Alex, Sam y Rai pasan a las 13:00 y Luz conserva las 15:40. Recibe el cuarto mensaje para revisar el horario contradictorio.
+3. En **Compartir**, crea un enlace de lectura y un calendario ICS. Ambos se pueden revocar. Para llevar el viaje sin conexión, usa **Guardar copia** y elige los PDF que incluirá el archivo descargado.
+4. En **Añadir reserva → Importar PDF o captura**, elige un PDF, PNG o JPEG y pulsa **Extraer y revisar**. Contrasta el texto con los campos sugeridos, corrige lo que falte y elige los viajeros antes de confirmar. El original queda accesible al aportante y a los viajeros seleccionados.
+5. Con **Crear viaje** puedes empezar desde cero, invitar personas con distintos permisos, añadir vuelos, ferries, traslados y estancias, adjuntar un PDF a cada reserva y proponer cambios de horario.
+
+El buzón de ejemplo permite repetir el ensayo con los cuatro mensajes ficticios. Para aportar tus propios mensajes, abre **Cambios → Abrir bandeja**. La conexión con el correo de KaiCorp y el acceso con Account siguen pendientes.
+
+## Agenda, mapa e ideas
+
+En **Viaje** selecciona un día y alterna **Para mí** y **Todo el grupo**. Las llegadas nocturnas aparecen en el día de destino. En el móvil, **Mostrar mapa** abre las paradas del mismo filtro. Los puntos numerados indican lugares y las líneas unen los extremos conocidos de una reserva. Puedes centrar un punto y acercar la vista. Para situar una parada, abre **Ubicar** e introduce latitud y longitud. Las coordenadas precisas están limitadas a las personas con acceso a esa reserva.
+
+**Ideas → Nueva idea** guarda un lugar, un día y una nota. Las coordenadas son opcionales. La idea es privada hasta que su autor marca **Compartir con todo el grupo**. Los enlaces públicos, los calendarios y los avisos solo usan reservas confirmadas.
+
+**Hoy** muestra la siguiente hora relevante en la zona del viaje, la última sincronización y los cambios que afectan a tus reservas. **Cómo llegar** abre Google Maps con el destino cuando pulsas el enlace. Mientras la pestaña está visible, la agenda se actualiza cada minuto. Para reabrir un viaje sin red, usa **Guardar copia** y marca **Incluir mapa**. El HTML lleva el fondo y los puntos autorizados dentro del archivo. [Formato del enlace de indicaciones](https://developers.google.com/maps/documentation/urls/get-started#directions_action)
+
+El fondo regional se distribuye con TripPanel. Usa los polígonos terrestres de Natural Earth a escala 1:50 millones. Las calles, los tiempos de conducción y los cambios de tráfico requieren otro nivel de detalle. Para reproducir el archivo, descarga la fuente versionada y ejecuta `python3 scripts/build_land.py ne_50m_land.geojson web/land.json`. El script comprueba el SHA-256 de entrada. [Datos originales](https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_50m_land.geojson) · [Condiciones de Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/)
+
+## Extracción de documentos
+
+La extracción se ejecuta en el equipo que aloja TripPanel. Instala Poppler y Tesseract con `brew install poppler tesseract` en macOS o `sudo apt install poppler-utils tesseract-ocr tesseract-ocr-eng` en Debian y Ubuntu. El formulario manual también funciona sin estas herramientas. Para usar español e inglés en el OCR, instala los datos de idioma correspondientes y configura `TRIPPANEL_OCR_LANG=spa+eng`.
+
+Se procesan archivos de hasta 4 MiB, capturas PNG/JPEG de hasta 24 megapíxeles y las primeras cuatro páginas de cada PDF. Las páginas con texto se leen directamente y las páginas escaneadas pasan por OCR. El borrador es privado para quien lo subió. Durante 24 horas se puede recuperar desde **Cambios → Importaciones por revisar** o volviendo a subir el archivo original. También se puede descartar. Tras confirmar, repetir la carga del mismo archivo en el mismo viaje y con la misma persona abre la reserva existente.
+
+## Recibir reservas por correo
+
+En **Cambios → Abrir bandeja**, importa un archivo EML de hasta 4 MiB. La bandeja personal muestra remitente, asunto, texto y hasta diez adjuntos PDF, PNG o JPEG. Si el correo se refiere a una reserva nueva, elige el texto o un adjunto, corrige los datos y confirma los viajeros. También puedes vincularlo a una reserva a la que tengas acceso. El texto original y los adjuntos siguen en tu bandeja. La reserva comparte con sus viajeros las horas en discusión y el billete que elegiste al crearla.
+
+Una coincidencia de localizador o de contenido del billete permite identificar una reserva. Las ofertas mantienen el horario vigente. Las reprogramaciones pasan por revisión. Repetir la entrega o recibir la misma evidencia en las bandejas de dos viajeros asignados conserva un único cambio en el historial.
+
+### Conectar un servidor de correo propio
+
+Configura `TRIPPANEL_MAIL_DOMAIN` con el dominio que administre el servidor de correo entrante. El proceso web y el agente de entrega necesitan ese mismo valor y la misma base de datos. En la bandeja de cada viaje, **Crear dirección de reenvío** genera una dirección personal revocable. El MTA debe dirigir los destinatarios de ese dominio al agente local y entregar el mensaje MIME por la entrada estándar. Para ensayar con una base local ya inicializada y el dominio ficticio `entradas.example`, sustituye el destinatario por la dirección generada en esa instancia.
+
+```sh
+TRIPPANEL_MAIL_DOMAIN=entradas.example python3 inbound.py \
+  --db .data/trippanel.sqlite3 --recipient "$destinatario_del_sobre" < reserva.eml
+```
+
+El destinatario procede del sobre SMTP que recibió el MTA. El código de salida 0 confirma la entrega, 67 indica una dirección desconocida o revocada, 65 indica un mensaje incompatible y 75 permite reintentar un fallo de almacenamiento.
+
+La aprobación automática de un vuelo requiere que un revisor habilite **Regla de correo** en esa reserva y autorice un remitente. El MTA puede pasar `--verified-sender` únicamente cuando su propia verificación acredita esa dirección. Derivar ese argumento de cabeceras aportadas por el usuario anularía la verificación. Un correo reenviado dentro de otro o subido como EML se revisa manualmente. La regla actual reconoce el asunto **Reprogramación confirmada** con cuerpo de texto plano y los campos `Localizador`, `Fecha`, `Vuelo anterior`, `Salida anterior` y `Nueva salida`, cada uno en su propia línea. Puede incluir `Nuevo vuelo` y `Cierre de equipaje`. El horario y la reserva anteriores deben coincidir. El dominio MX y el proveedor de KaiCorp están pendientes de elección y alta.
+
+## Aportar desde un asistente
+
+En **Viaje → Conectar un asistente**, asigna un nombre y los permisos que necesite en ese viaje. Copia la URL y la cabecera `Authorization` en un cliente MCP con transporte Streamable HTTP y cabeceras personalizadas. En la instalación local el endpoint es `http://127.0.0.1:8765/mcp` y el cliente debe poder llegar a ese equipo. La credencial se muestra una vez, caduca en 30 días y se puede revocar desde la misma pantalla.
+
+| Permiso | Herramientas | Resultado |
+| --- | --- | --- |
+| Lectura | `get_itinerary`, `get_changes` | Horarios, viajeros y propuestas visibles para la persona. La respuesta excluye localizadores, notas privadas, documentos, enlaces compartidos y texto original de los mensajes. |
+| Aportación | `add_booking`, `propose_time` | Crea una reserva o propone un horario pendiente de revisión. El asistente proporciona un `requestId` estable para que el mismo reintento devuelva el identificador ya creado. |
+| Revisión | `approve_change` | Aplica una propuesta visible al revisor, con las mismas garantías de versión y avisos que en la web. |
+
+La aplicación valida la credencial, su vigencia y el rol de la persona en cada llamada. Para aportar a dos viajes se necesita una credencial de cada uno. El transporte se puede contrastar con la [especificación de MCP](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports).
+
+## Copiar y recuperar una instalación
+
+Ejecuta la copia en el equipo que aloja la base. El directorio de destino debe existir. SQLite toma una instantánea consistente de las transacciones confirmadas, incluidas las que aún están en el WAL. El archivo contiene billetes, buzones y datos de acceso. Guárdalo en almacenamiento privado con la protección y la retención acordadas para tu instalación.
+
+```sh
+python3 recovery.py backup --db .data/trippanel.sqlite3 --output /ruta/copias/viaje.sqlite3
+python3 recovery.py restore --backup /ruta/copias/viaje.sqlite3 --db /ruta/ensayo/recuperada.sqlite3
+python3 server.py --port 8766 --db /ruta/ensayo/recuperada.sqlite3
+```
+
+La copia y la restauración comprueban la integridad de SQLite, las referencias entre tablas y el esquema básico de TripPanel. Ambas crean un archivo nuevo con permisos 0600. Para comprobar una restauración, abre el servidor recuperado con un perfil de prueba, revisa una reserva modificada, compara el ICS y los bytes del billete y verifica el acceso con dos viajeros de permisos distintos. La prueba automatizada ejecuta estas comprobaciones con datos ficticios y también guarda un nuevo cambio en la base recuperada.
+
+En un relevo de producción, detén el servicio web y la entrega de correo antes de cambiar el volumen activo. Recuperar una instantánea devuelve el viaje al momento de esa copia. La vuelta a una versión previa del programa se ensaya sobre los datos **actuales**. [Procedimiento de despliegue](docs/despliegue-kaicorp.md)
+
+## Verificar
+
+```sh
+python3 -m unittest discover -s tests -v
+```
+
+Para verificar interoperabilidad con dos clientes independientes, ejecuta `uv run --python 3.12 --with mcp==1.29.0 tests/mcp_client_smoke.py`. El SDK se utiliza en esta prueba. El servidor de TripPanel sigue funcionando con la biblioteca estándar de Python.
+
+Las pruebas usan una base temporal y HTTP local. Comprueban la persistencia de las reservas, las aprobaciones simultáneas, la privacidad de los documentos y la revocación del enlace y el calendario.
+
+En una máquina con una imagen local puedes ejecutar `python3 tests/image_smoke.py --engine podman --arch arm64 --candidate localhost/trippanel:local`. Cambia la arquitectura si corresponde. El ensayo usa contenedores y un volumen temporales. Para verificar una actualización y un retorno reales, descarga la imagen publicada anterior y añade `--previous ghcr.io/ulzuhan/trippanel@sha256:…` con su digest completo. [Controles de publicación y CD v2](docs/despliegue-kaicorp.md)
 
 ## Documentación
 
 - [Ficha de producto y fases](docs/producto.md)
 - [Benchmark y plan de implementación](docs/benchmark-y-plan.md)
-- [Prueba de aceptación](docs/prueba-de-aceptacion.md) y [datos ficticios](fixtures/replay-viaje.json)
+- [Prueba de aceptación](docs/prueba-de-aceptacion.md) y [viaje ficticio](fixtures/replay-viaje.json)
+- [CI/CD y publicación en la web de KaiCorp Labs](docs/despliegue-kaicorp.md)
 
 ![Tres maneras de aportar reservas a un mismo itinerario](docs/visuals/flujo.svg)
 
 ![Maqueta de Hoy y Cambios con datos ficticios](docs/visuals/hoy-y-cambios.svg)
-
-La meta es un producto autoalojable y de código abierto. La licencia y la decisión entre extensión de TREK o aplicación propia siguen pendientes. No hay permisos, credenciales ni datos de viajes reales en el repo.

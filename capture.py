@@ -1,0 +1,370 @@
+"""Extracción local de billetes y revisión previa a la creación de una reserva."""
+
+import base64
+import binascii
+import hashlib
+import json
+import os
+import re
+import subprocess
+import tempfile
+import threading
+from datetime import date
+from pathlib import Path
+
+import store
+
+MAX_FILE = 4 * 1024 * 1024
+MAX_TEXT = 24000
+MAX_PAGES = 4
+SLOTS = threading.BoundedSemaphore(2)
+FORMATS = {"pdf": "application/pdf", "png": "image/png", "jpg": "image/jpeg"}
+
+
+def decode(value):
+    if (
+        not isinstance(value, str)
+        or not value
+        or len(value) > 4 * ((MAX_FILE + 2) // 3)
+    ):
+        raise store.Problem(400, "Selecciona un PDF, PNG o JPEG de hasta 4 MiB.")
+    try:
+        raw = base64.b64decode(value, validate=True)
+    except (ValueError, binascii.Error):
+        raise store.Problem(400, "No se pudo leer el archivo.")
+    if len(raw) > MAX_FILE:
+        raise store.Problem(413, "El documento supera los 4 MiB.")
+    if raw.startswith(b"%PDF-"):
+        return "pdf", raw
+    if raw.startswith(b"\x89PNG\r\n\x1a\n") and raw[12:16] == b"IHDR":
+        width, height = (
+            int.from_bytes(raw[16:20], "big"),
+            int.from_bytes(raw[20:24], "big"),
+        )
+        ext = "png"
+    elif raw.startswith(b"\xff\xd8\xff"):
+        width, height = jpeg_size(raw)
+        ext = "jpg"
+    else:
+        raise store.Problem(415, "Selecciona un PDF, PNG o JPEG.")
+    if not (width and height and width * height <= 24_000_000):
+        raise store.Problem(400, "La captura debe tener como máximo 24 megapíxeles.")
+    return ext, raw
+
+
+def jpeg_size(raw):
+    pos = 2
+    while pos + 4 < len(raw) and raw[pos] == 0xFF:
+        pos += 1
+        if raw[pos] == 0xFF:
+            continue
+        marker = raw[pos]
+        pos += 1
+        size = int.from_bytes(raw[pos : pos + 2], "big")
+        if size < 2 or pos + size > len(raw):
+            break
+        if marker in (0xC0, 0xC1, 0xC2) and size >= 8:
+            return int.from_bytes(raw[pos + 5 : pos + 7], "big"), int.from_bytes(
+                raw[pos + 3 : pos + 5], "big"
+            )
+        pos += size
+    raise store.Problem(400, "No se pudo leer el tamaño del JPEG.")
+
+
+def run(args, folder):
+    try:
+        subprocess.run(
+            args,
+            cwd=folder,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=20,
+            check=True,
+            env={**os.environ, "OMP_THREAD_LIMIT": "1"},
+        )
+    except FileNotFoundError:
+        raise store.Problem(
+            503, "La extracción necesita Poppler y Tesseract instalados en el servidor."
+        )
+    except subprocess.TimeoutExpired:
+        raise store.Problem(
+            422, "La lectura ha tardado demasiado. Prueba con una sola página."
+        )
+    except subprocess.CalledProcessError:
+        raise store.Problem(
+            422,
+            "No se pudo leer el documento. Comprueba que se abre y que no está protegido con contraseña.",
+        )
+
+
+def read_text(path):
+    with path.open("rb") as stream:
+        return stream.read(MAX_TEXT * 4).decode("utf-8", errors="replace")[:MAX_TEXT]
+
+
+def ocr(image, folder):
+    run(
+        [
+            "tesseract",
+            str(image),
+            "ocr",
+            "-l",
+            os.getenv("TRIPPANEL_OCR_LANG", "eng"),
+            "--psm",
+            "6",
+        ],
+        folder,
+    )
+    return read_text(folder / "ocr.txt")
+
+
+def extract(ext, content):
+    if not SLOTS.acquire(blocking=False):
+        raise store.Problem(
+            429, "Hay otras lecturas en curso. Vuelve a intentarlo en unos segundos."
+        )
+    try:
+        with tempfile.TemporaryDirectory(prefix="trippanel-") as tmp:
+            folder = Path(tmp)
+            source = folder / ("original." + ext)
+            source.write_bytes(content)
+            if ext != "pdf":
+                return ocr(source, folder)
+            run(
+                [
+                    "pdftotext",
+                    "-layout",
+                    "-enc",
+                    "UTF-8",
+                    "-f",
+                    "1",
+                    "-l",
+                    str(MAX_PAGES),
+                    str(source),
+                    "text.txt",
+                ],
+                folder,
+            )
+            pages = read_text(folder / "text.txt").split("\f")
+            if pages and not pages[-1].strip():
+                pages.pop()
+            if not pages:
+                pages = [""]
+            result = []
+            for number, page in enumerate(pages[:MAX_PAGES], 1):
+                if not page.strip():
+                    run(
+                        [
+                            "pdftoppm",
+                            "-f",
+                            str(number),
+                            "-l",
+                            str(number),
+                            "-singlefile",
+                            "-scale-to",
+                            "1800",
+                            "-png",
+                            str(source),
+                            "page",
+                        ],
+                        folder,
+                    )
+                    page = ocr(folder / "page.png", folder)
+                result.append(page)
+            return "\n\n".join(result)[:MAX_TEXT]
+    finally:
+        SLOTS.release()
+
+
+TIME_PATTERN = r"\b(?:[01]?\d|2[0-3]):[0-5]\d\b"
+TIME_LABELS = {
+    "bagDropCloses": r"cierre de equipaje|bag(?:gage)? drop closes",
+    "checkIn": r"check[ -]?in|hora de entrada",
+    "depart": r"\bsalida\b|\bdeparture\b",
+    "arrive": r"\bllegada\b|\barrival\b",
+}
+MONTHS = dict(
+    zip(
+        [
+            "enero",
+            "febrero",
+            "marzo",
+            "abril",
+            "mayo",
+            "junio",
+            "julio",
+            "agosto",
+            "septiembre",
+            "octubre",
+            "noviembre",
+            "diciembre",
+        ],
+        range(1, 13),
+    )
+)
+MONTHS.update(
+    zip(
+        [
+            "january",
+            "february",
+            "march",
+            "april",
+            "may",
+            "june",
+            "july",
+            "august",
+            "september",
+            "october",
+            "november",
+            "december",
+        ],
+        range(1, 13),
+    )
+)
+
+
+def suggest(text):
+    """Extrae únicamente sugerencias de los campos visibles. La persona confirma los viajeros."""
+    fields = {}
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    for kind, pattern in (
+        ("flight", r"\b(vuelo|flight|boarding pass)\b"),
+        ("ferry", r"\b(ferry|ferri)\b"),
+        ("stay", r"\b(hotel|alojamiento|estancia)\b"),
+        ("transfer", r"\b(traslado|transfer)\b"),
+    ):
+        if re.search(pattern, text, re.IGNORECASE):
+            fields["kind"] = kind
+            break
+    for name, pattern in (
+        (
+            "flightNumber",
+            r"\b(?:vuelo|flight)(?:\s*(?:number|n[º°]))?\s*[:#]?\s*([A-Z0-9]{2,3}\s?\d{1,4}[A-Z]?)\b",
+        ),
+        (
+            "locator",
+            r"\b(?:localizador|PNR|booking (?:ref(?:erence)?|code)|confirmation code)\s*[:#]?\s*([\w-]{3,24})\b",
+        ),
+        ("provider", r"^(?:proveedor|provider|operador|carrier)\s*:\s*([^\n]+)"),
+        ("location", r"^(?:hotel|alojamiento|property|location)\s*:\s*([^\n]+)"),
+        ("from", r"^(?:origen|from)\s*:\s*([^\n]+)"),
+        ("to", r"^(?:destino|to)\s*:\s*([^\n]+)"),
+    ):
+        match = re.search(pattern, text, re.IGNORECASE | re.MULTILINE)
+        if match:
+            fields[name] = match[1].strip()[:160]
+    for i, line in enumerate(lines):
+        if re.fullmatch(
+            r"(?:billete de (?:vuelo|ferry)|(?:flight|ferry) ticket)",
+            line,
+            re.IGNORECASE,
+        ) and i + 1 < len(lines):
+            fields.setdefault("provider", lines[i + 1][:160])
+        if i and not any(char.isdigit() for char in line) and len(line) < 130:
+            pair = re.fullmatch(
+                r"([\w .’'()-]+?)\s+(?:→|/|->|–)\s+([\w .’'()-]+)", line
+            )
+            if pair:
+                fields.setdefault("from", pair[1].strip())
+                fields.setdefault("to", pair[2].strip())
+        positions = sorted(
+            (m.start(), name)
+            for name, p in TIME_LABELS.items()
+            if (m := re.search(p, line, re.IGNORECASE))
+        )
+        if positions:
+            times = re.findall(TIME_PATTERN, line)
+            if not times and i + 1 < len(lines):
+                times = re.findall(TIME_PATTERN, lines[i + 1])
+            if len(times) == len(positions):
+                for (_, name), hour in zip(positions, times):
+                    fields.setdefault(name, hour.zfill(5))
+    iso = re.search(r"\b(20\d\d-\d\d-\d\d)\b", text)
+    words = re.search(
+        r"\b(\d{1,2})\s+(?:de\s+)?(" + "|".join(MONTHS) + r")\s+(?:de\s+)?(20\d\d)\b",
+        text,
+        re.IGNORECASE,
+    )
+    try:
+        if iso:
+            fields["date"] = date.fromisoformat(iso[1]).isoformat()
+        elif words:
+            fields["date"] = date(
+                int(words[3]), MONTHS[words[2].lower()], int(words[1])
+            ).isoformat()
+    except ValueError:
+        pass
+    return fields
+
+
+def draft_view(row):
+    return {
+        "id": row["id"],
+        "booking": row["booking"],
+        "format": row["ext"],
+        "fields": json.loads(row["fields"]),
+        "text": row["evidence"],
+    }
+
+
+def preview(db, trip, member, value):
+    if member["role"] == "viewer":
+        raise store.Problem(403, "Necesitas permiso de aportación.")
+    ext, raw = decode(value)
+    sha = hashlib.sha256(raw).hexdigest()
+    identity = (trip, member["id"], sha)
+    query = """SELECT * FROM imports WHERE trip=? AND member=? AND sha=?
+               AND (booking IS NOT NULL OR created >= unixepoch()-86400)"""
+    row = db.execute(query, identity).fetchone()
+    if row:
+        return draft_view(row)
+    # OCR can be slow. Release the transaction before starting external tools.
+    db.commit()
+    text = extract(ext, raw)
+    fields = suggest(text)
+    db.execute("BEGIN IMMEDIATE")
+    member = store.get_member(db, trip, member["session"])
+    if member["role"] == "viewer":
+        raise store.Problem(403, "Necesitas permiso de aportación.")
+    db.execute(
+        "DELETE FROM imports WHERE booking IS NULL AND created < unixepoch()-86400"
+    )
+    db.execute(
+        """INSERT INTO imports(id,trip,member,sha,ext,content,evidence,fields)
+                  VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(trip,member,sha) DO NOTHING""",
+        (store.key(), *identity, ext, raw, text, json.dumps(fields)),
+    )
+    return draft_view(db.execute(query, identity).fetchone())
+
+
+def get_draft(db, trip, member, draft_id):
+    if member["role"] == "viewer":
+        raise store.Problem(403, "Necesitas permiso de aportación.")
+    row = db.execute(
+        """SELECT * FROM imports WHERE trip=? AND member=? AND id=?
+                         AND (booking IS NOT NULL OR created >= unixepoch()-86400)""",
+        (trip, member["id"], draft_id),
+    ).fetchone()
+    if not row:
+        raise store.Problem(404, "Importación no disponible.")
+    return row
+
+
+def confirm(db, trip, member, row, data):
+    if row["booking"]:
+        return row["booking"]
+    ext = row["ext"]
+    booking = store.new_booking(
+        db,
+        trip,
+        member,
+        data,
+        source="pdf" if ext == "pdf" else "image",
+        attachment=("billete." + ext, row["content"]),
+    )
+    db.execute(
+        "UPDATE imports SET booking=?,content=NULL,evidence='',fields='{}' WHERE id=?",
+        (booking, row["id"]),
+    )
+    return booking
