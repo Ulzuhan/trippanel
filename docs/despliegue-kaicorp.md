@@ -192,6 +192,15 @@ La revisión `dbc3b0e` se ensayó con el límite de 384 MiB de la ficha de KaiCo
 
 El pico incluye la caché de páginas. El ensayo emulado alcanzó el límite configurado. Queda contrastar el consumo con carga representativa en el host antes del alta.
 
+### Tareas y equipaje en una instalación existente
+
+`d8e56ec` incorpora la tabla `checklist` al arrancar. El ensayo comenzó con la imagen del itinerario PDF y su volumen. En la candidata, Alex creó un elemento personal y lo marcó como listo. Tras el retorno a la imagen anterior y la reactivación de la candidata sobre el mismo volumen, Alex recuperó el elemento listo en la versión 2 y la lista de Noa siguió vacía. Una prueba independiente restauró una copia SQLite tomada con el diario WAL activo y comprobó los mismos permisos. [Ensayo de actualización](../tests/image_smoke.py) · [Prueba de restauración](../tests/test_recovery.py)
+
+| Arquitectura del laboratorio | Manifiesto OCI con preparativos | Hallazgos HIGH o CRITICAL corregibles de Trivy |
+| --- | --- | ---: |
+| ARM64 | `sha256:ce0c944d0913f1f8517b7c65f21a5f6ac1ec23a4be4d7382352b5b064863aef7` | 0 |
+| AMD64 emulado | `sha256:44aab080f6e4998d9022aade6bd0c175de890587e35e2dad092a79a831df2bcf` | 0 |
+
 ## Mapa dentro de la web
 
 La imagen de la aplicación incluye el fondo local de Natural Earth y Leaflet 1.9.4. Para ofrecer calles dentro de **Viaje**, configura `TRIPPANEL_STREET_TILES` en el entorno del servicio. Con el valor vacío se conserva el mapa local. Para usar el servicio estándar de OpenStreetMap, el valor es `https://tile.openstreetmap.org/{z}/{x}/{y}.png`. También se admite un proveedor OSM con una plantilla HTTPS, los tres índices en la ruta y acceso anónimo mediante CORS. El mapa muestra la atribución de OpenStreetMap y enlaza al proveedor configurado. Comprueba que esa atribución cumple sus condiciones antes de elegirlo. [Distribución de Leaflet](https://github.com/Leaflet/Leaflet/tree/v1.9.4) · [Licencia incluida](../web/vendor/leaflet/LICENSE)

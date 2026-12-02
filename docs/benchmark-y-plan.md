@@ -83,6 +83,8 @@ La matriz anterior describe el alcance de las fases. El estado del código al 2 
 
 La licencia de TripPanel sigue pendiente de la decisión del titular. La primera publicación del repositorio, las imágenes y la ficha pública tiene sus propios criterios de alta. [Despliegue en KaiCorp Labs](despliegue-kaicorp.md)
 
+Para la integración de gastos se revisó la rama principal de TabUp en la revisión `28cf4f4` (0.8.1). Su servidor Go recibe gastos mediante `POST /api/trips/{id}/expense` y comprueba el permiso de escritura en el grupo. Esa revisión carece de una herramienta MCP de alta de gastos. La agrupación de costes por moneda en TripPanel se puede desarrollar de forma independiente. El reparto en TabUp queda pendiente del contrato de integración previsto. [Rutas de TabUp](https://github.com/Ulzuhan/tabup/blob/28cf4f4d68947598daeaf66557d3ea87ea514b5a/internal/httpapi/server.go#L105) · [Alta de gastos y permisos](https://github.com/Ulzuhan/tabup/blob/28cf4f4d68947598daeaf66557d3ea87ea514b5a/internal/httpapi/trips_money.go#L214)
+
 ## Orden de implementación
 
 1. **Núcleo local disponible.** Servidor Python, SQLite y las vistas Hoy, Viaje y Cambios. El servidor decide quién puede proponer o aprobar. La aprobación guarda el nuevo horario, la revisión y un aviso interno por viajero en la misma transacción. Cada reserva conserva su identidad en el calendario.
