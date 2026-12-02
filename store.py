@@ -18,7 +18,8 @@ ROOT = Path(__file__).resolve().parent
 FIXTURES = ROOT / "fixtures"
 REPLAY = json.loads((FIXTURES / "replay-viaje.json").read_text())
 VISITS = {"restaurant": "Restaurante", "activity": "Actividad"}
-KINDS = {"flight", "ferry", "stay", "transfer", "train", *VISITS}
+TIMED_INTERVALS = {"car", *VISITS}
+KINDS = {"flight", "ferry", "stay", "transfer", "train", *TIMED_INTERVALS}
 
 
 class Problem(Exception):
@@ -30,8 +31,12 @@ class Problem(Exception):
 def local_instant(day, clock, zone):
     """UTC para una hora local inequívoca. Los saltos y repeticiones quedan pendientes."""
     dt = datetime.fromisoformat(day + "T" + clock).replace(tzinfo=ZoneInfo(zone))
-    utc = dt.astimezone(timezone.utc)
-    if dt.utcoffset() != dt.replace(fold=1).utcoffset() or utc.astimezone(dt.tzinfo) != dt:
+    try:
+        utc = dt.astimezone(timezone.utc)
+        local = utc.astimezone(dt.tzinfo)
+    except OverflowError:
+        return None
+    if dt.utcoffset() != dt.replace(fold=1).utcoffset() or local != dt:
         return None
     return utc
 
@@ -217,6 +222,18 @@ def initialize(db):
             WHERE s.id=NEW.subscription AND json_extract(b.data,'$.visitKind') IS NOT NULL
             AND NOT EXISTS (SELECT 1 FROM json_each(s.kinds) WHERE value=json_extract(b.data,'$.visitKind'))
         ) BEGIN SELECT RAISE(IGNORE); END;
+        CREATE TRIGGER IF NOT EXISTS rental_reminder_opt_in BEFORE INSERT ON email_outbox
+        WHEN NEW.kind='reminder' AND EXISTS (
+            SELECT 1 FROM email_subscriptions s JOIN bookings b ON b.trip=s.trip AND b.id=NEW.booking
+            WHERE s.id=NEW.subscription AND json_extract(b.data,'$.transportMode')='rental'
+            AND (NEW.ref NOT IN (NEW.booking||':pickup:'||NEW.deadline, NEW.booking||':return:'||NEW.deadline)
+                OR NOT EXISTS (SELECT 1 FROM json_each(s.kinds) WHERE value='car'))
+        ) BEGIN SELECT RAISE(IGNORE); END;
+        CREATE TRIGGER IF NOT EXISTS remove_unsubscribed_rental_reminders AFTER UPDATE OF kinds ON email_subscriptions
+        WHEN OLD.kinds!=NEW.kinds AND NOT EXISTS (SELECT 1 FROM json_each(NEW.kinds) WHERE value='car') BEGIN
+            DELETE FROM email_outbox WHERE subscription=NEW.id AND kind='reminder' AND state='queued'
+            AND booking IN (SELECT id FROM bookings WHERE trip=NEW.trip AND json_extract(data,'$.transportMode')='rental');
+        END;
         CREATE TRIGGER IF NOT EXISTS remove_unsubscribed_visit_reminders AFTER UPDATE OF kinds ON email_subscriptions
         WHEN OLD.kinds!=NEW.kinds BEGIN
             DELETE FROM email_outbox WHERE subscription=NEW.id AND kind='reminder' AND state='queued'
@@ -360,8 +377,8 @@ def join(db, session, token):
 def stored_booking(fields):
     booking = dict(fields)
     # Previous releases understand transfers and preserve additional fields on edits.
-    if booking["kind"] == "train":
-        booking.update(kind="transfer", transportMode="rail")
+    if booking["kind"] in ("train", "car"):
+        booking.update(kind="transfer", transportMode="rail" if fields["kind"] == "train" else "rental")
     elif booking["kind"] in VISITS:
         place = booking["location"]
         booking.update({"visitKind": booking["kind"], "kind": "transfer", "from": place, "to": place})
@@ -383,9 +400,8 @@ def insert_booking(db, trip, booking, day, content=None):
 
 def read_booking(data):
     booking = json.loads(data)
-    if booking.get("transportMode") == "rail" and booking["kind"] == "transfer":
-        del booking["transportMode"]
-        booking["kind"] = "train"
+    if booking.get("transportMode") in ("rail", "rental") and booking["kind"] == "transfer":
+        booking["kind"] = "train" if booking.pop("transportMode") == "rail" else "car"
     elif booking.get("visitKind") in VISITS and booking["kind"] == "transfer":
         booking["kind"] = booking.pop("visitKind")
         del booking["from"], booking["to"]
@@ -393,16 +409,18 @@ def read_booking(data):
 
 
 def validate_arrival(db, trip, booking):
-    if booking["kind"] in VISITS:
+    if booking["kind"] == "car" and not booking.get("arrive"):
+        raise Problem(400, "Indica la hora de devolución del coche.")
+    if booking["kind"] in TIMED_INTERVALS:
         zone = db.execute("SELECT zone FROM trips WHERE id=?", (trip,)).fetchone()[0]
         for day, clock in ((booking["date"], booking["depart"]),
                            (booking.get("arriveDate") or booking["date"], booking.get("arrive"))):
             if clock and local_instant(day, clock, zone) is None:
-                raise Problem(400, "La hora coincide con un cambio de reloj en la zona del viaje. Revisa el horario.")
+                raise Problem(400, "Revisa la fecha y la hora. Deben identificar un instante inequívoco en la zona del viaje.")
     if not booking.get("arrive") or not booking.get("depart"):
         return
     arrival = (booking.get("arriveDate") or booking["date"], booking["arrive"])
-    if booking["kind"] in VISITS and arrival <= (booking["date"], booking["depart"]):
+    if booking["kind"] in TIMED_INTERVALS and arrival <= (booking["date"], booking["depart"]):
         raise Problem(400, "El final debe ser posterior al inicio de la reserva.")
     if arrival < (booking["date"], booking["depart"]):
         raise Problem(400, "Comprueba la fecha y la hora de llegada.")
@@ -498,6 +516,9 @@ def new_booking(db, trip, member, data, *, source="manual", attachment=None):
     if kind == "train":
         booking.update(trainNumber=field(data, "trainNumber"), platform=field(data, "platform"))
         private["seat"] = field(data, "seat")
+    if kind == "car":
+        for name in ("pickupInstructions", "returnInstructions"):
+            private[name] = field(data, name, limit=500)
     content = None
     if attachment is not None:
         private["attachment"], content = attachment
@@ -610,7 +631,14 @@ def propose(db, trip, member, data):
     field_name = "checkIn" if booking["kind"] == "stay" else "depart"
     updated = time_field(data, "time", True)
     patch = {field_name: updated}
-    if booking["kind"] in VISITS and ("arrive" in data or "arriveDate" in data):
+    if booking["kind"] == "car" and "date" in data:
+        try:
+            pickup_day = date.fromisoformat(field(data, "date", required=True)).isoformat()
+        except ValueError:
+            raise Problem(400, "Comprueba la fecha de recogida.")
+        if pickup_day != booking["date"]:
+            patch["date"] = pickup_day
+    if booking["kind"] in TIMED_INTERVALS and ("arrive" in data or "arriveDate" in data):
         end = time_field(data, "arrive") if "arrive" in data else booking.get("arrive", "")
         end_day = field(data, "arriveDate") if "arriveDate" in data else booking.get("arriveDate", "")
         if end_day:
@@ -639,7 +667,7 @@ def propose(db, trip, member, data):
             patch["bagDropCloses"] = closes
     if all(booking.get(k) == v for k, v in patch.items()):
         raise Problem(400, "La hora coincide con la vigente.")
-    if booking["kind"] in VISITS and updated == booking["depart"]:
+    if booking["kind"] in TIMED_INTERVALS and updated == booking["depart"]:
         del patch["depart"]
     validate_arrival(db, trip, {**booking, **patch})
     proposal_id = key()

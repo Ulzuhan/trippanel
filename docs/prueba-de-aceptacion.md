@@ -129,6 +129,13 @@ La suite HTTP comprueba permisos, reintentos, ediciones concurrentes, elementos 
 3. Confirma el tren para Alex con su nuevo localizador y comparte el calendario. Debe aparecer un solo evento. El PDF y el localizador originales siguen accesibles para las personas autorizadas en el primer viaje.
 4. Desde el viaje original, guarda una plantilla con la tarea compartida y un artículo personal sin fecha. En un tercer viaje, revisa las fechas y aplica la plantilla. Comprueba con otro perfil que solo ve la tarea compartida. Reabre la plantilla y comprueba que ya consta como aplicada. Elimínala y verifica que los dos preparativos siguen en el viaje. [Pruebas de permisos, fechas y concurrencia](../tests/test_trip.py) · [Recorrido en móvil](../tests/trip_copy_browser.cjs)
 
+## Coche de alquiler en Cebú
+
+1. Añade un coche para Alex con recogida el 8 de febrero a las 09:00 en la terminal y devolución el 11 a las 11:00 en el puerto. Adjunta el bono. Guarda la ubicación del buzón de llaves en las instrucciones privadas de devolución. Entra como Noa y comprueba que puede ver las oficinas y las horas. Alex es quien puede consultar el bono y las instrucciones.
+2. En **Viaje**, elige el día 9 para ver el coche durante el alquiler. Elige el 11 y abre el mapa para encontrar el puerto y la hora de devolución. Añade una actividad intermedia para Alex y Sam. Sam sigue necesitando transporte hasta la actividad. Comprueba las noches pendientes para ambos viajeros.
+3. Propón devolver el coche a las 12:15 y aprueba el cambio. Comprueba en el calendario compartido que la reserva mantiene su UID y termina a la nueva hora. Con **Coche de alquiler** activo en los avisos de Alex, el ensayo SMTP comprueba la entrega de los recordatorios de recogida y devolución y la cancelación del aviso anterior a la prórroga.
+4. Duplica el itinerario para otra semana. Abre el alquiler pendiente y comprueba las oficinas y las fechas desplazadas. El nuevo viaje necesita su propio bono. [Pruebas de reserva, importación y permisos](../tests/test_trip.py) · [Recorrido móvil](../tests/car_browser.cjs) · [Ensayo SMTP](../tests/test_planning_alerts.py)
+
 ## Cena y actividad nocturna
 
 1. Añade **Casa Lila** como restaurante para Alex. Introduce cuatro plazas y una dirección privada. Abre **Reservas y billetes**, filtra por restaurante y busca la dirección. Repite con Noa, que puede ver el nombre y la hora en el itinerario del grupo.

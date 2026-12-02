@@ -248,14 +248,19 @@ MONTHS.update(
 )
 
 
-def suggest(text):
+def suggest(text, *, kind_hint=None):
     """Extrae únicamente sugerencias de los campos visibles. La persona confirma los viajeros."""
     fields = {}
     lines = [line.strip() for line in text.splitlines() if line.strip()]
     label = re.match(r"^(?:reserva de |reserva en |confirmed )?(restaurant(?:e)?|table reservation|actividad|activity|guided tour)\b",
                      lines[0] if lines else "", re.IGNORECASE)
-    if label:
+    rental = r"\b(coche de alquiler|alquiler de (?:coche|veh[ií]culo)|car rental|rental car|car hire)\b"
+    if kind_hint:
+        fields["kind"] = kind_hint
+    elif label:
         fields["kind"] = "restaurant" if label[1].lower().startswith(("restaurant", "table")) else "activity"
+    elif lines and re.search(rental, lines[0], re.I):
+        fields["kind"] = "car"
     for kind, pattern in (
         ("flight", r"\b(vuelo|flight|boarding pass)\b"),
         ("ferry", r"\b(ferry|ferri)\b"),
@@ -264,6 +269,7 @@ def suggest(text):
         ("transfer", r"\b(traslado|transfer)\b"),
         ("restaurant", r"\b(restaurant reservation|table reservation|reserva de restaurante)\b"),
         ("activity", r"\b(activity booking|guided tour|reserva de actividad)\b"),
+        ("car", rental),
     ):
         if re.search(pattern, text, re.IGNORECASE):
             fields.setdefault("kind", kind)
@@ -286,6 +292,31 @@ def suggest(text):
         if match:
             fields[name] = match[1].strip()[:160]
     time_labels = TIME_LABELS
+    if fields.get("kind") == "car":
+        labels = {
+            "from": r"oficina de recogida|pickup location|pick-up location",
+            "to": r"oficina de devoluci[oó]n|return location|drop[- ]?off location",
+            "pickupInstructions": r"instrucciones de recogida|pick[- ]?up instructions",
+            "returnInstructions": r"instrucciones de devoluci[oó]n|return instructions|drop[- ]?off instructions",
+        }
+        schedule_lines = []
+        for line in lines:
+            heading, sep, value = line.partition(":")
+            key = next((key for key, pattern in labels.items() if re.fullmatch(pattern, heading.strip(), re.I)), None)
+            if sep and key:
+                fields[key] = value.strip()[:500 if key.endswith("Instructions") else 160]
+            else:
+                schedule_lines.append(line)
+        lines = schedule_lines
+        time_labels = {"depart": r"^(?:hora de recogida|recogida|pick[- ]?up(?: time)?)\s*:",
+                       "arrive": r"^(?:hora de devoluci[oó]n|devoluci[oó]n|return(?: time)?|drop[- ]?off(?: time)?)\s*:"}
+        end_line = r"^(?:fecha de devoluci[oó]n|devoluci[oó]n|return(?: date)?|drop[- ]?off(?: date)?)\s*:"
+        for line in lines:
+            if re.match(end_line, line, re.I):
+                end_date = re.search(r"\b(20\d\d-\d\d-\d\d)\b", line)
+                if end_date:
+                    fields["arriveDate"] = end_date[1]
+        text = "\n".join(line for line in lines if not re.match(end_line, line, re.I))
     if fields.get("kind") in store.VISITS:
         fields.pop("location", None)
         for key, labels in (("location", "restaurant(?:e)?|actividad|activity|guided tour|nombre|name"),

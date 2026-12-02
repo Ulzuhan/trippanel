@@ -270,7 +270,7 @@ def lodging_gaps(bookings):
     )
     covered = []
     for b in bookings:
-        if b["kind"] in store.VISITS:
+        if b["kind"] in store.TIMED_INTERVALS:
             continue
         end = b.get("checkOutDate") if b["kind"] == "stay" else b.get("arriveDate")
         if b["kind"] == "stay" and not end and b["date"] < last:
@@ -291,8 +291,19 @@ def lodging_gaps(bookings):
 
 def transfer_gaps(bookings):
     # Compare confirmed stops using shared place names. Coordinates may be private.
+    stops = []
+    rentals = []
+    for b in bookings:
+        if b["kind"] == "car":
+            pickup = (b["date"], b["depart"])
+            dropoff = (b.get("arriveDate") or b["date"], b["arrive"])
+            rentals.append((pickup, dropoff))
+            for (day, clock), office in ((pickup, b["from"]), (dropoff, b["to"])):
+                stops.append({"kind": "car", "date": day, "depart": clock, "location": office, "id": b["id"]})
+        elif b["kind"] != "transfer":
+            stops.append(b)
     anchors = sorted(
-        (b for b in bookings if b["kind"] != "transfer"),
+        stops,
         key=lambda b: (b["date"], b.get("depart") or b.get("checkIn") or "", b["id"]),
     )
     transfers = [b for b in bookings if b["kind"] == "transfer"]
@@ -319,7 +330,9 @@ def transfer_gaps(bookings):
             end,
             b.get("bagDropCloses") or b.get("depart") or b.get("checkIn") or "23:59",
         )
-        if earliest > latest or transfer_connects(
+        if earliest > latest or any(pickup <= earliest and latest <= dropoff for pickup, dropoff in rentals):
+            continue
+        if transfer_connects(
             transfers, origin, dest, earliest, latest
         ):
             continue

@@ -373,6 +373,13 @@ def check(args):
             "title": "Ensayo de tren", "date": "2027-02-20", "timezone": "Asia/Manila", "name": "Alex",
         })[1]["id"]
         rail_path = "/api/trips/" + rail_trip
+        car_path = "/api/trips/" + request(base, "/api/trips", cookie=alex, data={
+            "title": "Alquiler en Cebú", "date": "2027-02-20", "timezone": "Asia/Manila", "name": "Alex"})[1]["id"]
+        driver = request(base, car_path, cookie=alex)[1]["me"]
+        car_id = request(base, car_path + "/bookings", cookie=alex, data={
+            "kind": "car", "date": "2027-02-20", "depart": "09:30", "from": "Aeropuerto", "to": "Puerto",
+            "arriveDate": "2027-02-23", "arrive": "18:00", "returnInstructions": "BUZON-PRIVADO",
+            "travelers": [driver], "pdf": base64.b64encode(pdf).decode()})[1]["id"]
         rider = request(base, rail_path, cookie=alex)[1]["me"]
         request(base, rail_path + "/bookings", cookie=alex, data={
             "kind": "train", "date": "2027-02-20", "from": "Norte", "to": "Sur", "depart": "18:50",
@@ -393,6 +400,9 @@ def check(args):
         base = start(previous)
         assert verify(base) == before
         previous_rail, = request(base, rail_path, cookie=alex)[1]["bookings"]
+        old_car, = request(base, car_path, cookie=alex)[1]["bookings"]
+        assert old_car["kind"] in ("car", "transfer") and old_car["to"] == "Puerto"
+        assert request(base, car_path + "/documents/" + car_id, cookie=alex)[1] == pdf
         assert previous_rail["kind"] in ("transfer", "train") and previous_rail["depart"] == "18:50"
         old_copy = request(base, copied, cookie=alex)[1]
         assert old_copy["bookings"] == [] and old_copy["checklist"][0]["done"] is False
@@ -406,6 +416,10 @@ def check(args):
         assert request(base, path + "/pastes", cookie=alex, data=pasted)[1]["booking"] == booking_id
         csv_draft = request(base, path + "/pastes/" + csv_id, cookie=alex)[1]
         current_rail, = request(base, rail_path, cookie=alex)[1]["bookings"]
+        current_car, = request(base, car_path, cookie=alex)[1]["bookings"]
+        assert current_car["kind"] == "car" and current_car["private"]["returnInstructions"] == "BUZON-PRIVADO"
+        assert (current_car["arriveDate"], current_car["arrive"]) == ("2027-02-23", "18:00")
+        assert request(base, car_path + "/documents/" + car_id, cookie=alex)[1] == pdf
         assert (current_rail["kind"], current_rail["trainNumber"], current_rail["private"]["seat"]) == ("train", "IC 20", "PRIV-3B")
         votes = {i["id"]: (i["myVote"], i["votesYes"]) for i in request(base, rail_path, cookie=alex)[1]["ideas"]}
         assert votes == {"idea-para-conservar": ("yes", 1), "idea-para-corregir": (None, 0)}

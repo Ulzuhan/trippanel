@@ -37,6 +37,14 @@ test("Una actividad nocturna termina en el mismo punto al día siguiente", () =>
   assert.equal(stops[1].editable, false);
   assert.equal(atlas.markers(stops)[1].number, atlas.markers(stops)[0].number);
 });
+test("El alquiler tiene dos oficinas con fecha y coordenadas independientes", () => {
+  const car = { id: "vale", kind: "car", from: "Terminal", to: "Muelle", date: "2027-02-07",
+    depart: "09:00", arrive: "17:30", arriveDate: "2027-02-10", private: { returnInstructions: "Puerta privada" } };
+  const stops = atlas.bookingStops([car], { vale: { from: { lat: 10, lon: 123 }, to: { lat: 11, lon: 124 } } });
+  assert.deepEqual(Array.from(stops, s => [s.type, s.day, s.name, s.hour, s.lon]), [
+    ["Recogida", "2027-02-07", "Terminal", "09:00", 123], ["Devolución", "2027-02-10", "Muelle", "17:30", 124] ]);
+  assert.equal(JSON.stringify(stops).includes("Puerta privada"), false);
+});
 test("Agrupa marcadores y encuadra un viaje que cruza el antimeridiano", () => {
   const plotted = [];
   const lines = [];
