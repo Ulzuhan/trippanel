@@ -27,10 +27,10 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Instalar extracción de documentos y verificación de identidad
-        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends poppler-utils tesseract-ocr tesseract-ocr-eng python3-jwt python3-cryptography python3-pil python3-icalendar weasyprint fonts-dejavu-core fonts-noto-cjk
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends poppler-utils tesseract-ocr tesseract-ocr-eng python3-jwt python3-cryptography python3-http-ece python3-pil python3-icalendar weasyprint fonts-dejavu-core fonts-noto-cjk
       - name: Verificar reservas e identidad con firmas reales
         run: |
-          /usr/bin/python3 -c 'import jwt, cryptography'
+          /usr/bin/python3 -c 'import jwt, cryptography, http_ece'
           /usr/bin/python3 -m unittest discover -s tests -v
       - name: Ensayar el retorno de trenes, restaurantes, actividades y alquileres con los datos actuales
         run: |

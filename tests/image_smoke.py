@@ -205,7 +205,7 @@ def check(args):
             cli("rm", "-f", name)
             live = False
 
-    def start(ref):
+    def start(ref, *options):
         nonlocal live
         stop()
         cli(
@@ -226,6 +226,7 @@ def check(args):
             volume + ":/data",
             "-p",
             "127.0.0.1::8765",
+            *options,
             ref,
         )
         live = True
@@ -619,6 +620,26 @@ def check(args):
         assert dict(line.split() for line in events.splitlines())["oom_kill"] == "0"
         print(f"{args.arch} · 128 de 256 ideas en HTML · {len(html)} bytes · revisión de un cambio"
               f" · pico del contenedor {cli('exec', name, 'cat', '/sys/fs/cgroup/memory.peak')} bytes")
+        # Compare cold starts on the same populated volume and with the same request.
+        device = {"action": "status", "device": secrets.token_urlsafe(24)}
+        profile_peaks = []
+        for options in ((), ("-e", "TRIPPANEL_PUSH_PRIVATE_KEY=" + secrets.token_urlsafe(32),
+                             "-e", "TRIPPANEL_PUSH_CONTACT=mailto:prueba@example.invalid")):
+            base = start(candidate, *options)
+            prefs = request(base, path + "/device-push", cookie=alex, data=device)[1]
+            assert prefs["state"] == "off" and bool(prefs["key"]) == bool(options)
+            if options:
+                saved = request(base, path + "/device-push", cookie=alex, data={
+                    **device, "action": "save", "vapid": prefs["key"], "p256dh": prefs["key"],
+                    "auth": secrets.token_urlsafe(16), "endpoint": "https://fcm.googleapis.com/fcm/send/ficticio",
+                    "kinds": [], "lead": 30, "changes": False,
+                })[1]
+                assert saved["state"] == "active"
+                request(base, path + "/device-push", cookie=alex, data={**device, "action": "disable"})
+            profile_peaks.append(int(cli("exec", name, "cat", "/sys/fs/cgroup/memory.peak")))
+            assert cli("exec", name, "cat", "/sys/fs/cgroup/memory.swap.max") == "0"
+            assert dict(line.split() for line in cli("exec", name, "cat", "/sys/fs/cgroup/memory.events").splitlines())["oom_kill"] == "0"
+        print(f"{args.arch} · arranque sin push {profile_peaks[0]} bytes · arranque y alta con push {profile_peaks[1]} bytes")
         mode = (
             "retorno a " + args.previous
             if args.previous

@@ -191,6 +191,28 @@ def initialize(db):
         CREATE TABLE IF NOT EXISTS notices (
             trip TEXT, change_id TEXT, member TEXT, PRIMARY KEY(trip,change_id,member),
             FOREIGN KEY(trip,change_id) REFERENCES changes);
+        CREATE TABLE IF NOT EXISTS push_subscriptions (
+            id TEXT PRIMARY KEY, trip TEXT NOT NULL, member TEXT NOT NULL, principal TEXT NOT NULL,
+            device TEXT NOT NULL, binding TEXT NOT NULL, grant_token TEXT REFERENCES account_sessions ON DELETE CASCADE,
+            endpoint TEXT NOT NULL, public_key BLOB NOT NULL, auth_secret BLOB NOT NULL, vapid TEXT NOT NULL,
+            lead INTEGER NOT NULL, changes INTEGER NOT NULL, kinds TEXT NOT NULL, UNIQUE(trip,member,device),
+            FOREIGN KEY(trip,member) REFERENCES members);
+        CREATE INDEX IF NOT EXISTS push_by_endpoint ON push_subscriptions(endpoint);
+        CREATE INDEX IF NOT EXISTS push_by_grant ON push_subscriptions(grant_token);
+        CREATE TABLE IF NOT EXISTS push_outbox (
+            id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
+            subscription TEXT NOT NULL REFERENCES push_subscriptions ON DELETE CASCADE,
+            kind TEXT NOT NULL, ref TEXT NOT NULL, booking TEXT NOT NULL, deadline INTEGER NOT NULL,
+            state TEXT NOT NULL DEFAULT 'queued', available INTEGER NOT NULL DEFAULT 0,
+            attempts INTEGER NOT NULL DEFAULT 0, UNIQUE(subscription,kind,ref));
+        CREATE INDEX IF NOT EXISTS push_due ON push_outbox(state,available);
+        CREATE INDEX IF NOT EXISTS push_expiry ON push_outbox(deadline);
+        CREATE TRIGGER IF NOT EXISTS push_confirmed_change AFTER INSERT ON notices BEGIN
+            INSERT OR IGNORE INTO push_outbox(subscription,kind,ref,booking,deadline)
+            SELECT s.id,'change',NEW.change_id,c.booking,unixepoch()+86400
+            FROM push_subscriptions s JOIN changes c ON c.trip=s.trip AND c.id=NEW.change_id
+            WHERE s.trip=NEW.trip AND s.member=NEW.member AND s.changes=1;
+        END;
         CREATE TABLE IF NOT EXISTS email_subscriptions (
             id TEXT PRIMARY KEY,trip TEXT NOT NULL,member TEXT NOT NULL,binding TEXT NOT NULL,principal TEXT NOT NULL,
             address TEXT NOT NULL,verified INTEGER NOT NULL,proof TEXT NOT NULL,expires INTEGER NOT NULL,
