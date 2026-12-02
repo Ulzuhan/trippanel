@@ -169,6 +169,7 @@ def initialize(db):
             verified INTEGER NOT NULL, received TEXT NOT NULL, state TEXT NOT NULL,
             booking TEXT, change_id TEXT, UNIQUE(trip,member,sha),
             FOREIGN KEY(trip,member) REFERENCES members, FOREIGN KEY(trip,booking) REFERENCES bookings);
+        CREATE INDEX IF NOT EXISTS receipt_by_change ON mail_receipts(trip,change_id) WHERE change_id IS NOT NULL;
         CREATE TABLE IF NOT EXISTS mail_files (
             receipt TEXT REFERENCES mail_receipts ON DELETE CASCADE, idx INTEGER NOT NULL,
             ext TEXT NOT NULL, name TEXT NOT NULL, sha TEXT NOT NULL, content BLOB NOT NULL,
@@ -765,7 +766,7 @@ def import_demo_message(db, trip, member, msg_id):
         duplicate = booking.get("private", {}).get("attachment") in msg.get(
             "attachments", []
         )
-        kind, patch = reconciliation.classify(booking, msg["subject"], body, duplicate)
+        kind, patch = classify_notice(db, trip, booking, msg["subject"], body, duplicate)
     save_change(
         db,
         trip,
@@ -824,6 +825,16 @@ def schedule_patch(db, trip, booking, data):
     return changes
 
 
+def classify_notice(db, trip, booking, subject, body, same_document=False):
+    kind, patch = reconciliation.classify(booking, subject, body, same_document)
+    if kind == "proposal":
+        try:
+            schedule_patch(db, trip, booking, {**patch, "time": patch.get("depart", booking["depart"])})
+        except Problem:
+            return "conflict", {}
+    return kind, patch
+
+
 def propose(db, trip, member, data, *, proposal_id=None):
     row = booking_row(db, trip, field(data, "booking", required=True))
     booking = read_booking(row["data"])
@@ -853,19 +864,39 @@ def approve(db, trip, member, change_id):
     change = db.execute(
         "SELECT * FROM changes WHERE trip=? AND id=?", (trip, change_id)
     ).fetchone()
-    if not change or change["kind"] != "proposal":
+    if not change or (change["kind"] != "proposal" and change["status"] != "superseded"):
         raise Problem(404, "Propuesta no disponible.")
     row = booking_row(db, trip, change["booking"])
     booking = json.loads(row["data"])
     if member["role"] != "reviewer" or not can_read(booking, member["id"]):
         raise Problem(403, "Necesitas permiso de revisión sobre esta reserva.")
+    if change["status"] == "superseded":
+        return {"status": "review", "id": change_id + "-revised"}
     if change["status"] == "applied":
         return
     if row["revision"] != change["base"]:
         raise Problem(
             409, "La reserva ha cambiado. Revisa el horario y crea una propuesta nueva."
         )
-    booking.update(json.loads(change["patch"]))
+    patch = json.loads(change["patch"])
+    if change_id.startswith("mail-"):
+        # Older servers could store just the hour from a notice moving a flight
+        # to another day. An approval must cover exactly what its reviewer saw.
+        receipt = db.execute("SELECT subject,body FROM mail_receipts WHERE trip=? AND change_id=? LIMIT 1",
+                             (trip, change_id)).fetchone()
+        if receipt:
+            kind, current = classify_notice(db, trip, booking, receipt["subject"], receipt["body"])
+            if kind != "proposal" or {**booking, **current} != {**booking, **patch}:
+                replacement = change_id + "-revised"
+                db.execute("""UPDATE changes SET kind='conflict',status='superseded',patch='{}',previous='{}',
+                              subject='Propuesta anterior sustituida' WHERE trip=? AND id=?""", (trip, change_id))
+                subject = "Reprogramación por revisar" if kind == "proposal" else "Aviso de horario revisado"
+                save_change(db, trip, replacement, row, kind, subject, change["body"], change["source"],
+                            change["received"], current)
+                db.execute("UPDATE mail_receipts SET change_id=?,state=? WHERE trip=? AND change_id=?",
+                           (replacement, kind, trip, change_id))
+                return {"status": "review", "id": replacement}
+    booking.update(patch)
     if booking.get("transportMode") == "cruise":
         validate_arrival(db, trip, {**booking, "kind": "cruise"})
     db.execute(

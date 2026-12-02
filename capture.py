@@ -8,7 +8,6 @@ import os
 import re
 import subprocess
 import tempfile
-from datetime import date
 from pathlib import Path
 
 import reconciliation
@@ -212,44 +211,6 @@ TIME_LABELS = {
     "depart": r"\bsalida\b|\bdeparture\b",
     "arrive": r"\bllegada\b|\barrival\b",
 }
-MONTHS = dict(
-    zip(
-        [
-            "enero",
-            "febrero",
-            "marzo",
-            "abril",
-            "mayo",
-            "junio",
-            "julio",
-            "agosto",
-            "septiembre",
-            "octubre",
-            "noviembre",
-            "diciembre",
-        ],
-        range(1, 13),
-    )
-)
-MONTHS.update(
-    zip(
-        [
-            "january",
-            "february",
-            "march",
-            "april",
-            "may",
-            "june",
-            "july",
-            "august",
-            "september",
-            "october",
-            "november",
-            "december",
-        ],
-        range(1, 13),
-    )
-)
 
 
 def suggest(text, *, kind_hint=None):
@@ -427,29 +388,9 @@ def suggest_leg(text, *, kind_hint=None):
                 for (_, name), hour in zip(positions, times):
                     if hour is not None:
                         fields.setdefault(name, hour)
-    iso = re.search(r"\b(20\d\d-\d\d-\d\d)\b", text)
-    words = re.search(
-        r"\b(\d{1,2})\s+(?:de\s+)?(" + "|".join(MONTHS) + r")\s+(?:de\s+)?(20\d\d)\b",
-        text,
-        re.IGNORECASE,
-    )
-    try:
-        if iso:
-            fields["date"] = date.fromisoformat(iso[1]).isoformat()
-        elif words:
-            fields["date"] = date(
-                int(words[3]), MONTHS[words[2].lower()], int(words[1])
-            ).isoformat()
-        else:
-            month_first = re.search(
-                r"\b(" + "|".join(MONTHS) + r")\s+(\d{1,2}),?\s+(20\d\d)\b", text, re.IGNORECASE
-            )
-            if month_first:
-                fields["date"] = date(
-                    int(month_first[3]), MONTHS[month_first[1].lower()], int(month_first[2])
-                ).isoformat()
-    except ValueError:
-        pass
+    day = reconciliation.travel_date(text)
+    if day:
+        fields["date"] = day
     return fields
 
 

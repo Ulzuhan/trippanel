@@ -167,7 +167,7 @@ TOOLS = {
     "approve_change": (
         "review",
         tool(
-            "Aplica una propuesta pendiente sobre su versión original y avisa a los viajeros.",
+            "Aplica la propuesta revisada y avisa a los viajeros. Si devuelve review, consulta el nuevo aviso antes de aprobarlo.",
             {"change": string("Identificador de la propuesta revisada")},
             ["change"],
         ),
@@ -252,8 +252,7 @@ def call(db, member, scopes, name, args):
             ]
         }
     if name == "approve_change":
-        store.approve(db, trip, member, args["change"])
-        return {"id": args["change"], "status": "applied"}
+        return store.approve(db, trip, member, args["change"]) or {"id": args["change"], "status": "applied"}
     request_id = args["requestId"]
     fingerprint = hashlib.sha256(
         json.dumps(args, sort_keys=True, separators=(",", ":")).encode()

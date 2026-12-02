@@ -21,6 +21,7 @@ import server
 import store
 import document_work
 import reconciliation
+import inbound
 
 
 class Browser:
@@ -353,6 +354,89 @@ class TripPanel(unittest.TestCase):
                          ("conflict", {}))
         self.assertEqual(reconciliation.classify(flight, "Same ticket", "Departure: 4:20 AM", True), ("conflict", {}))
         self.assertEqual(reconciliation.classify(flight, "Same ticket", "Departure: 4:20 PM", True), ("duplicate", {}))
+
+    @patch.dict(os.environ, {"TRIPPANEL_MAIL_DOMAIN": "entradas.example"})
+    def test_bilingual_reschedule_moves_only_the_selected_flight_after_approval(self):
+        cases = json.loads((store.FIXTURES / "reprogramaciones-es-en.json").read_text())
+        target = {"date": "2027-02-07", "depart": "23:30", "arriveDate": "2027-02-08", "arrive": "01:10",
+                  "bagDropCloses": "22:45", "flightNumber": "Q7202"}
+        for language, case in cases.items():
+            with self.subTest(language=language):
+                path = "/api/trips/" + self.alex.post("/api/demo")["id"]
+                share = "/s/" + self.alex.post(path + "/share")["share"] + "/calendar.ics"
+                before = self.alex.get(path)
+                cal_before = self.alex.get(share)
+                self.alex.post(path + "/mail-rule/flight-a", {"sender": "reservas@aerolinea.example"})
+                alias = self.alex.post(path + "/mail/address", {"enabled": True})["address"]
+                for key, state in (("offer", "offer"), ("uncertain", "conflict")):
+                    m = self.email(case["subject"], case["body"] + "\n" + case[key])
+                    r = self.upload_mail(m, path=path)
+                    self.assertEqual(r["state"], state)
+                    self.alex.post(path + "/changes/" + r["change_id"] + "/approve", status=404)
+                raw = self.email(case["subject"], case["body"]).as_bytes()
+                with closing(store.connect(self.db_path)) as db:
+                    db.execute("BEGIN IMMEDIATE")
+                    receipt = inbound.deliver(db, alias, raw, "reservas@aerolinea.example")
+                    db.commit()
+                self.assertEqual((receipt["state"], receipt["verified"], receipt["booking"]), ("proposal", 1, "flight-a"))
+                self.assertEqual(self.alex.get(share), cal_before)
+                pending = self.alex.get(path)
+                self.assertEqual(pending["bookings"], before["bookings"])
+                self.assertFalse(pending["notices"])
+                self.assertEqual(pending["changes"][0]["patch"], target)
+                approval = path + "/changes/" + receipt["change_id"] + "/approve"
+                self.alex.post(approval)
+                self.alex.post(approval)
+                after = self.alex.get(path)
+                flights = {b["id"]: b for b in after["bookings"] if b["kind"] == "flight"}
+                self.assertEqual({k: flights["flight-a"][k] for k in target}, target)
+                self.assertEqual(flights["flight-a"]["revision"], 1)
+                self.assertEqual(flights["flight-b"], next(b for b in before["bookings"] if b["id"] == "flight-b"))
+                self.assertEqual(after["notices"], [receipt["change_id"]])
+                event = next(e for e in self.alex.get(share).split(b"BEGIN:VEVENT")
+                             if b".flight-a@trippanel" in e)
+                for expected in (b"SEQUENCE:1", b"DTSTART:20270207T153000Z", b"DTEND:20270207T171000Z"):
+                    self.assertIn(expected, event)
+                self.assertNotIn(b"FICT-A7", event)
+                self.assertEqual(self.upload_mail(self.email(case["subject"], case["body"]), path=path)["state"], "applied")
+
+    def test_mail_rejects_partial_days_offsets_and_impossible_local_hours(self):
+        booking = {"kind": "flight", "depart": "15:40", "arrive": "18:00", "date": "2027-02-06",
+                   "bagDropCloses": "14:55"}
+        for text in (
+            "New departure date: 02/07/2027\nNew departure: 17:00",
+            "Nueva fecha de salida: 7 de febrero de 2027\nNueva salida: 17:00",
+            "New departure: 17:00\nNew flight: pending",
+            "New departure: 17:00 UTC+8", "New departure: 5:00 PM tomorrow",
+            "New departure: 17:00\nNew arrival: 16:50", "New departure: 16:00 or 17:00",
+            "Your reservation was canceled.\nNew departure: 17:00",
+            "No ha sido reprogramado.\nNueva salida: 17:00",
+            "New departure date: February 30, 2027\nNew departure: 17:00",
+            "Previous arrival date: February 8, 2027\nNew departure: 17:00",
+            "New departure: 17:00\nNew flight: bad-code",
+            "New departure: 17:00\nDate of your new trip: February 14, 2027",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(reconciliation.classify(booking, "Confirmed reschedule", text), ("conflict", {}))
+        self.assertEqual(reconciliation.classify(booking, "Confirmed reschedule", "New arrival: 7:05 PM"),
+                         ("proposal", {"arrive": "19:05"}))
+        for body in (
+            "New departure: February 7, 2027 at 11:30 PM\nNew arrival: 1:10 AM on February 8, 2027\nBag drop closes: 22:45",
+            "Nueva salida: 23:30 el 7 de febrero de 2027\nNueva llegada: 8 de febrero de 2027 a las 01:10\nCierre de equipaje: 22:45",
+        ):
+            self.assertEqual(reconciliation.classify(booking, "Confirmed reschedule", body),
+                             ("proposal", {"date": "2027-02-07", "depart": "23:30", "arriveDate": "2027-02-08",
+                                           "arrive": "01:10", "bagDropCloses": "22:45"}))
+        # A re-sent identical PDF cannot override a contradictory original date.
+        self.assertEqual(reconciliation.classify(booking, "Same document", "Date: 2027-02-07", True), ("conflict", {}))
+        path = "/api/trips/" + self.alex.post("/api/trips", {"name": "Alex", "title": "Conexión",
+                   "date": "2027-03-12", "timezone": "America/New_York"})["id"]
+        owner = self.alex.get(path)["me"]
+        self.alex.post(path + "/bookings", {"kind": "flight", "date": "2027-03-12", "depart": "15:40",
+                       "from": "Nueva York", "to": "Boston", "flightNumber": "QT123", "travelers": [owner], "locator": "LOCAL-TZ"})
+        for day, hour in (("2027-03-14", "02:30"), ("2027-11-07", "01:30")):
+            msg = self.email("Confirmed reschedule", f"LOCAL-TZ\nNew departure date: {day}\nNew departure: {hour}")
+            self.assertEqual(self.upload_mail(msg, path=path)["state"], "conflict")
 
     def test_overnight_train_station_connections_and_private_seat(self):
         noa = self.invite("noa")
