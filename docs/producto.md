@@ -27,7 +27,7 @@ En la versión local, cada persona con permiso de aportación dispone de una ban
 
 # Cómo encaja en KaiCorp Labs
 
-En la web tendría una tarjeta junto a TabUp y DocDrop: **TripPanel · Todas las reservas del grupo, un solo plan.** Dos entradas: **Ver viaje de ejemplo** sin cuenta y **Crear un viaje** en la versión alojada. También se podría instalar en tu propio servidor. La IA es una entrada más, no un requisito. Solo se comparte lo que cada viajero autoriza; localizadores y billetes no salen en enlaces de lectura, avisos ni calendarios.
+La ficha preparada para KaiCorp Labs tiene dos entradas. **Ver viaje de ejemplo** abre en `/demo` el itinerario ficticio de Filipinas, incluso para quien ya tiene sesión. **Crear un viaje** abre en `/?crear=1` el formulario después de entrar con Account. La app también se puede instalar en un servidor propio. Los localizadores y billetes quedan fuera de los enlaces de lectura, los avisos y los calendarios.
 
 En modo alojado, una persona entra con su cuenta de KaiCorp Labs y necesita el grupo de TripPanel. El creador de cada viaje invita a los participantes y les asigna un rol. La misma cuenta recupera sus viajes al cambiar de dispositivo. Cualquier visitante puede abrir el itinerario ficticio de Filipinas en `/demo`. El plan de alta cubre la imagen del servicio, su primera puesta en marcha y la publicación de la ficha en el catálogo. [Despliegue en KaiCorp Labs](despliegue-kaicorp.md)
 

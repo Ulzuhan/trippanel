@@ -1373,13 +1373,19 @@ async function start() {
   accountMode = bootstrap.mode === "account";
   signedIn = bootstrap.authenticated;
   accountUrl = bootstrap.accountUrl;
+  const create = new URLSearchParams(location.search).get("crear") === "1";
   if (accountMode && !signedIn) {
     render();
+    if (create) {
+      try {
+        await enterAccount(true);
+      } catch (error) {
+        showError(error);
+      }
+    }
     return;
   }
-  if (
-    accountMode && new URLSearchParams(location.search).get("crear") === "1"
-  ) {
+  if (create && !new URLSearchParams(location.hash.slice(1)).has("invite")) {
     history.replaceState(null, "", "/");
     render();
     newTrip();
