@@ -27,4 +27,6 @@ En la versión local, cada persona con permiso de aportación dispone de una ban
 
 En **Hoy** y **Viaje**, cada viajero ve el tiempo entre la llegada de un ferry o vuelo y la siguiente salida o cierre de equipaje. Puede anotar un mínimo y un máximo para el traslado, con la fuente de la estimación. TripPanel descuenta el intervalo del margen disponible y lo recalcula al aprobar un nuevo horario. Con ambas paradas ubicadas, el motor autoalojado puede calcular una ruta en coche. Muestra kilómetros, minutos y la región del mapa. La persona decide si incorpora ese tiempo al intervalo. El ensayo con carreteras de Filipinas verificó en Cebú una conexión del viaje ficticio con ocho minutos de margen negativo. [Configuración de rutas](autoalojamiento.md)
 
+Cada miembro puede llevarse un PDF con los horarios del grupo o con sus propias reservas y conexiones. Al descargarlo elige si añade los localizadores y las notas a los que tiene acceso. La copia lleva la hora de generación y la zona horaria del viaje. [Descargar el itinerario](../README.md#descargar-el-itinerario-en-pdf)
+
 [Volver al índice](../README.md)
