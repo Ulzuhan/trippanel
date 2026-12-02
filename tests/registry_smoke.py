@@ -88,10 +88,15 @@ def exercise(origin, app, routing, env):
     promote("0.0.1")
     copy("docker://" + refs[engine], engine + ":0.0.2")
     promote("0.0.2")
-    copy("docker://" + refs[engine], service + ":0.0.3")
+    # A pre-existing single-platform tag must block both multiarch promotions.
+    app_index = json.loads(skopeo("inspect", "--raw", "docker://" + refs[service]))
+    wrong, = (entry["digest"] for entry in app_index["manifests"]
+              if entry.get("platform", {}).get("architecture") == "amd64"
+              and entry["platform"].get("os") == "linux")
+    copy("docker://" + service + "@" + wrong, service + ":0.0.3")
     promote("0.0.3", success=False)
     assert "0.0.3" not in json.loads(skopeo("list-tags", "docker://" + engine))["Tags"]
-    assert digest("docker://" + service + ":0.0.3") == refs[engine].split("@")[1]
+    assert digest("docker://" + service + ":0.0.3") == wrong
     print("Registro TLS local · ambos índices promovidos · reintento y recuperación parcial correctos · conflicto rechazado.")
 
 
