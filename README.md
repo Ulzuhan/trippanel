@@ -62,6 +62,8 @@ El recordatorio usa el cierre de equipaje cuando lo hay, la salida para el resto
 
 ### Configurar el envío
 
+Usa la [plantilla SMTP](deploy/smtp.env.example) con los valores de tu proveedor. Guarda la contraseña fuera del repositorio.
+
 El proceso web gestiona la cola de SQLite y comprueba los envíos cada 30 segundos. Para habilitarlo, el operador configura el relay en el entorno del servicio y lo reinicia. La instalación local funciona también con el envío desactivado.
 
 | Variable | Uso |
