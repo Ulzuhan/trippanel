@@ -51,6 +51,10 @@ Para comprobar la extracción, abre un viaje vacío, añade a las personas de pr
 
 Para comprobar el canal de asistente con dos personas, crea una credencial de aportación para Alex y otra de lectura y revisión para Sam desde sus respectivas sesiones. Comprueba que Alex puede aportar un vuelo que incluye a Sam y un cambio de hora, y que Sam puede revisarlo y aprobarlo. Repite la aportación con el mismo `requestId` y verifica que la reserva y el aviso siguen siendo únicos. La prueba `tests/mcp_client_smoke.py` recorre ese flujo con dos clientes del SDK oficial y una base temporal. El aviso comprobado en esta versión es el que se guarda dentro de la aplicación. Conserva para cada versión la agenda antes y después, los dos eventos ICS y los contadores de historial y avisos.
 
+### Confirmaciones en español e inglés
+
+El corpus contiene seis confirmaciones ficticias con el texto de origen y los campos esperados. Pega cada texto en **Añadir reserva** y comprueba que el borrador conserva el original. La salida del ferry a las «7:30PM» debe aparecer a las 19:30, la entrada «12:00 PM» a las 12:00 y el traslado «12:00 a. m.» a las 00:00. La fecha «03/04/2027» y una salida pendiente quedan por completar. La prueba también comprueba que dos salidas distintas, una AM y otra PM, producen un conflicto cuando llegan en un aviso de reprogramación. [Casos y campos esperados](../fixtures/confirmaciones-es-en.json) · [Prueba del recorrido](../tests/test_trip.py)
+
 ## Migración desde un calendario o un CSV
 
 Para probar una migración, carga el CSV de ejemplo de la guía, revisa el horario y asigna el ferry a Alex. Vuelve a cargarlo y comprueba que abre la misma reserva. Si cambias la hora conservando el identificador, el recibo debe indicar que la fuente cambió y la agenda debe mantener la hora confirmada. Con un calendario en UTC, comprueba la fecha local en Filipinas después de cruzar medianoche. Reabre el borrador desde **Cambios** y comprueba que un lector ajeno a la reserva carece de acceso a la fuente. [Guía de importación](../README.md#importar-un-calendario-ics-o-un-csv) · [Prueba móvil](../tests/migration_browser.cjs)

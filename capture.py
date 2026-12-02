@@ -11,6 +11,7 @@ import tempfile
 from datetime import date
 from pathlib import Path
 
+import reconciliation
 import store
 from document_work import document_slot
 
@@ -201,7 +202,6 @@ def extract(ext, content):
             return "\n\n".join(result)[:MAX_TEXT]
 
 
-TIME_PATTERN = r"\b(?:[01]?\d|2[0-3]):[0-5]\d\b"
 TIME_LABELS = {
     "bagDropCloses": r"cierre de equipaje|bag(?:gage)? drop closes",
     "checkIn": r"check[ -]?in|hora de entrada",
@@ -298,12 +298,15 @@ def suggest(text):
             if (m := re.search(p, line, re.IGNORECASE))
         )
         if positions:
-            times = re.findall(TIME_PATTERN, line)
+            times = reconciliation.times_in(line)
             if not times and i + 1 < len(lines):
-                times = re.findall(TIME_PATTERN, lines[i + 1])
+                next_line = lines[i + 1]
+                if not any(re.search(label, next_line, re.IGNORECASE) for label in TIME_LABELS.values()):
+                    times = reconciliation.times_in(next_line)
             if len(times) == len(positions):
                 for (_, name), hour in zip(positions, times):
-                    fields.setdefault(name, hour.zfill(5))
+                    if hour is not None:
+                        fields.setdefault(name, hour)
     iso = re.search(r"\b(20\d\d-\d\d-\d\d)\b", text)
     words = re.search(
         r"\b(\d{1,2})\s+(?:de\s+)?(" + "|".join(MONTHS) + r")\s+(?:de\s+)?(20\d\d)\b",
@@ -317,6 +320,14 @@ def suggest(text):
             fields["date"] = date(
                 int(words[3]), MONTHS[words[2].lower()], int(words[1])
             ).isoformat()
+        else:
+            month_first = re.search(
+                r"\b(" + "|".join(MONTHS) + r")\s+(\d{1,2}),?\s+(20\d\d)\b", text, re.IGNORECASE
+            )
+            if month_first:
+                fields["date"] = date(
+                    int(month_first[3]), MONTHS[month_first[1].lower()], int(month_first[2])
+                ).isoformat()
     except ValueError:
         pass
     return fields

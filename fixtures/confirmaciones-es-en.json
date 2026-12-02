@@ -1,0 +1,32 @@
+[
+  {
+    "case": "Vuelo con horario español en dos columnas",
+    "text": "Billete de vuelo\nAerolínea de prueba\nVuelo: TP204\nFecha: 6 de febrero de 2027\nSalida   Llegada\n7:35   9:10\nLocalizador: FICT-ES",
+    "fields": {"kind":"flight","provider":"Aerolínea de prueba","flightNumber":"TP204","date":"2027-02-06","depart":"07:35","arrive":"09:10","locator":"FICT-ES"}
+  },
+  {
+    "case": "Ferry en inglés con mes primero y salida de tarde",
+    "text": "Ferry ticket\nExample Ferry\nFebruary 7, 2027\nFrom: Cebu\nTo: Leyte\nDeparture: 7:30PM\nArrival: 11:15 p.m.",
+    "fields": {"kind":"ferry","provider":"Example Ferry","date":"2027-02-07","from":"Cebu","to":"Leyte","depart":"19:30","arrive":"23:15"}
+  },
+  {
+    "case": "Entrada al mediodía con mes en inglés",
+    "text": "Hotel booking\nProperty: Example Inn\n8 February 2027\nCheck-in: 12:00 PM\nBooking reference: FICT-INN",
+    "fields": {"kind":"stay","location":"Example Inn","date":"2027-02-08","checkIn":"12:00","locator":"FICT-INN"}
+  },
+  {
+    "case": "Traslado a medianoche con abreviaturas españolas",
+    "text": "Traslado\nFecha: 2027-02-09\nSalida: 12:00 a. m.\nLlegada: 1:10 a. m.",
+    "fields": {"kind":"transfer","date":"2027-02-09","depart":"00:00","arrive":"01:10"}
+  },
+  {
+    "case": "Fecha numérica ambigua y hora inválida",
+    "text": "Flight TP902\nDate: 03/04/2027\nDeparture: 19:15 PM\nArrival: 4:10 PM",
+    "fields": {"kind":"flight","flightNumber":"TP902","arrive":"16:10"}
+  },
+  {
+    "case": "Salida pendiente seguida por una llegada con hora",
+    "text": "Ferry\nDeparture: pending\nArrival: 9:45 AM",
+    "fields": {"kind":"ferry","arrive":"09:45"}
+  }
+]

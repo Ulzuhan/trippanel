@@ -132,6 +132,8 @@ En **Añadir reserva → Pegar texto o enlace**, pega la confirmación, su enlac
 
 La revisión indica qué campos faltan para el tipo de reserva elegido. Corrige los datos y marca a quienes viajan. Puedes cerrar el borrador y recuperarlo durante 24 horas desde **Cambios → Importaciones por revisar**. Al confirmar, quien aportó la reserva y los viajeros asignados pueden consultar **Ver aportación original** en el detalle. Si corriges el enlace, **Abrir enlace de la reserva** usa el nuevo y la aportación conserva el original. Volver a pegar la misma confirmación en el mismo viaje y con la misma cuenta abre la reserva guardada. El formulario manual también admite un enlace privado.
 
+Las confirmaciones en español e inglés admiten horas en formato de 24 horas y con AM o PM. Por ejemplo, «Departure: 7:30 PM» aparece como 19:30 en la revisión. Una fecha numérica como «03/04/2027» queda por completar porque podría significar el 3 de abril o el 4 de marzo.
+
 ## Importar un calendario ICS o un CSV
 
 Abre **Añadir reserva → Importar ICS o CSV** y selecciona un archivo UTF-8 de hasta 512 KiB y 200 entradas. El resultado identifica cada fila o evento y permite abrir su borrador. En **Cambios** puedes retomar los borradores durante 24 horas. Corrige los campos y marca a quienes viajan antes de confirmar. El original de la entrada queda disponible en el detalle para el aportante y los viajeros asignados.
