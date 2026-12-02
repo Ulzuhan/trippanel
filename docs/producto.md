@@ -18,6 +18,8 @@ Al terminar un viaje, cada persona puede abrir **Mis vuelos** y registrar en qu�
 
 Con **Añadir reserva → Pegar texto o enlace**, un viajero puede copiar los datos de una confirmación o guardar su enlace. Revisa los campos, asigna a las personas y confirma. En una reserva de un solo tramo, su aportante y sus viajeros pueden consultar la fuente original. En una confirmación multitrayecto, quien pegó el texto conserva acceso a la fuente completa. [Captura por texto y enlace](../README.md#pegar-una-confirmación-o-un-enlace)
 
+Al preparar el viaje, Alex puede seleccionar el PDF del ferry, una confirmación por correo y el calendario del grupo en un solo lote. Puede cerrar la web, retomar los archivos pendientes desde **Cambios** y elegir los viajeros de cada reserva al revisarla. El recibo es personal. [Importar varios archivos](../README.md#importar-varios-archivos-de-un-viaje)
+
 | Pantalla | Qué resuelve | Qué puedes hacer |
 | --- | --- | --- |
 | **Hoy** | ¿Qué me toca y qué necesito llevar a mano? | Ver el próximo tramo, abrir el billete permitido o ir al mapa. Guardar una copia antes de quedarte sin cobertura. |

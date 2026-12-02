@@ -127,6 +127,20 @@ def initialize(db):
         CREATE TABLE IF NOT EXISTS multileg_paste_text (
             source TEXT PRIMARY KEY REFERENCES pasted_sources(id) ON DELETE CASCADE,
             original TEXT NOT NULL, url TEXT NOT NULL);
+        CREATE INDEX IF NOT EXISTS pending_documents_by_member ON imports(trip,member,created DESC,id DESC)
+            WHERE booking IS NULL;
+        CREATE INDEX IF NOT EXISTS pending_sources_by_member ON pasted_sources(trip,member,created DESC,id DESC)
+            WHERE booking IS NULL;
+        CREATE TABLE IF NOT EXISTS import_batches (
+            id TEXT PRIMARY KEY, trip TEXT NOT NULL, member TEXT NOT NULL, digest TEXT NOT NULL,
+            created INTEGER NOT NULL DEFAULT (unixepoch()), UNIQUE(trip,member,digest),
+            FOREIGN KEY(trip,member) REFERENCES members);
+        CREATE INDEX IF NOT EXISTS batch_expiry ON import_batches(created);
+        CREATE TABLE IF NOT EXISTS import_batch_files (
+            batch TEXT NOT NULL REFERENCES import_batches ON DELETE CASCADE, slot INTEGER NOT NULL,
+            name TEXT NOT NULL, size INTEGER NOT NULL, sha TEXT NOT NULL, receipt TEXT,
+            entries INTEGER NOT NULL DEFAULT 0, issues INTEGER NOT NULL DEFAULT 0,
+            error TEXT NOT NULL DEFAULT '', retryable INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(batch,slot));
         CREATE TABLE IF NOT EXISTS migration_fields (
             source TEXT PRIMARY KEY REFERENCES pasted_sources(id) ON DELETE CASCADE,
             format TEXT NOT NULL, label TEXT NOT NULL, fields TEXT NOT NULL, fingerprint TEXT NOT NULL);
@@ -830,7 +844,23 @@ def approve(db, trip, member, change_id):
     )
 
 
-def trip_view(db, trip, member=None, *, include_travelers=False):
+def pending_imports(db, trip, member, page=None):
+    if member["role"] == "viewer":
+        return [], False
+    rows = db.execute("""SELECT id,ext,created,label FROM (
+        SELECT id,ext,created,rowid AS seq,NULL AS label FROM imports
+        WHERE trip=? AND member=? AND booking IS NULL AND created>=unixepoch()-86400
+        UNION ALL SELECT p.id,coalesce(m.format,'paste'),p.created,p.rowid,m.label FROM pasted_sources p
+        LEFT JOIN migration_fields m ON m.source=p.id
+        WHERE p.trip=? AND p.member=? AND p.booking IS NULL AND p.created>=unixepoch()-86400
+    ) ORDER BY created DESC,seq DESC,id LIMIT ? OFFSET ?""",
+        (trip, member["id"], trip, member["id"], 26 if page else -1, (page-1)*25 if page else 0))
+    result = list(map(dict, rows))
+    more = page is not None and len(result) > 25
+    return result[:25] if more else result, more
+
+
+def trip_view(db, trip, member=None, *, include_travelers=False, first_drafts=False):
     info = db.execute("SELECT * FROM trips WHERE id=?", (trip,)).fetchone()
     bookings = []
     accessible = set()
@@ -914,21 +944,9 @@ def trip_view(db, trip, member=None, *, include_travelers=False):
         changes=changes,
         share=info["share"] if member["id"] == info["owner"] else None,
     )
-    result["imports"] = (
-        [
-            dict(r)
-            for r in db.execute(
-                """SELECT id,ext,created,label FROM (
-                       SELECT id,ext,created,rowid AS seq,NULL AS label FROM imports WHERE trip=? AND member=? AND booking IS NULL
-                       UNION ALL SELECT p.id,coalesce(m.format,'paste'),p.created,p.rowid,m.label FROM pasted_sources p
-                       LEFT JOIN migration_fields m ON m.source=p.id WHERE p.trip=? AND p.member=? AND p.booking IS NULL
-                   ) WHERE created >= unixepoch()-86400 ORDER BY created DESC,seq DESC,id""",
-                (trip, member["id"], trip, member["id"]),
-            )
-        ]
-        if member["role"] != "viewer"
-        else []
-    )
+    result["imports"], more = pending_imports(db, trip, member, 1 if first_drafts else None)
+    if first_drafts:
+        result["moreImports"] = more
     result["notices"] = [
         r[0]
         for r in db.execute(

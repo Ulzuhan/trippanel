@@ -32,6 +32,7 @@ import flight_history
 import identity
 import idea_changes
 import inbound
+import import_batches
 import migration
 import notifications
 import notes
@@ -45,6 +46,7 @@ ROOT = store.ROOT
 LOG = logging.getLogger(__name__)
 ASSETS = {
     "/": ("index.html", "text/html"),
+    "/batch-import.js": ("batch-import.js", "text/javascript"),
     "/flight-history.js": ("flight-history.js", "text/javascript"),
     "/device-push.js": ("device-push.js", "text/javascript"),
     "/push-worker.js": ("push-worker.js", "text/javascript"),
@@ -760,6 +762,12 @@ class Handler(BaseHTTPRequestHandler):
             if write:
                 return notifications.update(db, trip, member, cfg, smtp, data)
             return notifications.settings(db, trip, member, cfg, smtp)
+        if action[:1] == ["import-batches"]:
+            return import_batches.route(db, trip, member, action[1:], data, urlsplit(self.path).query)
+        if action == ["pending-imports"] and not write:
+            page = import_batches.page_number(urlsplit(self.path).query)
+            entries, more = store.pending_imports(db, trip, member, page)
+            return {"entries": entries, "more": more}
         if action == ["pastes"] and write:
             return capture.paste(db, trip, member, data)
         if action == ["migrations"] and write:
@@ -821,7 +829,8 @@ class Handler(BaseHTTPRequestHandler):
             )
         if not write:
             if not action:
-                view = store.trip_view(db, trip, member)
+                first_drafts = parse_qs(urlsplit(self.path).query).get("drafts") == ["first"]
+                view = store.trip_view(db, trip, member, first_drafts=first_drafts)
                 return {
                     **view,
                     "planned": trip_copy.planned(db, trip),
@@ -989,6 +998,10 @@ class Handler(BaseHTTPRequestHandler):
                 if path.startswith("/api/auth/"):
                     self.account_route(db, path, write)
                     return
+                if write and re.fullmatch(r"api/trips/[^/]+/import-batches/[^/]+/[0-9]{1,2}", path.strip("/")):
+                    if not import_batches.UPLOAD_SLOTS.acquire(blocking=False):
+                        raise store.Problem(429, "Hay otros archivos en proceso. Puedes continuar el envío en un momento.")
+                    downloads.callback(import_batches.UPLOAD_SLOTS.release)
                 data = self.body() if write else None
                 db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
                 if path == "/mcp":

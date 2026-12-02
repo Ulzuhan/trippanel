@@ -152,7 +152,7 @@ function tripUrl(id) {
 }
 async function loadTrip(id, newTab = "Hoy") {
   const generation = ++loadGeneration;
-  const nextTrip = await api(`/api/trips/${id}`);
+  const nextTrip = await api(`/api/trips/${id}?drafts=first`);
   if (generation !== loadGeneration) return;
   lastSync = new Date();
   syncFailed = false;
@@ -425,8 +425,8 @@ async function reviewSchedule(patch) {
   const editor = dialog.querySelector("form");
   if (editor) editor.scheduleReview = { patch, version: review.version };
 }
-function changes() {
-  const drafts = (trip.imports || []).map((d) => {
+function pendingRows(entries) {
+  return entries.map((d) => {
     const received = new Date(d.created * 1000).toLocaleString("es", {
       timeZone: trip.timezone,
     });
@@ -435,15 +435,19 @@ function changes() {
       esc(received)
     }</span>${button(pasted ? "review-paste" : "review-import", "Revisar", "", d.id)}</div>`;
   }).join("");
+}
+function changes() {
+  const drafts = pendingRows(trip.imports || []);
   return `<div class="layout"><section class="panel"><div class="section-head"><h2>Historial de cambios</h2>${me().role !== "viewer" ? button("import-schedule", "Importar horario") : ""}</div>${
     drafts
-      ? `<section><h3>Importaciones por revisar</h3>${drafts}</section>`
+      ? `<section><h3>Importaciones por revisar</h3>${drafts}${trip.moreImports ? button("pending-page", "Ver más borradores", "", "2") : ""}</section>`
       : ""
   }
     ${
     trip.changes.map(c => changeCard(c)).join("") ||
     '<p class="empty">Aquí aparecerán las propuestas y los cambios de tus reservas.</p>'
   }</section><aside class="stack">
+    ${me().role !== "viewer" ? '<section class="panel"><h2>Archivos del viaje</h2>' + button("bulk-import", "Importar varios archivos") + "</section>" : ""}
     ${
     me().role !== "viewer"
       ? `<section class="panel"><h2>Correo del viaje</h2><p class="tall">Revisa los billetes y cambios que has recibido.</p>${
@@ -689,7 +693,7 @@ function addBooking(draft = null, defaults = {}, plannedId = "") {
     : plannedId ? '<p>Comprueba los horarios y selecciona a quienes figuran en la nueva reserva.</p>'
     : '<div class="actions">' + button("paste", "Pegar texto o enlace") +
       button("upload", "Importar PDF o captura") + button("migration", "Importar ICS o CSV") +
-      button("assistant", "Conectar por MCP") + "</div>";
+      button("bulk-import", "Importar varios archivos") + button("assistant", "Conectar por MCP") + "</div>";
   modal(
     plannedId ? "Confirmar reserva prevista" : draft ? "Revisar importación" : "Añadir reserva",
     evidence + form(
@@ -801,8 +805,9 @@ async function mailDialog() {
       ) + items,
   );
 }
-async function mailReceiptDialog(id) {
+async function mailReceiptDialog(id, isCurrent = () => true) {
   const r = await api(route("/mail/" + id));
+  if (!isCurrent()) return false;
   const open = ["review", "ambiguous"].includes(r.state);
   const hidden = `<input type="hidden" name="id" value="${esc(id)}">`;
   const files = r.files.map((f) =>
@@ -846,6 +851,7 @@ async function mailReceiptDialog(id) {
       r.booking ? button("detail", "Ver reserva", "", r.booking) : ""
     }${button("mail", "Volver a la bandeja")}`,
   );
+  return true;
 }
 async function mailRuleDialog(id) {
   const { sender } = await api(route("/mail-rule/" + id));
@@ -1055,6 +1061,7 @@ function offlineDialog() {
   );
 }
 async function runAction(action, id) {
+  const back = dialog.open && dialog.querySelector("[data-batch-back]")?.returnToFile;
   switch (action) {
     case "close":
       dialog.close();
@@ -1276,14 +1283,20 @@ async function runAction(action, id) {
     case "mail-rule":
       return mailRuleDialog(id);
     case "mail-receipt":
-      return mailReceiptDialog(id);
+      await mailReceiptDialog(id);
+      if (back) batchBack(back);
+      break;
     case "mail-enable":
     case "mail-revoke":
       await api(route("/mail/address"), { enabled: action === "mail-enable" });
       return mailDialog();
     case "mail-discard":
       await api(route("/mail/" + id + "/discard"), {});
-      return mailDialog();
+      return back ? back() : mailDialog();
+    case "bulk-import":
+      return openBatchImports();
+    case "pending-page":
+      return pendingPage(Number(id));
     case "upload":
       uploadDialog();
       break;
@@ -1316,6 +1329,7 @@ async function runAction(action, id) {
     case "discard-import":
       await api(route((action === "discard-paste" ? "/pastes/" : "/imports/") + id + "/discard"), {});
       await refresh();
+      if (back) return back();
       dialog.close();
       break;
     case "fill-gap": {
@@ -1417,6 +1431,7 @@ async function asBase64(file) {
 }
 async function submitForm(formElement) {
   const fields = new FormData(formElement), data = Object.fromEntries(fields);
+  const back = dialog.querySelector("[data-batch-back]")?.returnToFile;
   switch (formElement.dataset.form) {
     case "note-save":
       await api(route("/notes/" + data.id), { title: data.title, day: data.day, body: data.body,
@@ -1526,13 +1541,16 @@ async function submitForm(formElement) {
               encodeURIComponent(data.fileIndex || "")
             }`,
           ),
-        ),
+        ), back ? { travelers: [] } : {},
       );
+      if (back) batchBack(back);
       return;
     case "mail-link":
       await api(route("/mail/" + data.id + "/link"), { booking: data.booking });
       await refresh();
-      return mailReceiptDialog(data.id);
+      await mailReceiptDialog(data.id);
+      if (back) batchBack(back);
+      return;
     case "mail-rule":
       await api(route("/mail-rule/" + data.id), { sender: data.sender });
       detail(data.id);
@@ -1649,6 +1667,10 @@ async function submitForm(formElement) {
         ),
         data,
       );
+      if (back) {
+        await refresh();
+        return back();
+      }
       tab = "Viaje";
       if (data.planned) {
         planMode = "bookings";
@@ -1840,7 +1862,7 @@ async function syncVisibleTrip() {
   if (!trip || document.hidden || dialog.open || !navigator.onLine) return;
   const id = trip.id, generation = loadGeneration;
   try {
-    const current = await api(`/api/trips/${id}`);
+    const current = await api(`/api/trips/${id}?drafts=first`);
     if (generation !== loadGeneration || trip?.id !== id || dialog.open) return;
     trip = current;
     lastSync = new Date();

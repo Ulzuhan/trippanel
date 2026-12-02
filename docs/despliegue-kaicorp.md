@@ -299,6 +299,14 @@ El historial se calcula a petición en SQLite y devuelve hasta 25 tramos por pá
 
 En el ensayo local de 1.024 tramos entre ocho viajes, la primera página ocupó 8.025 bytes. SQLite localizó primero los viajes por el índice de sesión y después sus reservas por viaje. El ensayo de imagen crea los mismos 1.024 tramos por HTTP. Tras reiniciar la candidata, comprueba los totales, la primera y la última página, el tamaño de la respuesta, el pico del contenedor y los contadores de memoria con el límite de 384 MiB. [Ensayo de la imagen](../tests/image_smoke.py) · [Ensayo de retorno](../tests/flight_history_rollback.py)
 
+### Importación de un viaje por lotes
+
+El perfil de 384 MiB conserva el mismo contenedor y volumen SQLite. El navegador calcula las huellas de los archivos secuencialmente y envía uno por petición. El servidor admite dos subidas de lote simultáneas y responde con HTTP 429 si ambas plazas están ocupadas. Las conversiones de documentos utilizan el turno compartido con la generación de PDF. El viajero puede continuar desde el recibo cuando haya capacidad.
+
+El recibo contiene nombres, tamaños, huellas, etiquetas y referencias a las fuentes del aportante. Caduca a las 24 horas y la siguiente creación de un lote elimina los recibos caducados de la base activa. La retención física de copias depende de la rotación de backups. Las reservas confirmadas conservan sus fuentes. La web carga 25 borradores por página. El ensayo nativo importa 1.000 filas repartidas entre cinco CSV y un PDF, mide el pico del contenedor y comprueba la primera página y el borrador final de la página 41. [Ensayo de imagen](../tests/image_smoke.py)
+
+El ensayo de retorno parte de la revisión `fdd0fbb`. Prepara dos archivos, procesa el primero, vuelve al servidor anterior y confirma allí la reserva. Tras restaurar la copia en la candidata, el recibo enlaza la reserva confirmada y permite preparar el segundo archivo. [Ensayo de actualización, retorno y restauración](../tests/batch_rollback.py)
+
 ## Mapa dentro de la web
 
 La imagen de la aplicación incluye el fondo local de Natural Earth y Leaflet 1.9.4. Para ofrecer calles dentro de **Viaje**, configura `TRIPPANEL_STREET_TILES` en el entorno del servicio. Con el valor vacío se conserva el mapa local. Para usar el servicio estándar de OpenStreetMap, el valor es `https://tile.openstreetmap.org/{z}/{x}/{y}.png`. También se admite un proveedor OSM con una plantilla HTTPS, los tres índices en la ruta y acceso anónimo mediante CORS. El mapa muestra la atribución de OpenStreetMap y enlaza al proveedor configurado. Comprueba que esa atribución cumple sus condiciones antes de elegirlo. [Distribución de Leaflet](https://github.com/Leaflet/Leaflet/tree/v1.9.4) · [Licencia incluida](../web/vendor/leaflet/LICENSE)

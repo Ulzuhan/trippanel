@@ -67,6 +67,12 @@ El corpus contiene seis confirmaciones ficticias con el texto de origen y los ca
 
 Para probar una migración, carga el CSV de ejemplo de la guía, revisa el horario y asigna el ferry a Alex. Vuelve a cargarlo y comprueba que abre la misma reserva. Si cambias la hora conservando el identificador, el recibo debe indicar que la fuente cambió y la agenda debe mantener la hora confirmada. Con un calendario en UTC, comprueba la fecha local en Filipinas después de cruzar medianoche. Reabre el borrador desde **Cambios** y comprueba que un lector ajeno a la reserva carece de acceso a la fuente. [Guía de importación](../README.md#importar-un-calendario-ics-o-un-csv) · [Prueba móvil](../tests/migration_browser.cjs)
 
+## Interrumpir y retomar una carga de archivos
+
+En el viaje de Filipinas abre **Añadir reserva → Importar varios archivos**. Selecciona una tabla de ferries con una fila válida y otra incompleta, y un correo EML. Pausa el lote durante el primer archivo. Recarga la web, entra por **Cambios**, abre tu recibo y selecciona el correo pendiente. Si eliges otro correo con el mismo nombre, la web te pide el original.
+
+Abre el archivo CSV en el recibo. Comprueba que puedes guardar la fila válida para Alex y seguir viendo el error de la otra. Vuelve al lote y abre el correo para comprobar el remitente y los datos antes de asignar viajeros. Desde otra cuenta, comprueba que el recibo solo está disponible para quien lo creó. [Recorrido en Chromium](../tests/batch_import_browser.cjs) · [Permisos, caducidad y reintentos](../tests/test_import_batches.py)
+
 ## Confirmación pegada y enlace del proveedor
 
 Desde **Añadir reserva → Pegar texto o enlace**, pega una confirmación de ferry con origen Bohol, destino Leyte, salida a las 10:35 y un enlace ficticio en una línea separada. Cierra el borrador y recupéralo desde **Cambios**. Corrige el destino a Leyte Sur, marca a Alex y confirma. En el detalle debe aparecer el destino corregido y **Ver aportación original** debe conservar el texto de Leyte. Una segunda prueba con solo un enlace debe abrir la revisión con tipo y fecha vacíos. El navegador solo contacta al proveedor si la persona abre el enlace. [Recorrido móvil](../tests/paste_browser.cjs)

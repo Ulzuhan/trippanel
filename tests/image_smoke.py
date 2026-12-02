@@ -70,6 +70,29 @@ def historical_flights(base):
     return cookie
 
 
+def bulk_drafts(base):
+    cookie = session(base)
+    path = "/api/trips/" + request(base, "/api/trips", cookie=cookie, data={
+        "title": "Migración", "date": "2027-02-01", "timezone": "Asia/Manila", "name": "Mar",
+    })[1]["id"]
+    sources = []
+    for group in range(5):
+        rows = [f"{group}-{i},ferry,2027-02-08,Cebú,Bohol,12:00" for i in range(200)]
+        sources.append((f"parte-{group}.csv", ("id,tipo,fecha,origen,destino,salida\n" + "\n".join(rows)).encode()))
+    sources.append(("billete.pdf", (Path(__file__).resolve().parents[1] / "fixtures/billete-ferry.pdf").read_bytes()))
+    files = [{"name": name, "size": len(raw), "sha": hashlib.sha256(raw).hexdigest()} for name, raw in sources]
+    endpoint = path + "/import-batches"
+    batch = request(base, endpoint, cookie=cookie, data={"files": files})[1]["id"]
+    for i, (_, raw) in enumerate(sources):
+        result = request(base, f"{endpoint}/{batch}/{i}", cookie=cookie, data={"file": base64.b64encode(raw).decode()})[1]
+        assert (result["entries"], result["issues"]) == (200 if i < 5 else 1, 0)
+    headers, trip = request(base, path + "?drafts=first", cookie=cookie)
+    assert len(trip["imports"]) == 25 and trip["moreImports"] and not trip["bookings"]
+    assert len(request(base, path + "/pending-imports?page=41", cookie=cookie)[1]["entries"]) == 1
+    assert int(headers["Content-Length"]) < 12000
+    return headers["Content-Length"]
+
+
 def printable_trip(base, cookie):
     result = request(base, "/api/trips", cookie=cookie, data={
         "title": "Treinta días en Japón", "date": "2027-02-01", "timezone": "Asia/Tokyo", "name": "Ana",
@@ -674,6 +697,12 @@ def check(args):
         assert dict(line.split() for line in cli("exec", name, "cat", "/sys/fs/cgroup/memory.events").splitlines())["oom_kill"] == "0"
         print(f"{args.arch} · historial de 1024 tramos en ocho viajes · primera respuesta {milliseconds:.1f} ms"
               f" · {headers['Content-Length']} bytes · pico del contenedor {cli('exec', name, 'cat', '/sys/fs/cgroup/memory.peak')} bytes")
+        base = start(candidate)
+        length = bulk_drafts(base)
+        assert cli("exec", name, "cat", "/sys/fs/cgroup/memory.swap.max") == "0"
+        assert dict(line.split() for line in cli("exec", name, "cat", "/sys/fs/cgroup/memory.events").splitlines())["oom_kill"] == "0"
+        print(f"{args.arch} · lote de 1000 filas y un PDF · vista inicial {length} bytes"
+              f" · pico del contenedor {cli('exec', name, 'cat', '/sys/fs/cgroup/memory.peak')} bytes · cero muertes OOM")
         mode = (
             "retorno a " + args.previous
             if args.previous

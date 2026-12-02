@@ -34,10 +34,14 @@ def decode(value):
         raw = base64.b64decode(value, validate=True)
     except (ValueError, binascii.Error):
         raise store.Problem(400, "No se pudo leer el archivo.")
+    return document_format(raw), raw
+
+
+def document_format(raw):
     if len(raw) > MAX_FILE:
         raise store.Problem(413, "El documento supera los 4 MiB.")
     if raw.startswith(b"%PDF-"):
-        return "pdf", raw
+        return "pdf"
     if raw.startswith(b"\x89PNG\r\n\x1a\n") and raw[12:16] == b"IHDR":
         ext = "png"
     elif raw.startswith(b"\xff\xd8\xff"):
@@ -47,7 +51,7 @@ def decode(value):
     width, height = image_size(ext, raw)
     if not (width and height and width * height <= MAX_IMAGE_PIXELS):
         raise store.Problem(400, "La captura debe tener como máximo 24 megapíxeles.")
-    return ext, raw
+    return ext
 
 
 def image_size(ext, raw):
@@ -438,10 +442,13 @@ def draft_view(row):
 def preview(db, trip, member, value):
     if member["role"] == "viewer":
         raise store.Problem(403, "Necesitas permiso de aportación.")
-    ext, raw = decode(value)
+    return preview_bytes(db, trip, member, *decode(value))
+
+
+def preview_bytes(db, trip, member, ext, raw):
     sha = hashlib.sha256(raw).hexdigest()
     identity = (trip, member["id"], sha)
-    query = """SELECT * FROM imports WHERE trip=? AND member=? AND sha=?
+    query = """SELECT id,booking,ext,fields,evidence FROM imports WHERE trip=? AND member=? AND sha=?
                AND (booking IS NOT NULL OR created >= unixepoch()-86400)"""
     row = db.execute(query, identity).fetchone()
     if row:
