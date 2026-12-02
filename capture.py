@@ -392,3 +392,75 @@ def confirm(db, trip, member, row, data):
         (booking, row["id"]),
     )
     return booking
+
+
+def pasted_view(row):
+    lines = [line for line in row["original"].splitlines() if not re.match(r"^https?://", line.strip(), re.I)]
+    fields = suggest("\n".join(lines))
+    if row["url"]:
+        fields["url"] = row["url"]
+    return {
+        "id": row["id"], "channel": "paste", "booking": row["booking"],
+        "text": row["original"], "url": row["url"], "fields": fields,
+    }
+
+
+def pasted_draft(db, trip, member, draft_id):
+    if member["role"] == "viewer":
+        raise store.Problem(403, "Necesitas permiso de aportación.")
+    row = db.execute(
+        """SELECT * FROM pasted_sources WHERE trip=? AND member=? AND id=?
+           AND (booking IS NOT NULL OR created >= unixepoch()-86400)""",
+        (trip, member["id"], draft_id),
+    ).fetchone()
+    if not row:
+        raise store.Problem(404, "Importación no disponible.")
+    return row
+
+
+def paste(db, trip, member, data):
+    if member["role"] == "viewer":
+        raise store.Problem(403, "Necesitas permiso de aportación.")
+    text = data.get("text", "")
+    if (not isinstance(text, str) or len(text) > MAX_TEXT
+            or re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\ud800-\udfff]", text)):
+        raise store.Problem(400, "Introduce un texto de hasta 24.000 caracteres.")
+    text = text.replace("\r\n", "\n").replace("\r", "\n").strip()
+    url = store.booking_url(data.get("url", ""))
+    if not url:
+        urls = {line.strip() for line in text.splitlines() if re.fullmatch(r"https?://\S+", line.strip(), re.I)}
+        if len(urls) == 1:
+            url = store.booking_url(urls.pop())
+    if text == url:
+        text = ""
+    if not (url or text):
+        raise store.Problem(400, "Pega el texto de la reserva o su enlace.")
+    sha = hashlib.sha256(json.dumps([text, url]).encode()).hexdigest()
+    db.execute("DELETE FROM pasted_sources WHERE booking IS NULL AND created < unixepoch()-86400")
+    identity = (trip, member["id"], sha)
+    db.execute(
+        """INSERT INTO pasted_sources(id,trip,member,sha,original,url) VALUES(?,?,?,?,?,?)
+           ON CONFLICT(trip,member,sha) DO NOTHING""", (store.key(), *identity, text, url),
+    )
+    row = db.execute("SELECT * FROM pasted_sources WHERE trip=? AND member=? AND sha=?", identity).fetchone()
+    return pasted_view(row)
+
+
+def confirm_paste(db, trip, member, row, data):
+    if row["booking"]:
+        return row["booking"]
+    fields = {"url": row["url"], **data}
+    booking = store.new_booking(db, trip, member, fields, source="paste")
+    db.execute("UPDATE pasted_sources SET booking=? WHERE id=?", (booking, row["id"]))
+    return booking
+
+
+def pasted_evidence(db, trip, member, booking):
+    record = json.loads(store.booking_row(db, trip, booking)["data"])
+    if store.can_read(record, member["id"]):
+        row = db.execute(
+            "SELECT original AS text,url FROM pasted_sources WHERE trip=? AND booking=?", (trip, booking),
+        ).fetchone()
+        if row:
+            return dict(row)
+    raise store.Problem(404, "Fuente no disponible.")

@@ -293,6 +293,66 @@ class TripPanel(unittest.TestCase):
         change = self.alex.get(self.path)["changes"][0]
         self.assertEqual(change["patch"], {"depart": "12:00", "bagDropCloses": "11:15"})
 
+    def test_pasted_confirmation_remains_private_and_recovers_after_retry(self):
+        sam, noa = self.invite("sam"), self.invite("noa")
+        link = "https://reservas.example.test/ticket?key=PRIVADO-451"
+        original = "Ferry\nOrigen: Bohol\nDestino: Cebú\n2027-02-06\nSalida: 09:50\nLocalizador: ABC-412\n" + link
+        route = self.path + "/pastes"
+        share = "/s/" + self.alex.post(self.path + "/share")["share"]
+        before = self.alex.get(share + "/calendar.ics")
+        draft = sam.post(route, {"text": original})
+        endpoint = route + "/" + draft["id"]
+        self.assertEqual((draft["text"], draft["fields"]["url"], draft["fields"]["depart"]), (original, link, "09:50"))
+        self.assertEqual(sam.post(route, {"text": original.replace("\n", "\r\n")})["id"], draft["id"])
+        self.assertEqual(sam.get(self.path)["imports"][0]["id"], draft["id"])
+        self.assertEqual(self.alex.get(self.path)["imports"], [])
+        self.alex.get(endpoint, 404)
+        noa.post(route, {"url": link}, 403)
+        self.assertEqual(self.alex.get(share + "/calendar.ics"), before)
+        corrected = {**draft["fields"], "to": "Cebú Norte", "travelers": ["alex"]}
+        sam.post(endpoint + "/confirm", {**corrected, "travelers": []}, 400)
+        with ThreadPoolExecutor(2) as pool:
+            results = list(pool.map(lambda _: sam.post(endpoint + "/confirm", corrected)["id"], range(2)))
+        self.assertEqual(results[0], results[1])
+        self.assertEqual(sam.post(route, {"text": original})["booking"], results[0])
+        evidence = self.path + "/bookings/" + results[0] + "/source"
+        for who in (sam, self.alex):
+            self.assertEqual(who.get(evidence), {"text": original, "url": link})
+            booking = next(b for b in who.get(self.path)["bookings"] if b["id"] == results[0])
+            self.assertEqual((booking["source"], booking["to"], booking["private"]["url"]), ("paste", "Cebú Norte", link))
+            self.assertNotIn("attachment", booking["private"])
+        noa.get(evidence, 404)
+        for body in (noa.get(share), noa.get(share + "/calendar.ics"), json.dumps(noa.get(self.path)).encode()):
+            self.assertNotIn(b"PRIVADO-451", body)
+            self.assertNotIn(b"ABC-412", body)
+        self.assertEqual(sam.get(self.path)["imports"], [])
+
+    def test_link_only_paste_manual_link_and_expired_draft(self):
+        route = self.path + "/pastes"
+        url = "https://hotel.example.test/reserva#privado"
+        draft = self.alex.post(route, {"text": url})
+        self.assertEqual(draft["fields"], {"url": url})
+        self.assertEqual(self.alex.post(route, {"url": url})["id"], draft["id"])
+        for data in ({}, {"text": " "}, {"text": "a" * 24001}, {"url": "javascript:alert(1)"},
+                     {"url": "https://user:pass@example.test/"}, {"url": "https://example.test:wrong/a"}):
+            self.alex.post(route, data, 400)
+        path = route + "/" + draft["id"]
+        with closing(store.connect(self.db_path)) as db:
+            db.execute("UPDATE pasted_sources SET created=unixepoch()-86401 WHERE id=?", (draft["id"],))
+            db.commit()
+        self.alex.get(path, 404)
+        new = self.alex.post(route, {"url": url})
+        self.assertNotEqual(new["id"], draft["id"])
+        self.alex.post(route + "/" + new["id"] + "/discard")
+        self.assertEqual(self.alex.get(self.path)["imports"], [])
+        fields = {"kind": "stay", "location": "Hotel", "date": "2027-02-06", "checkIn": "15:00", "travelers": ["alex"]}
+        endpoint = self.path + "/bookings"
+        self.alex.post(endpoint, {**fields, "url": "data:text/plain,abc"}, 400)
+        bid = self.alex.post(endpoint, {**fields, "url": url})["id"]
+        booking = next(b for b in self.alex.get(self.path)["bookings"] if b["id"] == bid)
+        self.assertEqual(booking["private"]["url"], url)
+        self.alex.get(endpoint + "/" + bid + "/source", 404)
+
     def test_pdf_import_review_ownership_and_confirmation_retry(self):
         source = (store.FIXTURES / "billete-ferry.pdf").read_bytes()
         request = {"file": base64.b64encode(source).decode()}

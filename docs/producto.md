@@ -8,6 +8,8 @@ Alex aporta el vuelo que reservó para tres personas. Sam sube el PDF del ferry 
 
 # Vistas del producto
 
+Con **Añadir reserva → Pegar texto o enlace**, un viajero puede copiar los datos de una confirmación o guardar su enlace. Revisa los campos, asigna a las personas y confirma. El detalle conserva el texto y el enlace originales para quien aportó la reserva y quienes viajan en ella. [Captura por texto y enlace](../README.md#pegar-una-confirmación-o-un-enlace)
+
 | Pantalla | Qué resuelve | Qué puedes hacer |
 | --- | --- | --- |
 | **Hoy** | ¿Qué me toca y qué necesito llevar a mano? | Ver el próximo tramo, abrir el billete permitido o ir al mapa. Guardar una copia antes de quedarte sin cobertura. |

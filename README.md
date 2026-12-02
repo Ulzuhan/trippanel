@@ -126,6 +126,12 @@ El proceso web gestiona la cola de SQLite y comprueba los envíos cada 30 segund
 
 **Aceptado por el servidor de correo** indica que el relay aceptó el mensaje. Si responde con un rechazo temporal, TripPanel vuelve a intentarlo con el mismo identificador. Si se interrumpe la conexión durante la entrega y falta confirmación, muestra **Entrega sin confirmar** y conserva el registro para evitar un segundo envío. La baja elimina los envíos que aún estén en cola. Tras restaurar una copia hay que activar de nuevo los avisos y verificar la dirección. [Comportamiento SMTP](https://datatracker.ietf.org/doc/html/rfc5321#section-4.5.4.1)
 
+## Pegar una confirmación o un enlace
+
+En **Añadir reserva → Pegar texto o enlace**, pega la confirmación, su enlace web o ambos. TripPanel sugiere los campos que reconoce en el texto. Si tienes solo el enlace, completa el tipo, la fecha y los datos de la reserva. Puedes consultar la web del proveedor pulsando **Consultar enlace original**. La revisión funciona en local y cargar el borrador no abre esa página.
+
+Corrige los datos y marca a quienes viajan. Puedes cerrar el borrador y recuperarlo durante 24 horas desde **Cambios → Importaciones por revisar**. Al confirmar, quien aportó la reserva y los viajeros asignados pueden consultar **Ver aportación original** en el detalle. Si corriges el enlace, **Abrir enlace de la reserva** usa el nuevo y la aportación conserva el original. Volver a pegar la misma confirmación en el mismo viaje y con la misma cuenta abre la reserva guardada. El formulario manual también admite un enlace privado.
+
 ## Extracción de documentos
 
 La extracción se ejecuta en el equipo que aloja TripPanel. Instala Poppler y Tesseract con `brew install poppler tesseract` en macOS o `sudo apt install poppler-utils tesseract-ocr tesseract-ocr-eng` en Debian y Ubuntu. El formulario manual también funciona sin estas herramientas. Para usar español e inglés en el OCR, instala los datos de idioma correspondientes y configura `TRIPPANEL_OCR_LANG=spa+eng`.

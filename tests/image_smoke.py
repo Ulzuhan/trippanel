@@ -358,10 +358,22 @@ def check(args):
             )
             return hashlib.sha256(calendar).digest()
 
+        pasted = {"text": "Hotel: Amapola\n2027-02-12\nCheck-in: 15:30", "url": "https://hotel.example.test/v/privada"}
+        paste = request(base, path + "/pastes", cookie=alex, data=pasted)[1]
+        booking_id = request(base, path + "/pastes/" + paste["id"] + "/confirm", cookie=alex,
+                             data={**paste["fields"], "travelers": ["alex"]})[1]["id"]
+        pending = request(base, path + "/pastes", cookie=alex, data={"text": "Texto pendiente del viajero"})[1]["id"]
+        evidence_path = path + "/bookings/" + booking_id + "/source"
         before = verify(base)
         base = start(previous)
         assert verify(base) == before
+        old_booking = next(b for b in request(base, path, cookie=alex)[1]["bookings"] if b["id"] == booking_id)
+        assert old_booking["location"] == "Amapola" and old_booking["private"]["url"] == pasted["url"]
         base = start(candidate)
+        assert request(base, evidence_path, cookie=alex)[1] == pasted
+        request(base, evidence_path, cookie=noa, status=404)
+        assert request(base, path + "/pastes/" + pending, cookie=alex)[1]["text"] == "Texto pendiente del viajero"
+        assert request(base, path + "/pastes", cookie=alex, data=pasted)[1]["booking"] == booking_id
         preparation, = request(base, path, cookie=alex)[1]["checklist"]
         assert (preparation["name"], preparation["done"], preparation["version"]) == ("Guardar pasaporte", True, 2)
         assert not request(base, path, cookie=noa)[1]["checklist"]

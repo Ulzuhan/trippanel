@@ -9,6 +9,7 @@ import secrets
 import sqlite3
 from datetime import date, datetime, timezone
 from pathlib import Path
+from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import reconciliation
@@ -88,6 +89,12 @@ def initialize(db):
             ext TEXT NOT NULL, content BLOB, evidence TEXT NOT NULL, fields TEXT NOT NULL,
             booking TEXT, created INTEGER NOT NULL DEFAULT (unixepoch()), UNIQUE(trip,member,sha),
             FOREIGN KEY(trip,member) REFERENCES members, FOREIGN KEY(trip,booking) REFERENCES bookings);
+        CREATE TABLE IF NOT EXISTS pasted_sources (
+            id TEXT PRIMARY KEY, trip TEXT NOT NULL, member TEXT NOT NULL, sha TEXT NOT NULL,
+            original TEXT NOT NULL, url TEXT NOT NULL, booking TEXT, created INTEGER NOT NULL DEFAULT (unixepoch()),
+            UNIQUE(trip,member,sha), UNIQUE(trip,booking), FOREIGN KEY(trip,member) REFERENCES members,
+            FOREIGN KEY(trip,booking) REFERENCES bookings);
+        CREATE INDEX IF NOT EXISTS pending_pastes_by_date ON pasted_sources(created) WHERE booking IS NULL;
         CREATE TABLE IF NOT EXISTS assistant_keys (
             id TEXT PRIMARY KEY, trip TEXT, member TEXT, label TEXT NOT NULL, secret TEXT NOT NULL UNIQUE,
             scopes TEXT NOT NULL, expires INTEGER NOT NULL, FOREIGN KEY(trip,member) REFERENCES members);
@@ -180,6 +187,22 @@ def time_field(data, name, required=False):
     value = field(data, name, required=required)
     if value and not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", value):
         raise Problem(400, "Usa una hora válida en formato HH:MM.")
+    return value
+
+
+def booking_url(value):
+    if value == "":
+        return ""
+    error = "Introduce un enlace completo http o https, sin espacios ni credenciales."
+    if not isinstance(value, str) or len(value) > 2048 or re.search(r"[\s\\\x00-\x1f\x7f-\x9f\ud800-\udfff]", value):
+        raise Problem(400, error)
+    try:
+        url = urlsplit(value)
+        valid = url.scheme in ("https", "http") and url.hostname and url.username is None
+        if not valid or url.port == 0:
+            raise ValueError
+    except ValueError:
+        raise Problem(400, error)
     return value
 
 
@@ -337,6 +360,9 @@ def new_booking(db, trip, member, data, *, source="manual", attachment=None):
         "locator": field(data, "locator"),
         "note": field(data, "note", limit=1000),
     }
+    url = booking_url(data.get("url", ""))
+    if url:
+        private["url"] = url
     booking = {
         "id": key(),
         "date": day,
@@ -631,9 +657,11 @@ def trip_view(db, trip, member=None, *, include_travelers=False):
         [
             dict(r)
             for r in db.execute(
-                """SELECT id,ext,created FROM imports WHERE trip=? AND member=? AND booking IS NULL
-               AND created >= unixepoch()-86400 ORDER BY created DESC,rowid DESC""",
-                (trip, member["id"]),
+                """SELECT id,ext,created FROM (
+                       SELECT id,ext,created,rowid AS seq FROM imports WHERE trip=? AND member=? AND booking IS NULL
+                       UNION ALL SELECT id,'paste',created,rowid FROM pasted_sources WHERE trip=? AND member=? AND booking IS NULL
+                   ) WHERE created >= unixepoch()-86400 ORDER BY created DESC,seq DESC,id""",
+                (trip, member["id"], trip, member["id"]),
             )
         ]
         if member["role"] != "viewer"

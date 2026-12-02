@@ -9,6 +9,7 @@ from contextlib import closing
 from pathlib import Path
 
 import recovery
+import capture
 import checklist
 import costs
 import store
@@ -50,6 +51,11 @@ class Recovery(unittest.TestCase):
                 store.approve(db, trip, alex, "m03")
                 db.commit()
                 self.assertGreater(Path(str(source) + "-wal").stat().st_size, 0)
+                pasted = {"text": "Hotel: Balay\n2027-02-07\nCheck-in: 14:00", "url": "https://hotel.example.test/privado"}
+                draft = capture.paste(db, trip, alex, pasted)
+                row = capture.pasted_draft(db, trip, alex, draft["id"])
+                bid = capture.confirm_paste(db, trip, alex, row, {**draft["fields"], "travelers": ["alex"]})
+                pending = capture.paste(db, trip, alex, {"text": "Texto aún por revisar"})["id"]
                 calendar = server.calendar(store.trip_view(db, trip))
                 checklist.save(db, trip, alex, "guardar-pasaporte", {
                     "kind": "packing", "name": "Pasaporte personal", "shared": False, "version": 0,
@@ -86,6 +92,10 @@ class Recovery(unittest.TestCase):
                     [c["id"] for c in recovered["changes"]], ["m03", "m02", "m01"]
                 )
                 self.assertEqual(recovered["notices"], ["m03"])
+                self.assertEqual(capture.pasted_evidence(db, trip, alex, bid), pasted)
+                self.assertEqual(capture.pasted_draft(db, trip, alex, pending)["original"], "Texto aún por revisar")
+                with self.assertRaises(store.Problem):
+                    capture.pasted_evidence(db, trip, noa, bid)
                 self.assertEqual(recovered["bookings"][0]["depart"], "13:00")
                 self.assertEqual(server.calendar(store.trip_view(db, trip)), calendar)
                 self.assertEqual(
