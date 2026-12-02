@@ -187,6 +187,13 @@ Al pulsar **Mostrar calles**, el navegador pide las imágenes de la zona visible
 
 Mostrar las calles funciona con el motor de rutas apagado. La consulta de kilómetros y minutos de conducción utiliza la configuración de OSRM descrita a continuación.
 
+En el ensayo local de `5cba529`, Chromium verificó la activación voluntaria, la atribución, los filtros, las peticiones al proveedor simulado y la recuperación del mapa local. En ambas imágenes se comprobaron los archivos distribuidos por Leaflet y se ensayó la actualización y el retorno sobre un mismo volumen. El escaneo local de Trivy contabilizó cero vulnerabilidades HIGH o CRITICAL con corrección disponible. [Prueba en navegador](../tests/street_map_browser.cjs) · [Prueba sobre la imagen](../tests/image_smoke.py)
+
+| Arquitectura del ensayo | Manifiesto del archivo OCI con la vista de calles |
+| --- | --- |
+| ARM64 | `sha256:ed192abf3f67967dae79e5deab6dc775befa1cd858137874d66228e77d92db83` |
+| AMD64 emulado | `sha256:2afdeb16a12ceea756d7963661d21dc61ffe57424af659c8b46a6652981791ae` |
+
 ## Motor de rutas autoalojado
 
 KaiCorp ha elegido un motor propio para las estimaciones de traslado. TripPanel integra OSRM con el perfil de coche y el algoritmo MLD. La imagen de TripPanel parte de la variante Debian de OSRM `v26.11.0`, fijada por digest multiarch, y actualiza sus paquetes de sistema. El motor se ejecuta con UID y GID 1001. Cada runner construye y escanea con Trivy los mismos bytes que han procesado el mapa de prueba. Ambos paquetes comparten el tag de la release. El operador decide cuándo actualizar el motor y el grafo que utiliza. [Imagen del motor](../deploy/osrm/Dockerfile) · [Release de OSRM](https://github.com/Project-OSRM/osrm-backend/releases/tag/v26.11.0) · [Procesamiento de grafos MLD](https://github.com/Project-OSRM/osrm-backend#quick-start)
