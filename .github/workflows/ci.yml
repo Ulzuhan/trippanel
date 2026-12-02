@@ -24,6 +24,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          fetch-depth: 0
           persist-credentials: false
       - name: Instalar extracción de documentos y verificación de identidad
         run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends poppler-utils tesseract-ocr tesseract-ocr-eng python3-jwt python3-cryptography python3-pil python3-icalendar weasyprint fonts-dejavu-core fonts-noto-cjk
@@ -31,6 +32,11 @@ jobs:
         run: |
           /usr/bin/python3 -c 'import jwt, cryptography'
           /usr/bin/python3 -m unittest discover -s tests -v
+      - name: Ensayar la vuelta a la versión anterior al soporte para trenes
+        run: |
+          mkdir "$RUNNER_TEMP/before-trains"
+          git archive 383387709ed7ca78b687551167448c6e6fc72987 | tar -x -C "$RUNNER_TEMP/before-trains"
+          /usr/bin/python3 tests/train_rollback.py --previous "$RUNNER_TEMP/before-trains"
       - name: Comprobar los scripts de la interfaz y el mapa sin conexión
         run: |
           for script in web/*.js; do node --check "$script"; done

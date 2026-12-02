@@ -17,7 +17,7 @@ import reconciliation
 ROOT = Path(__file__).resolve().parent
 FIXTURES = ROOT / "fixtures"
 REPLAY = json.loads((FIXTURES / "replay-viaje.json").read_text())
-KINDS = {"flight", "ferry", "stay", "transfer"}
+KINDS = {"flight", "ferry", "stay", "transfer", "train"}
 
 
 class Problem(Exception):
@@ -163,6 +163,20 @@ def initialize(db):
             deadline INTEGER NOT NULL,state TEXT NOT NULL DEFAULT 'queued',available INTEGER NOT NULL DEFAULT 0,
             UNIQUE(subscription,kind,ref),FOREIGN KEY(subscription) REFERENCES email_subscriptions ON DELETE CASCADE);
         CREATE INDEX IF NOT EXISTS email_due ON email_outbox(state,available);
+        -- A rolled-back scheduler sees rail journeys as transfers. A transfer
+        -- subscription alone must never enqueue a rail reminder.
+        CREATE TRIGGER IF NOT EXISTS rail_reminder_opt_in BEFORE INSERT ON email_outbox
+        WHEN NEW.kind='reminder' AND EXISTS (
+            SELECT 1 FROM email_subscriptions s JOIN bookings b ON b.trip=s.trip AND b.id=NEW.booking
+            WHERE s.id=NEW.subscription AND json_extract(b.data,'$.transportMode')='rail'
+            AND NOT EXISTS (SELECT 1 FROM json_each(s.kinds) WHERE value='train')
+        ) BEGIN SELECT RAISE(IGNORE); END;
+        CREATE TRIGGER IF NOT EXISTS remove_unsubscribed_rail_reminders AFTER UPDATE OF kinds ON email_subscriptions
+        WHEN OLD.kinds!=NEW.kinds AND NOT EXISTS (SELECT 1 FROM json_each(NEW.kinds) WHERE value='train')
+        BEGIN
+            DELETE FROM email_outbox WHERE subscription=NEW.id AND kind='reminder' AND state='queued'
+            AND booking IN (SELECT id FROM bookings WHERE trip=NEW.trip AND json_extract(data,'$.transportMode')='rail');
+        END;
         CREATE TRIGGER IF NOT EXISTS email_confirmed_change AFTER INSERT ON notices BEGIN
             INSERT OR IGNORE INTO email_outbox(subscription,kind,ref,booking,deadline)
             SELECT s.id,'change',NEW.change_id,c.booking,unixepoch()+86400
@@ -305,6 +319,9 @@ def join(db, session, token):
 
 def insert_booking(db, trip, booking, day, content=None):
     booking = dict(booking, date=day)
+    # Previous releases understand transfers and preserve additional fields on edits.
+    if booking["kind"] == "train":
+        booking.update(kind="transfer", transportMode="rail")
     db.execute(
         "INSERT INTO bookings(trip,id,data,updated) VALUES(?,?,?,?)",
         (trip, booking["id"], json.dumps(booking), now()),
@@ -314,6 +331,14 @@ def insert_booking(db, trip, booking, day, content=None):
             "INSERT INTO documents VALUES(?,?,?,?)",
             (trip, booking["id"], booking["private"]["attachment"], content),
         )
+
+
+def read_booking(data):
+    booking = json.loads(data)
+    if booking.get("transportMode") == "rail" and booking["kind"] == "transfer":
+        del booking["transportMode"]
+        booking["kind"] = "train"
+    return booking
 
 
 def validate_arrival(booking):
@@ -407,6 +432,9 @@ def new_booking(db, trip, member, data, *, source="manual", attachment=None):
         )
         if booking["bagDropCloses"] > booking["depart"]:
             raise Problem(400, "El equipaje debe cerrar antes de la salida.")
+    if kind == "train":
+        booking.update(trainNumber=field(data, "trainNumber"), platform=field(data, "platform"))
+        private["seat"] = field(data, "seat")
     content = None
     if attachment is not None:
         private["attachment"], content = attachment
@@ -590,7 +618,7 @@ def trip_view(db, trip, member=None, *, include_travelers=False):
     for row in db.execute(
         "SELECT * FROM bookings WHERE trip=? ORDER BY rowid", (trip,)
     ):
-        b = json.loads(row["data"])
+        b = read_booking(row["data"])
         if member and can_read(b, member["id"]):
             accessible.add(b["id"])
             b["canPropose"] = member["role"] != "viewer"

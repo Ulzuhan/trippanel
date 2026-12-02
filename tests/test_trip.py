@@ -312,6 +312,54 @@ class TripPanel(unittest.TestCase):
         self.assertEqual(reconciliation.classify(flight, "Same ticket", "Departure: 4:20 AM", True), ("conflict", {}))
         self.assertEqual(reconciliation.classify(flight, "Same ticket", "Departure: 4:20 PM", True), ("duplicate", {}))
 
+    def test_overnight_train_station_connections_and_private_seat(self):
+        noa = self.invite("noa")
+        raw = ("Billete de tren\nOperador de prueba\nTren: REX 82\nAndén: 6B\nAsiento: PRIV-12C\n"
+               "2027-02-05\nOrigen: Estación Norte\nDestino: Estación Puerto\nSalida: 22:35\nLlegada: 08:50")
+        draft = self.alex.post(self.path + "/pastes", {"text": raw})
+        self.assertEqual(draft["fields"]["kind"], "train")
+        data = {**draft["fields"], "travelers": ["alex"], "arriveDate": "2027-02-06"}
+        noa.post(self.path + "/bookings", data, 403)
+        self.alex.post(self.path + "/bookings", {**data, "depart": ""}, 400)
+        self.alex.post(self.path + "/bookings", {**data, "arriveDate": ""}, 400)
+        bid = self.alex.post(self.path + "/pastes/" + draft["id"] + "/confirm", data)["id"]
+        self.alex.post(self.path + "/bookings/" + bid + "/place", {"slot": "from", "version": 0, "lat": 10, "lon": 123})
+        view = self.alex.get(self.path)
+        train = next(b for b in view["bookings"] if b["id"] == bid)
+        self.assertEqual((train["kind"], train["trainNumber"], train["platform"], train["private"]["seat"]),
+                         ("train", "REX 82", "6B", "PRIV-12C"))
+        self.assertEqual(view["places"][bid]["from"]["lat"], 10)
+        connection = next(c for c in view["connections"] if c["arriving"] == bid)
+        self.assertEqual((connection["gross"], connection["departing"]), (60, "ferry-a"))
+        self.assertNotIn("PRIV-12C", json.dumps(noa.get(self.path)))
+        self.assertNotIn(bid, noa.get(self.path)["places"])
+        token = self.alex.post(self.path + "/share")["share"]
+        share = "/s/" + token
+        calendar = noa.get(share + "/calendar.ics").decode().replace("\r\n ", "")
+        for value in ("DTSTART:20270205T143500Z", "DTEND:20270206T005000Z", "DESCRIPTION:Andén 6B",
+                      "SUMMARY:Tren REX 82 Estación Norte → Estación Puerto"):
+            self.assertIn(value, calendar)
+        for document in (calendar, noa.get(share).decode(), self.alex.get(self.path + "/offline?map=1").decode()):
+            self.assertIn("REX 82", document)
+            self.assertNotIn("PRIV-12C", document)
+        with zipfile.ZipFile(io.BytesIO(self.alex.get(self.path + "/export.zip"))) as archive:
+            self.assertIn("PRIV-12C", archive.read("viaje.json").decode())
+        for person, query, includes_seat in ((self.alex, "?scope=mine&private=1", True), (noa, "", False)):
+            pdf = person.get(self.path + "/itinerary.pdf" + query)
+            content = subprocess.run(["pdftotext", "-", "-"], input=pdf, capture_output=True, check=True).stdout.decode()
+            self.assertIn("REX 82", content)
+            self.assertEqual("PRIV-12C" in content, includes_seat)
+        for fmt, text in (
+            ("csv", "tipo,fecha,número de tren,andén,asiento\ntren,2027-02-05,REX 82,6B,PRIV-12C"),
+            ("ics", "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:external-rail\r\n"
+                    "DTSTART:20270205T143500Z\r\nSUMMARY:Train REX 82\r\n"
+                    "DESCRIPTION:Platform: 6B\\nSeat: PRIV-12C\r\nEND:VEVENT\r\nEND:VCALENDAR"),
+        ):
+            entry, = self.alex.post(self.path + "/migrations", {"format": fmt, "text": text})["entries"]
+            fields = self.alex.get(self.path + "/pastes/" + entry["id"])["fields"]
+            self.assertEqual([fields[k] for k in ("kind", "trainNumber", "platform", "seat")],
+                             ["train", "REX 82", "6B", "PRIV-12C"])
+
     def test_csv_migration_receipt_confirmation_and_reimport(self):
         route = self.path + "/migrations"
         sam, noa = self.invite("sam"), self.invite("noa")

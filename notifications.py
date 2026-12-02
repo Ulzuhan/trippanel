@@ -25,6 +25,7 @@ EMAIL = re.compile(r"[A-Za-z0-9_'%+.-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+")
 TYPES = {
     "flight": "vuelo",
     "ferry": "ferry",
+    "train": "tren",
     "transfer": "traslado",
     "stay": "alojamiento",
 }
@@ -222,7 +223,7 @@ def schedule(db, now, scope):
         (scope,),
     )
     for row in rows:
-        b = json.loads(row["data"])
+        b = store.read_booking(row["data"])
         if row["member"] not in b["travelers"] or b["kind"] not in json.loads(
             row["kinds"]
         ):
@@ -261,7 +262,7 @@ def pending_text(row, now):
         return None
     if not row["verified"] or not row["data"]:
         return None
-    b = json.loads(row["data"])
+    b = store.read_booking(row["data"])
     if row["member"] not in b["travelers"]:
         return None
     if row["kind"] == "change":

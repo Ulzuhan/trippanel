@@ -124,6 +124,10 @@ El repositorio público ejecuta la CI en cada push a `main` y en las pull reques
 
 En el ensayo local de la entrega `47239be`, la candidata recibió una confirmación de hotel y guardó una segunda aportación pendiente. Al volver a la imagen anterior con el mismo volumen, el titular recuperó la estancia. Al reactivar la candidata, se recuperaron el texto y el enlace privados, el borrador y el resultado de repetir la aportación. El lector ajeno a la estancia recibió HTTP 404 al solicitar la fuente. La prueba corrió en ARM64 y AMD64 emulado con el límite habitual de 384 MiB. La restauración independiente de SQLite también conservó la evidencia y los permisos. [Ensayo de imagen](../tests/image_smoke.py) · [Restauración](../tests/test_recovery.py)
 
+### Retorno con una reserva de tren
+
+El ensayo usa dos procesos de servidor y la misma base SQLite. La candidata crea un viaje con un billete ferroviario y la revisión `3833877`, anterior al soporte para trenes, lo abre como traslado con las estaciones y la hora. Desde esa revisión se descarga el mismo PDF y se aprueba un cambio de salida. Al arrancar de nuevo la candidata se recuperan el tipo Tren, el número de servicio, el andén, el asiento privado y la nueva hora. El evento de calendario conserva su UID durante el recorrido. Para repetirlo, extrae el commit anterior con `git archive` y pasa su directorio a `python3 tests/train_rollback.py --previous DIRECTORIO`. [Ensayo de retorno](../tests/train_rollback.py) · [Verificación por arquitectura](../.github/workflows/ci.yml)
+
 ### Memoria al importar un calendario
 
 En los runners nativos de GitHub, la revisión `911c176` importó un calendario de 454.223 bytes con 200 eventos y volvió a cargarlo en el mismo viaje. El segundo recibo devolvió los mismos 200 borradores. El contenedor de la aplicación acababa de arrancar, tenía un límite de 384 MiB y la swap estaba desactivada. [Ensayo de imagen](../tests/image_smoke.py)

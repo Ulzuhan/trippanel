@@ -164,7 +164,7 @@ def itinerary_gaps(bookings):
 
 def connections(db, view, member):
     segments = sorted(
-        (b for b in view["bookings"] if b["kind"] in ("ferry", "flight")
+        (b for b in view["bookings"] if b["kind"] in ("ferry", "flight", "train")
          and member["id"] in b["travelers"] and b.get("depart")),
         key=lambda b: (b["date"], b["depart"], b["id"]),
     )

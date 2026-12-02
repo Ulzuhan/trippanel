@@ -198,6 +198,34 @@ class Alerts(unittest.TestCase):
         self.assertNotIn("example.invalid", json.dumps(noa.get(self.root)))
         self.assertNotIn(b"example.invalid", noa.get("/s/" + token + "/calendar.ics"))
 
+    def test_train_reminder_follows_rail_preferences_and_hides_the_seat(self):
+        pref = self.subscribe(self.alex, "alex@example.invalid")
+        data = {"kind": "train", "date": "2027-03-02", "from": "Norte", "to": "Sur", "depart": "16:00",
+                "travelers": ["alex"], "seat": "PRIV-11A"}
+        bid = self.alex.post(self.root + "/bookings", data)["id"]
+        when = int(store.local_instant(data["date"], data["depart"], "Asia/Manila").timestamp()) - 1800
+        self.alex.post(self.endpoint, {**pref, "action": "preferences", "kinds": ["train"]})
+        with closing(store.connect(self.path)) as db:
+            notifications.schedule(db, when, "local")
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM email_outbox WHERE booking=?", (bid,)).fetchone()[0], 1)
+            db.commit()
+        self.alex.post(self.endpoint, {**pref, "action": "preferences", "kinds": ["transfer"]})
+        with closing(store.connect(self.path)) as db:
+            # The previous release queues a reminder for a rail journey as a transfer.
+            db.execute("""INSERT OR IGNORE INTO email_outbox(subscription,kind,ref,booking,deadline)
+                          SELECT id,'reminder','legacy',?,? FROM email_subscriptions WHERE trip=?""",
+                       (bid, when + 1800, self.trip))
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM email_outbox WHERE booking=?", (bid,)).fetchone()[0], 0)
+            db.commit()
+        self.tick(when)
+        self.assertEqual(len(self.mail.messages), 1)
+        self.alex.post(self.endpoint, {**pref, "action": "preferences", "kinds": ["train"]})
+        self.tick(when)
+        self.assertEqual(len(self.mail.messages), 2)
+        text = self.mail.messages[-1][1].get_content()
+        self.assertIn("reserva de tren", text)
+        self.assertNotIn("PRIV-11A", text)
+
     def test_reminders_use_deadline_zone_preferences_and_latest_schedule(self):
         pref = self.subscribe(self.alex, "alex@example.invalid")
 

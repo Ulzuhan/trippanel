@@ -12,7 +12,7 @@ from document_work import document_slot
 
 
 STYLES = Path(__file__).with_name("web") / "itinerary-print.css"
-KINDS = {"flight": "Vuelo", "ferry": "Ferry", "transfer": "Traslado", "stay": "Alojamiento"}
+KINDS = {"flight": "Vuelo", "ferry": "Ferry", "train": "Tren", "transfer": "Traslado", "stay": "Alojamiento"}
 
 
 def title(b):
@@ -28,8 +28,10 @@ def day_label(day):
 
 
 def booking_html(b, members, show_private, connection):
-    label = [KINDS[b["kind"]], b.get("flightNumber"), b.get("provider")]
+    label = [KINDS[b["kind"]], b.get("flightNumber") or b.get("trainNumber"), b.get("provider")]
     facts = []
+    if b.get("platform"):
+        facts.append("Andén " + b["platform"])
     if b.get("arrive"):
         facts.append("Llegada " + b["arrive"] + " · " + day_label(b.get("arriveDate") or b["date"]))
     if b.get("bagDropCloses"):
@@ -42,7 +44,8 @@ def booking_html(b, members, show_private, connection):
     rows = [("Viajeros", travelers)]
     if show_private:
         private = b.get("private", {})
-        rows.extend([("Localizador", private.get("locator")), ("Nota privada", private.get("note"))])
+        rows.extend([("Localizador", private.get("locator")), ("Coche y asiento", private.get("seat")),
+                     ("Nota privada", private.get("note"))])
     details = "".join(f"<p><b>{key}</b> {escape(value)}</p>" for key, value in rows if value)
     if connection:
         margin = connection["margin"] or "Duración del traslado pendiente"

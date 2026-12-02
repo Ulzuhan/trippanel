@@ -369,9 +369,20 @@ def check(args):
         cal = {"format": "ics", "text": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:kaicorp-test\r\n"
                "DTSTART:20270220T020500Z\r\nSUMMARY:Ferry\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"}
         ics_id = request(base, path + "/migrations", cookie=alex, data=cal)[1]["entries"][0]["id"]
+        rail_trip = request(base, "/api/trips", cookie=alex, data={
+            "title": "Ensayo de tren", "date": "2027-02-20", "timezone": "Asia/Manila", "name": "Alex",
+        })[1]["id"]
+        rail_path = "/api/trips/" + rail_trip
+        rider = request(base, rail_path, cookie=alex)[1]["me"]
+        request(base, rail_path + "/bookings", cookie=alex, data={
+            "kind": "train", "date": "2027-02-20", "from": "Norte", "to": "Sur", "depart": "18:50",
+            "travelers": [rider], "trainNumber": "IC 20", "seat": "PRIV-3B",
+        })
         before = verify(base)
         base = start(previous)
         assert verify(base) == before
+        previous_rail, = request(base, rail_path, cookie=alex)[1]["bookings"]
+        assert previous_rail["kind"] in ("transfer", "train") and previous_rail["depart"] == "18:50"
         old_booking = next(b for b in request(base, path, cookie=alex)[1]["bookings"] if b["id"] == booking_id)
         assert old_booking["location"] == "Amapola" and old_booking["private"]["url"] == pasted["url"]
         base = start(candidate)
@@ -380,6 +391,8 @@ def check(args):
         assert request(base, path + "/pastes/" + pending, cookie=alex)[1]["text"] == "Texto pendiente del viajero"
         assert request(base, path + "/pastes", cookie=alex, data=pasted)[1]["booking"] == booking_id
         csv_draft = request(base, path + "/pastes/" + csv_id, cookie=alex)[1]
+        current_rail, = request(base, rail_path, cookie=alex)[1]["bookings"]
+        assert (current_rail["kind"], current_rail["trainNumber"], current_rail["private"]["seat"]) == ("train", "IC 20", "PRIV-3B")
         assert (csv_draft["format"], csv_draft["fields"]["location"]) == ("csv", "Panay")
         new_stay = request(base, path + "/pastes/" + csv_id + "/confirm", cookie=alex,
                            data={**csv_draft["fields"], "travelers": ["alex"]})[1]["id"]

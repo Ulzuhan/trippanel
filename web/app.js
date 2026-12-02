@@ -6,6 +6,7 @@ const toolsBar = document.querySelector("#tools");
 const types = {
   flight: "Vuelo",
   ferry: "Ferry",
+  train: "Tren",
   stay: "Estancia",
   transfer: "Traslado",
 };
@@ -211,7 +212,8 @@ function agenda(bookings, selectedDay = "") {
           ? "Salida del alojamiento"
           : types[b.kind]),
       b.kind === "stay" && b.checkOutDate && "Hasta el " + b.checkOutDate,
-      b.flightNumber,
+      b.flightNumber || b.trainNumber,
+      b.platform && "Andén " + b.platform,
       b.arrive &&
       `Llega ${
         b.arriveDate && b.arriveDate !== b.date ? b.arriveDate + " " : ""
@@ -513,6 +515,9 @@ function detail(id) {
     ["Fuente", sources[b.source]],
     ["Proveedor", b.provider],
     ["Vuelo", b.flightNumber],
+    ["Número de tren", b.trainNumber],
+    ["Andén de salida", b.platform],
+    ["Coche y asiento", b.private?.seat],
     ["Salida", b.depart],
     ["Llegada", b.arrive],
     ["Fecha de llegada", b.arriveDate],
@@ -566,11 +571,14 @@ function bookingFields(kind) {
       control("checkIn", "Hora de entrada", "time", "", true) +
       control("checkOutDate", "Fecha de salida del alojamiento", "date");
   }
-  return control("from", "Origen", "text", "", true) +
-    control("to", "Destino", "text", "", true) +
+  const train = kind === "train";
+  return control("from", train ? "Estación de origen" : "Origen", "text", "", true) +
+    control("to", train ? "Estación de destino" : "Destino", "text", "", true) +
     control("depart", "Hora de salida", "time", "", kind !== "transfer") +
     control("arrive", "Hora de llegada", "time") +
     control("arriveDate", "Fecha de llegada (si cambia el día)", "date") +
+    (train ? control("trainNumber", "Número de tren") + control("platform", "Andén de salida") +
+      control("seat", "Coche y asiento privados") : "") +
     (kind === "flight"
       ? control("flightNumber", "Número de vuelo", "text", "", true) +
         control("bagDropCloses", "Cierre de equipaje", "time")

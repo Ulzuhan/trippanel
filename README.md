@@ -36,7 +36,7 @@ Abre [la instalación local en el contenedor](http://127.0.0.1:8766). El proceso
 2. En **Cambios**, recibe los tres primeros mensajes y aprueba el cambio confirmado por la compañía. Alex, Sam y Rai pasan a las 13:00 y Luz conserva las 15:40. Recibe el cuarto mensaje para revisar el horario contradictorio.
 3. En **Compartir**, crea un enlace de lectura y un calendario ICS. Ambos se pueden revocar. Para llevar el viaje sin conexión, usa **Guardar copia** y elige los PDF que incluirá el archivo descargado.
 4. En **Añadir reserva → Importar PDF o captura**, elige un PDF, PNG o JPEG y pulsa **Extraer y revisar**. Contrasta el texto con los campos sugeridos, corrige lo que falte y elige los viajeros antes de confirmar. El original queda accesible al aportante y a los viajeros seleccionados.
-5. Con **Crear viaje** puedes empezar desde cero, invitar personas con distintos permisos, añadir vuelos, ferries, traslados y estancias, adjuntar un PDF a cada reserva y proponer cambios de horario.
+5. Con **Crear viaje** puedes empezar desde cero, invitar personas con distintos permisos, añadir vuelos, trenes, ferries, traslados y estancias, adjuntar un PDF a cada reserva y proponer cambios de horario.
 
 El buzón de ejemplo permite repetir el ensayo con los cuatro mensajes ficticios. Para aportar tus propios mensajes, abre **Cambios → Abrir bandeja**. En una instalación con Account, **Crear viaje** inicia el acceso y devuelve al formulario. Una invitación continúa en el mismo navegador después del consentimiento. La demo pública de lectura en `/demo` recorre los cuatro mensajes de Filipinas sin abrir una cuenta. El dominio de correo entrante de KaiCorp está pendiente.
 
@@ -48,7 +48,7 @@ La imagen de rutas se publica como paquete opcional en el flujo de release. Para
 
 ## Agenda, mapa e ideas
 
-En **Viaje → Confirmado → Reservas y billetes**, busca por destino, viajero, proveedor, número de vuelo o localizador. Puedes combinar la búsqueda con un tipo de reserva, un viajero y **Solo con billete disponible**. La lista cubre todo el viaje. El navegador filtra la información autorizada y conserva la búsqueda al volver del detalle. Desde cada reserva puedes descargar el original permitido y consultar sus cambios. Si el horario ya cambió, el enlace identifica el billete anterior.
+En **Viaje → Confirmado → Reservas y billetes**, busca por destino, viajero, proveedor, número de vuelo o tren, andén o localizador. Puedes combinar la búsqueda con un tipo de reserva, un viajero y **Solo con billete disponible**. La lista cubre todo el viaje. El navegador filtra la información autorizada y conserva la búsqueda al volver del detalle. Desde cada reserva puedes descargar el original permitido y consultar sus cambios. Si el horario ya cambió, el enlace identifica el billete anterior.
 
 En **Viaje** selecciona un día y alterna **Para mí** y **Todo el grupo**. Las llegadas nocturnas aparecen en el día de destino. En el móvil, **Mostrar mapa** abre las paradas del mismo filtro. Los puntos numerados indican lugares y las líneas unen los extremos conocidos de una reserva. Puedes centrar un punto y acercar la vista. Para situar una parada, abre **Ubicar** e introduce latitud y longitud. Las coordenadas precisas están limitadas a las personas con acceso a esa reserva.
 
@@ -126,6 +126,12 @@ El proceso web gestiona la cola de SQLite y comprueba los envíos cada 30 segund
 
 **Aceptado por el servidor de correo** indica que el relay aceptó el mensaje. Si responde con un rechazo temporal, TripPanel vuelve a intentarlo con el mismo identificador. Si se interrumpe la conexión durante la entrega y falta confirmación, muestra **Entrega sin confirmar** y conserva el registro para evitar un segundo envío. La baja elimina los envíos que aún estén en cola. Tras restaurar una copia hay que activar de nuevo los avisos y verificar la dirección. [Comportamiento SMTP](https://datatracker.ietf.org/doc/html/rfc5321#section-4.5.4.1)
 
+## Añadir un tren
+
+En **Añadir reserva → Tipo de reserva → Tren**, introduce las estaciones, el día y la hora de salida. Si el tren llega al día siguiente, completa también la fecha de llegada. Puedes indicar el número de servicio, el andén de salida y las plazas asignadas al grupo en **Coche y asiento privados**. El número y el andén aparecen en la agenda compartida. Las plazas solo están disponibles para quien aporta el billete y quienes viajan con él. El PDF personal permite incluirlas y el calendario compartido convierte las horas locales del viaje a UTC.
+
+Las estaciones pueden situarse en el mapa y las conexiones tienen en cuenta la llegada del tren para calcular el margen hasta la siguiente salida. Para recibir un recordatorio de tren, marca **Tren** en **Mis avisos por correo**. [Prueba del tren nocturno](docs/prueba-de-aceptacion.md#tren-nocturno-y-conexión)
+
 ## Pegar una confirmación o un enlace
 
 En **Añadir reserva → Pegar texto o enlace**, pega la confirmación, su enlace web o ambos. TripPanel sugiere los campos que reconoce en el texto. Si tienes solo el enlace, completa el tipo, la fecha y los datos de la reserva. Puedes consultar la web del proveedor pulsando **Consultar enlace original**. La revisión funciona en local y cargar el borrador no abre esa página.
@@ -140,7 +146,7 @@ Abre **Añadir reserva → Importar ICS o CSV** y selecciona un archivo UTF-8 de
 
 El calendario admite eventos individuales con hora UTC, zona IANA o una hora local sin zona, que se interpreta en la del viaje. Una cita de día completo conserva la fecha y pide completar la hora. Para una estancia de varios días, la fecha final del calendario corresponde a la salida. El recibo señala los eventos cancelados, las series recurrentes y las zonas desconocidas. Los avisos y asistentes del calendario se omiten al preparar los campos de la reserva. [Formato iCalendar](https://www.rfc-editor.org/rfc/rfc5545.html)
 
-El CSV admite coma, punto y coma o tabulación, comillas dobles y campos multilínea. Usa fechas `AAAA-MM-DD` y horas `HH:MM`. Las cabeceras admitidas incluyen `id`, `tipo`, `fecha`, `origen`, `destino`, `salida`, `llegada`, `fecha de llegada`, `número de vuelo`, `cierre de equipaje`, `lugar`, `entrada`, `fecha de salida del alojamiento`, `proveedor`, `enlace`, `localizador`, `nota` y `resumen`. Los nombres internos en inglés también se admiten. [Equivalencias](migration.py)
+El CSV admite coma, punto y coma o tabulación, comillas dobles y campos multilínea. Usa fechas `AAAA-MM-DD` y horas `HH:MM`. Las cabeceras admitidas incluyen `id`, `tipo`, `fecha`, `origen`, `destino`, `salida`, `llegada`, `fecha de llegada`, `número de vuelo`, `número de tren`, `andén`, `asiento`, `cierre de equipaje`, `lugar`, `entrada`, `fecha de salida del alojamiento`, `proveedor`, `enlace`, `localizador`, `nota` y `resumen`. Los nombres internos en inglés también se admiten. [Equivalencias](migration.py)
 
 ```csv
 id,tipo,fecha,origen,destino,salida

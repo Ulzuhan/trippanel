@@ -20,13 +20,15 @@ COLUMNS = {
     "from": ("origen", "from"), "to": ("destino", "to"),
     "depart": ("salida", "depart", "departure"), "arrive": ("llegada", "arrive", "arrival"),
     "arriveDate": ("fecha de llegada", "arrivedate"), "flightNumber": ("numero de vuelo", "flightnumber"),
+    "trainNumber": ("numero de tren", "trainnumber"), "platform": ("anden", "platform"),
+    "seat": ("asiento", "seat"),
     "bagDropCloses": ("cierre de equipaje", "bagdropcloses"), "location": ("lugar", "location"),
     "checkIn": ("entrada", "checkin"), "checkOutDate": ("fecha de salida del alojamiento", "checkoutdate"),
     "provider": ("proveedor", "provider"), "url": ("enlace", "url"), "locator": ("localizador", "locator"),
     "note": ("nota", "note"), "summary": ("resumen", "summary", "titulo"),
 }
 ALIASES = {alias: key for key, aliases in COLUMNS.items() for alias in aliases}
-KINDS = {"vuelo": "flight", "ferry": "ferry", "estancia": "stay", "hotel": "stay", "traslado": "transfer"}
+KINDS = {"vuelo": "flight", "ferry": "ferry", "estancia": "stay", "hotel": "stay", "traslado": "transfer", "tren": "train"}
 
 
 def folded(value):
