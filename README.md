@@ -212,6 +212,14 @@ La revisión indica qué campos faltan para el tipo de reserva elegido. Corrige 
 
 Las confirmaciones en español e inglés admiten horas en formato de 24 horas y con AM o PM. Por ejemplo, «Departure: 7:30 PM» aparece como 19:30 en la revisión. Una fecha numérica como «03/04/2027» queda por completar porque podría significar el 3 de abril o el 4 de marzo.
 
+## Importar varios archivos de un viaje
+
+Abre **Añadir reserva → Importar varios archivos**. Puedes mezclar hasta 50 billetes PDF, capturas JPG o PNG, correos EML, calendarios ICS y tablas CSV. Los documentos y correos admiten hasta 4 MiB por archivo. Para calendarios y tablas, el límite es de 512 KiB y 200 entradas en UTF-8.
+
+Pulsa **Preparar lote**. El navegador envía un archivo cada vez. Puedes pausar el envío, cerrar la web y volver desde **Cambios → Importar varios archivos**. Tu recibo está disponible durante 24 horas desde la creación del lote. Al volver, selecciona los archivos pendientes. TripPanel comprueba el nombre, el tamaño y la huella del contenido y continúa desde el último archivo preparado.
+
+En **Ver entradas** puedes revisar cada reserva, corregir sus datos y elegir a los viajeros. Las filas con errores aparecen junto a las válidas. Un correo EML se abre en tu bandeja de revisión. Si una fuente ya está guardada, el recibo permite abrir su reserva. Si descartaste el borrador, el recibo lo indica. Para prepararlo de nuevo durante esas 24 horas puedes usar la importación individual.
+
 ## Importar un calendario ICS o un CSV
 
 Abre **Añadir reserva → Importar ICS o CSV** y selecciona un archivo UTF-8 de hasta 512 KiB y 200 entradas. El resultado identifica cada fila o evento y permite abrir su borrador. En **Cambios** puedes retomar los borradores durante 24 horas. Corrige los campos y marca a quienes viajan antes de confirmar. El original de la entrada queda disponible en el detalle para el aportante y los viajeros asignados.

@@ -59,6 +59,11 @@ jobs:
           mkdir "$RUNNER_TEMP/before-flight-history"
           git archive 471f3054baf03f653daaa1481f1bee7c9148652a | tar -x -C "$RUNNER_TEMP/before-flight-history"
           /usr/bin/python3 tests/flight_history_rollback.py --previous "$RUNNER_TEMP/before-flight-history"
+      - name: Retomar un lote después de un retorno y una restauración
+        run: |
+          mkdir "$RUNNER_TEMP/before-import-batches"
+          git archive 0015e28972a4849e32862876dde36104eb8837f6 | tar -x -C "$RUNNER_TEMP/before-import-batches"
+          /usr/bin/python3 tests/batch_rollback.py --previous "$RUNNER_TEMP/before-import-batches"
       - name: Comprobar los scripts de la interfaz y el mapa sin conexión
         run: |
           for script in web/*.js; do node --check "$script"; done
