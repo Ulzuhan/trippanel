@@ -84,6 +84,14 @@ Con Playwright y Chromium instalados, `python3 tests/street_map_browser.py` repr
 
 La suite HTTP comprueba permisos, reintentos, ediciones concurrentes, elementos retirados o hechos privados y la recuperación de una copia SQLite. Con Playwright y Chromium instalados, `python3 tests/web_browser.py` recorre la edición de la copia HTML descargada en un navegador desconectado y el regreso a la aplicación.
 
+## Costes del viaje de Filipinas
+
+1. En **Viaje → Costes del viaje → Personales**, Alex anota el ferry por `1250,25` PHP, lo vincula a la reserva y registra un reembolso de `-50,25` PHP. Comprueba que el total es 1.200,00 PHP.
+2. En **Compartidos**, Alex añade dos costes de `0,10` y `0,20` EUR. Comprueba el total de 0,30 EUR. Abre la sesión de Noa con permiso de lectura. Noa debe ver esos costes y tener su lista personal vacía. Convierte el primero en personal desde la sesión de Alex. Noa debe ver un total de 0,20 EUR al volver a abrir **Compartidos**.
+3. Descarga la copia HTML y el ZIP con la selección inicial. Comprueba que los costes quedan fuera. Repite con **Solo compartidos** y comprueba que aparece el segundo coste en euros. El reembolso en pesos y el primer coste en euros siguen siendo personales.
+
+La suite HTTP también verifica monedas con cero, tres y cuatro decimales, importes grandes, reintentos y dos ediciones de la misma versión. El recorrido móvil reproduce el registro, los cambios de visibilidad y la descarga desde el navegador. [Pruebas HTTP](../tests/test_trip.py) · [Recorrido en Chromium](../tests/costs_browser.cjs)
+
 ## Acceso alojado e invitaciones
 
 1. Abre `/demo` sin sesión, avanza hasta el aviso contradictorio y abre el PDF ficticio. La página debe mostrar el cambio a las 13:00 y el vuelo de Luz a las 15:40. Abre una URL privada de otro viaje en el mismo navegador y comprueba la denegación.

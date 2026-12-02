@@ -923,7 +923,7 @@ function offlineDialog() {
           ).join("")
         }</fieldset>`
         : ""
-    }<label class="check tall"><input type="checkbox" name="map" value="1">Incluir coordenadas y el mapa de la copia HTML</label><div class="actions"><button class="primary">Descargar copia HTML</button><button formaction="${
+    }${trip.costs?.entries.length ? '<label class="tall">Costes que incluir<select name="costs"><option value="none">Ninguno</option><option value="personal">Solo personales</option><option value="shared">Solo compartidos</option><option value="all">Personales y compartidos</option></select></label>' : ""}<label class="check tall"><input type="checkbox" name="map" value="1">Incluir coordenadas y el mapa de la copia HTML</label><div class="actions"><button class="primary">Descargar copia HTML</button><button formaction="${
       route("/export.zip")
     }">Descargar ZIP con JSON</button></div></form>`,
   );
@@ -1031,6 +1031,22 @@ async function runAction(action, id) {
     case "new-check":
       checklistDialog(id);
       break;
+    case "costs":
+      await refresh();
+      return costList(id);
+    case "new-cost":
+      return costEditor(null, id === "shared");
+    case "edit-cost": {
+      const item = trip.costs.entries.find((entry) => entry.id === id);
+      return costEditor(item, item.shared);
+    }
+    case "remove-cost": {
+      const item = trip.costs.entries.find((entry) => entry.id === id);
+      const version = Number(dialog.querySelector('[name="version"]').value);
+      await api(route("/costs/" + id + "/remove"), { version });
+      await refresh();
+      return costList(item.shared ? "shared" : "personal");
+    }
     case "edit-check": {
       const item = trip.checklist.find((i) => i.id === id);
       checklistDialog(item.kind, item);
@@ -1205,6 +1221,8 @@ async function asBase64(file) {
 async function submitForm(formElement) {
   const fields = new FormData(formElement), data = Object.fromEntries(fields);
   switch (formElement.dataset.form) {
+    case "cost":
+      return saveCost(data, fields.has("shared"));
     case "checklist":
       await saveChecklist(data);
       break;

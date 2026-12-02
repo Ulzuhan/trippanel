@@ -31,4 +31,6 @@ Cada miembro puede llevarse un PDF con los horarios del grupo o con sus propias 
 
 En **Viaje → Preparativos**, cada persona lleva sus tareas y su equipaje. Puede asignar un preparativo al grupo o a una persona e indicar una fecha. Una copia HTML permite marcar elementos durante el trayecto e importar las marcas al volver a tener conexión. TripPanel muestra los conflictos antes de que el viajero decida qué hacer con la versión actual. [Usar las listas](../README.md#tareas-y-equipaje)
 
+En **Viaje → Costes del viaje**, quien aporta reservas también puede anotar cuánto pagó, vincular el importe a la reserva y registrar un reembolso. Cada viajero decide qué costes comparte con el grupo. La lista personal y la del grupo muestran sus propios totales en las monedas originales. [Registrar y exportar los costes](../README.md#costes-por-moneda)
+
 [Volver al índice](../README.md)

@@ -128,6 +128,12 @@ def initialize(db):
             done INTEGER NOT NULL DEFAULT 0, version INTEGER NOT NULL, deleted INTEGER NOT NULL DEFAULT 0,
             PRIMARY KEY(trip,id), FOREIGN KEY(trip,owner) REFERENCES members,
             FOREIGN KEY(trip,assignee) REFERENCES members);
+        CREATE TABLE IF NOT EXISTS costs (
+            trip TEXT NOT NULL, id TEXT NOT NULL, owner TEXT NOT NULL, name TEXT NOT NULL,
+            day TEXT NOT NULL, booking TEXT, currency TEXT NOT NULL, units INTEGER NOT NULL,
+            digits INTEGER NOT NULL, shared INTEGER NOT NULL, version INTEGER NOT NULL,
+            deleted INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(trip,id),
+            FOREIGN KEY(trip,owner) REFERENCES members, FOREIGN KEY(trip,booking) REFERENCES bookings);
         CREATE TABLE IF NOT EXISTS changes (
             trip TEXT REFERENCES trips, id TEXT, booking TEXT, kind TEXT NOT NULL, subject TEXT NOT NULL,
             body TEXT NOT NULL, source TEXT NOT NULL, received TEXT NOT NULL, base INTEGER,

@@ -7,6 +7,7 @@
 !store.py
 !planning.py
 !checklist.py
+!costs.py
 !routing.py
 !assistant_api.py
 !capture.py
@@ -22,6 +23,7 @@
 !web/*.js
 !web/*.css
 !web/land.json
+!web/currencies.json
 !web/vendor/
 !web/vendor/leaflet/
 !web/vendor/leaflet/**

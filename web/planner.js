@@ -411,6 +411,8 @@ function journey() {
   }</section><aside class="stack">${
     planMode === "bookings" ? connectionCards(planDay) + gapList() : ""
   }${lists ? "" : mapPanel()}${peopleCard()}<section class="panel"><h2>Herramientas del viaje</h2><div class="tools-list">${
+    trip.costs ? button("costs", "Costes del viaje", "", me().role === "viewer" ? "shared" : "personal") : ""
+  }${
     button("offline", "Guardar para consultar offline")
   }${
     button("emails", "Mis avisos por correo") +

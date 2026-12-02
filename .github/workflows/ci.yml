@@ -35,7 +35,7 @@ jobs:
         run: |
           for script in web/*.js; do node --check "$script"; done
           node --test tests/atlas.test.cjs
-      - name: Probar en Chromium el mapa y los preparativos sin conexión
+      - name: Probar en Chromium el mapa, los preparativos sin conexión y los costes
         if: matrix.runner == 'ubuntu-24.04'
         run: |
           npm install --prefix "$RUNNER_TEMP/map-browser" --ignore-scripts --no-audit --no-fund playwright@1.62.1

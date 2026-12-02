@@ -251,6 +251,10 @@ def check(args):
             "kind": "packing", "name": "Guardar pasaporte", "shared": False, "version": 0,
         })
         request(base, checklist_url + "/status", cookie=alex, data={"done": True, "version": 1})
+        request(base, path + "/costs/tarifa-ferry-local", cookie=alex, data={
+            "name": "Tarifa de Alex", "currency": "PHP", "amount": "1250.25", "day": "2027-02-06",
+            "booking": "ferry-a", "shared": False, "version": 0,
+        })
         cli(
             "exec",
             name,
@@ -299,6 +303,8 @@ def check(args):
         preparation, = request(base, path, cookie=alex)[1]["checklist"]
         assert (preparation["name"], preparation["done"], preparation["version"]) == ("Guardar pasaporte", True, 2)
         assert not request(base, path, cookie=noa)[1]["checklist"]
+        assert request(base, path, cookie=alex)[1]["costs"]["totals"]["personal"] == {"PHP": "1250.25"}
+        assert not request(base, path, cookie=noa)[1]["costs"]["entries"]
         connection = request(base, path, cookie=alex)[1]["connections"][0]
         assert (connection["gross"], connection["minimum"], connection["maximum"]) == (25, 20, 35)
         assert not request(base, path, cookie=noa)[1]["connections"]
