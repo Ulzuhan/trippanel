@@ -216,10 +216,21 @@ Para el correo saliente se ha elegido el relay de KaiCorp. El operador autorizar
 
 El perfil inicial conserva el límite de 384 MiB para TripPanel. Web Push comparte el proceso y el trabajador de correo. Si ambos canales están apagados, el servidor arranca sin trabajador de avisos. El cifrado se carga cuando se configura Web Push. La CI mide por arquitectura el pico del contenedor tras arrancar y consultar el estado con el canal apagado, y tras arrancar, dar de alta y dar de baja un dispositivo con el canal encendido. [Ensayo de la imagen](../tests/image_smoke.py)
 
-1. Para habilitar este canal, guarda una clave de firma P-256 específica en `TRIPPANEL_PUSH_PRIVATE_KEY` y una dirección operativa con el prefijo `mailto:` en `TRIPPANEL_PUSH_CONTACT`. Inyecta ambas desde el fichero de entorno protegido del servicio. La imagen incluye PyJWT, cryptography y http-ece. Para generar el valor de la clave en un archivo privado desde un equipo con cryptography:
+La CI de `9449aa8` midió estos picos del contenedor sobre el mismo volumen de viajes. El límite fue de 384 MiB y la swap estuvo desactivada. El alta utilizó una suscripción de prueba. [Ensayo ARM64](https://github.com/Ulzuhan/trippanel/actions/runs/46976063504/job/143806494052) · [Ensayo AMD64](https://github.com/Ulzuhan/trippanel/actions/runs/46976063504/job/143806494204)
+
+| Ensayo | ARM64 | AMD64 |
+| --- | ---: | ---: |
+| Arranque y consulta con Web Push apagado | 24,6 MiB | 24,3 MiB |
+| Arranque, alta y baja con Web Push activado | 26,3 MiB | 27,0 MiB |
+| OCR de 24 megapíxeles e impresión PDF concurrentes, en otro ensayo | 235,2 MiB | 235,0 MiB |
+
+En la vuelta a `db973aa`, la revisión anterior pudo aprobar el cambio de las 13:00 sobre el mismo volumen. Al reactivar la candidata, la cola produjo una sola entrega. Para restaurar copias que incluyan suscripciones locales usa el `recovery.py` que incorpora Web Push. La utilidad anterior desconoce esas suscripciones locales. En el ensayo de Account, las dos utilidades restauraron los viajes con cero altas push y con las referencias de SQLite íntegras.
+
+1. Para habilitar este canal, guarda una clave de firma P-256 específica en `TRIPPANEL_PUSH_PRIVATE_KEY` y una dirección operativa con el prefijo `mailto:` en `TRIPPANEL_PUSH_CONTACT`. Inyecta ambas desde el fichero de entorno protegido del servicio. La imagen incluye PyJWT, cryptography y http-ece. En un equipo con cryptography, estos comandos guardan la clave fuera del repositorio y conservan cualquier clave previa en ese destino.
 
    ```sh
-   (umask 077; python3 -c 'import base64; from cryptography.hazmat.primitives.asymmetric import ec; n=ec.generate_private_key(ec.SECP256R1()).private_numbers().private_value; print(base64.urlsafe_b64encode(n.to_bytes(32,"big")).decode().rstrip("="))' > trippanel-vapid.key)
+   mkdir -p -m 700 "$HOME/.config/trippanel"
+   (umask 077; set -C; python3 -c 'import base64; from cryptography.hazmat.primitives.asymmetric import ec; n=ec.generate_private_key(ec.SECP256R1()).private_numbers().private_value; print(base64.urlsafe_b64encode(n.to_bytes(32,"big")).decode().rstrip("="))' > "$HOME/.config/trippanel/vapid.key")
    ```
 
 2. Los navegadores suscriben por HTTPS y eligen su servicio de entrega. TripPanel admite los endpoints Web Push de FCM, Mozilla y Apple. El proveedor recibe un mensaje cifrado con AES128GCM y un token VAPID firmado para su origen. Los reintentos tras una respuesta temporal respetan la caducidad del aviso y `Retry-After`. Si se pierde la respuesta después de enviar, la cola marca la entrega como incierta. Una suscripción caducada se elimina cuando el proveedor responde 404 o 410. [Entrega Web Push](https://datatracker.ietf.org/doc/html/rfc8030) · [Cifrado](https://datatracker.ietf.org/doc/html/rfc8291) · [VAPID](https://datatracker.ietf.org/doc/html/rfc8292)
