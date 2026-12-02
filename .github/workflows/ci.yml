@@ -27,7 +27,14 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Instalar extracción de documentos y verificación de identidad
-        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends poppler-utils tesseract-ocr tesseract-ocr-eng python3-jwt python3-cryptography python3-http-ece python3-pil python3-icalendar weasyprint fonts-dejavu-core fonts-noto-cjk
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends poppler-utils tesseract-ocr tesseract-ocr-eng python3-jwt python3-cryptography python3-pil python3-icalendar weasyprint fonts-dejavu-core fonts-noto-cjk
+      - name: Cargar el cifrado Web Push de Debian en el runner de Ubuntu
+        run: |
+          curl --fail --silent --show-error --location --retry 3 --output "$RUNNER_TEMP/http-ece.deb" \
+            https://deb.debian.org/debian/pool/main/p/python-http-ece/python3-http-ece_1.2.1-3_all.deb
+          echo "a744ae46ecc2ab0bacde8f3c59747d6ff7022f86be15526ac5ec70821efc9a37  $RUNNER_TEMP/http-ece.deb" | sha256sum -c -
+          dpkg-deb -x "$RUNNER_TEMP/http-ece.deb" "$RUNNER_TEMP/http-ece"
+          echo "PYTHONPATH=$RUNNER_TEMP/http-ece/usr/lib/python3/dist-packages" >> "$GITHUB_ENV"
       - name: Verificar reservas e identidad con firmas reales
         run: |
           /usr/bin/python3 -c 'import jwt, cryptography, http_ece'
