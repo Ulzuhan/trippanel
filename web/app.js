@@ -841,7 +841,7 @@ async function mailDialog() {
   ).join("");
   modal(
     "Bandeja de correo",
-    address + (inbox.imap.host || inbox.imap.source ? button("imap", "Carpeta de correo") : "") +
+    address + (inbox.imap?.host || inbox.imap?.source ? button("imap", "Carpeta de correo") : "") +
       form(
         "mail-upload",
         '<label class="full">Correo en formato EML (hasta 4 MiB)<input type="file" name="file" accept=".eml,message/rfc822" required></label>',
