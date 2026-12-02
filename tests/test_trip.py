@@ -300,10 +300,12 @@ class TripPanel(unittest.TestCase):
         route = self.path + "/pastes"
         share = "/s/" + self.alex.post(self.path + "/share")["share"]
         before = self.alex.get(share + "/calendar.ics")
+        original = "  " + original.replace("\n", "\r\n") + "\r\n"
         draft = sam.post(route, {"text": original})
         endpoint = route + "/" + draft["id"]
         self.assertEqual((draft["text"], draft["fields"]["url"], draft["fields"]["depart"]), (original, link, "09:50"))
-        self.assertEqual(sam.post(route, {"text": original.replace("\n", "\r\n")})["id"], draft["id"])
+        retry = sam.post(route, {"text": original.replace("\r\n", "\n").strip()})
+        self.assertEqual((retry["id"], retry["text"]), (draft["id"], original))
         self.assertEqual(sam.get(self.path)["imports"][0]["id"], draft["id"])
         self.assertEqual(self.alex.get(self.path)["imports"], [])
         self.alex.get(endpoint, 404)

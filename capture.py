@@ -425,6 +425,7 @@ def paste(db, trip, member, data):
     if (not isinstance(text, str) or len(text) > MAX_TEXT
             or re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\ud800-\udfff]", text)):
         raise store.Problem(400, "Introduce un texto de hasta 24.000 caracteres.")
+    original = text
     text = text.replace("\r\n", "\n").replace("\r", "\n").strip()
     url = store.booking_url(data.get("url", ""))
     if not url:
@@ -440,7 +441,7 @@ def paste(db, trip, member, data):
     identity = (trip, member["id"], sha)
     db.execute(
         """INSERT INTO pasted_sources(id,trip,member,sha,original,url) VALUES(?,?,?,?,?,?)
-           ON CONFLICT(trip,member,sha) DO NOTHING""", (store.key(), *identity, text, url),
+           ON CONFLICT(trip,member,sha) DO NOTHING""", (store.key(), *identity, original if text else "", url),
     )
     row = db.execute("SELECT * FROM pasted_sources WHERE trip=? AND member=? AND sha=?", identity).fetchone()
     return pasted_view(row)
