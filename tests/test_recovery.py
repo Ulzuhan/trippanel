@@ -9,6 +9,7 @@ from contextlib import closing
 from pathlib import Path
 
 import recovery
+import checklist
 import store
 
 
@@ -49,6 +50,10 @@ class Recovery(unittest.TestCase):
                 db.commit()
                 self.assertGreater(Path(str(source) + "-wal").stat().st_size, 0)
                 calendar = server.calendar(store.trip_view(db, trip))
+                checklist.save(db, trip, alex, "guardar-pasaporte", {
+                    "kind": "packing", "name": "Pasaporte personal", "shared": False, "version": 0,
+                })
+                checklist.set_done(db, trip, alex, "guardar-pasaporte", {"done": True, "version": 1})
                 pdf = store.document(db, trip, alex, "flight-a")["content"]
                 run("backup", "--db", source, "--output", snapshot)
                 store.import_demo_message(db, trip, alex, "m04")
@@ -67,6 +72,9 @@ class Recovery(unittest.TestCase):
                 alex = store.get_member(db, trip, "alex-session")
                 noa = store.get_member(db, trip, "noa-session")
                 recovered = store.trip_view(db, trip, alex)
+                item, = checklist.visible(db, trip, alex)
+                self.assertEqual((item["name"], item["done"], item["version"]), ("Pasaporte personal", True, 2))
+                self.assertEqual(checklist.visible(db, trip, noa), [])
                 self.assertEqual(
                     [c["id"] for c in recovered["changes"]], ["m03", "m02", "m01"]
                 )

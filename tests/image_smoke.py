@@ -246,6 +246,11 @@ def check(args):
         estimate = {"arriving": "ferry-a", "departing": "flight-a", "minimum": 20,
                     "maximum": 35, "source": "provider", "version": 0}
         request(base, path + "/connection-estimate", cookie=alex, data=estimate)
+        checklist_url = path + "/checklist/preparar-equipaje"
+        request(base, checklist_url, cookie=alex, data={
+            "kind": "packing", "name": "Guardar pasaporte", "shared": False, "version": 0,
+        })
+        request(base, checklist_url + "/status", cookie=alex, data={"done": True, "version": 1})
         cli(
             "exec",
             name,
@@ -291,6 +296,9 @@ def check(args):
         base = start(previous)
         assert verify(base) == before
         base = start(candidate)
+        preparation, = request(base, path, cookie=alex)[1]["checklist"]
+        assert (preparation["name"], preparation["done"], preparation["version"]) == ("Guardar pasaporte", True, 2)
+        assert not request(base, path, cookie=noa)[1]["checklist"]
         connection = request(base, path, cookie=alex)[1]["connections"][0]
         assert (connection["gross"], connection["minimum"], connection["maximum"]) == (25, 20, 35)
         assert not request(base, path, cookie=noa)[1]["connections"]

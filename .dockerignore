@@ -6,6 +6,7 @@
 !notifications.py
 !store.py
 !planning.py
+!checklist.py
 !routing.py
 !assistant_api.py
 !capture.py

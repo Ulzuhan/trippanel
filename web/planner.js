@@ -14,6 +14,7 @@ function resetMap() {
   mapZoom = 1;
 }
 function resetPlanner() {
+  checklistPatch = null;
   streetMode = false;
   TripStreets.close();
   visibleStops = [];
@@ -40,11 +41,10 @@ function planFilter() {
   const ideas = mine
     ? trip.ideas.filter((i) => i.owner === trip.me)
     : trip.ideas;
-  const dates = planMode === "ideas"
-    ? ideas.map((i) => i.day)
-    : bookings.flatMap((b) =>
-      [b.date, b.arriveDate, b.checkOutDate].filter(Boolean)
-    );
+  const preparations = (trip.checklist || []).filter((i) => !mine || i.assignee === trip.me);
+  let dates = bookings.flatMap((b) => [b.date, b.arriveDate, b.checkOutDate].filter(Boolean));
+  if (planMode === "ideas") dates = ideas.map((i) => i.day);
+  if (planMode === "checklist") dates = preparations.map((i) => i.day).filter(Boolean);
   const days = Array.from(new Set([trip.date, ...dates])).sort();
   if (planDay && !days.includes(planDay)) planDay = "";
   const items = ideas.filter((i) => !planDay || i.day === planDay);
@@ -62,7 +62,7 @@ function planFilter() {
   visibleStops = TripAtlas.markers(
     stops.filter((s) => !planDay || s.day === planDay),
   );
-  return { bookings, ideas: items, days };
+  return { bookings, ideas: items, days, preparations: preparations.filter((i) => !planDay || i.day === planDay) };
 }
 function coordinatesFields(p) {
   return control(
@@ -377,14 +377,16 @@ function gapList() {
   }).join("") + "</section>";
 }
 function journey() {
-  const { bookings, ideas, days } = planFilter();
+  if (!trip.checklist && planMode === "checklist") planMode = "bookings";
+  const { bookings, ideas, days, preparations } = planFilter();
+  const lists = planMode === "checklist";
   const dateOptions = days.map((day) =>
     `<option value="${esc(day)}" ${day === planDay ? "selected" : ""}>${
       esc(longDate(day))
     }</option>`
   ).join("");
   return `<div class="layout"><section class="panel"><div class="section-head"><h2>${
-    planMode === "ideas" ? "Ideas del viaje" : "Agenda de reservas"
+    lists ? "Preparativos del viaje" : planMode === "ideas" ? "Ideas del viaje" : "Agenda de reservas"
   }</h2><div class="toggle">${
     button("filter", "Para mí", mine ? "active" : "", "mine")
   }${
@@ -398,15 +400,17 @@ function journey() {
     )
   }${
     button("plan-mode", "Ideas", planMode === "ideas" ? "active" : "", "ideas")
+  }${
+    trip.checklist ? button("plan-mode", "Preparativos", lists ? "active" : "", "checklist") : ""
   }</div><label>Día del viaje<select id="plan-day"><option value="">Todos los días</option>${dateOptions}</select></label>${
-    narrowMap.matches
+    narrowMap.matches && !lists
       ? button("toggle-map", mapOpen ? "Ocultar mapa" : "Mostrar mapa")
       : ""
   }</div>${
-    planMode === "ideas" ? ideaList(ideas) : agenda(bookings, planDay)
+    lists ? checklistPanel(preparations) : planMode === "ideas" ? ideaList(ideas) : agenda(bookings, planDay)
   }</section><aside class="stack">${
     planMode === "bookings" ? connectionCards(planDay) + gapList() : ""
-  }${mapPanel()}${peopleCard()}<section class="panel"><h2>Herramientas del viaje</h2><div class="tools-list">${
+  }${lists ? "" : mapPanel()}${peopleCard()}<section class="panel"><h2>Herramientas del viaje</h2><div class="tools-list">${
     button("offline", "Guardar para consultar offline")
   }${
     button("emails", "Mis avisos por correo") +

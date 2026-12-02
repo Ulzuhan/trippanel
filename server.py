@@ -23,6 +23,7 @@ from zoneinfo import ZoneInfo
 
 import assistant_api
 import capture
+import checklist
 import identity
 import inbound
 import notifications
@@ -36,6 +37,7 @@ LOG = logging.getLogger(__name__)
 ASSETS = {
     "/": ("index.html", "text/html"),
     "/planner.js": ("planner.js", "text/javascript"),
+    "/checklist.js": ("checklist.js", "text/javascript"),
     "/atlas.js": ("atlas.js", "text/javascript"),
     "/street-map.js": ("street-map.js", "text/javascript"),
     "/land.json": ("land.json", "application/json"),
@@ -105,7 +107,7 @@ def offline_map(bookings, places):
         <script>{(web / "atlas.js").read_text()}</script><script>{(web / "offline-map.js").read_text()}</script></section>"""
 
 
-def itinerary_html(view, files=None, places=None, connections=()):
+def itinerary_html(view, files=None, places=None, connections=(), preparations=""):
     """Una página autónoma que también funciona como copia descargada."""
     lines = []
     for b in sorted(
@@ -157,7 +159,7 @@ def itinerary_html(view, files=None, places=None, connections=()):
 body{{font:16px/1.5 system-ui;color:#193d34;background:#f7f6f0;max-width:46rem;margin:3rem auto;padding:0 1.2rem}}
 h1{{font:3rem Georgia;margin:.4em 0}}h2{{font-size:1.12rem;margin:.3em 0}}li{{border-top:1px solid #ccd2c5;padding:1rem 0;list-style:none}}ul{{padding:0}}p{{margin:.3em 0}}a{{color:#185943}}</style>
 <main><strong>TripPanel</strong><h1>{ESC(view["title"])}</h1><p>Actualizado el {updated} · {ESC(view["timezone"])}</p>
-<ul>{"".join(lines) or "<li>Aún no hay reservas.</li>"}</ul>{connections_html}{offline_map(view["bookings"], places) if places is not None else ""}</main></html>"""
+<ul>{"".join(lines) or "<li>Aún no hay reservas.</li>"}</ul>{connections_html}{preparations}{offline_map(view["bookings"], places) if places is not None else ""}</main></html>"""
 
 
 def write_trip_zip(output, db, trip, member, selected, include_places):
@@ -173,6 +175,7 @@ def write_trip_zip(output, db, trip, member, selected, include_places):
         "changes": view["changes"],
         "connections": planning.connections(db, view, member),
         "ideas": plan["ideas"],
+        "checklist": checklist.visible(db, trip, member),
         "attachments": [],
     }
     for booking in view["bookings"]:
@@ -559,6 +562,15 @@ class Handler(BaseHTTPRequestHandler):
         trip = parts[2]
         member = store.get_member(db, trip, sid)
         action = parts[3:]
+        if write and action[:1] == ["checklist"]:
+            if action[1:] in (["review"], ["reconcile"]):
+                return checklist.reconcile(db, trip, member, data, preview=action[1] == "review")
+            if len(action) == 2:
+                return checklist.save(db, trip, member, action[1], data)
+            if len(action) == 3 and action[2] == "remove":
+                return checklist.save(db, trip, member, action[1], data, remove=True)
+            if len(action) == 3 and action[2] == "status":
+                return checklist.set_done(db, trip, member, action[1], data)
         if (
             write
             and len(action) == 3
@@ -630,6 +642,7 @@ class Handler(BaseHTTPRequestHandler):
                     **view,
                     "gaps": planning.itinerary_gaps(view["bookings"]),
                     "connections": planning.connections(db, view, member),
+                    "checklist": checklist.visible(db, trip, member),
                     "routingAvailable": getattr(self.server, "router", None) is not None,
                     "streetMap": getattr(self.server, "street_map", None),
                     **planning.member_view(db, trip, member),
@@ -705,7 +718,8 @@ class Handler(BaseHTTPRequestHandler):
                 }
                 view = store.trip_view(db, trip, member)
                 return (
-                    itinerary_html(view, files, places, planning.connections(db, view, member)),
+                    itinerary_html(view, files, places, planning.connections(db, view, member),
+                                   checklist.offline_html(view, checklist.visible(db, trip, member), member["role"] != "viewer")),
                     "text/html; charset=utf-8",
                     "viaje.html",
                 )

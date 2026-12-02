@@ -912,7 +912,7 @@ function offlineDialog() {
     <button>Descargar itinerario PDF</button></fieldset></form>
     <form method="get" action="${
       route("/offline")
-    }"><p>El HTML abre la agenda sin conexión. El ZIP contiene los datos del viaje en JSON, incluidos tus cambios e ideas visibles. Elige qué billetes y coordenadas guardar en este dispositivo.</p>
+    }"><p>El HTML guarda la agenda y los preparativos que puedes ver. El ZIP también incluye tus cambios e ideas visibles en JSON. Elige qué billetes y coordenadas guardar en este dispositivo.</p>
     ${
       docs.length
         ? `<fieldset class="tall"><legend>Billetes</legend>${
@@ -961,6 +961,7 @@ async function runAction(action, id) {
       break;
     case "plan-mode":
       planMode = id;
+      if (id === "checklist") streetMode = false;
       resetMap();
       render();
       break;
@@ -1027,6 +1028,25 @@ async function runAction(action, id) {
     case "edit-place":
       placeDialog(id);
       break;
+    case "new-check":
+      checklistDialog(id);
+      break;
+    case "edit-check": {
+      const item = trip.checklist.find((i) => i.id === id);
+      checklistDialog(item.kind, item);
+      break;
+    }
+    case "remove-check": {
+      const version = Number(dialog.querySelector('[name="version"]').value);
+      await api(route("/checklist/" + id + "/remove"), { version });
+      await refresh();
+      dialog.close();
+      break;
+    }
+    case "import-check":
+      return importChecklistDialog();
+    case "apply-checks":
+      return applyChecklist();
     case "edit-idea":
       ideaDialog(id);
       break;
@@ -1185,6 +1205,11 @@ async function asBase64(file) {
 async function submitForm(formElement) {
   const fields = new FormData(formElement), data = Object.fromEntries(fields);
   switch (formElement.dataset.form) {
+    case "checklist":
+      await saveChecklist(data);
+      break;
+    case "checklist-import":
+      return reviewChecklist(data.file);
     case "email-subscribe":
     case "email-prefs":
       await api(route("/notifications"), {
@@ -1365,6 +1390,20 @@ document.addEventListener("submit", async (event) => {
 });
 document.addEventListener("change", async (event) => {
   const el = event.target;
+  if (el.dataset.checkId) {
+    el.disabled = true;
+    try {
+      await api(route("/checklist/" + el.dataset.checkId + "/status"), { done: el.checked, version: Number(el.dataset.version) });
+      await refresh();
+    } catch (error) {
+      el.checked = !el.checked;
+      await syncVisibleTrip();
+      showError(error);
+    } finally {
+      el.disabled = false;
+    }
+    return;
+  }
   if (el.id === "plan-day") {
     planDay = el.value;
     resetMap();

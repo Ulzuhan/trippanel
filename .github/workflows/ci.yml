@@ -35,12 +35,12 @@ jobs:
         run: |
           for script in web/*.js; do node --check "$script"; done
           node --test tests/atlas.test.cjs
-      - name: Probar el mapa de calles en Chromium con un proveedor simulado
+      - name: Probar en Chromium el mapa y los preparativos sin conexión
         if: matrix.runner == 'ubuntu-24.04'
         run: |
           npm install --prefix "$RUNNER_TEMP/map-browser" --ignore-scripts --no-audit --no-fund playwright@1.62.1
           "$RUNNER_TEMP/map-browser/node_modules/.bin/playwright" install --with-deps chromium
-          NODE_PATH="$RUNNER_TEMP/map-browser/node_modules" python3 tests/street_map_browser.py
+          NODE_PATH="$RUNNER_TEMP/map-browser/node_modules" python3 tests/web_browser.py
       - name: Verificar con dos clientes MCP oficiales
         run: |
           python3 -m venv "$RUNNER_TEMP/trippanel-sdk"
