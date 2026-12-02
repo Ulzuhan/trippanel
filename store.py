@@ -255,7 +255,7 @@ def field(data, name, *, limit=160, required=False):
     if (
         not isinstance(value, str)
         or len(value) > limit
-        or any(ord(c) < 32 for c in value if c not in "\r\n\t")
+        or any((ord(c) < 32 and c not in "\r\n\t") or 0xD800 <= ord(c) <= 0xDFFF for c in value)
     ):
         raise Problem(400, "Campo no válido.")
     value = " ".join(value.split())
@@ -266,7 +266,7 @@ def field(data, name, *, limit=160, required=False):
 
 def time_field(data, name, required=False):
     value = field(data, name, required=required)
-    if value and not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", value):
+    if value and not re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", value):
         raise Problem(400, "Usa una hora válida en formato HH:MM.")
     return value
 
@@ -696,61 +696,67 @@ def import_demo_message(db, trip, member, msg_id):
     )
 
 
-def propose(db, trip, member, data):
+def schedule_day(data, name, *, required=False):
+    value = field(data, name, required=required)
+    try:
+        return date.fromisoformat(value).isoformat() if value else ""
+    except ValueError:
+        raise Problem(400, "Comprueba la fecha del horario.")
+
+
+def schedule_patch(db, trip, booking, data):
+    kind = booking["kind"]
+    start = "checkIn" if kind == "stay" else "depart"
+    updated = {start: time_field(data, "time", required=kind != "transfer")}
+    if "time" not in data:
+        raise Problem(400, "Indica el horario de inicio.")
+    if "date" in data:
+        updated["date"] = schedule_day(data, "date", required=True)
+    day = updated.get("date", booking["date"])
+    if kind == "stay":
+        updated["checkOutDate"] = checkout_date({**booking, **data}, day)
+    else:
+        if "arrive" in data:
+            updated["arrive"] = time_field(data, "arrive")
+        if "arriveDate" in data:
+            updated["arriveDate"] = schedule_day(data, "arriveDate")
+        if updated.get("arriveDate", booking.get("arriveDate")) and not updated.get("arrive", booking.get("arrive")):
+            raise Problem(400, "Indica también la hora de fin.")
+    if kind == "flight":
+        closes = time_field(data, "bagDropCloses") if "bagDropCloses" in data else (booking.get("bagDropCloses") or "")
+        if closes > updated[start]:
+            raise Problem(400, "Revisa el cierre de equipaje para la nueva salida.")
+        updated["bagDropCloses"] = closes
+    effective = {**booking, **updated}
+    validate_arrival(db, trip, effective)
+    changes = {k: v for k, v in updated.items() if v != (booking.get(k) or "")}
+    if changes:
+        zone = db.execute("SELECT zone FROM trips WHERE id=?", (trip,)).fetchone()[0]
+        for clock, date_field in ((start, "date"), ("arrive", "arriveDate"), ("bagDropCloses", "date")):
+            day_changed = date_field in changes or ("date" in changes and not effective.get(date_field))
+            if effective.get(clock) and (day_changed or clock in changes):
+                if local_instant(effective.get(date_field) or day, effective[clock], zone) is None:
+                    raise Problem(400, "La hora debe identificar un instante inequívoco en la zona del viaje.")
+    return changes
+
+
+def propose(db, trip, member, data, *, proposal_id=None):
     row = booking_row(db, trip, field(data, "booking", required=True))
     booking = read_booking(row["data"])
     if member["role"] == "viewer" or not can_read(booking, member["id"]):
         raise Problem(403, "Necesitas acceso a la reserva.")
-    field_name = "checkIn" if booking["kind"] == "stay" else "depart"
-    updated = time_field(data, "time", True)
-    patch = {field_name: updated}
-    if booking["kind"] == "car" and "date" in data:
-        try:
-            pickup_day = date.fromisoformat(field(data, "date", required=True)).isoformat()
-        except ValueError:
-            raise Problem(400, "Comprueba la fecha de recogida.")
-        if pickup_day != booking["date"]:
-            patch["date"] = pickup_day
-    if booking["kind"] in TIMED_INTERVALS and ("arrive" in data or "arriveDate" in data):
-        end = time_field(data, "arrive") if "arrive" in data else booking.get("arrive", "")
-        end_day = field(data, "arriveDate") if "arriveDate" in data else booking.get("arriveDate", "")
-        if end_day:
-            try:
-                end_day = date.fromisoformat(end_day).isoformat()
-            except ValueError:
-                raise Problem(400, "Comprueba la fecha de fin.")
-            if not end:
-                raise Problem(400, "Indica también la hora de fin.")
-        for name, value in (("arrive", end), ("arriveDate", end_day)):
-            if value != booking.get(name, ""):
-                patch[name] = value
-    if booking["kind"] == "stay" and "checkOutDate" in data:
-        checkout = checkout_date(data, booking["date"])
-        if checkout != booking.get("checkOutDate", ""):
-            patch["checkOutDate"] = checkout
-    if booking["kind"] == "flight":
-        closes = (
-            time_field(data, "bagDropCloses")
-            if "bagDropCloses" in data
-            else booking.get("bagDropCloses", "")
-        )
-        if closes > updated:
-            raise Problem(400, "Revisa el cierre de equipaje para la nueva salida.")
-        if closes != booking.get("bagDropCloses", ""):
-            patch["bagDropCloses"] = closes
-    if all(booking.get(k) == v for k, v in patch.items()):
-        raise Problem(400, "La hora coincide con la vigente.")
-    if booking["kind"] in TIMED_INTERVALS and updated == booking["depart"]:
-        del patch["depart"]
-    validate_arrival(db, trip, {**booking, **patch})
-    proposal_id = key()
+    patch = schedule_patch(db, trip, booking, data)
+    if not patch:
+        raise Problem(400, "El horario coincide con el vigente.")
+    subject = "Propuesta de horario sin conexión" if proposal_id else "Propuesta de horario"
+    proposal_id = proposal_id or key()
     save_change(
         db,
         trip,
         proposal_id,
         row,
         "proposal",
-        "Propuesta de horario",
+        subject,
         field(data, "reason", required=True),
         member["name"],
         now(),

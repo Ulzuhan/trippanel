@@ -529,6 +529,24 @@ def check(args):
         print(f"{args.arch} · Copia de doce reservas · documentos y bytes en origen y destino {counts}"
               f" · pico del contenedor {copy_peak} bytes")
         base = start(candidate)
+        view = request(base, library, cookie=library_owner)[1]
+        html = request(base, library + "/offline?schedule=1", cookie=library_owner)[1]
+        assert html.count(b'data-schedule="') == 12 and b"data:application/pdf;base64," not in html
+        stay = view["bookings"][0]
+        patch = {"format": "trippanel-schedule-v1", "trip": view["id"], "member": view["me"],
+                 "booking": stay["id"], "version": 0, "base": {"start": [stay["date"], stay["checkIn"]]},
+                 "edits": {"start": [stay["date"], "17:15"]}, "reason": "Aviso de recepción"}
+        review = request(base, library + "/proposals/review", cookie=library_owner, data={"patch": patch})[1]
+        assert len(review["changes"]) == 1 and not review["changes"][0]["conflict"]
+        submission = {"patch": patch, "reviewVersion": review["version"]}
+        proposal = request(base, library + "/proposals/submit", cookie=library_owner, data=submission)[1]
+        assert proposal["status"] == "pending"
+        assert request(base, library + "/proposals/submit", cookie=library_owner, data=submission)[1] == proposal
+        events = cli("exec", name, "cat", "/sys/fs/cgroup/memory.events")
+        assert dict(line.split() for line in events.splitlines())["oom_kill"] == "0"
+        print(f"{args.arch} · Edición offline de 12 reservas con billetes en origen · {len(html)} bytes de HTML"
+              f" · pico del contenedor {cli('exec', name, 'cat', '/sys/fs/cgroup/memory.peak')} bytes")
+        base = start(candidate)
         pdf_bytes, html_bytes = shared_document(base, library_owner, pdf)
         events = cli("exec", name, "cat", "/sys/fs/cgroup/memory.events")
         assert dict(line.split() for line in events.splitlines())["oom_kill"] == "0", events

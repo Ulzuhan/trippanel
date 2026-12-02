@@ -1864,6 +1864,132 @@ class TripPanel(unittest.TestCase):
         self.alex.post(path + "/remove", {"version": 4})
         sam.post(url, {**yes, "version": 4}, 404)
 
+    def test_offline_schedule_permissions_conflict_and_approval(self):
+        rai, luz, noa = self.invite("rai"), self.invite("luz"), self.invite("noa")
+        offline = self.path + "/offline"
+        html = rai.get(offline + "?schedule=1")
+        self.assertIn(b'data-booking="ferry-a"', html)
+        self.assertNotIn(b'data-booking="flight-b"', html)
+        for private in (b"FICT-A7", b"NOTA-LILA-42", b"data:application/pdf;base64,"):
+            self.assertNotIn(private, html)
+        self.assertNotIn(b"Preparar cambio de horario", rai.get(offline))
+        self.assertNotIn(b"data-schedule=", noa.get(offline + "?schedule=1"))
+        rai.get(offline + "?schedule=1&schedule=0", 400)
+        token = self.alex.post(self.path + "/share")["share"]
+        shared = "/s/" + token
+        self.assertNotIn(b"data-schedule=", noa.get(shared + "?schedule=1"))
+        patch = {"format": "trippanel-schedule-v1", "trip": self.trip_id, "member": "rai", "booking": "ferry-a",
+                 "version": 0, "reason": "Aviso privado del puerto",
+                 "base": {"start": ["2027-02-06", "09:50"], "end": ["", "11:50"]},
+                 "edits": {"start": ["2027-02-06", "09:10"], "end": ["2027-02-07", "01:00"]}}
+        endpoint = self.path + "/proposals"
+        def propose_online(clock):
+            self.alex.post(endpoint, {"booking": "ferry-a", "time": clock, "reason": "Oficina de Cebú"})
+            newest = self.alex.get(self.path)["changes"][0]["id"]
+            self.alex.post(self.path + "/changes/" + newest + "/approve")
+        for action in ("/review", "/submit"):
+            rai.post(endpoint + action, {"patch": {**patch, "trip": "otro-viaje"}}, 400)
+            luz.post(endpoint + action, {"patch": patch}, 400)
+            luz.post(endpoint + action, {"patch": {**patch, "member": "luz"}}, 404)
+            noa.post(endpoint + action, {"patch": {**patch, "member": "noa"}}, 403)
+        preview = rai.post(endpoint + "/review", {"patch": patch})
+        self.assertFalse(any(c["conflict"] for c in preview["changes"]))
+        propose_online("10:10")
+        rai.post(endpoint + "/submit", {"patch": patch, "reviewVersion": 0}, 409)
+        preview = rai.post(endpoint + "/review", {"patch": patch})
+        self.assertEqual([c["field"] for c in preview["changes"] if c["conflict"]], ["start"])
+        self.assertEqual(preview["changes"][0]["current"], ["2027-02-06", "10:10"])
+        rai.post(endpoint + "/submit", {"patch": patch, "reviewVersion": 1, "choices": {}}, 400)
+        before = noa.get(shared + "/calendar.ics")
+        prior_notices = rai.get(self.path)["notices"]
+        request = {"patch": patch, "reviewVersion": 1, "choices": {"start": "trip"}}
+        with ThreadPoolExecutor(2) as pool:
+            one, two = pool.map(lambda _: rai.post(endpoint + "/submit", request), range(2))
+        self.assertEqual(one, two)
+        self.assertEqual(one["status"], "pending")
+        self.assertEqual(rai.post(endpoint + "/review", {"patch": patch}), one)
+        change = self.alex.get(self.path)["changes"][0]
+        self.assertEqual(change["patch"], {"arriveDate": "2027-02-07", "arrive": "01:00"})
+        self.assertEqual(change["body"], patch["reason"])
+        self.assertEqual(noa.get(shared + "/calendar.ics"), before)
+        self.assertEqual(rai.get(self.path)["notices"], prior_notices)
+        action = self.path + "/changes/" + one["proposal"] + "/approve"
+        rai.post(action, status=403)
+        self.alex.post(action)
+        self.alex.post(action)
+        self.assertEqual(rai.get(self.path)["notices"].count(one["proposal"]), 1)
+        self.assertNotIn(one["proposal"], luz.get(self.path)["notices"])
+        state = next(b for b in self.alex.get(self.path)["bookings"] if b["id"] == "ferry-a")
+        self.assertEqual((state["depart"], state["arriveDate"], state["arrive"], state["revision"]), ("10:10", "2027-02-07", "01:00", 2))
+        after = noa.get(shared + "/calendar.ics")
+        self.assertIn(b"DTEND:20270206T170000Z", after)
+        self.assertNotIn(b"Aviso privado", after)
+        self.assertEqual(rai.post(endpoint + "/submit", request), {**one, "status": "applied"})
+
+    def test_offline_schedule_stale_proposal_can_be_resubmitted_once(self):
+        action = self.path + "/proposals"
+        patch = {"format": "trippanel-schedule-v1", "trip": self.trip_id, "member": "alex", "booking": "flight-a",
+                 "version": 0, "reason": "Mostrador 6", "base": {"bagDrop": "14:55"}, "edits": {"bagDrop": "14:30"}}
+        req = {"patch": patch, "reviewVersion": 0}
+        first = self.alex.post(action + "/submit", req)["proposal"]
+        self.alex.post(action, {"booking": "flight-a", "time": "16:00", "reason": "Nueva salida"})
+        latest = self.alex.get(self.path)["changes"][0]["id"]
+        self.alex.post(self.path + "/changes/" + latest + "/approve")
+        self.alex.post(self.path + "/changes/" + first + "/approve", status=409)
+        self.alex.post(action + "/submit", req, 409)
+        review = self.alex.post(action + "/review", req)
+        self.assertTrue(review["staleProposal"])
+        self.assertFalse(review["changes"][0]["conflict"])
+        second = self.alex.post(action + "/submit", {**req, "reviewVersion": 1})["proposal"]
+        self.assertNotEqual(first, second)
+        self.alex.post(self.path + "/changes/" + second + "/approve")
+        self.assertEqual(self.alex.post(action + "/review", req), {"proposal": second, "status": "applied"})
+        self.assertEqual(len(self.alex.get(self.path)["changes"]), 3)
+
+    def test_offline_schedule_validates_original_and_result(self):
+        endpoint = self.path + "/proposals/submit"
+        patch = {"format": "trippanel-schedule-v1", "trip": self.trip_id, "member": "alex", "booking": "flight-a",
+                 "version": 0, "base": {"bagDrop": "14:55"}, "edits": {"bagDrop": "14:30"}, "reason": "Compañía"}
+        for bad, status in (({"edits": {"bagDrop": "16:00"}}, 400), ({"base": {"bagDrop": "14:50"}}, 409),
+                            ({"edits": {"bagDrop": "14:55"}}, 400), ({"edits": {"bagDrop": "25:00"}}, 400),
+                            ({"version": True}, 400), ({"version": 1}, 409), ({"reason": []}, 400),
+                            ({"booking": "\ud800"}, 400), ({"reason": "\udc00"}, 400),
+                            ({"base": {"private": ""}, "edits": {"private": "x"}}, 400),
+                            ({"base": {"start": []}, "edits": {"start": ["2027-02-06", "15:00"]}}, 400)):
+            self.alex.post(endpoint, {"patch": {**patch, **bad}, "reviewVersion": 0}, status)
+        self.assertFalse(self.alex.get(self.path)["changes"])
+        stay = next(b for b in self.alex.get(self.path)["bookings"] if b["id"] == "stay-a")
+        update = {**patch, "booking": "stay-a", "base": {"start": [stay["date"], stay["checkIn"]], "checkout": ""},
+                  "edits": {"start": ["2027-02-08", "13:45"], "checkout": "2027-02-07"}}
+        self.alex.post(endpoint, {"patch": update, "reviewVersion": 0}, 400)
+        update["edits"]["checkout"] = "2027-02-10"
+        self.alex.post(endpoint, {"patch": update, "reviewVersion": 0})
+        self.assertEqual(self.alex.get(self.path)["changes"][0]["patch"],
+                         {"date": "2027-02-08", "checkIn": "13:45", "checkOutDate": "2027-02-10"})
+
+    def test_schedule_import_checks_local_time_on_a_date_change(self):
+        trip = self.alex.post("/api/trips", {"title": "Tren nocturno", "date": "2027-03-27",
+                                             "timezone": "Europe/Madrid", "name": "Alex"})["id"]
+        path = "/api/trips/" + trip
+        member = self.alex.get(path)["me"]
+        train = self.alex.post(path + "/bookings", {"kind": "train", "from": "Norte", "to": "Sur",
+            "date": "2027-03-27", "depart": "02:15", "arrive": "08:30", "travelers": [member]})["id"]
+        edit = {"format": "trippanel-schedule-v1", "trip": trip, "member": member, "booking": train, "version": 0,
+                "base": {"start": ["2027-03-27", "02:15"]}, "reason": "Nuevo día de circulación"}
+        for day in ("2027-03-28", "2027-10-31"):
+            request = {"patch": {**edit, "edits": {"start": [day, "02:15"]}}, "reviewVersion": 0}
+            error = self.alex.post(path + "/proposals/submit", request, 400)
+            self.assertIn("inequívoco", error["error"])
+        self.assertFalse(self.alex.get(path)["changes"])
+        edits = {"start": ["2027-03-28", "23:15"], "end": ["2027-03-29", "08:30"]}
+        patch = {**edit, "base": {**edit["base"], "end": ["", "08:30"]}, "edits": edits}
+        change = self.alex.post(path + "/proposals/submit", {"patch": patch, "reviewVersion": 0})["proposal"]
+        self.alex.post(path + "/changes/" + change + "/approve")
+        share = self.alex.post(path + "/share")["share"]
+        calendar = self.alex.get("/s/" + share + "/calendar.ics")
+        self.assertIn(b"DTSTART:20270328T211500Z", calendar)
+        self.assertIn(b"DTEND:20270329T063000Z", calendar)
+
     def test_offline_idea_selection_authorship_and_coordinate_consent(self):
         sam, noa = self.invite("sam"), self.invite("noa")
         source = {"name": "Punto <privado>", "note": "Avenida & puente", "day": "2027-02-08", "version": 0,
