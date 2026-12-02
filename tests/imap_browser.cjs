@@ -26,6 +26,17 @@ async function run(base) {
     await button("Ver correo").click();
     await dialog.getByRole("heading", { name: "Confirmación de ferry" }).waitFor();
     assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    await button("Cerrar").click();
+    // An open tab can outlive a server rollback to a version without IMAP metadata.
+    await page.route("**/mail", async route => {
+      const response = await route.fetch();
+      const inbox = await response.json();
+      delete inbox.imap;
+      await route.fulfill({ response, json: inbox });
+    });
+    await button("Abrir bandeja").click();
+    await button("Ver correo").waitFor();
+    assert.equal(await button("Carpeta de correo").count(), 0);
     console.log("Chromium móvil · carpeta personal, lectura manual, sincronización opcional y recibo tras desconexión.");
   } finally { await browser.close(); }
 }
