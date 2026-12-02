@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<osm version="0.6" generator="TripPanel synthetic test">
+  <node id="1" lat="10.2900" lon="123.9100"/>
+  <node id="2" lat="10.3000" lon="123.9200"/>
+  <node id="3" lat="10.3000" lon="123.9500"/>
+  <node id="4" lat="10.3100" lon="123.9800"/>
+  <way id="100">
+    <nd ref="1"/><nd ref="2"/><nd ref="3"/><nd ref="4"/>
+    <tag k="highway" v="secondary"/>
+    <tag k="maxspeed" v="40"/>
+    <tag k="name" v="Carretera ficticia de prueba"/>
+  </way>
+</osm>

@@ -32,6 +32,21 @@ jobs:
         run: |
           for script in web/*.js; do node --check "$script"; done
           node --test tests/atlas.test.cjs
+      - name: Calcular una ruta con OSRM y un mapa ficticio
+        run: |
+          docker build -t trippanel-routing:tested deploy/osrm
+          runtime=$(docker image inspect --format '{{.Id}}' trippanel-routing:tested)
+          /usr/bin/python3 tests/osrm_smoke.py --image "$runtime"
+          docker save --output "$RUNNER_TEMP/routing.tar" "$runtime"
+      - name: Escanear la imagen del motor de rutas ensayada
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+        with:
+          input: ${{ runner.temp }}/routing.tar
+          version: v0.76.2
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: '1'
+          scanners: vuln
       - name: Verificar con dos clientes MCP oficiales
         run: |
           python3 -m venv "$RUNNER_TEMP/trippanel-sdk"

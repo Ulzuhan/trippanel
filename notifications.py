@@ -12,11 +12,9 @@ import threading
 import time
 from contextlib import closing
 from dataclasses import dataclass, field
-from datetime import datetime
 from email.message import EmailMessage
 from email.policy import SMTP
 from email.utils import formatdate
-from zoneinfo import ZoneInfo
 
 import identity
 import store
@@ -205,14 +203,11 @@ def milestone(booking, zone):
         ("checkIn", "Entrada"),
     ):
         if booking.get(key):
-            dt = datetime.fromisoformat(booking["date"] + "T" + booking[key]).replace(
-                tzinfo=ZoneInfo(zone)
-            )
-            epoch = int(dt.timestamp())
-            if dt.utcoffset() != dt.replace(fold=1).utcoffset() or datetime.fromtimestamp(epoch, dt.tzinfo) != dt:
-                return None  # The local time is missing or ambiguous at a DST transition.
+            dt = store.local_instant(booking["date"], booking[key], zone)
+            if dt is None:
+                return None
             return (
-                epoch,
+                int(dt.timestamp()),
                 f"{label} a las {booking[key]} del {booking['date']} ({zone}).",
             )
     return None

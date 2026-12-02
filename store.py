@@ -25,6 +25,15 @@ class Problem(Exception):
         self.status = status
 
 
+def local_instant(day, clock, zone):
+    """UTC para una hora local inequívoca. Los saltos y repeticiones quedan pendientes."""
+    dt = datetime.fromisoformat(day + "T" + clock).replace(tzinfo=ZoneInfo(zone))
+    utc = dt.astimezone(timezone.utc)
+    if dt.utcoffset() != dt.replace(fold=1).utcoffset() or utc.astimezone(dt.tzinfo) != dt:
+        return None
+    return utc
+
+
 def now():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
@@ -105,6 +114,10 @@ def initialize(db):
         CREATE TABLE IF NOT EXISTS booking_places (
             trip TEXT, booking TEXT, slot TEXT, lat REAL, lon REAL, version INTEGER NOT NULL,
             PRIMARY KEY(trip,booking,slot), FOREIGN KEY(trip,booking) REFERENCES bookings);
+        CREATE TABLE IF NOT EXISTS connection_estimates (
+            trip TEXT, arriving TEXT, departing TEXT, minimum INTEGER, maximum INTEGER, source TEXT,
+            version INTEGER NOT NULL, PRIMARY KEY(trip,arriving,departing),
+            FOREIGN KEY(trip,arriving) REFERENCES bookings, FOREIGN KEY(trip,departing) REFERENCES bookings);
         CREATE TABLE IF NOT EXISTS ideas (
             trip TEXT, id TEXT, owner TEXT NOT NULL, name TEXT NOT NULL, day TEXT NOT NULL,
             note TEXT NOT NULL, lat REAL, lon REAL, shared INTEGER NOT NULL, version INTEGER NOT NULL,

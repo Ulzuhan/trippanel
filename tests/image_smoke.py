@@ -208,6 +208,9 @@ def check(args):
         )
         for _ in range(2):
             request(base, path + "/changes/m03/approve", cookie=alex, data={})
+        estimate = {"arriving": "ferry-a", "departing": "flight-a", "minimum": 20,
+                    "maximum": 35, "source": "provider", "version": 0}
+        request(base, path + "/connection-estimate", cookie=alex, data=estimate)
         cli(
             "exec",
             name,
@@ -252,6 +255,10 @@ def check(args):
         before = verify(base)
         base = start(previous)
         assert verify(base) == before
+        base = start(candidate)
+        connection = request(base, path, cookie=alex)[1]["connections"][0]
+        assert (connection["gross"], connection["minimum"], connection["maximum"]) == (25, 20, 35)
+        assert not request(base, path, cookie=noa)[1]["connections"]
         mode = (
             "retorno a " + args.previous
             if args.previous

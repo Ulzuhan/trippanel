@@ -721,6 +721,41 @@ class TripPanel(unittest.TestCase):
             {"lat": None, "lon": None, "version": 2},
         )
 
+    def test_connection_estimate_follows_only_its_travelers_and_current_deadline(self):
+        sam, luz, noa = (self.invite(person) for person in ("sam", "luz", "noa"))
+        endpoint = self.path + "/connection-estimate"
+        data = {"arriving": "ferry-a", "departing": "flight-a", "minimum": 20,
+                "maximum": 35, "source": "map", "version": 0}
+        initial = self.alex.get(self.path)["connections"]
+        self.assertEqual(len(initial), 1)
+        self.assertIsNone(initial[0]["minimum"])
+        self.assertEqual(initial[0]["gross"], 185)
+        self.assertEqual(luz.get(self.path)["connections"], [])
+        luz.post(endpoint, data, 404)
+        noa.post(endpoint, data, 403)
+        self.alex.post(endpoint, {**data, "departing": "flight-b"}, 404)
+        for wrong in ({"minimum": True}, {"maximum": 8}, {"maximum": 1441}, {"source": "guess"}):
+            self.alex.post(endpoint, {**data, **wrong}, 400)
+        self.assertEqual(self.alex.post(endpoint, data), {"version": 1})
+        self.assertEqual(sam.post(endpoint, data), {"version": 1})
+        sam.post(endpoint, {**data, "maximum": 40}, 409)
+        self.assertEqual(sam.get(self.path)["connections"][0]["margin"], "Margen estimado de 150 a 165 min")
+        for message in ("m01", "m02", "m03"):
+            self.alex.post(self.path + "/replay/" + message)
+        self.alex.post(self.path + "/changes/m03/approve")
+        c = sam.get(self.path)["connections"][0]
+        self.assertEqual((c["gross"], c["margin"]), (25, "Margen estimado de -10 a 5 min"))
+        self.assertIn(c["margin"].encode(), sam.get(self.path + "/offline"))
+        self.assertNotIn(b"Margen estimado", luz.get(self.path + "/offline"))
+        link = "/s/" + self.alex.post(self.path + "/share")["share"]
+        guest = self.browser()
+        self.assertNotIn(b"Margen estimado", guest.get(link))
+        calendar = guest.get(link + "/calendar.ics")
+        self.assertEqual(sam.post(endpoint, {**data, "version": 1, "clear": True}), {"version": 2})
+        self.alex.post(endpoint, data, 409)
+        self.assertIsNone(self.alex.get(self.path)["connections"][0]["maximum"])
+        self.assertEqual(guest.get(link + "/calendar.ics"), calendar)
+
     def test_saved_ideas_scopes_versions_and_calendar(self):
         noa = self.invite("noa")
         sam = self.invite("sam")

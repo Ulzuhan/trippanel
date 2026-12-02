@@ -20,6 +20,7 @@ import identity
 import inbound
 import notifications
 import planning
+import routing
 import store
 
 ROOT = store.ROOT
@@ -81,7 +82,7 @@ def offline_map(bookings, places):
         <script>{(web / "atlas.js").read_text()}</script><script>{(web / "offline-map.js").read_text()}</script></section>"""
 
 
-def itinerary_html(view, files=None, places=None):
+def itinerary_html(view, files=None, places=None, connections=()):
     """Una página autónoma que también funciona como copia descargada."""
     lines = []
     for b in sorted(
@@ -121,12 +122,19 @@ def itinerary_html(view, files=None, places=None):
             f"<p>{ESC(detail)}</p>{attachment}</li>"
         )
     updated = datetime.now(ZoneInfo(view["timezone"])).strftime("%d/%m/%Y %H:%M")
+    by_id = {b["id"]: b for b in view["bookings"]}
+    transfers = "".join(
+        f'<li><strong>{ESC(b["day"])} · {ESC(title(by_id[b["departing"]]))}</strong>'
+        f'<p>{b["gross"]} min de margen bruto. {ESC(b["margin"] or "Duración del traslado pendiente")}.</p></li>'
+        for b in connections
+    )
+    connections_html = f"<section><h2>Mis conexiones</h2><ul>{transfers}</ul></section>" if transfers else ""
     return f"""<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{ESC(view["title"])} · TripPanel</title><style>
 body{{font:16px/1.5 system-ui;color:#193d34;background:#f7f6f0;max-width:46rem;margin:3rem auto;padding:0 1.2rem}}
 h1{{font:3rem Georgia;margin:.4em 0}}h2{{font-size:1.12rem;margin:.3em 0}}li{{border-top:1px solid #ccd2c5;padding:1rem 0;list-style:none}}ul{{padding:0}}p{{margin:.3em 0}}a{{color:#185943}}</style>
 <main><strong>TripPanel</strong><h1>{ESC(view["title"])}</h1><p>Actualizado el {updated} · {ESC(view["timezone"])}</p>
-<ul>{"".join(lines) or "<li>Aún no hay reservas.</li>"}</ul>{offline_map(view["bookings"], places) if places is not None else ""}</main></html>"""
+<ul>{"".join(lines) or "<li>Aún no hay reservas.</li>"}</ul>{connections_html}{offline_map(view["bookings"], places) if places is not None else ""}</main></html>"""
 
 
 def ics_text(value):
@@ -545,8 +553,27 @@ class Handler(BaseHTTPRequestHandler):
                 return {
                     **view,
                     "gaps": planning.itinerary_gaps(view["bookings"]),
+                    "connections": planning.connections(db, view, member),
+                    "routingAvailable": getattr(self.server, "router", None) is not None,
                     **planning.member_view(db, trip, member),
                 }
+            if len(action) == 4 and action[0] == "connections" and action[3] == "driving":
+                planning.check_writer(member)
+                router = getattr(self.server, "router", None)
+                if router is None:
+                    raise store.Problem(503, "El motor de rutas no está configurado.")
+                view = store.trip_view(db, trip, member)
+                permitted = planning.connections(db, view, member)
+                arriving, departing = action[1:3]
+                if not any(c["arriving"] == arriving and c["departing"] == departing for c in permitted):
+                    raise store.Problem(404, "Conexión no disponible.")
+                places = planning.member_view(db, trip, member)["places"]
+                origin = places.get(arriving, {}).get("to", {})
+                destination = places.get(departing, {}).get("from", {})
+                if any(p.get("lat") is None or p.get("lon") is None for p in (origin, destination)):
+                    raise store.Problem(422, "Ubica ambas paradas en el mapa del viaje.")
+                db.commit()
+                return router.driving(origin, destination)
             if action == ["credentials"]:
                 return {"credentials": assistant_api.credentials(db, trip, member)}
             if len(action) == 2 and action[0] == "imports":
@@ -577,11 +604,14 @@ class Handler(BaseHTTPRequestHandler):
                 files = {
                     bid: store.document(db, trip, member, bid) for bid in set(selected)
                 }
+                view = store.trip_view(db, trip, member)
                 return (
-                    itinerary_html(store.trip_view(db, trip, member), files, places),
+                    itinerary_html(view, files, places, planning.connections(db, view, member)),
                     "text/html; charset=utf-8",
                     "viaje.html",
                 )
+        elif action == ["connection-estimate"]:
+            return planning.save_estimate(db, trip, member, data)
         elif action == ["bookings"]:
             return {"id": store.new_booking(db, trip, member, data)}
         elif action == ["credentials"]:
@@ -718,10 +748,12 @@ def serve(path, port, listen="127.0.0.1"):
     cfg = identity.Config.environment()
     provider = identity.Provider(cfg) if cfg else None
     smtp = notifications.SMTPConfig.environment()
+    router = routing.Router.environment()
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     with closing(store.connect(path)) as db:
         store.initialize(db)
     with ThreadingHTTPServer((listen, port), Handler) as server:
+        server.router = router
         server.db_path = path
         server.provider = provider
         server.smtp = smtp
