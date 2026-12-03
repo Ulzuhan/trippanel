@@ -7,8 +7,14 @@ async function check(base) {
     const page = await browser.newPage({ viewport: { width: 360, height: 800 }, isMobile: true });
     const dialog = page.getByRole("dialog");
     const button = name => page.getByRole("button", { name, exact: true });
+    await page.clock.setFixedTime(new Date("2027-02-08T08:00:00+08:00"));
     await page.goto(base);
-    await button("Abrir viaje de ejemplo").click();
+    await button("Crear viaje").click();
+    await dialog.getByLabel("Nombre del viaje").fill("Alquiler en Cebú");
+    await dialog.getByLabel("Tu nombre").fill("Alex");
+    await dialog.getByLabel("Fecha de inicio").fill("2027-02-08");
+    await dialog.getByLabel("Zona horaria").fill("Asia/Manila");
+    await dialog.getByRole("button", { name: "Crear viaje" }).click();
     await button("Añadir reserva").click();
     await dialog.getByLabel("Tipo de reserva").selectOption("car");
     for (const [label, value] of [
@@ -19,6 +25,19 @@ async function check(base) {
     await dialog.getByRole("checkbox", { name: "Alex" }).check();
     await button("Guardar reserva").click();
     await dialog.waitFor({ state: "hidden" });
+    const ticket = page.locator("article.ticket");
+    async function destination() {
+      const link = ticket.getByRole("link", { name: "Cómo llegar" });
+      return new URL(await link.getAttribute("href")).searchParams.get("destination");
+    }
+    await button("Hoy").click();
+    await ticket.getByText(/Recogida · 2027-02-08/).waitFor();
+    assert.equal(await destination(), "Terminal Norte");
+    await page.clock.setFixedTime(new Date("2027-02-11T10:00:00+08:00"));
+    await button("Hoy").click();
+    await ticket.getByText(/Devolución · 2027-02-11/).waitFor();
+    assert.equal(await destination(), "Puerto Sur");
+    await button("Viaje").click();
     const date = page.getByLabel("Día del viaje", { exact: true });
     await date.fill("2027-02-09");
     await page.locator(".row").filter({ hasText: "Terminal Norte" }).getByText(/Coche de alquiler/).waitFor();
@@ -26,7 +45,16 @@ async function check(base) {
     const row = page.locator(".row").filter({ hasText: "Puerto Sur" });
     await row.getByText("11:00", { exact: true }).waitFor();
     await button("Mostrar mapa").click();
-    await page.locator(".map-panel li").filter({ hasText: "Puerto Sur" }).getByText(/Devolución · 11:00/).waitFor();
+    const dropoff = page.locator(".map-panel li").filter({ hasText: "Puerto Sur" });
+    await dropoff.getByText(/Devolución · 11:00/).waitFor();
+    await dropoff.getByRole("button", { name: "Ubicar" }).click();
+    await dialog.getByLabel("Latitud").fill("10.3");
+    await dialog.getByLabel("Longitud").fill("123.9");
+    await button("Guardar ubicación").click();
+    await dialog.waitFor({ state: "hidden" });
+    await button("Hoy").click();
+    assert.equal(await destination(), "10.3,123.9");
+    await button("Viaje").click();
     await button("Todos los días").click();
     await button("Reservas y billetes").click();
     await dialog.getByLabel("Tipo de reserva").selectOption("car");
@@ -42,7 +70,7 @@ async function check(base) {
     await change.getByText("Devolución 11:00 → 12:15").waitFor();
     await change.getByRole("button", { name: "Aprobar cambio" }).click();
     await change.getByText("Confirmado", { exact: true }).waitFor();
-    console.log("Chromium móvil · alquiler, día intermedio, oficina de devolución y prórroga aprobada.");
+    console.log("Chromium móvil · alquiler, indicaciones de recogida y devolución, día intermedio y prórroga aprobada.");
   } finally {
     await browser.close();
   }
