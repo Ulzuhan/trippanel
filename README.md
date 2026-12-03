@@ -176,6 +176,12 @@ En **Viaje → Avisos en este dispositivo**, elige los cambios confirmados, los 
 
 El servicio push del navegador recibe la dirección de entrega, el momento del aviso y una carga cifrada para el dispositivo. TripPanel comprueba el viajero, la reserva, las preferencias y la vigencia de la sesión antes de entregar. Al cerrar esa sesión de Account se eliminan sus altas. Tras restaurar una copia o renovar la suscripción del navegador, abre los avisos del viaje para activarlos de nuevo. La instalación de KaiCorp puede habilitar este canal con dos variables. [Configuración y prueba en el host](docs/despliegue-kaicorp.md#avisos-web-push)
 
+## Terminales, muelles y equipaje del billete
+
+En **Añadir reserva**, elige **Vuelo** para anotar la terminal de salida y la de llegada, o **Ferry** para anotar los muelles. Usa los datos de la confirmación del operador. Puedes dejar cada campo vacío y corregir los valores al revisar una importación. En una reserva con varios tramos, cada tramo tiene sus propios campos.
+
+El grupo puede consultar los puntos de embarque en el detalle, el calendario compartido y la copia sin conexión. Si anotas «una maleta de 20 kg» en **Equipaje incluido (privado)**, podrán verlo quien aportó la reserva y los viajeros de ese tramo. Para llevar esa información en un PDF, elige **Incluir datos privados** al descargarlo. Las asignaciones en directo de la aerolínea o la naviera se consultan con el operador.
+
 ## Añadir un tren
 
 En **Añadir reserva → Tipo de reserva → Tren**, introduce las estaciones, el día y la hora de salida. Si el tren llega al día siguiente, completa también la fecha de llegada. Puedes indicar el número de servicio, el andén de salida y las plazas asignadas al grupo en **Coche y asiento privados**. El número y el andén aparecen en la agenda compartida. Las plazas solo están disponibles para quien aporta el billete y quienes viajan con él. El PDF personal permite incluirlas y el calendario compartido convierte las horas locales del viaje a UTC.

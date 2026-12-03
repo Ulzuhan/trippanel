@@ -211,6 +211,11 @@ TIME_LABELS = {
     "depart": r"\bsalida\b|\bdeparture\b",
     "arrive": r"\bllegada\b|\barrival\b",
 }
+BOARDING_LABELS = {
+    label.casefold(): key for points in store.BOARDING_POINTS.values()
+    for key, spanish, english in points for label in (spanish, english)
+}
+BOARDING_LABELS.update(dict.fromkeys(("equipaje incluido", "franquicia de equipaje", "baggage allowance"), "baggageAllowance"))
 
 
 def suggest(text, *, kind_hint=None):
@@ -245,7 +250,20 @@ def suggest(text, *, kind_hint=None):
 def suggest_leg(text, *, kind_hint=None):
     """Extrae únicamente sugerencias de los campos visibles. La persona confirma los viajeros."""
     fields = {}
-    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    other_lines = []
+    boarding = {}
+    for raw in text.splitlines():
+        line = raw.strip()
+        heading, sep, value = line.partition(":")
+        key = BOARDING_LABELS.get(heading.strip().casefold())
+        if sep and key:
+            boarding.setdefault(key, set()).add(value.strip())
+        else:
+            other_lines.append(raw)
+    # Keep terminal and allowance text out of guesses about the service, provider or timetable.
+    if boarding:
+        text = "\n".join(other_lines)
+    lines = [line.strip() for line in other_lines if line.strip()]
     label = re.match(r"^(?:reserva de |reserva en |confirmed )?(restaurant(?:e)?|table reservation|actividad|activity|guided tour)\b",
                      lines[0] if lines else "", re.IGNORECASE)
     rental = r"\b(coche de alquiler|alquiler de (?:coche|veh[ií]culo)|car rental|rental car|car hire)\b"
@@ -269,6 +287,13 @@ def suggest_leg(text, *, kind_hint=None):
         if re.search(pattern, text, re.IGNORECASE):
             fields.setdefault("kind", kind)
             break
+    if fields.get("kind") in store.BOARDING_POINTS:
+        allowed = {"baggageAllowance", *(key for key, _, _ in store.BOARDING_POINTS[fields["kind"]])}
+        for key in allowed & boarding.keys():
+            if len(boarding[key]) == 1:
+                value, = boarding[key]
+                if 0 < len(value) <= 160:
+                    fields[key] = value
     for name, pattern in (
         (
             "flightNumber",
@@ -364,7 +389,7 @@ def suggest_leg(text, *, kind_hint=None):
             r"(?:billete de (?:vuelo|ferry|tren)|(?:flight|ferry|train|rail) ticket)",
             line,
             re.IGNORECASE,
-        ) and i + 1 < len(lines):
+        ) and i + 1 < len(lines) and ":" not in lines[i + 1]:
             fields.setdefault("provider", lines[i + 1][:160])
         if i and not any(char.isdigit() for char in line) and len(line) < 130:
             pair = re.fullmatch(

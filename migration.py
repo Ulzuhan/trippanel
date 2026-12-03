@@ -26,6 +26,9 @@ COLUMNS = {
     "pickupInstructions": ("instrucciones de recogida", "pickup instructions", "pickupinstructions"),
     "returnInstructions": ("instrucciones de devolucion", "return instructions", "returninstructions"),
     "trainNumber": ("numero de tren", "trainnumber"), "platform": ("anden", "platform"),
+    **{name: (label.lower(), english.lower(), name.lower())
+       for points in store.BOARDING_POINTS.values() for name, label, english in points},
+    "baggageAllowance": ("equipaje incluido", "franquicia de equipaje", "baggage allowance", "baggageallowance"),
     "seat": ("asiento", "seat"),
     "ship": ("barco", "ship"), "cabin": ("camarote", "cabin"),
     "address": ("direccion", "address", "punto de encuentro", "meeting point"),
@@ -285,7 +288,7 @@ def ics_entries(text, zone):
             category = event.get("CATEGORIES", [])
             groups = category if isinstance(category, list) else [category]
             tags = {str(tag).strip().lower() for group in groups for tag in getattr(group, "cats", [])}
-            kinds = {KINDS.get(tag, tag) for tag in tags} & (store.TIMED_INTERVALS | {"cruise"})
+            kinds = {KINDS.get(tag, tag) for tag in tags} & (store.TIMED_INTERVALS | {"cruise", *store.BOARDING_POINTS})
             fields = capture.suggest(summary + "\n" + description, kind_hint=kinds.pop() if len(kinds) == 1 else None)
             fields["summary"] = summary
             fields["date"] = start.strftime("%Y-%m-%d")

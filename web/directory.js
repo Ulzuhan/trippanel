@@ -58,6 +58,8 @@ function bookingDirectory(filters = {}) {
         booking.ship,
         booking.private?.cabin,
         booking.platform,
+        ...(boardingPoints[booking.kind] || []).map(([key]) => booking[key]),
+        booking.private?.baggageAllowance,
         travelers,
         booking.private?.locator,
         booking.private?.groupLocator,

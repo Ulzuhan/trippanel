@@ -30,6 +30,10 @@ def hour(b):
     return b.get("depart") or b.get("checkIn") or ""
 
 
+def boarding_points(b):
+    return [f"{label}: {b[name]}" for name, label, _ in store.BOARDING_POINTS.get(b["kind"], ()) if b.get(name)]
+
+
 def day_label(day):
     return date.fromisoformat(day).strftime("%d/%m/%Y")
 
@@ -45,7 +49,7 @@ def port_call_label(b, visible):
 
 def booking_html(b, members, show_private, connection, visible):
     label = [KINDS[b["kind"]], b.get("flightNumber") or b.get("trainNumber") or b.get("ship"), b.get("provider")]
-    facts = []
+    facts = boarding_points(b)
     if call := port_call_label(b, visible):
         facts.append(call)
     if group := b.get("multiLeg"):
@@ -66,6 +70,7 @@ def booking_html(b, members, show_private, connection, visible):
         private = b.get("private", {})
         rows.extend([("Localizador", private.get("locator")), ("Localizador común", private.get("groupLocator")),
                      ("Coche y asiento", private.get("seat")), ("Camarote", private.get("cabin")),
+                     ("Equipaje incluido", private.get("baggageAllowance")),
                      ("Instrucciones de recogida", private.get("pickupInstructions")),
                      ("Instrucciones de devolución", private.get("returnInstructions")),
                      ("Nota privada", private.get("note")), ("Dirección o punto de encuentro", private.get("address")),

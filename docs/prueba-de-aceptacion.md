@@ -74,6 +74,12 @@ Para comprobar el canal de asistente con dos personas, crea una credencial de ap
 
 Alex comparte la visita al mercado. En **Viaje → Ideas → Todo el grupo**, Alex elige **Me apunto** y Rai elige **Paso**. Noa, con acceso de lectura, debe ver un voto en cada opción. Rai retira su respuesta con **Sin votar**. Cuando Alex cambie la fecha de la visita, ambos contadores deben volver a cero. Un voto enviado desde una pestaña que aún muestre la fecha anterior debe pedir revisar el plan. El calendario compartido conserva los mismos eventos durante todo el recorrido. [Prueba con sesiones concurrentes](../tests/test_trip.py) · [Prueba móvil con tres perfiles](../tests/idea_votes_browser.cjs)
 
+### Terminales, muelles y equipaje del billete
+
+1. Pega un vuelo de Manila a Cebú con `Departure terminal: Norte 2`, `Terminal de llegada: Sur 1` y `Baggage allowance: BOLSA-PRIVADA`. Revisa los campos y asigna el tramo a Alex. Si el texto indica dos terminales distintas para la salida, el campo debe quedar vacío para revisarlo.
+2. Importa un ferry por CSV con los muelles Norte 3 y Sur 4. Como Noa, consulta las cuatro ubicaciones en la agenda compartida y el calendario. Al importar ese ICS en un viaje nuevo deben recuperarse los puntos con su tramo. En el HTML sin conexión siguen visibles ambos muelles.
+3. Abre el PDF personal de Alex con los detalles privados y comprueba el equipaje incluido. Repite desde el perfil de Noa y desde el enlace compartido. El equipaje solo debe aparecer en el PDF autorizado. En Chromium, corrige el muelle durante la revisión del ferry y busca el valor corregido en **Reservas y billetes**. [Prueba HTTP y PDF](../tests/test_trip.py) · [Recorrido móvil](../tests/paste_browser.cjs) · [Retorno y restauración](../tests/multileg_rollback.py)
+
 ### Tren nocturno y conexión
 
 En el viaje de Filipinas, añade un tren ficticio que sale a las 22:35 del 5 de febrero y llega a las 08:50 del día 6. Asigna el billete a Alex e indica el tren REX 82, el andén 6B y un asiento privado. En la agenda de Alex debe haber 60 minutos hasta el ferry de las 09:50. Al buscar por REX 82 se abre el detalle del tren. Asigna coordenadas a la estación y comprueba el filtro por día del mapa. El PDF personal de Alex puede incluir el asiento. El resumen compartido, el calendario, el recordatorio de correo y la vista de Noa deben omitirlo. [Recorrido HTTP](../tests/test_trip.py) · [Navegador móvil](../tests/train_browser.cjs) · [Preferencias de correo](../tests/test_planning_alerts.py)

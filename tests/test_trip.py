@@ -439,6 +439,55 @@ class TripPanel(unittest.TestCase):
             msg = self.email("Confirmed reschedule", f"LOCAL-TZ\nNew departure date: {day}\nNew departure: {hour}")
             self.assertEqual(self.upload_mail(msg, path=path)["state"], "conflict")
 
+    def test_terminals_piers_and_ticket_baggage(self):
+        noa = self.invite("noa")
+        raw = ("Flight QP182\nFrom: Manila\nTo: Cebú\n2027-02-06\nDeparture: 08:15\n"
+               "Departure terminal: Norte 2\nTerminal de llegada: Sur 1\nBaggage allowance: BOLSA-PRIVADA")
+        draft = self.alex.post(self.path + "/pastes", {"text": raw})
+        fields = draft["fields"]
+        self.assertEqual((fields["departureTerminal"], fields["arrivalTerminal"], fields["baggageAllowance"]),
+                         ("Norte 2", "Sur 1", "BOLSA-PRIVADA"))
+        flight = self.alex.post(self.path + "/pastes/" + draft["id"] + "/confirm",
+                                {**fields, "travelers": ["alex"]})["id"]
+        csv_text = ("tipo,fecha,origen,destino,salida,muelle de salida,arrival pier,equipaje incluido\n"
+                    "ferry,2027-02-07,Cebú,Bohol,09:00,Norte 3,Sur 4,BULTO-PRIVADO")
+        entry, = self.alex.post(self.path + "/migrations", {"format": "csv", "text": csv_text})["entries"]
+        path = self.path + "/pastes/" + entry["id"]
+        fields = self.alex.get(path)["fields"]
+        ferry = self.alex.post(path + "/confirm", {**fields, "travelers": ["alex"]})["id"]
+        ambiguous = self.alex.post(self.path + "/pastes", {"text": raw + "\nDeparture terminal: Este"})
+        self.assertNotIn("departureTerminal", ambiguous["fields"])
+        private_only = self.alex.post(self.path + "/pastes", {"text":
+            "Ferry ticket\nBaggage allowance: Flight QP182, departure 12:59 on 2027-03-01"})
+        self.assertEqual(set(private_only["fields"]), {"kind", "baggageAllowance"})
+        self.assertEqual(private_only["fields"]["kind"], "ferry")
+        own = {b["id"]: b for b in self.alex.get(self.path)["bookings"]}
+        self.assertEqual(own[flight]["private"]["baggageAllowance"], "BOLSA-PRIVADA")
+        self.assertEqual(own[ferry]["private"]["baggageAllowance"], "BULTO-PRIVADO")
+        share = "/s/" + self.alex.post(self.path + "/share")["share"]
+        calendar = noa.get(share + "/calendar.ics").decode().replace("\r\n ", "")
+        for delivered in (json.dumps(noa.get(self.path)), noa.get(share).decode(), calendar,
+                          self.alex.get(self.path + "/offline").decode()):
+            for location in ("Norte 2", "Sur 1", "Norte 3", "Sur 4"):
+                self.assertIn(location, delivered)
+            for allowance in ("BOLSA-PRIVADA", "BULTO-PRIVADO"):
+                self.assertNotIn(allowance, delivered)
+        for person, query, private in ((self.alex, "?scope=mine&private=1", True), (self.alex, "", False),
+                                      (noa, "?private=1", False)):
+            pdf = person.get(self.path + "/itinerary.pdf" + query)
+            printed = subprocess.run(["pdftotext", "-", "-"], input=pdf, capture_output=True, check=True).stdout.decode()
+            self.assertIn("Norte 2", printed)
+            self.assertIn("Sur 4", printed)
+            self.assertEqual("BOLSA-PRIVADA" in printed, private)
+            self.assertEqual("BULTO-PRIVADO" in printed, private)
+        fresh = "/api/trips/" + self.alex.post("/api/demo")["id"]
+        events = self.alex.post(fresh + "/migrations", {"format": "ics", "text": calendar})["entries"]
+        imported = [self.alex.get(fresh + "/pastes/" + e["id"])["fields"] for e in events if e.get("id")]
+        trip_flight, = [b for b in imported if b.get("departureTerminal") == "Norte 2"]
+        trip_ferry, = [b for b in imported if b.get("arrivalPier") == "Sur 4"]
+        self.assertEqual((trip_flight["kind"], trip_flight["flightNumber"], trip_flight["from"]), ("flight", "QP182", "Manila"))
+        self.assertEqual((trip_ferry["kind"], trip_ferry["to"], trip_ferry["depart"]), ("ferry", "Bohol", "09:00"))
+
     def test_overnight_train_station_connections_and_private_seat(self):
         noa = self.invite("noa")
         raw = ("Billete de tren\nOperador de prueba\nTren: REX 82\nAndén: 6B\nAsiento: PRIV-12C\n"

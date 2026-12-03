@@ -17,8 +17,10 @@ def check(previous, directory):
         path = "/api/trips/" + request(url, "/api/demo", cookie=owner, data={})[1]["id"]
         invite = request(url, path + "/invite", cookie=owner, data={"member": "sam"})[1]
         request(url, "/api/join", cookie=traveler, data=invite)
-        leg = {"kind": "ferry", "date": "2027-02-08", "depart": "08:00", "from": "Cebú", "to": "Bohol"}
+        leg = {"kind": "ferry", "date": "2027-02-08", "depart": "08:00", "from": "Cebú", "to": "Bohol",
+               "departurePier": "Muelle norte"}
         payload = {**leg, "requestId": "cambio-de-version", "travelers": ["alex"], "note": "SOLO-IDA",
+                   "baggageAllowance": "MALETA-IDA",
                    "pdf": base64.b64encode(original).decode(), "locator": "FERRY-12",
                    "additionalLegs": [{**leg, "from": "Bohol", "to": "Cebú", "depart": "19:00", "travelers": ["sam"]}]}
         result = request(url, path + "/bookings", data=payload, cookie=owner)[1]
@@ -39,6 +41,7 @@ def check(previous, directory):
         legs = [b for b in state["bookings"] if b["id"] in (first, second)]
         assert [b["kind"] for b in legs] == ["ferry", "ferry"]
         assert "SOLO-IDA" not in str(state) and "attachment" not in legs[1]["private"]
+        assert "MALETA-IDA" not in str(state)
         assert request(url, path + "/documents/" + first, cookie=owner)[1] == original
         assert not request(url, source, cookie=traveler)[1]["text"]
         request(url, path + "/documents/" + first, cookie=traveler, status=404)
@@ -57,6 +60,10 @@ def check(previous, directory):
             a, b = [b for b in state["bookings"] if b["id"] in (first, second)]
             assert (a["depart"], a["revision"], b["depart"], b["revision"]) == ("08:00", 0, "18:30", 1)
             assert b["multiLeg"]["id"] == first and b["ticketChanged"] and "SOLO-IDA" not in str(state)
+            assert a["departurePier"] == b["departurePier"] == "Muelle norte"
+            owned = request(url, path, cookie=owner)[1]["bookings"]
+            assert next(leg for leg in owned if leg["id"] == first)["private"]["baggageAllowance"] == "MALETA-IDA"
+            assert "MALETA-IDA" not in str(state)
             assert request(url, path + "/proposals/submit", cookie=traveler, data=submission)[1] == {
                 "proposal": change_id, "status": "applied"}
             assert state["notices"].count(change_id) == 1

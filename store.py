@@ -20,6 +20,12 @@ REPLAY = json.loads((FIXTURES / "replay-viaje.json").read_text())
 VISITS = {"restaurant": "Restaurante", "activity": "Actividad"}
 TIMED_INTERVALS = {"car", *VISITS}
 KINDS = {"flight", "ferry", "cruise", "stay", "transfer", "train", *TIMED_INTERVALS}
+BOARDING_POINTS = {
+    "flight": (("departureTerminal", "Terminal de salida", "Departure terminal"),
+               ("arrivalTerminal", "Terminal de llegada", "Arrival terminal")),
+    "ferry": (("departurePier", "Muelle de salida", "Departure pier"),
+              ("arrivalPier", "Muelle de llegada", "Arrival pier")),
+}
 
 
 class Problem(Exception):
@@ -597,6 +603,12 @@ def booking_fields(db, trip, member, people, data, source, attachment):
             if not booking["arrive"]:
                 raise Problem(400, "Indica la hora de llegada.")
         validate_arrival(db, trip, booking)
+    if kind in BOARDING_POINTS:
+        for name, _, _ in BOARDING_POINTS[kind]:
+            if value := field(data, name):
+                booking[name] = value
+        if allowance := field(data, "baggageAllowance"):
+            private["baggageAllowance"] = allowance
     if kind == "flight":
         booking.update(
             flightNumber=field(data, "flightNumber", required=True),
