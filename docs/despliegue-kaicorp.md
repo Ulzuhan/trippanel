@@ -41,13 +41,26 @@ En el ensayo local, el empaquetador de la web produjo el archivo de la revisión
 
 ### Comprobar el volumen antes de habilitar CD
 
-En la primera instalación supervisada, arranca TripPanel en loopback con el volumen previsto y comprueba el viaje y su billete. Guarda la primera copia. Antes de inscribir el servicio en CD v2, añade `TRIPPANEL_REQUIRE_EXISTING_DB=1` al archivo privado que recibe el contenedor por `--env-file`. Vuelve a arrancar con ese archivo y el mismo volumen. Recupera el viaje y abre el billete desde la sesión de prueba. La misma variable se conserva durante cada actualización, retorno y reinicio. Con una copia restaurada se puede arrancar directamente en este modo.
+En la primera instalación supervisada, arranca TripPanel en loopback con el volumen previsto y comprueba el viaje y su billete. Guarda la primera copia. Antes de inscribir el servicio en CD v2, añade `TRIPPANEL_REQUIRE_EXISTING_DB=1` al archivo privado que recibe el contenedor por `--env-file`. Podman lee ese archivo al **crear** el contenedor. Detén el contenedor inicial y crea el definitivo con el mismo volumen, la misma imagen por digest y el archivo actualizado. Un reinicio del contenedor inicial conserva el entorno que tenía al crearse.
+
+Antes de registrar el ID definitivo, ejecuta `podman exec "$ID" printenv TRIPPANEL_REQUIRE_EXISTING_DB` y comprueba que devuelve `1`. Recupera el viaje y abre el mismo billete desde la sesión de prueba. Conserva el ajuste para las actualizaciones y los retornos. Si se quita del archivo, `kaicorp-cd preview` detecta la diferencia con el contenedor existente. Con una copia restaurada se puede arrancar directamente en este modo.
 
 El arranque protegido comprueba el esquema básico de TripPanel antes de aplicar las migraciones. Si falta el archivo, está vacío o pertenece a otra aplicación con un esquema distinto, el proceso termina antes de abrir el puerto. Durante el servicio, `GET /healthz` devuelve 200 con `{"status":"ok"}` cuando puede consultar el esquema y la tabla de viajes y el proceso dispone de permisos de escritura en el archivo y su directorio. Ante una pérdida del volumen o de esos permisos responde 503 con `{"status":"unavailable"}`. La sonda puede atenderse mientras SQLite guarda un billete en WAL.
 
 La aplicación comprueba los permisos antes de abrir la base y sus diarios. Si el volumen pasa a solo lectura, una consulta de salud podría dejar un archivo `-shm` sin permiso de escritura. TripPanel evita crearlo en ese estado. En la prueba de la imagen se restablecen los permisos, se comprueba el 200 y se vuelve a guardar una aportación.
 
 Para reproducir la pérdida y la restauración en un directorio temporal, ejecuta `python3 -m unittest discover -s tests -p test_recovery.py -v`. El ensayo recupera el mismo billete después de restaurar la copia. La comprobación completa de integridad y de referencias se ejecuta al copiar o restaurar la base. [Ensayo con volúmenes de prueba](../tests/test_recovery.py) · [Ensayo de la imagen sin privilegios](../tests/image_smoke.py)
+
+Para ensayar el alta de la primera versión, usa una VM Linux ARM64 de laboratorio con Podman sin root y un checkout de infraestructura que admita `no_swap`. Descarga el artefacto `trippanel-oci-arm64-<run>` de la CI y extrae su `verified.tar` en un directorio nuevo. En `CI_COMMIT` indica el SHA completo de esa ejecución. Desde el checkout de TripPanel ejecuta
+
+```sh
+python3 tests/kaicorp_podman_rehearsal.py --infra "$INFRA_CHECKOUT" \
+  --layout "$ARTIFACT_DIR/oci" --digest "$(cat "$ARTIFACT_DIR/digest.txt")" --revision "$CI_COMMIT"
+```
+
+El ensayo verifica las capas y la identidad de la imagen ARM64 antes de cargarla en el almacén local. Aplica los argumentos de la ficha a una red y unos volúmenes temporales. Comprueba la diferencia de entorno tras un reinicio, la equivalencia tras recrear el contenedor y la denegación del arranque con un volumen vacío. Al recuperar el volumen original, la sesión de prueba vuelve a abrir el mismo PDF. [Ensayo de alta con Podman](../tests/kaicorp_podman_rehearsal.py)
+
+El 3 de diciembre de 2026, en una VM de 2 GiB, la imagen ARM64 de la CI de `0d8cb64` recuperó el billete con 384 MiB de RAM y cero swap. Al detenerla, Podman agotó los diez segundos de gracia y envió SIGKILL. Se repitió el ensayo sobre esa imagen con la corrección del servidor. El contenedor terminó con código 0 dentro del plazo de seis segundos de la prueba. Al recibir SIGTERM, el servidor deja de aceptar conexiones y permite terminar las peticiones que ya ha aceptado. La prueba de regresión envía la señal durante una escritura y comprueba que el viaje queda guardado. [Imagen de partida](https://github.com/Ulzuhan/trippanel/actions/runs/47040723151) · [Prueba de escritura durante la parada](../tests/test_recovery.py)
 
 ### Reproducir la ficha de CD v2
 

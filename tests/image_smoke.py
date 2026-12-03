@@ -843,6 +843,10 @@ def check(args):
                   f"{cli('exec', name, 'cat', '/sys/fs/cgroup/memory.peak')} bytes · cero muertes OOM")
         finally:
             cli("rm", "-f", peer)
+        cli("stop", "-t", "6", name)
+        assert cli("inspect", "--format", "{{.State.ExitCode}}", name) == "0"
+        base = start(candidate, "-e", "TRIPPANEL_REQUIRE_EXISTING_DB=1")
+        assert request(base, path + "/documents/flight-a", cookie=alex)[1] == pdf
         mode = (
             "retorno a " + args.previous
             if args.previous
