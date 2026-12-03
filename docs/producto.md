@@ -4,6 +4,8 @@
 
 Los coches de alquiler tienen dos citas en el mapa y un solo bono. La recogida y la devolución pueden hacerse en oficinas distintas. Durante el alquiler, TripPanel tiene en cuenta qué viajeros disponen del coche al señalar traslados pendientes. Las noches siguen sujetas a las estancias confirmadas. [Cómo añadir un alquiler](../README.md#añadir-un-coche-de-alquiler)
 
+Para enlazar el ferry con el vuelo, el grupo puede consultar el muelle de llegada y la terminal de salida indicados en sus reservas. También aparecen en el calendario compartido y en la copia sin conexión. La franquicia de equipaje queda en el detalle privado de cada tramo. [Terminales, muelles y equipaje](../README.md#terminales-muelles-y-equipaje-del-billete)
+
 En una instalación con KaiCorp Account, **Open** abre TripPanel desde el panel de herramientas de la cuenta. Si abres un aviso de reprogramación después de caducar tu sesión, al identificarte vuelves a **Cambios** en el viaje de ese aviso.
 
 # Cómo se arma un viaje

@@ -42,7 +42,7 @@ import routing
 import store
 import trip_copy
 import wallet
-from itinerary import end_label, hour, port_call_label, print_html, render_pdf, title
+from itinerary import boarding_points, end_label, hour, port_call_label, print_html, render_pdf, title
 
 ROOT = store.ROOT
 LOG = logging.getLogger(__name__)
@@ -160,6 +160,7 @@ h1{{font:3rem Georgia;margin:.4em 0}}h2{{font-size:1.12rem;margin:.3em 0}}li{{bo
                 None,
                 (
                     b.get("flightNumber"),
+                    *boarding_points(b),
                     store.VISITS.get(b["kind"]),
                     port_call_label(b, visible),
                     " · ".join(filter(None, ("Crucero", b.get("ship")))) if b["kind"] == "cruise" else "",
@@ -349,6 +350,13 @@ def calendar(view):
         stamp = datetime.fromisoformat(b["updated"]).astimezone(timezone.utc)
         summary = " ".join(filter(None, (b.get("flightNumber"), title(b))))
         details = []
+        if b["kind"] in store.BOARDING_POINTS:
+            route = ["Origen: " + b["from"], "Destino: " + b["to"], *boarding_points(b)]
+            if b.get("flightNumber"):
+                route.append("Vuelo: " + b["flightNumber"])
+            if b.get("bagDropCloses"):
+                route.append("Cierre de equipaje: " + b["bagDropCloses"])
+            details.extend(["CATEGORIES:" + b["kind"].upper(), "DESCRIPTION:" + ics_text("\n".join(route))])
         if group := b.get("multiLeg"):
             first = first_legs.get(group["id"])
             if group["position"] > 1 and first:

@@ -24,6 +24,10 @@ const sources = {
   copy: "Plan del viaje duplicado",
   email: "Correo",
 };
+const boardingPoints = {
+  flight: [["departureTerminal", "Terminal de salida"], ["arrivalTerminal", "Terminal de llegada"]],
+  ferry: [["departurePier", "Muelle de salida"], ["arrivalPier", "Muelle de llegada"]],
+};
 const roles = {
   reviewer: "Revisión",
   contributor: "Aportación",
@@ -221,6 +225,7 @@ function agenda(bookings, selectedDay = "") {
       ? `<p class="days">${esc(longDate(dayOf(b)))}</p>`
       : "";
     last = dayOf(b);
+    const point = boardingPoints[b.kind]?.[isArrival(b) ? 1 : 0];
     const meta = [
       isArrival(b)
         ? TripAtlas.timeLabels(b.kind).arrive
@@ -232,6 +237,7 @@ function agenda(bookings, selectedDay = "") {
       b.kind === "cruise" && ongoing(b) && (inPort(b, selectedDay, visibleIds) ? "En puerto" : "Día de navegación"),
       legLabel(b),
       b.platform && "Andén " + b.platform,
+      point && b[point[0]] && point[1] + " " + b[point[0]],
       b.arrive && !inPort(b, selectedDay, visibleIds) &&
       `${b.kind === "car" ? "Devolución" : TripAtlas.visits[b.kind] ? "Termina" : "Llega"} ${
         b.arriveDate && b.arriveDate !== b.date ? b.arriveDate + " " : ""
@@ -573,6 +579,8 @@ function detail(id) {
     ["Camarote", b.private?.cabin],
     ["Número de tren", b.trainNumber],
     ["Andén de salida", b.platform],
+    ...(boardingPoints[b.kind] || []).map(([key, label]) => [label, b[key]]),
+    ["Equipaje incluido", b.private?.baggageAllowance],
     ["Coche y asiento", b.private?.seat],
     [TripAtlas.timeLabels(b.kind).depart, b.depart],
     [TripAtlas.timeLabels(b.kind).arrive, b.arrive],
@@ -687,6 +695,8 @@ function bookingFields(kind) {
     control("depart", "Hora de salida", "time", "", kind !== "transfer") +
     control("arrive", "Hora de llegada", "time") +
     control("arriveDate", "Fecha de llegada (si cambia el día)", "date") +
+    (boardingPoints[kind] ? boardingPoints[kind].map(([key, label]) => control(key, label)).join("") +
+      control("baggageAllowance", "Equipaje incluido (privado)") : "") +
     (train ? control("trainNumber", "Número de tren") + control("platform", "Andén de salida") +
       control("seat", "Coche y asiento privados") : "") +
     (kind === "flight"
@@ -1120,7 +1130,7 @@ function offlineDialog() {
     `<form method="get" action="${route("/itinerary.pdf")}">
     <fieldset><legend>Itinerario en PDF</legend>
     <label>Reservas que incluir<select name="scope"><option value="group">Todo el grupo</option><option value="mine">Para mí, con mis conexiones</option></select></label>
-    <label class="check tall"><input type="checkbox" name="private" value="1">Incluir los localizadores y las notas privadas de las reservas que puedo ver</label>
+    <label class="check tall"><input type="checkbox" name="private" value="1">Incluir datos privados (localizadores, notas y detalles de mis reservas)</label>
     <button>Descargar itinerario PDF</button></fieldset></form>
     <form method="get" action="${
       route("/offline")

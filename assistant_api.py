@@ -103,6 +103,8 @@ BOOKING_FIELDS = {
     "cabin": string("Camarote privado de esta etapa"),
     "trainNumber": string("Número o servicio de tren"),
     "platform": string("Andén de salida"),
+    **{name: string(label) for points in store.BOARDING_POINTS.values() for name, label, _ in points},
+    "baggageAllowance": string("Equipaje incluido en el billete de vuelo o ferry, privado de la reserva"),
     "seat": string("Coche y asiento privados"),
     "pickupInstructions": string("Instrucciones privadas de recogida del coche"),
     "returnInstructions": string("Instrucciones privadas de devolución del coche"),

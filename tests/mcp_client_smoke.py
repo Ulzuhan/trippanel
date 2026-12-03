@@ -69,6 +69,7 @@ async def check(base):
                 "to": "Coron",
                 "depart": "12:00",
                 "flightNumber": "SIM301",
+                "departureTerminal": "Norte", "arrivalTerminal": "Sur", "baggageAllowance": "BULTO-PRIVADO",
                 "travelers": ["alex", "sam"],
             }
             booking = (await author.call_tool("add_booking", data)).structuredContent[
@@ -96,6 +97,8 @@ async def check(base):
             flight = next(b for b in view["bookings"] if b["id"] == booking)
             assert flight["depart"] == "13:00" and flight["revision"] == 1
             assert "private" not in flight
+            assert (flight["departureTerminal"], flight["arrivalTerminal"]) == ("Norte", "Sur")
+            assert "BULTO-PRIVADO" not in str(view)
             rail = {"requestId": "smoke-rail", "kind": "train", "date": "2027-02-08", "from": "Norte",
                     "to": "Puerto", "depart": "16:15", "trainNumber": "R82", "platform": "3",
                     "seat": "COCHE-PRIVADO", "travelers": ["alex"]}
