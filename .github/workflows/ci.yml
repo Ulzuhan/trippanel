@@ -22,7 +22,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -110,7 +110,7 @@ jobs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Compilar el emisor que utiliza KaiCorp
@@ -129,13 +129,13 @@ jobs:
           export PATH="$(pg_config --bindir):$PATH"
           PYTHONPATH=. /usr/bin/python3 tests/gotrue_smoke.py --auth-bin "$RUNNER_TEMP/gotrue-bin"
       - name: Obtener el portal de Account utilizado por KaiCorp
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Ulzuhan/kaicorp-account
           ref: 318e2fa3a75d6874ae9a7d1e4152c59b5a6b427c
           path: account-source
           persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: trippanel-oci-arm64-${{ github.run_id }}
           path: ${{ runner.temp }}/portal-image
@@ -175,7 +175,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Identificar la versión de retorno declarada
@@ -187,8 +187,8 @@ jobs:
             [[ "$previous" =~ ^ghcr\.io/ulzuhan/trippanel@sha256:[0-9a-f]{64}$ ]]
           fi
           echo "previous=$previous" >> "$GITHUB_OUTPUT"
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
-      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         id: build
         with:
           context: ${{ matrix.context }}
@@ -238,7 +238,7 @@ jobs:
           IMAGE_ID: ${{ steps.runtime.outputs.id }}
         run: docker save --output "$RUNNER_TEMP/runtime.tar" "$IMAGE_ID"
       - name: Escanear el runtime ensayado con Trivy
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           input: ${{ runner.temp }}/runtime.tar
           version: v0.76.2
@@ -254,7 +254,7 @@ jobs:
         run: |
           printf '%s\n' "$DIGEST" > "$RUNNER_TEMP/digest.txt"
           tar -C "$RUNNER_TEMP" -cf "$RUNNER_TEMP/verified.tar" oci digest.txt
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.component }}-oci-${{ matrix.arch }}-${{ github.run_id }}
           path: ${{ runner.temp }}/verified.tar
@@ -270,10 +270,10 @@ jobs:
       digest: ${{ steps.index.outputs.trippanel }}
       routing_digest: ${{ steps.index.outputs.routing }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: trippanel*-oci-*-${{ github.run_id }}
           path: ${{ runner.temp }}/inputs
@@ -299,14 +299,14 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends docker-registry skopeo
           python3 tests/registry_smoke.py --app "$RUNNER_TEMP/trippanel/multi" --routing "$RUNNER_TEMP/trippanel-routing/multi"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: trippanel-release-${{ github.run_id }}
           path: ${{ runner.temp }}/trippanel/multi.tar
           overwrite: true
           if-no-files-found: error
           retention-days: 5
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: trippanel-routing-release-${{ github.run_id }}
           path: ${{ runner.temp }}/trippanel-routing/multi.tar
