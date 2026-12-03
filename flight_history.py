@@ -47,7 +47,8 @@ PERSONAL = """
     SELECT t.id AS trip, t.title, b.id AS booking, b.revision, t.zone,
            json_extract(b.data,'$.date') AS day, json_extract(b.data,'$.depart') AS departure,
            json_extract(b.data,'$.from') AS origin, json_extract(b.data,'$.to') AS destination,
-           json_extract(b.data,'$.flightNumber') AS number,
+           itinerary_flight_number(json_extract(b.data,'$.flightNumber'),
+               json_extract(b.data,'$.private.locator'),json_extract(b.data,'$.private.groupLocator')) AS number,
            coalesce(f.version,0) AS version,
            CASE WHEN f.state IN ('missed','flown') AND f.revision!=b.revision THEN 1 ELSE 0 END AS review,
            CASE WHEN f.revision=b.revision THEN f.state ELSE 'pending' END AS state
@@ -69,6 +70,7 @@ def history(db, principal, query, *, now=None):
         raise store.Problem(400, "Comprueba el año, el estado y la página del historial.")
 
     db.create_function("departed", 3, departure_check(now or datetime.now(timezone.utc)))
+    db.create_function("itinerary_flight_number", 3, store.itinerary_flight_number, deterministic=True)
     db.create_function("destination_key", 1, destination_key)
     db.create_function("flight_metres", 4, metres)
     args = {"principal": principal, "year": year, "state": state}

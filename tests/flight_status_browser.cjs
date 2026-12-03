@@ -21,12 +21,18 @@ async function check(base, directory) {
       additionalLegs: [{ kind: "flight", date: "2027-02-08", from: "Manila", to: "Cebú", depart: "08:00",
         travelers: ["alex"], flightNumber: "PR-1844" }] } });
     assert.ok(saved.ok(), await saved.text());
-    const wrong = await page.request.post(root + "/bookings", { data: { ...first, locator: "AB1234", flightNumber: "AB 1234" } });
-    assert.ok(wrong.ok());
+    const dialog = page.getByRole("dialog");
+    await button("Añadir reserva").click();
+    await dialog.getByLabel("Origen", { exact: true }).fill("Manila");
+    await dialog.getByLabel("Destino", { exact: true }).fill("Cebú");
+    await dialog.getByLabel("Hora de salida", { exact: true }).fill("12:10");
+    await dialog.getByLabel("Localizador privado", { exact: true }).fill("AB1234");
+    await dialog.getByRole("checkbox", { name: "Alex" }).check();
+    await button("Guardar reserva").click();
+    await dialog.waitFor({ state: "hidden" });
     await page.reload();
     await button("Viaje").click();
     await button("Reservas y billetes").click();
-    const dialog = page.getByRole("dialog");
     await dialog.getByRole("searchbox").fill("FICT-GROUP");
     await dialog.getByRole("listitem").filter({ hasText: "Tramo 1 de 2" }).getByRole("button", { name: "Ver reserva" }).click();
     const requests = [];
@@ -117,6 +123,24 @@ async function check(base, directory) {
     assert.equal(await button("Vincular a esta reserva").count(), 0);
     await button("Descartar correo").click();
     await dialog.getByText(/Descartado/).waitFor();
+    await button("Cerrar").click();
+    await button("Viaje").click();
+    await button("Reservas y billetes").click();
+    await dialog.getByRole("searchbox").fill("AB1234");
+    await dialog.getByRole("button", { name: "Ver reserva" }).click();
+    await button("Completar vuelo o proponer horario").click();
+    await dialog.getByLabel("Número de vuelo comercial").fill("PR2680");
+    await dialog.getByLabel("Motivo o fuente").fill("Número de la confirmación");
+    await button("Guardar propuesta").click();
+    const change = page.locator("article.change").filter({ hasText: "PR2680" });
+    await change.getByRole("button", { name: "Aprobar cambio" }).click();
+    await change.getByText("Confirmado", { exact: true }).waitFor();
+    await button("Viaje").click();
+    await button("Reservas y billetes").click();
+    await dialog.getByRole("searchbox").fill("AB1234");
+    await dialog.getByRole("button", { name: "Ver reserva" }).click();
+    await panel.locator("summary").click();
+    assert.match(await dated.getAttribute("href"), /\/PR\/2680\?/);
     console.log("Estado por tramo y fecha, enlaces externos sin localizador y correo de precio guardado y descartado en la bandeja personal.");
   } finally { await browser.close(); }
 }
