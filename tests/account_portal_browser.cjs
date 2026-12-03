@@ -33,6 +33,11 @@ async function run() {
         return { status: response.status, body: await response.json() };
       }, { path, data });
     }
+    async function credentials(page, actor) {
+      await page.getByLabel("Email", { exact: true }).fill(config.people[actor]);
+      await page.getByLabel("Password", { exact: true }).fill(config.password);
+      await page.getByRole("button", { name: /Sign in/ }).click();
+    }
     async function enter(page, actor, start, { denied = false, consent = true } = {}) {
       step = actor + " · inicio en TripPanel";
       let pkce = false;
@@ -50,13 +55,11 @@ async function run() {
       assert.ok(pkce);
       page.off("request", observed);
       step = actor + " · identificación";
-      await page.getByLabel("Email", { exact: true }).fill(config.people[actor]);
-      await page.getByLabel("Password", { exact: true }).fill(config.password);
       const refusal = denied ? page.waitForResponse(response => {
         const url = new URL(response.url());
         return url.origin === config.portal && url.pathname === "/oauth/consent" && response.status() === 403;
       }) : null;
-      await page.getByRole("button", { name: /Sign in/ }).click();
+      await credentials(page, actor);
       step = actor + " · consentimiento";
       if (denied) {
         await refusal;
@@ -116,15 +119,33 @@ async function run() {
     assert.equal(await button(reader, "Invitar a una persona").count(), 0);
 
     const second = await profile();
-    await enter(second, "owner", config.app, { consent: false });
+    step = "abrir TripPanel desde la herramienta concedida en Account";
+    await second.goto(config.portal + "/entrar");
+    await credentials(second, "owner");
+    const launch = second.locator('a[href="' + config.app + '/?sso=1"]');
+    assert.equal((await second.context().cookies(config.app)).length, 0);
+    await launch.click();
     step = "recuperar el viaje y cerrar solo la primera sesión";
     await second.getByRole("heading", { name: "Filipinas compartidas" }).waitFor();
+    assert.equal(new URL(second.url()).searchParams.get("viaje"), id);
+    assert.equal(new URL(second.url()).searchParams.has("sso"), false);
     await button(dialog, "Cerrar").click();
     await button(owner, "Cerrar sesión").click();
     await button(owner, "Entrar con Account").waitFor();
     assert.equal((await api(owner, "/api/session", {})).body.authenticated, false);
     assert.equal((await api(second, "/api/trips/" + id)).status, 200);
     assert.equal((await api(reader, "/api/trips/" + id)).status, 200);
+    step = "volver al viaje del aviso después de entrar con Account";
+    const other = await api(second, "/api/trips", {
+      title: "Otro viaje", name: "Alex", date: "2027-03-01", timezone: "UTC",
+    });
+    assert.equal(other.status, 200);
+    assert.equal((await api(second, "/api/session", {})).body.trips[0].id, other.body.id);
+    const reminder = await profile();
+    await enter(reminder, "owner", config.app + "/?viaje=" + id + "&vista=cambios", { consent: false });
+    await reminder.getByRole("heading", { name: "Filipinas compartidas" }).waitFor();
+    assert.equal(await button(reminder, "Cambios").getAttribute("aria-current"), "page");
+    assert.equal(new URL(reminder.url()).searchParams.get("viaje"), id);
     console.log("Account y GoTrue por HTTPS · creación, consentimiento, invitación personal, denegación por grupo y dos dispositivos.");
   } finally { await browser.close(); }
 }
