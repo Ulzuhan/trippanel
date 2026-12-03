@@ -1,14 +1,18 @@
 import hashlib
 import json
 import os
+import socket
 import sqlite3
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from contextlib import closing
+from http.client import HTTPConnection
 from pathlib import Path
 from unittest.mock import patch
+from urllib.parse import urlsplit
 
 import recovery
 import capture
@@ -18,6 +22,43 @@ import store
 
 
 class Recovery(unittest.TestCase):
+    def test_stop_finishes_accepted_write_and_closes_listener(self):
+        from image_smoke import request, session
+
+        with tempfile.TemporaryDirectory() as folder:
+            db = Path(folder) / "trippanel.db"
+            env = {k: v for k, v in os.environ.items() if not k.startswith("TRIPPANEL_")}
+            with subprocess.Popen([sys.executable, "server.py", "--port", "0", "--db", str(db)],
+                                  cwd=store.ROOT, env=env, text=True, stdout=subprocess.PIPE) as app:
+                try:
+                    url = app.stdout.readline().strip().split()[-1]
+                    address = urlsplit(url)
+                    cookie = session(url)
+                    with closing(HTTPConnection(address.hostname, address.port, timeout=5)) as pending:
+                        pending.request("POST", "/api/demo", b"{", headers={
+                            "Cookie": cookie, "Content-Type": "application/json", "Content-Length": "2"})
+                        request(url, "/healthz")  # A second connection has been accepted.
+                        app.terminate()
+                        deadline = time.monotonic() + 5
+                        while time.monotonic() < deadline:
+                            try:
+                                socket.create_connection((address.hostname, address.port), timeout=1).close()
+                            except ConnectionRefusedError:
+                                break
+                            time.sleep(0.05)
+                        else:
+                            self.fail("El servidor sigue aceptando conexiones después de SIGTERM")
+                        pending.send(b"}")
+                        response = pending.getresponse()
+                        self.assertEqual(response.status, 200)
+                        trip = json.load(response)["id"]
+                    self.assertEqual(app.wait(timeout=5), 0)
+                finally:
+                    if app.poll() is None:
+                        app.kill()
+            with closing(store.connect(db, existing=True)) as conn:
+                self.assertIsNotNone(conn.execute("SELECT id FROM trips WHERE id=?", (trip,)).fetchone())
+
     def test_open_while_another_connection_creates_the_wal(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "trip.sqlite3"

@@ -11,8 +11,10 @@ import logging
 import os
 import re
 import shutil
+import signal
 import sqlite3
 import tempfile
+import threading
 import zipfile
 from contextlib import ExitStack, closing
 from datetime import datetime, time, timezone
@@ -1161,7 +1163,7 @@ class Handler(BaseHTTPRequestHandler):
         self.handle_request(True)
 
 
-def serve(path, port, listen="127.0.0.1"):
+def serve(path, port, listen="127.0.0.1", *, stopping=None):
     cfg = identity.Config.environment()
     provider = identity.Provider(cfg) if cfg else None
     imap = imap_mail.Config.environment()
@@ -1180,6 +1182,7 @@ def serve(path, port, listen="127.0.0.1"):
             recovery.check_core_schema(db)
         store.initialize(db)
     with ThreadingHTTPServer((listen, port), Handler) as server:
+        server.daemon_threads = False  # Finish accepted requests when the listening socket closes.
         server.router = router
         server.street_map = street_map
         server.db_path = path
@@ -1191,13 +1194,18 @@ def serve(path, port, listen="127.0.0.1"):
         worker = notifications.start(path, smtp, cfg, push) if smtp or push else None
         mail_worker = imap_mail.start(path, imap, cfg) if imap else None
         try:
-            server.serve_forever()
+            if stopping is None:
+                server.serve_forever()
+            else:
+                server.timeout = 0.5
+                while not stopping.is_set():
+                    server.handle_request()
         finally:
-            for running in (mail_worker, worker):
-                if running:
-                    stop, thread = running
-                    stop.set()
-                    thread.join()
+            workers = [running for running in (mail_worker, worker) if running]
+            for stop, _ in workers:
+                stop.set()
+            for _, thread in workers:
+                thread.join()
 
 
 if __name__ == "__main__":
@@ -1213,7 +1221,9 @@ if __name__ == "__main__":
         "--db", type=store.Path, default=ROOT / ".data" / "trippanel.sqlite3"
     )
     args = parser.parse_args()
+    stopping = threading.Event()
+    signal.signal(signal.SIGTERM, lambda signum, frame: stopping.set())
     try:
-        serve(args.db, args.port, args.listen)
+        serve(args.db, args.port, args.listen, stopping=stopping)
     except sqlite3.Error as exc:
         parser.exit(1, f"No se pudo preparar la base de TripPanel. Comprueba el volumen y la copia disponible. {exc}\n")
