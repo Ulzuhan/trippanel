@@ -10,7 +10,7 @@ import store
 
 
 SCHEDULE = ("kind", "from", "to", "location", "date", "depart", "arrive", "arriveDate",
-            "checkIn", "checkOutDate", "flightNumber", "trainNumber", "ship")
+            "checkIn", "checkOutDate", "flightNumber", "departureTimezone", "trainNumber", "ship")
 SECTIONS = ("itinerary", "ideas", "checklist", "notes")
 
 

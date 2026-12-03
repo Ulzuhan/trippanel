@@ -47,6 +47,8 @@ const mailStates = {
   automatic: "Aplicado por regla",
   applied: "Cambio aprobado",
   booked: "Reserva guardada",
+  "price-alert": "Alerta personal de precio",
+  "seat-alert": "Alerta personal de asiento",
   discarded: "Descartado",
 };
 let trips = [], trip = null, tab = "Hoy", mine = true, feedbackTimer;
@@ -606,7 +608,7 @@ function detail(id) {
       fields.filter(([, v]) => v).map(([k, v]) =>
         `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`
       ).join("")
-    }</dl>${b.kind === "flight" ? TripFlightStatus.render(b.trackingNumber, b.date) : ""}${TripTerminalMaps.render(b, trip.places?.[id])}
+    }</dl>${b.kind === "flight" ? TripFlightStatus.render(b.trackingNumber, b.date, b.trackingDate, me().role !== "viewer") : ""}${TripTerminalMaps.render(b, trip.places?.[id])}
     <div class="actions">${
       ticketLink(b, "button primary") + reservationLink(b.private?.url)
     }
@@ -731,7 +733,10 @@ function bookingFields(kind) {
       control("seat", "Coche y asiento privados") : "") +
     (kind === "flight"
       ? control("flightNumber", "Número de vuelo", "text", "", true) +
-        control("bagDropCloses", "Cierre de equipaje", "time")
+        control("bagDropCloses", "Cierre de equipaje", "time") +
+        control("departureTimezone", "Zona horaria del aeropuerto de salida (opcional)", "text", "", false, 'placeholder="Asia/Tokyo"') +
+        '<p class="full muted">Introduce las fechas y horas en la zona del viaje (' + esc(trip.timezone) +
+        '). La zona del aeropuerto sirve para consultar el vuelo por su fecha local.</p>'
       : "");
 }
 function updateBookingReview(formElement) {
@@ -887,7 +892,9 @@ async function mailDialog() {
     address + (inbox.imap?.host || inbox.imap?.source ? button("imap", "Carpeta de correo") : "") +
       form(
         "mail-upload",
-        '<label class="full">Correo en formato EML (hasta 4 MiB)<input type="file" name="file" accept=".eml,message/rfc822" required></label>',
+        '<label class="full">Correo en formato EML (hasta 4 MiB)<input type="file" name="file" accept=".eml,message/rfc822" required></label>' +
+        '<label>Guardar como<select name="alert"><option value="">Correo de reserva</option>' +
+        '<option value="price-alert">Alerta personal de precio</option><option value="seat-alert">Alerta personal de asiento</option></select></label>',
         "Importar correo",
       ) + items,
   );
@@ -955,8 +962,7 @@ async function mailReceiptDialog(id, isCurrent = () => true) {
           `<label>Reserva existente<select name="booking" required><option value="">Elige una reserva</option>${choices}</select></label>`,
         "Vincular a esta reserva",
       )
-      : "") +
-      button("mail-discard", "Descartar correo", "text-btn", id)
+      : "")
     : "";
   modal(
     r.subject || "Correo sin asunto",
@@ -971,6 +977,8 @@ async function mailReceiptDialog(id, isCurrent = () => true) {
     }<section class="evidence"><pre>${
       esc(r.body)
     }</pre>${files}</section>${review}${
+      open || ["price-alert", "seat-alert"].includes(r.state) ? button("mail-discard", "Descartar correo", "text-btn", id) : ""
+    }${
       r.booking ? button("detail", "Ver reserva", "", r.booking) : ""
     }${button("mail", "Volver a la bandeja")}`,
   );
@@ -1164,7 +1172,7 @@ function offlineDialog() {
     <button>Descargar itinerario PDF</button></fieldset></form>
     <form method="get" action="${
       route("/offline")
-    }"><p>El HTML guarda la agenda y los preparativos que puedes ver. El ZIP también incluye tus cambios e ideas visibles en JSON. Elige qué billetes y coordenadas guardar en este dispositivo.</p>
+    }"><p>Elige qué guardar en este dispositivo. En Archivos de iPhone, descomprime la carpeta ZIP y abre <b>viaje.html</b>. Cada billete seleccionado indica su archivo en <b>adjuntos</b>. El ZIP con JSON incluye además los cambios y las ideas que puedes ver.</p>
     ${trip.bookings.some(b => b.canPropose) ? '<label class="check tall"><input type="checkbox" name="schedule" value="1">Preparar cambios de horario en la copia HTML</label>' : ""}
     <label class="check tall"><input type="checkbox" name="guide" value="1">Incluir la guía de visados y derechos en Filipinas en el HTML</label>
     <label class="tall">Ideas para la copia HTML<select name="ideas"><option value="none">Ninguna</option><option value="personal">Solo personales</option><option value="shared">Solo compartidas</option><option value="all">Personales y compartidas</option></select></label>
@@ -1180,8 +1188,8 @@ function offlineDialog() {
         }</fieldset>`
         : ""
     }${trip.costs?.entries.length ? '<label class="tall">Costes que incluir<select name="costs"><option value="none">Ninguno</option><option value="personal">Solo personales</option><option value="shared">Solo compartidos</option><option value="all">Personales y compartidos</option></select></label>' : ""}<label class="check tall"><input type="checkbox" name="map" value="1">Incluir coordenadas y el mapa de la copia HTML</label><div class="actions"><button class="primary">Descargar copia HTML</button><button formaction="${
-      route("/export.zip")
-    }">Descargar ZIP con JSON</button></div></form>`,
+      route("/offline.zip")
+    }">Descargar carpeta con billetes (ZIP)</button><button formaction="${route("/export.zip")}">Descargar ZIP con JSON</button></div></form>`,
   );
 }
 async function runAction(action, id) {
@@ -1711,6 +1719,7 @@ async function submitForm(formElement) {
     case "mail-upload": {
       const r = await api(route("/mail/import"), {
         file: await asBase64(data.file),
+        alert: data.alert || null,
       });
       await refresh();
       return mailReceiptDialog(r.id);

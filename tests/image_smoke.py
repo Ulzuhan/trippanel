@@ -242,7 +242,26 @@ def offline_with_documents(base, cookie, ticket):
         with mmap.mmap(output.fileno(), 0, access=mmap.ACCESS_READ) as html:
             files = re.finditer(rb'data:application/pdf;base64,([^"]+)"', html)
             assert [hashlib.sha256(base64.b64decode(f[1], validate=True)).digest() for f in files] == hashes
-    return trip, size
+    return trip, size, dict(zip(ids, hashes))
+
+
+def offline_folder(base, cookie, trip, documents):
+    query = urlencode({"doc": list(documents)}, doseq=True)
+    url = base + trip + "/offline.zip?" + query
+    with tempfile.TemporaryFile() as output, urlopen(Request(url, headers={"Cookie": cookie}), timeout=90) as response:
+        assert response.headers.get_content_type() == "application/zip"
+        shutil.copyfileobj(response, output)
+        size = output.tell()
+        assert size == int(response.headers["Content-Length"])
+        with zipfile.ZipFile(output) as archive:
+            paths = [f"adjuntos/{i:04d}.pdf" for i in range(1, len(documents) + 1)]
+            assert sorted(archive.namelist()) == sorted(["viaje.html", *paths])
+            html = archive.read("viaje.html")
+            assert b"data:application/pdf" not in html
+            for path, digest in zip(paths, documents.values()):
+                assert f'href="{path}"'.encode() in html
+                assert hashlib.sha256(archive.read(path)).digest() == digest
+    return size
 
 
 def shared_document(base, cookie, ticket):
@@ -320,7 +339,7 @@ def check(args):
             cli("rm", "-f", name)
             live = False
 
-    def start(ref, *options):
+    def start(ref, *options, database=None):
         nonlocal live
         stop()
         cli(
@@ -343,6 +362,7 @@ def check(args):
             "127.0.0.1::8765",
             *options,
             ref,
+            *(["python3", "server.py", "--listen", "0.0.0.0", "--port", "8765", "--db", database] if database else []),
         )
         live = True
         port = cli("port", name, "8765/tcp").splitlines()[0].rsplit(":", 1)[1]
@@ -462,6 +482,29 @@ def check(args):
             "name": "Tarifa de Alex", "currency": "PHP", "amount": "1250.25", "day": "2027-02-06",
             "booking": "ferry-a", "shared": False, "version": 0,
         })
+        sam = session(base)
+        invite = request(base, path + "/invite", cookie=alex, data={"member": "sam"})[1]["token"]
+        request(base, "/api/join", cookie=sam, data={"token": invite})
+        mail = EmailMessage()
+        mail["From"] = "asientos@operador.example"
+        mail["Subject"] = "[TripPanel asiento] Ventanilla disponible"
+        mail.set_content("Asiento personal 14A")
+        seat_pdf = pdf.replace(b"%%EOF", b"% aviso personal 14A\n%%EOF")
+        assert seat_pdf != pdf
+        mail.add_attachment(seat_pdf, maintype="application", subtype="pdf", filename="asiento.pdf")
+        alert = request(base, path + "/mail/import", cookie=alex,
+                        data={"file": base64.b64encode(mail.as_bytes()).decode()})[1]
+        receipt = path + "/mail/" + alert["id"]
+        def verify_receipt(url):
+            saved = request(url, receipt, cookie=alex)[1]
+            assert (saved["state"], saved["booking"], saved["change_id"]) == ("seat-alert", None, None)
+            assert request(url, receipt + "/files/0", cookie=alex)[1] == seat_pdf
+            request(url, receipt, cookie=sam, status=404)
+            request(url, receipt + "/files/0", cookie=sam, status=404)
+
+        selected_ticket = {"flight-a": hashlib.sha256(pdf).digest()}
+        verify_receipt(base)
+        offline_folder(base, alex, path, selected_ticket)
         cli(
             "exec",
             name,
@@ -482,7 +525,7 @@ def check(args):
             "--backup",
             "/tmp/backup.sqlite3",
             "--db",
-            "/tmp/restored.sqlite3",
+            "/data/restored.sqlite3",
         )
 
         def verify(url):
@@ -542,8 +585,14 @@ def check(args):
         request(base, path + template, cookie=alex, data={"name": "Básicos", "items": ["preparar-equipaje"]})
         request(base, copied + template + "/apply", cookie=alex, data={})
         before = verify(base)
+        base = start(candidate, database="/data/restored.sqlite3")
+        verify_receipt(base)
+        offline_folder(base, sam, path, selected_ticket)
+        request(base, path + "/offline.zip?doc=flight-a", cookie=noa, status=404)
+        request(base, "/s/" + share + "/calendar.ics", status=404)
         base = start(previous)
         assert verify(base) == before
+        verify_receipt(base)
         previous_rail, = request(base, rail_path, cookie=alex)[1]["bookings"]
         old_car, = request(base, car_path, cookie=alex)[1]["bookings"]
         assert old_car["kind"] in ("car", "transfer") and old_car["to"] == "Puerto"
@@ -555,6 +604,10 @@ def check(args):
         old_booking = next(b for b in request(base, path, cookie=alex)[1]["bookings"] if b["id"] == booking_id)
         assert old_booking["location"] == "Amapola" and old_booking["private"]["url"] == pasted["url"]
         base = start(candidate, "-e", "TRIPPANEL_REQUIRE_EXISTING_DB=1")
+        verify_receipt(base)
+        offline_folder(base, sam, path, selected_ticket)
+        request(base, path + "/offline.zip?doc=flight-a", cookie=noa, status=404)
+        print(f"{args.arch} · alerta personal y billete recuperados tras el retorno y en una restauración independiente")
         database = "/data/trippanel.sqlite3"
         permissions = cli("exec", name, "stat", "-c", "%a", database)
         cli("exec", name, "chmod", "400", database)
@@ -637,11 +690,18 @@ def check(args):
         request(base, path + "/export.zip?doc=flight-a", cookie=noa, status=404)
         base = start(candidate)
         library_owner = session(base)
-        library, size = offline_with_documents(base, library_owner, pdf)
+        library, size, documents = offline_with_documents(base, library_owner, pdf)
         events = cli("exec", name, "cat", "/sys/fs/cgroup/memory.events")
         assert dict(line.split() for line in events.splitlines())["oom_kill"] == "0", events
         proc = dict(line.split(":", 1) for line in cli("exec", name, "cat", "/proc/1/status").splitlines() if ":" in line)
         print(f"{args.arch} · HTML con doce billetes · {size} bytes · pico RSS del servidor {proc['VmHWM'].strip()}"
+              f" · pico del contenedor {cli('exec', name, 'cat', '/sys/fs/cgroup/memory.peak')} bytes")
+        base = start(candidate)
+        size = offline_folder(base, library_owner, library, documents)
+        events = cli("exec", name, "cat", "/sys/fs/cgroup/memory.events")
+        assert dict(line.split() for line in events.splitlines())["oom_kill"] == "0", events
+        assert cli("exec", name, "cat", "/sys/fs/cgroup/memory.swap.max") == "0"
+        print(f"{args.arch} · Carpeta ZIP con doce billetes · {size} bytes"
               f" · pico del contenedor {cli('exec', name, 'cat', '/sys/fs/cgroup/memory.peak')} bytes")
         base = start(candidate)
         fresh_copy = request(base, library + "/duplicate/copia-ensayo-memoria", cookie=library_owner, data={

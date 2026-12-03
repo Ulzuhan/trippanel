@@ -26,6 +26,20 @@ Mediana de tres ejecuciones locales el 3 de diciembre de 2026, con una base nuev
 
 Para repetirlo, instala las dependencias de navegador de la CI y ejecuta `python3 tests/web_browser.py acceptance_browser.cjs`. El ensayo entrega los cuatro correos por la entrada local del MTA, repite la tercera entrega y usa dos sesiones para aprobarla a la vez. Comprueba los avisos por persona, los identificadores y horarios del calendario y los bytes del PDF que abre el visor. La preparación de la copia HTML se hace en línea. Para abrirla, el ensayo arranca un perfil nuevo con la red desactivada. Los resultados de cada arquitectura se imprimen en el paso de Chromium de la CI. [Ensayo de aceptación](../tests/acceptance_browser.cjs) · [Dependencias y ejecución en CI](../.github/workflows/ci.yml)
 
+### Copia y billete con WebKit en macOS
+
+Con Playwright, WebKit y Tesseract instalados en macOS, ejecuta `TRIPPANEL_ACCEPTANCE_BROWSER=webkit python3 tests/web_browser.py acceptance_browser.cjs`. El recorrido usa las mismas cinco personas y cuatro entregas de correo. Sam descarga la copia HTML y cierra el perfil. Un perfil nuevo bloquea HTTP y HTTPS, comprueba el bloqueo contra el servidor local y abre el archivo. Debe mostrar la hora confirmada de las 13:00 y la última sincronización. Al pulsar **Guardar billete PDF** se recuperan los mismos bytes que subió Sam.
+
+El 3 de diciembre de 2026 se comprobó en WebKit 26.6 sobre macOS ARM64. WebKit reconoció el PDF y el renderizador de macOS dibujó la primera página. Tesseract leyó en ella el identificador ficticio `DOC-FERRY-28`. [Ensayo reproducible](../tests/acceptance_browser.cjs)
+
+### Abrir el billete desde Archivos de iPhone
+
+En un iPhone 17 simulado con iOS 26.5, Archivos mostró el horario y la fecha de actualización del HTML de `v0.1.0`. Al tocar **Guardar billete PDF**, la vista previa siguió mostrando la agenda. Con esa versión, antes de salir se puede descargar el itinerario en PDF y elegir el ferry en **Descargar ZIP con JSON**. Archivos permite descomprimir el ZIP y abrir el original en `adjuntos`.
+
+En la candidata, Sam marca el ferry y pulsa **Descargar carpeta con billetes (ZIP)**. Para repetir el ensayo, guarda la descarga en Archivos y toca el ZIP. Cierra TripPanel y, sin conexión, abre `viaje.html` en la carpeta descomprimida. Comprueba el vuelo de las 13:00, la hora de actualización y la ruta del billete junto al ferry. Vuelve a la carpeta y abre `adjuntos/0001.pdf`. La primera página debe mostrar Tagbilaran, Cebú y `DOC-FERRY-28`.
+
+El 3 de diciembre de 2026 se usaron el HTML y el ZIP generados por la API con los permisos de Sam. Con el servidor de pruebas apagado, Archivos descomprimió la carpeta y el visor del simulador mostró el marcador del PDF. En Chromium y WebKit se comprueban la descarga desde el formulario, el enlace relativo de la agenda y los bytes del original. La prueba en un iPhone físico en modo avión queda pendiente. [Recorrido web](../tests/acceptance_browser.cjs) · [Pruebas de permisos y billetes compartidos](../tests/test_trip.py)
+
 ## Qué debe observarse en cada paso
 
 | Entrada o acción | Resultado que se comprueba antes de continuar |
@@ -95,6 +109,14 @@ Cada planta indica los servicios que tienen un nivel y una posición cartografia
 1. Crea un billete con dos tramos. El primero sale el 6 de febrero a las 23:40 como `5J 584` y llega el día 7. El segundo sale el día 8 como `PR-1844`. Abre cada reserva y despliega **Consultar puntualidad y retrasos**. FlightStats debe recibir respectivamente los días 6 y 8, y Flightradar24 debe mostrar la ficha del número elegido. Compara la ruta y la fecha con tu billete en la web del proveedor. La cobertura de vuelos muy lejanos o antiguos depende del servicio.
 2. Copia el enlace del primer tramo. Contiene el número público y la fecha. La consulta externa se inicia cuando abres el enlace. El destinatario puede abrirlo sin acceso a tu viaje. Si el campo de vuelo contiene el localizador de la reserva o un código que TripPanel no reconoce, se ofrece la búsqueda manual de Skyscanner.
 3. Abre la copia HTML en modo avión. Conserva los enlaces para cuando vuelva la cobertura. El resumen público del viaje y los perfiles sin acceso al billete omiten el enlace personalizado. [Recorrido móvil y comprobación de los datos salientes](../tests/flight_status_browser.cjs)
+4. Importa el vuelo TP204 del CSV de TripWaffle en el viaje de Filipinas. La salida del billete es el 7 de febrero a las 00:45 en Tokio. La agenda de Manila muestra el 6 a las 23:45, el calendario exporta `20270206T154500Z` y FlightStats recibe el día 7. Propón adelantar el vuelo a las 22:45 de Manila. Tras aprobar el cambio, la consulta corresponde al día 6 en Tokio. [CSV de prueba](../fixtures/tripwaffle-tripit.csv) · [Prueba del calendario y del horario aprobado](../tests/test_trip.py)
+5. En una reserva sin zona de salida, cambia **Fecha de salida en el aeropuerto de origen** al día que figura en el billete. Abre FlightStats y copia el enlace. Ambos usan el día elegido. Al reabrir la reserva se recupera la sugerencia de la agenda. [Recorrido de la consulta en línea y sin conexión](../tests/flight_status_browser.cjs)
+
+### Alertas personales de precio y asiento
+
+1. En el vuelo de Cebú, abre **Alertas de precio y asiento**. Al pulsar los enlaces, Google Vuelos y ExpertFlyer reciben una visita a su página de inicio de seguimiento. La ruta, el localizador y la dirección del viaje se quedan en TripPanel. El viajero introduce la búsqueda en el proveedor.
+2. Desde **Guardar un correo de alerta**, importa como alerta personal de precio un EML con el localizador ficticio `FICT-A7`, otro horario y un PDF. Comprueba que su texto y billete son accesibles para el titular, que Sam carece de acceso a ese recibo y que el calendario conserva los mismos bytes.
+3. Reenvía un correo adjunto con el asunto exterior `RV: [TripPanel asiento] Ventanilla disponible`. Repite la entrega y comprueba que hay un único recibo para ese aviso. Descártalo y repite la entrega. El recibo sigue descartado y los adjuntos se han eliminado. [Pruebas HTTP y de correo](../tests/test_trip.py) · [Recorrido móvil](../tests/flight_status_browser.cjs)
 
 ### Visados y derechos en Filipinas
 
@@ -135,7 +157,7 @@ El 3 de diciembre de 2026 abrimos una copia local del conversor público de Trip
 
 La muestra usa datos ficticios escritos con las columnas documentadas por Tripsy. La comparación con un archivo generado por la aplicación queda pendiente. [Archivo de prueba](../tests/fixtures/tripsy-itinerario-ficticio.csv) · [Especificación de la exportación](https://tripsy.help/article/93-exporting-your-itinerary)
 
-1. Carga el archivo en el viaje de Filipinas con zona `Asia/Manila`. El vuelo debe salir de NRT el 6 de febrero a las 23:45 y llegar a CEB el 7 a las 04:35. Comprueba el número TP204, el localizador privado y que puedes elegir a los viajeros.
+1. Carga el archivo en el viaje de Filipinas con zona `Asia/Manila`. En esa zona, la agenda debe mostrar la salida de NRT el 6 de febrero a las 23:45 y la llegada a CEB el 7 a las 04:35. Comprueba el número TP204, el localizador privado y que puedes elegir a los viajeros.
 2. Abre el tren y comprueba la salida del 14 de febrero a las 15:05. La visita con fecha `05/06/2027` debe pedir fecha y tipo. La fuente conserva el texto para resolverlo.
 3. Confirma el vuelo para Sam, vuelve a cargar el mismo CSV y abre la reserva desde **Ya guardada**. El lector ajeno al vuelo debe carecer de acceso al localizador y la fuente. [Pruebas HTTP](../tests/test_trip.py) · [Recorrido móvil](../tests/migration_browser.cjs)
 
