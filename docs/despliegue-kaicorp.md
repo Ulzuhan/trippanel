@@ -236,15 +236,25 @@ Trivy 0.76.2 analizó esa misma imagen ARM64 con la base de vulnerabilidades del
 
 La candidata `3b308cb` reúne la corrección de la fecha local de los vuelos y el perfil sin swap. En la VM ARM64 se ensayó su imagen `sha256:7a85d5ec1f98aff0f428b680113c963372bc6312208fec1043ada9fba6775e85` con la base publicada de `v0.1.0`. La vuelta y la restauración independiente conservaron el aviso personal y el billete con sus permisos. El pico del contenedor fue de 324,8 MiB con OCR de 24 megapíxeles y PDF, y de 51,9 MiB al descargar doce billetes en ZIP. El límite fue de 384 MiB, con cero swap y cero procesos terminados por falta de memoria. Trivy 0.76.2 analizó los paquetes Debian 13.8 de esta imagen con la misma base del 3 de diciembre y registró cero hallazgos altos o críticos con corrección disponible. [Ensayo reproducible](../tests/image_smoke.py)
 
-Para repetir el recorrido con esa revisión en un laboratorio ARM64 con Podman, ejecuta
+El 3 de diciembre de 2026 se repitió el ensayo en AMD64 emulado con la candidata `007ec5c` (ID local `sha256:4c48992cd8b0f59da6da7cf59202ef2c46e63ca660f2269f64480c56d370c24d`) y el manifiesto AMD64 de la misma release. El retorno sobre el volumen original y la restauración independiente conservaron la alerta, el billete y sus permisos. La secuencia de OCR y PDF alcanzó **382,6 MiB de 384 MiB** y la descarga de doce billetes en ZIP alcanzó **94,1 MiB**. La swap estaba desactivada y el ensayo terminó con cero procesos terminados por falta de memoria. El margen de 1,4 MiB bajo emulación corresponde a esa carga. La capacidad del Mac mini se comprobará en ARM64 junto con sus servicios habituales. [Ensayo de retorno](../tests/image_smoke.py)
+
+Para repetir el recorrido desde el checkout de la candidata `007ec5c`, selecciona la arquitectura y usa el manifiesto de esa arquitectura como base de retorno. Así también puedes ensayar AMD64 en una máquina ARM64 que disponga de emulación.
 
 ```sh
-anterior=$(cat release/rollback-image)
-podman pull --platform linux/arm64 "$anterior"
-podman build --platform linux/arm64 --label "io.kaicorp.trippanel.rollback-image=$anterior" \
-  -t localhost/trippanel:ensayo-retorno .
-python3 tests/image_smoke.py --engine podman --arch arm64 \
-  --candidate localhost/trippanel:ensayo-retorno --previous "$anterior"
+arquitectura=arm64  # usa amd64 para repetir el segundo ensayo
+indice=$(cat release/rollback-image)
+base=${indice%@*}
+case "$arquitectura" in
+  arm64) manifiesto=sha256:0e5dbbd65ca473945a4dcfae3190ca5c74af19ec30a8fe6eaf52358ab9e585bb ;;
+  amd64) manifiesto=sha256:5c80899c8b95e973bec7ee770f26badec3a1e8c20a24c2aeabd65f9496fce068 ;;
+esac
+anterior="$base@$manifiesto"
+candidata="localhost/trippanel:ensayo-retorno-$arquitectura"
+podman pull --platform "linux/$arquitectura" "$anterior"
+podman build --platform "linux/$arquitectura" --label "io.kaicorp.trippanel.rollback-image=$indice" \
+  -t "$candidata" .
+python3 tests/image_smoke.py --engine podman --arch "$arquitectura" \
+  --candidate "$candidata" --previous "$anterior"
 ```
 
 ### Captura por texto y enlace

@@ -99,7 +99,7 @@ El ensayo de migración usa una descarga del conversor público de TripWaffle co
 
 El código y las pruebas de TripPanel se publican en GitHub. La publicación de las imágenes, la instalación en KaiCorp y el anuncio en la web siguen sus propios criterios de alta. [Repositorio público](https://github.com/Ulzuhan/trippanel) · [Despliegue en KaiCorp Labs](despliegue-kaicorp.md)
 
-TripPanel agrupa los costes por moneda en su propia base de datos. El reparto en TabUp queda pendiente de una herramienta MCP de alta de gastos. En la revisión `28cf4f4` de TabUp (0.8.1), la interfaz disponible era `POST /api/trips/{id}/expense`, que comprueba el permiso de escritura en el grupo. [Rutas de TabUp](https://github.com/Ulzuhan/tabup/blob/28cf4f4d68947598daeaf66557d3ea87ea514b5a/internal/httpapi/server.go#L105) · [Alta de gastos y permisos](https://github.com/Ulzuhan/tabup/blob/28cf4f4d68947598daeaf66557d3ea87ea514b5a/internal/httpapi/trips_money.go#L214)
+TripPanel agrupa los costes por moneda en su propia base de datos. A 3 de diciembre de 2026, el reparto en TabUp sigue pendiente de que su servidor ofrezca una herramienta MCP para registrar gastos. En la revisión `109a3dc` de TabUp, el alta se realiza por HTTP con `POST /api/trips/{id}/expense`. El servidor exige permiso de escritura en el viaje y comprueba que quien pagó pertenece al grupo. [Rutas de TabUp](https://github.com/Ulzuhan/tabup/blob/109a3dcd9dc71cec67175cb7f3dea5879162e2b7/internal/httpapi/server.go#L105) · [Alta de gastos y permisos](https://github.com/Ulzuhan/tabup/blob/109a3dcd9dc71cec67175cb7f3dea5879162e2b7/internal/httpapi/trips_money.go#L214)
 
 ## Orden de implementación
 
