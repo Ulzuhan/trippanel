@@ -1,11 +1,11 @@
 # Despliegue de TripPanel en KaiCorp Labs
 
-TripPanel tiene una ficha preparada en la rama local `trippanel-ficha` de `kaicorplabs-web` y un generador de alta en CD v2. La referencia para el servicio es **DocDrop**, que también conserva documentos privados y ya figura entre las aplicaciones con CD v2 habilitado. La portada se publica por separado. El 3 de diciembre de 2026 se publicó `v0.1.0` desde `03146dc`. El verificador de CD v2 comprobó la procedencia de los dos índices OCI y su lectura anónima. La primera instalación en el host y el anuncio en el catálogo siguen pendientes. [Tag v0.1.0](https://github.com/Ulzuhan/trippanel/tree/v0.1.0) · [Ejecución de publicación](https://github.com/Ulzuhan/trippanel/actions/runs/47070999460)
+TripPanel tiene una ficha preparada en la rama local `trippanel-ficha` de `kaicorplabs-web` y un generador de alta en CD v2. La referencia para el servicio es **DocDrop**, que también conserva documentos privados y ya figura entre las aplicaciones con CD v2 habilitado. La portada se publica por separado. El 3 de diciembre de 2026 se publicó `v0.2.0` desde `0fa865d`. El verificador de CD v2 comprobó la procedencia de los dos índices OCI y su lectura anónima. La web de esta versión se instaló en acceso privado con SQLite persistente. Quedan pendientes el acceso con Account, el alta en CD v2 y el anuncio en el catálogo. [Tag v0.2.0](https://github.com/Ulzuhan/trippanel/tree/v0.2.0) · [Ejecución de publicación](https://github.com/Ulzuhan/trippanel/actions/runs/47111190466)
 
-| Imagen de v0.1.0 | Índice OCI firmado | Uso previsto en KaiCorp |
+| Imagen de v0.2.0 | Índice OCI firmado | Uso previsto en KaiCorp |
 | --- | --- | --- |
-| `ghcr.io/ulzuhan/trippanel:0.1.0` | `sha256:a67ee577f5d233c1d9d8dc94513bbf5baba1186d6c25215cd3b6702924ea4c8d` | Web con SQLite, 384 MiB, sin swap. |
-| `ghcr.io/ulzuhan/trippanel-routing:0.1.0` | `sha256:2231593717e5e0143194e2f3ff86f2c83c50845b2502470ef1f664379ac962ac` | Piloto de rutas opcional. |
+| `ghcr.io/ulzuhan/trippanel:0.2.0` | `sha256:7f50b552e66a132808f3a465e7a9b568af14146a1452e5e7b19e2d3e42ecb843` | Web con SQLite, 384 MiB, sin swap. |
+| `ghcr.io/ulzuhan/trippanel-routing:0.2.0` | `sha256:c4a4ff45d688fa07e85d6204daedea80a8bed999fec24ea91fdaeceefa0377f9` | Piloto de rutas opcional. |
 
 ## Qué prepara el repositorio de la aplicación
 
@@ -49,7 +49,7 @@ El 3 de diciembre de 2026 GitHub devolvió `allow_auto_merge=false` y una lista 
 
 La candidata adopta la política de dependencias de KaiCorp que ya usa TabUp. Renovate propone cambios ordinarios los lunes antes de las 08:00, hora de Madrid, para versiones con al menos tres días de antigüedad. Los parches, versiones menores y actualizaciones de digest compatibles se fusionan mediante squash tras pasar los ocho controles. Las menores y parches de dependencias en 0.x requieren revisión, con las excepciones de Trivy y `golang.org/x` que aplica la plataforma. Los cambios de versión mayor y los saltos de versión menor de un lenguaje pasan por el Dependency Dashboard. Los runners de CI mantienen su versión mayor porque sus nombres forman parte de los controles obligatorios. Las alertas de seguridad pueden abrirse cualquier día. [Configuración de TripPanel](../renovate.json) · [Política aplicada en TabUp](https://github.com/Ulzuhan/tabup/blob/109a3dcd9dc71cec67175cb7f3dea5879162e2b7/renovate.json) · [Fusión automática en Renovate](https://docs.renovatebot.com/key-concepts/automerge/)
 
-En TripPanel, fusionar una actualización en `main` ejecuta la CI. La publicación en GHCR requiere crear un tag `v*`. PixelForge ya ensaya un flujo semanal que prepara un PR de versión y emite el tag tras pasar la CI. TripPanel sigue el flujo de tag autorizado, y su primera instalación en el Mac mini requiere intervención manual. [Publicador de TripPanel](../.github/workflows/docker.yml) · [Flujo semanal de PixelForge](https://github.com/Ulzuhan/pixelforge/blob/08650ac47d6278773b7b5b9c78edac48c9a8c3af/.github/workflows/release-auto.yml)
+En TripPanel, fusionar una actualización en `main` ejecuta la CI. La publicación en GHCR requiere crear un tag `v*`. PixelForge ya ensaya un flujo semanal que prepara un PR de versión y emite el tag tras pasar la CI. TripPanel sigue el flujo de tag autorizado. La primera instalación privada se hizo de forma manual. [Publicador de TripPanel](../.github/workflows/docker.yml) · [Flujo semanal de PixelForge](https://github.com/Ulzuhan/pixelforge/blob/08650ac47d6278773b7b5b9c78edac48c9a8c3af/.github/workflows/release-auto.yml)
 
 Estos comandos permiten comprobar la política desde el checkout con Node 26.13.1 y Renovate 45.12.1.
 
@@ -75,7 +75,9 @@ En el ensayo local, el empaquetador de la web produjo el archivo de la revisión
 
 ### Comprobar el volumen antes de habilitar CD
 
-En la primera instalación supervisada, arranca TripPanel en loopback con el volumen previsto y comprueba el viaje y su billete. Guarda la primera copia. Antes de inscribir el servicio en CD v2, añade `TRIPPANEL_REQUIRE_EXISTING_DB=1` al archivo privado que recibe el contenedor por `--env-file`. Podman lee ese archivo al **crear** el contenedor. Detén el contenedor inicial y crea el definitivo con el mismo volumen, la misma imagen por digest y el archivo actualizado. Un reinicio del contenedor inicial conserva el entorno que tenía al crearse.
+La instalación privada de `v0.2.0` recuperó el billete y la captura originales del viaje ficticio de Filipinas después de reiniciar el contenedor. Al solicitar en paralelo un itinerario PDF y el OCR de una captura de 24 megapíxeles, el pico de memoria del contenedor fue de 196,3 MiB, con un límite de 384 MiB y cero swap. El motor de rutas estaba desactivado.
+
+Para el alta en CD v2, verifica la primera copia de la plataforma y su restauración aislada. Incluye `TRIPPANEL_REQUIRE_EXISTING_DB=1` al archivo privado que recibe el contenedor por `--env-file`. Podman lee ese archivo al **crear** el contenedor. Detén el contenedor inicial y crea el definitivo con el mismo volumen, la misma imagen por digest y el archivo actualizado. Un reinicio del contenedor inicial conserva el entorno que tenía al crearse.
 
 Antes de registrar el ID definitivo, ejecuta `podman exec "$ID" printenv TRIPPANEL_REQUIRE_EXISTING_DB` y comprueba que devuelve `1`. Recupera el viaje y abre el mismo billete desde la sesión de prueba. Conserva el ajuste para las actualizaciones y los retornos. Si se quita del archivo, `kaicorp-cd preview` detecta la diferencia con el contenedor existente. Con una copia restaurada se puede arrancar directamente en este modo.
 
@@ -109,6 +111,8 @@ El 3 de diciembre de 2026, en una VM de 2 GiB, la imagen ARM64 de la CI de `0d8c
 
 ### Reproducir la ficha de CD v2
 
+Antes de descargar con CD v2, comprueba el espacio libre del volumen de la caché. La web ARM64 de `v0.2.0` suma 261.592.578 bytes comprimidos, incluida su configuración. Con la caché vacía, CD v2 exige 2.120.112.136 bytes libres para descargarla y cargarla en Podman. Al preparar el corte comprueba además el tamaño del volumen de datos que va a copiar. [Descargador de KaiCorp](https://github.com/Ulzuhan/kaicorplabs-infra/blob/fc09bbe928292eb671fa1b932d909ec6ad5b1377/deploy/cd/descarga.py#L344)
+
 Usa un checkout de confianza de infraestructura. El ejemplo se ejecuta desde TripPanel. `BASELINE_DIGEST` contiene el digest completo del índice OCI publicado y verificado para la release ya instalada. `PRIVATE_ENV_PATH` contiene la ruta absoluta del archivo del host con las variables de Account y del relay. Guarda la salida en un directorio de trabajo distinto de `deploy/services` y comprueba el código de salida antes de incorporar la ficha al PR.
 
 ```sh
@@ -119,16 +123,16 @@ python3 tests/kaicorp_cd_rehearsal.py --infra "$INFRA_CHECKOUT" --no-swap
 ```
 
 Si ejecutas el generador de `v0.1.0`, conserva `--no-swap` en ambos comandos.
-El generador de la candidata incluye siempre `container.no_swap: true` y acepta
+El generador de `v0.2.0` incluye siempre `container.no_swap: true` y acepta
 la orden anterior. Con el esquema antiguo de infraestructura (`c1ffe90`) sale
 con error antes de emitir la ficha. Desde la revisión `8705c64`, el reconciliador de infraestructura aplica `--memory 384m` y
 `--memory-swap 384m` en cada relevo. En una VM ARM64 con Podman sin root,
 la primera opción por sí sola permitía otros 384 MiB de swap. Con las dos
-opciones el kernel fijó la swap a cero. En la primera instalación, comprobar
+opciones el kernel fijó la swap a cero. En cada instalación, comprueba
 dentro del contenedor que `/sys/fs/cgroup/memory.max` devuelve `402653184`
 y `/sys/fs/cgroup/memory.swap.max` devuelve `0`.
 
-El ensayo usa el motor de CD v2 y el simulador de Podman de infraestructura. Comprueba que el primer ciclo queda en manual, el corte supervisado copia el volumen, la nueva imagen queda activa y el retorno recupera el contenedor y el pin anteriores. También comprueba el rechazo de un puerto ocupado en el catálogo. Las referencias de imagen del ensayo son sintéticas. El puerto `13476` se usa solo en la prueba. En el alta hay que verificar el puerto libre en el host, el volumen persistente, el acceso al relay y la ruta propuesta `trippanel.kaicorplabs.com`. Entonces se puede cotejar la ficha con el contenedor mediante `kaicorp-cd preview`. [Ensayo del motor](../tests/kaicorp_cd_rehearsal.py) · [Esquema del reconciliador](https://github.com/Ulzuhan/kaicorplabs-infra/blob/8705c644fcddc62a639189ccc4a6964a68f2a140/deploy/cd/ficha.py)
+El ensayo usa el motor de CD v2 y el simulador de Podman de infraestructura. Comprueba que el primer ciclo queda en manual, el corte supervisado copia el volumen, la nueva imagen queda activa y el retorno recupera el contenedor y el pin anteriores. También comprueba el rechazo de un puerto ocupado en el catálogo. Las referencias de imagen y el puerto del ensayo pertenecen al entorno de prueba. Para el alta, genera la ficha con el digest instalado y el puerto real del servicio. Verifica el volumen persistente, el acceso al relay y la ruta propuesta `trippanel.kaicorplabs.com`. Contrasta la ficha con el contenedor mediante `kaicorp-cd preview`. [Ensayo del motor](../tests/kaicorp_cd_rehearsal.py) · [Esquema del reconciliador](https://github.com/Ulzuhan/kaicorplabs-infra/blob/8705c644fcddc62a639189ccc4a6964a68f2a140/deploy/cd/ficha.py)
 
 #### Ensayo de las actualizaciones automáticas
 
@@ -173,13 +177,13 @@ El grupo de Account da acceso a la aplicación. Cada invitación concede un rol 
 | `TRIPPANEL_OIDC_INTERNAL_BASE` | Origen del gateway accesible desde el contenedor. Si se omite, usa el origen del emisor |
 | `TRIPPANEL_OIDC_CLIENT_ID`, `TRIPPANEL_OIDC_CLIENT_SECRET` | Cliente confidencial específico de TripPanel. Inyectar desde el almacén de secretos |
 | `TRIPPANEL_OIDC_REDIRECT_URI` | URL HTTPS exacta del subdominio acordado, con la ruta `/api/auth/callback` |
-| `TRIPPANEL_OIDC_REQUIRED_GROUP` | Nombre exacto del grupo autorizado. La propuesta para el alta es `trippanel` |
+| `TRIPPANEL_OIDC_REQUIRED_GROUP` | Nombre exacto del grupo autorizado. El grupo elegido para el alta en KaiCorp es `trippanel` |
 | `TRIPPANEL_SESSION_TTL_HOURS` | Máximo local, de 1 a 24 horas. El valor por defecto es 2 |
 | `TRIPPANEL_ACCOUNT_URL` | Enlace opcional para «Mi cuenta» |
 
 El alta de identidad en el Mac mini requiere aprobación manual. El operador registra el cliente de TripPanel, vincula el grupo y añade `TRIPPANEL_OIDC_REQUIRED_GROUP` al entorno del servicio y del agente de correo. El proxy conserva el `Host` público en las peticiones al origen. La sonda privada usa `/healthz` en loopback. La configuración incompleta impide el arranque. [Procedimiento de identidad para CD en el Mac mini](https://github.com/Ulzuhan/kaicorplabs-infra/blob/23ac3dcefa5938e7a4871daf5d1457ea908421ae/runbooks/cd-identidad.md)
 
-Antes del alta, el responsable decide si se puede solicitar TripPanel desde Account. Las herramientas actuales de KaiCorp permiten solicitar acceso. Una persona aprueba la primera herramienta de cada cuenta. Si la cuenta ya tiene una herramienta concedida, Account concede la siguiente al solicitarla. Con la modalidad por invitación, un administrador concede el acceso a la aplicación. En ambas modalidades cada viajero empieza con sus propios viajes y necesita una invitación del viaje para entrar en uno ajeno. [Política de acceso de KaiCorp](https://github.com/Ulzuhan/kaicorplabs-infra/blob/23ac3dcefa5938e7a4871daf5d1457ea908421ae/estado/identidad.md)
+Para el alta en KaiCorp se ha elegido que TripPanel se pueda solicitar desde Account. Un administrador aprueba la primera herramienta de cada persona. Si esa persona ya tiene otra herramienta concedida, Account concede TripPanel al solicitarlo. La cuenta empieza con su propia lista de viajes y necesita una invitación de cada viaje ajeno. [Política de acceso de KaiCorp](https://github.com/Ulzuhan/kaicorplabs-infra/blob/23ac3dcefa5938e7a4871daf5d1457ea908421ae/estado/identidad.md)
 
 El cliente descubre los endpoints, solicita el alcance `openid` y canjea el código con PKCE S256 y `client_secret_post`. Comprueba la firma del ID token, su nonce y su audiencia. Verifica en el token de acceso ES256 el emisor, la audiencia `authenticated`, el cliente y el grupo. UserInfo debe confirmar el mismo sujeto. TripPanel conserva un identificador opaco por navegador en una cookie HTTPS. La sesión caduca al primero de los vencimientos de los tokens y el máximo local. [Implementación de GoTrue fijada por KaiCorp](https://github.com/supabase/auth/tree/4eee58f296d9698a1c2c0ae14d7a0b379c7622d3/internal/api/oauthserver)
 
@@ -198,6 +202,8 @@ PYTHONPATH=. python3 tests/gotrue_smoke.py --auth-bin "$lab/gotrue"
 El commit esperado es `4eee58f296d9698a1c2c0ae14d7a0b379c7622d3`. El ensayo usa un grupo de prueba en PostgreSQL. El dominio público, el túnel y los grupos de producción se verifican en el alta supervisada. Antes de autorizar el retorno de una versión alojada, verificar que la imagen anterior aplica las mismas comprobaciones de acceso sobre los datos actuales. [Ensayo de GoTrue](../tests/gotrue_smoke.py) · [Pruebas de sesiones y permisos](../tests/test_account.py)
 
 ### Ensayo HTTPS con el portal de Account
+
+TripPanel puede usar el emisor HTTPS público para completar el acceso. Si el contenedor resuelve el dominio del emisor y confía en su certificado, omite `TRIPPANEL_OIDC_INTERNAL_BASE`. En el ensayo, Chromium entra por el portal y el servidor de TripPanel usa la pasarela pública del entorno de prueba para consultar los metadatos y las claves, canjear el código y confirmar el sujeto en UserInfo. Account usa su propia conexión al emisor. La prueba comprueba que las cuatro peticiones de TripPanel llegan a la pasarela prevista. [Ensayo reproducible](../tests/account_portal.py)
 
 El job de identidad usa Chromium en un runner ARM64. Arranca la imagen de TripPanel que la CI construyó y escaneó para ese commit. Comprueba el ID de configuración antes de iniciar el contenedor con límite de 384 MiB, raíz de solo lectura y swap desactivada. El navegador entra por tres nombres de laboratorio que terminan en el mismo proxy HTTPS en loopback. TripPanel y el portal se comunican con el emisor a través de un listener privado. Las contraseñas, claves TLS, clientes OAuth y bases de este ensayo se generan para esa ejecución. [Workflow](../.github/workflows/ci.yml) · [Ensayo de integración](../tests/account_portal.py)
 
@@ -223,11 +229,13 @@ Para recuperar la base de un paquete de infraestructura, ejecuta `recovery.py re
 
 `python3 -m unittest discover -s tests -p test_recovery.py -v` abre una instalación ficticia en WAL, confirma el cambio de las 13:00 y toma la copia mientras la conexión escritora sigue abierta. Tras la copia registra otro mensaje en la base original. La instancia restaurada recupera el instante exacto de la copia, el mismo calendario, el aviso del viajero y un billete idéntico byte a byte. El usuario de lectura sigue sin poder descargarlo. El ensayo termina registrando un mensaje nuevo en la base recuperada y comprueba por separado el rechazo de una copia dañada y de un destino ocupado.
 
-La copia diaria al USB de KaiCorp conserva los 14 paquetes más recientes. La revisión `8705c64` de infraestructura incorpora la base de TripPanel mediante la API de copia de SQLite y comprueba su integridad. En la primera instalación, hay que desplegar esa versión o una posterior, acordar quién puede restaurar los datos y recuperar una copia del host en un directorio aislado. La comprobación del viaje restaurado incluye el horario vigente, el billete y los permisos. [Procedimiento de recuperación de TripPanel](https://github.com/Ulzuhan/kaicorplabs-infra/blob/8705c644fcddc62a639189ccc4a6964a68f2a140/runbooks/onboarding/trippanel.md#copia-y-recuperación)
+La copia diaria al USB de KaiCorp conserva los 14 paquetes más recientes. La revisión `8705c64` de infraestructura incorpora la base de TripPanel mediante la API de copia de SQLite y comprueba su integridad. Antes de dar por cubierta la copia diaria, comprueba la versión efectiva del creador en el host, acuerda quién puede restaurar los datos y recupera una generación que contenga TripPanel en un directorio aislado. La comprobación del viaje restaurado incluye el horario vigente, el billete y los permisos. [Procedimiento de recuperación de TripPanel](https://github.com/Ulzuhan/kaicorplabs-infra/blob/8705c644fcddc62a639189ccc4a6964a68f2a140/runbooks/onboarding/trippanel.md#copia-y-recuperación)
 
 Para cumplir el control de un único escritor durante el corte, la entrega de correo local también debe quedar en pausa y el MTA debe conservar su cola. Las pruebas locales cubren la restauración y el retorno entre dos imágenes por digest. Para el alta quedan las sondas del dominio público y el ensayo con las releases y la configuración del host. [Comandos de copia y restauración](../README.md#copiar-y-recuperar-una-instalación)
 
 ## Ensayo y política de release
+
+El 3 de diciembre de 2026 se ensayó el paso de la imagen publicada de `v0.2.0` a la candidata `e7487a7` y la vuelta a la imagen original sobre el mismo volumen. Alex recuperó el PDF y las referencias privadas de dos vuelos, uno creado en cada versión. El calendario compartido conservó su contenido tras el retorno y omitió ambas referencias. En la VM ARM64 de 2 GiB, la prueba de documentos alcanzó un pico acumulado de 324,7 MiB con un límite de 384 MiB, cero swap y cero procesos terminados por falta de memoria. [Ensayo de la imagen](../tests/image_smoke.py) · [Publicación de v0.2.0](https://github.com/Ulzuhan/trippanel/actions/runs/47111190466)
 
 La primera release declara promoción manual. La suite de contenedor crea un viaje en un volumen temporal, inicia dos sesiones, ensaya la extracción de un PDF y aprueba una reprogramación. Tras reemplazar el contenedor exige el mismo evento ICS, el mismo billete byte a byte, una sola revisión y la denegación de descarga al lector. También comprueba la copia y la restauración dentro del runtime. [Prueba ejecutable](../tests/image_smoke.py) · [Política inicial](../release/deploy.json)
 
@@ -238,6 +246,8 @@ Para comprobar un escaneo local con Podman, guarda la candidata con `podman save
 El repositorio público ejecuta la CI en cada push a `main` y en las pull requests. Las pruebas de la aplicación se ejecutan en runners AMD64 y ARM64 de GitHub. El workflow de publicación requiere un tag de versión autorizado. La primera admisión en CD v2 se realiza después de verificar la release y configurar el servicio en el host. [CI pública de TripPanel](https://github.com/Ulzuhan/trippanel/actions/workflows/ci.yml) · [Workflow de publicación](../.github/workflows/docker.yml)
 
 ### Retorno a la imagen publicada de v0.1.0
+
+Con las imágenes de GHCR de `v0.1.0` y `v0.2.0`, la VM ARM64 de 2 GiB conservó la salida de las 13:00, el billete privado, el calendario y el aviso después de volver a la primera versión. También se recuperó el billete desde una copia independiente. En la candidata, el OCR de 24 megapíxeles junto a un PDF alcanzó 240,1 MiB y la descarga de doce billetes en ZIP alcanzó 51,7 MiB, con un límite de 384 MiB, cero swap y cero procesos terminados por falta de memoria. Las medidas corresponden a la aplicación. [Prueba de la release](https://github.com/Ulzuhan/trippanel/blob/v0.2.0/tests/image_smoke.py)
 
 En una VM ARM64 de 2 GiB se creó un viaje con la imagen de GHCR de `v0.1.0` y se aprobó el cambio de vuelo a las 13:00 en la candidata `ce99a31`. Al volver a la imagen publicada sobre el mismo volumen se conservaron el horario, los bytes del billete, el calendario y un único aviso. El lector siguió sin poder descargar el billete. Tras arrancar de nuevo la candidata, el ensayo con OCR de 24 megapíxeles y PDF registró un pico de 331,8 MiB para el contenedor, con límite de 384 MiB, cero swap y cero procesos terminados por falta de memoria. La capacidad junto con los demás servicios del Mac mini queda por medir. [Ensayo del contenedor](../tests/image_smoke.py)
 
@@ -541,7 +551,7 @@ Para consultar la puntualidad, el perfil inicial ofrece enlaces públicos por tr
 
 El primer despliegue usa **solo TripPanel, con un límite de 384 MiB**. El navegador pide las calles al proveedor cuando se pulsa **Mostrar calles**. La agenda admite intervalos de traslado manuales. El perfil inicial deja las dos variables de OSRM vacías y la ficha CD v2 solo instala la aplicación. [Entorno inicial](../deploy/kaicorp-routing.env.example) · [Ficha de CD](../scripts/kaicorp_service.py)
 
-La ficha de TripPanel pide `memory: 384m` y `no_swap: true`. En infraestructura `8705c64`, CD v2 traduce esos valores a `--memory 384m --memory-swap 384m` al crear el contenedor. Para generar esa ficha con `v0.1.0`, pasa `--no-swap`. La candidata ya lo aplica por defecto. Durante el alta, verifica dentro del contenedor creado por el reconciliador que `/sys/fs/cgroup/memory.max` vale `402653184` y `/sys/fs/cgroup/memory.swap.max` vale `0`. [Generador de la ficha](../scripts/kaicorp_service.py) · [Argumentos que aplica CD v2](https://github.com/Ulzuhan/kaicorplabs-infra/blob/8705c644fcddc62a639189ccc4a6964a68f2a140/deploy/cd/ficha.py#L231)
+La ficha de TripPanel pide `memory: 384m` y `no_swap: true`. En infraestructura `8705c64`, CD v2 traduce esos valores a `--memory 384m --memory-swap 384m` al crear el contenedor. Para generar esa ficha con `v0.1.0`, pasa `--no-swap`. En `v0.2.0` está activado por defecto. Durante el alta, verifica dentro del contenedor creado por el reconciliador que `/sys/fs/cgroup/memory.max` vale `402653184` y `/sys/fs/cgroup/memory.swap.max` vale `0`. [Generador de la ficha](../scripts/kaicorp_service.py) · [Argumentos que aplica CD v2](https://github.com/Ulzuhan/kaicorplabs-infra/blob/8705c644fcddc62a639189ccc4a6964a68f2a140/deploy/cd/ficha.py#L231)
 
 El Mac mini de 8 GB tiene 7.544 MiB de RAM utilizables. El 2 de diciembre de 2026 se consultaron los contadores del host por SSH en modo de lectura. La primera muestra dio 3.928 MiB disponibles y 1.224 MiB de swap ocupada. En otra ventana de 20 segundos hubo entre 3.996 y 4.040 MiB disponibles, PSI de memoria `avg60=0.00` y los contadores de entrada y salida de swap permanecieron estables. Son muestras puntuales con los servicios habituales. El vigilante de KaiCorp pide al menos 1.536 MiB disponibles y PSI `avg60 < 5`. El perfil original del motor (2,46 GiB medidos) más el límite de TripPanel habría dejado unos 1.021 MiB en la primera muestra si ambos consumos coincidieran. La preparación del grafo nacional, con su pico de 6,92 GiB, corresponde a otro equipo.
 

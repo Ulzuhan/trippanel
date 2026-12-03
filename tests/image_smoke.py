@@ -432,7 +432,15 @@ def check(args):
         pdf = request(base, path + "/documents/flight-a", cookie=alex)[1]
         for msg in ("m01", "m02", "m03"):
             request(base, path + "/replay/" + msg, cookie=alex, data={})
+        flight_fields = {"kind": "flight", "date": "2027-02-12", "depart": "10:30",
+                         "from": "Cebú", "to": "Manila", "travelers": ["alex"]}
+        legacy_id = request(base, path + "/bookings", cookie=alex, data={
+            **flight_fields, "flightNumber": "AB-1234", "locator": "AB1234",
+        })[1]["id"]
         base = start(candidate)
+        private_id = request(base, path + "/bookings", cookie=alex, data={
+            **flight_fields, "locator": "GH3456",
+        })[1]["id"]
         for filename, expected in (
             ("leaflet.js", "20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="),
             ("leaflet.css", "p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="),
@@ -541,6 +549,9 @@ def check(args):
             assert request(url, path + "/documents/flight-a", cookie=alex)[1] == pdf
             request(url, path + "/documents/flight-a", cookie=noa, status=404)
             calendar = request(url, "/s/" + share + "/calendar.ics")[1]
+            for bid, locator in ((legacy_id, "AB1234"), (private_id, "GH3456")):
+                assert flights[bid]["private"]["locator"] == locator and flights[bid]["flightNumber"] == ""
+            assert not any(code in calendar for code in (b"AB-1234", b"AB1234", b"GH3456"))
             assert (
                 b"FICT-A7" not in calendar and b"DTSTART:20270206T050000Z" in calendar
             )

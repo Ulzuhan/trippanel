@@ -18,10 +18,10 @@ Abre [TripPanel en tu equipo](http://127.0.0.1:8765). Puedes elegir otro puerto 
 
 ## Ejecutar con Podman o Docker
 
-La imagen publicada de `v0.1.0` incluye la web y SQLite para ARM64 y AMD64. Este ejemplo arranca la versión verificada con un volumen persistente, 384 MiB de RAM y el puerto 8766 en loopback. [Publicación y procedencia](https://github.com/Ulzuhan/trippanel/actions/runs/47070999460)
+La imagen publicada de `v0.2.0` incluye la web y SQLite para ARM64 y AMD64. Este ejemplo arranca la versión verificada con un volumen persistente, 384 MiB de RAM y el puerto 8766 en loopback. [Publicación y procedencia](https://github.com/Ulzuhan/trippanel/actions/runs/47111190466)
 
 ```sh
-imagen=ghcr.io/ulzuhan/trippanel@sha256:a67ee577f5d233c1d9d8dc94513bbf5baba1186d6c25215cd3b6702924ea4c8d
+imagen=ghcr.io/ulzuhan/trippanel@sha256:7f50b552e66a132808f3a465e7a9b568af14146a1452e5e7b19e2d3e42ecb843
 podman volume create trippanel-data
 podman run --name trippanel --read-only --cap-drop=ALL --security-opt=no-new-privileges \
   --memory=384m --memory-swap=384m --pids-limit=120 \
@@ -62,6 +62,8 @@ En **Viaje** selecciona un día y alterna **Para mí** y **Todo el grupo**. Las 
 En **Viaje → Ideas → Todo el grupo**, cada persona con permiso de aportación o revisión puede elegir **Me apunto** o **Paso** en un plan compartido. **Sin votar** retira su respuesta. El grupo ve los dos totales y cada persona ve su propia elección. Si quien propuso el plan modifica la fecha, el lugar o los detalles, el recuento vuelve a cero para votar sobre la idea actualizada. Los lectores del viaje consultan el resultado.
 
 En el detalle de un vuelo, abre **Plano de salida** o **Plano de llegada** para consultar las terminales de Mactán-Cebú (CEB), Busuanga (USU) o Manila-Ninoy Aquino (MNL). En Cebú y Manila, **Vista del plano** permite elegir una planta para localizar los aseos o mostradores de información cartografiados. En la copia HTML marca **Incluir coordenadas y el mapa** para consultarlos sin cobertura. Cebú ofrece además el plano interactivo de Living Map y Manila enlaza los planos de llegadas y salidas de la T3 de ANA. [Cobertura y reproducción](docs/prueba-de-aceptacion.md#planos-de-terminales-en-filipinas)
+
+Si tienes el localizador y los datos del trayecto, puedes guardar el vuelo dejando vacío **Número de vuelo**. Escribe la referencia en **Localizador privado**. Recupera el número comercial en tu billete o en la web de la aerolínea. En la reserva, elige **Completar vuelo o proponer horario** y envía el número a revisión. Al aprobarlo, el grupo lo verá en la agenda y los viajeros podrán abrir el seguimiento por número y fecha. [Gestión de reservas en Philippine Airlines](https://www.philippineairlines.com/us/en/faq/manage-booking-faqs.html) · [Consultar la reserva en Cebu Pacific](https://help.cebupacificair.com/article/how-to-add-or-link-a-booking-to-120798)
 
 En **Consultar puntualidad y retrasos**, usa la fecha de salida que aparece en el billete. Si la reserva incluye la zona horaria del aeropuerto de origen, TripPanel calcula ese día a partir del horario confirmado. Si falta la zona, sugiere el día de la agenda. Puedes ajustar la fecha de consulta en la web y en la copia sin conexión. FlightStats abre el vuelo de ese día. **Copiar enlace de este vuelo** comparte únicamente el número comercial y la fecha elegida. Flightradar24 permite comparar fechas y Skyscanner ofrece una búsqueda por número de vuelo. Si solo tienes el localizador, abre la confirmación de la aerolínea o impórtala para obtener el número de cada tramo. [Prueba con un vuelo nocturno](docs/prueba-de-aceptacion.md#consultar-el-estado-de-un-vuelo-sin-coste)
 
