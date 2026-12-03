@@ -26,6 +26,24 @@ El workflow de infraestructura prueba el motor y las fichas. El corte lo ejecuta
 
 El plan aprobado el 2 de diciembre incorpora una etapa antes de crear el tag. Propone un PR semanal de versión para parches y menores de Renovate que hayan pasado la CI y el periodo de espera. Un commit humano desde el último tag reserva la release para revisión manual. PixelForge es el piloto. TripPanel sigue el contrato por tag y su primera instalación requiere un corte supervisado. El ensayo con la revisión `c1ffe90` del motor comprobó el corte, la copia, el pin de la candidata y la recuperación del pin anterior. [Plan de releases de dependencias](https://github.com/Ulzuhan/kaicorplabs-infra/blob/c1ffe9024c8be00f70ad148247e17ebb0e7655eb/historia/47-plan-actualizaciones-automaticas.md) · [Ensayo de TripPanel](../tests/kaicorp_cd_rehearsal.py)
 
+### Preparar el repositorio en GitHub
+
+En la revisión `23ac3dc`, KaiCorp incorporó al alta las protecciones de GitHub, Renovate y el entorno de publicación. **Comprueba primero la CI en un PR a `main`**. Ejecuta `gh pr checks NUMERO --repo Ulzuhan/trippanel` y coteja estos ocho nombres con los de ese PR. Los controles se ejecutan también en cambios que solo tocan documentación. [Procedimiento de la plataforma](https://github.com/Ulzuhan/kaicorplabs-infra/blob/23ac3dcefa5938e7a4871daf5d1457ea908421ae/runbooks/onboarding-cicd.md) · [CI de TripPanel](../.github/workflows/ci.yml)
+
+| Qué se comprueba | Controles que debe exigir GitHub Actions |
+| --- | --- |
+| Aplicación, permisos, restauración e interfaz | `test (ubuntu-24.04)` y `test (ubuntu-24.04-arm)` |
+| Imagen de la web | `trippanel · linux/amd64` y `trippanel · linux/arm64` |
+| Imagen del motor opcional | `trippanel-routing · linux/amd64` y `trippanel-routing · linux/arm64` |
+| Acceso con Account | `Consentimiento y sesiones con GoTrue` |
+| Índices OCI y ensayo de promoción | `merge` |
+
+Tras el PR verde, el administrador puede activar las tres reglas de la plataforma. La primera protege la rama principal frente a borrado y reescritura. La segunda protege los tags `v*` ya creados. La tercera exige los ocho controles de GitHub Actions sobre `main`, sin excepciones ni obligación de actualizar la rama antes de fusionar. Se incluyen los controles que ejecutan las pruebas y construyen las imágenes porque GitHub puede aceptar un control dependiente omitido. Después se habilita la opción de fusión automática del repositorio. Comprueba las reglas aplicadas con `gh api repos/Ulzuhan/trippanel/rules/branches/main` y revisa por separado el ruleset de tags.
+
+El propietario incorpora TripPanel a la GitHub App de releases y configura el entorno `release` para admitir únicamente la rama `main`. Los identificadores públicos de la App van en las variables del entorno. El propietario genera y guarda su clave privada directamente en los secretos de ese entorno. El alta de la App, la activación de las reglas y la publicación del primer tag son operaciones separadas.
+
+Renovate propone los cambios ordinarios los lunes antes de las 08:00, hora de Madrid. Puede proponer avisos de seguridad cualquier día. Sigue los SHA de las Actions y los digests de las imágenes Debian de la aplicación y de OSRM. También mantiene Playwright en los dos ensayos de navegador y la versión del SDK de MCP que se prueba y se documenta. Los cambios de versión mayor de los runners se revisan a mano porque su nombre forma parte de los controles obligatorios. La configuración prepara PRs para revisión. El motor y el grafo de Filipinas solo se instalan cuando se habilita su perfil. [Configuración de Renovate](../renovate.json)
+
 ## Alta y primera publicación
 
 1. **Empaquetar TripPanel.** El contenedor ejecuta TripPanel con UID 1001, raíz de solo lectura, volumen `/data` y temporales en `/tmp`. La publicación del puerto de origen se restringe a loopback. El acceso mediante el dominio de KaiCorp requiere registrar el cliente y probarlo con el proxy y el emisor del host. [Arranque en contenedor](../README.md#ejecutar-con-podman-o-docker)
