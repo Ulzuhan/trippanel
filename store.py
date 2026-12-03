@@ -4,6 +4,7 @@ import base64
 import binascii
 import hashlib
 import json
+import os
 import re
 import secrets
 import sqlite3
@@ -61,7 +62,16 @@ def digest(token):
 
 def connect(path, *, existing=False, timeout=10):
     if existing:
-        path = Path(path).absolute().as_uri() + "?mode=rw"
+        path = Path(path)
+        # SQLite can fall back to read-only and create a read-only WAL/SHM on its first read.
+        # Check before opening it so restoring the volume permissions also restores writes.
+        if not os.access(path, os.W_OK) or not os.access(path.parent, os.W_OK | os.X_OK):
+            raise sqlite3.OperationalError("El volumen de TripPanel no permite escritura.")
+        for suffix in ("-wal", "-shm", "-journal"):
+            sidecar = str(path) + suffix
+            if not os.access(sidecar, os.W_OK) and os.path.exists(sidecar):
+                raise sqlite3.OperationalError("El diario de SQLite no permite escritura.")
+        path = path.absolute().as_uri() + "?mode=rw"
     db = sqlite3.connect(path, uri=existing, isolation_level=None, timeout=timeout)
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA foreign_keys=ON")

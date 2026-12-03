@@ -456,7 +456,7 @@ def database_ready(path):
         with closing(store.connect(path, existing=True, timeout=0.25)) as db:
             recovery.check_core_schema(db)
             db.execute("SELECT 1 FROM trips LIMIT 1").fetchone()
-            return os.access(path, os.W_OK) and os.access(path.parent, os.W_OK | os.X_OK)
+            return True
     except (sqlite3.Error, OSError):
         return False
 
