@@ -143,6 +143,10 @@ Cada lista suma los importes en su moneda original. Los personales solo son visi
 
 En **Guardar copia**, la opción **Costes que incluir** empieza en **Ninguno**. Puedes añadir tus costes personales, los compartidos o ambos al HTML y al ZIP. Las copias ya descargadas conservan la visibilidad que elegiste al crearlas. En el ZIP, el campo opcional `costs` guarda los importes y totales como cadenas decimales exactas. El enlace público y el calendario quedan reservados para el itinerario.
 
+### Llevar la agenda y los billetes en el iPhone
+
+Para llevar el viaje en **Archivos de iPhone**, abre **Guardar copia**, marca los billetes y pulsa **Descargar carpeta con billetes (ZIP)**. Antes de salir, toca el ZIP en Archivos para descomprimirlo. Abre `viaje.html` para leer la agenda y la hora de actualización. Cada reserva indica su archivo, por ejemplo `adjuntos/0001.pdf`. Puedes abrirlo directamente en la carpeta `adjuntos` sin conexión. La carpeta puede contener billetes privados. Guárdala en un dispositivo de confianza.
+
 ### Exportar la agenda en JSON y los billetes originales
 
 En **Guardar copia**, selecciona los billetes que quieras llevarte y pulsa **Descargar ZIP con JSON**. El archivo `viaje.json` usa UTF-8 y `schemaVersion: 1`. Identifica el viaje, fecha, zona horaria y participantes. Incluye las reservas vigentes, los datos privados que puedes abrir, los cambios visibles, tus conexiones y las ideas que puedes consultar. Activa la casilla de coordenadas para incluir las paradas e ideas geolocalizadas. Guarda el archivo en un dispositivo de confianza.
