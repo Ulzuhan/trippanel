@@ -190,7 +190,7 @@ Para recuperar la base de un paquete de infraestructura, ejecuta `recovery.py re
 
 `python3 -m unittest discover -s tests -p test_recovery.py -v` abre una instalación ficticia en WAL, confirma el cambio de las 13:00 y toma la copia mientras la conexión escritora sigue abierta. Tras la copia registra otro mensaje en la base original. La instancia restaurada recupera el instante exacto de la copia, el mismo calendario, el aviso del viajero y un billete idéntico byte a byte. El usuario de lectura sigue sin poder descargarlo. El ensayo termina registrando un mensaje nuevo en la base recuperada y comprueba por separado el rechazo de una copia dañada y de un destino ocupado.
 
-La copia diaria al USB de KaiCorp conserva los 14 paquetes más recientes. A fecha de la revisión `c1ffe90`, el inventario de SQLite incluye TabUp, LinkUp y QR Forge. Para dar de alta TripPanel, el operador debe incorporar su base mediante la API de copia de SQLite, ejecutar la comprobación de integridad y restaurar un paquete del destino en un directorio aislado. La comprobación del viaje restaurado incluye el horario vigente, el billete y los permisos. Hay que acordar la protección del contenido privado y quién puede restaurarlo. [Procedimiento de copias de infraestructura](https://github.com/Ulzuhan/kaicorplabs-infra/blob/c1ffe9024c8be00f70ad148247e17ebb0e7655eb/runbooks/secretos-y-copias.md)
+La copia diaria al USB de KaiCorp conserva los 14 paquetes más recientes. La revisión `8705c64` de infraestructura incorpora la base de TripPanel mediante la API de copia de SQLite y comprueba su integridad. En la primera instalación, hay que desplegar esa versión o una posterior, acordar quién puede restaurar los datos y recuperar una copia del host en un directorio aislado. La comprobación del viaje restaurado incluye el horario vigente, el billete y los permisos. [Procedimiento de recuperación de TripPanel](https://github.com/Ulzuhan/kaicorplabs-infra/blob/8705c644fcddc62a639189ccc4a6964a68f2a140/runbooks/onboarding/trippanel.md#copia-y-recuperación)
 
 Para cumplir el control de un único escritor durante el corte, la entrega de correo local también debe quedar en pausa y el MTA debe conservar su cola. Las pruebas locales cubren la restauración y el retorno entre dos imágenes por digest. Para el alta quedan las sondas del dominio público y el ensayo con las releases y la configuración del host. [Comandos de copia y restauración](../README.md#copiar-y-recuperar-una-instalación)
 
@@ -203,6 +203,21 @@ Cuando existe una publicación anterior válida, `release/rollback-image` debe c
 Para comprobar un escaneo local con Podman, guarda la candidata con `podman save --format oci-archive`, extrae el archivo en un directorio y ejecuta `trivy image --input DIRECTORIO --scanners vuln --ignore-unfixed --severity HIGH,CRITICAL --exit-code 1`. Las sondas del host deben consultar `/healthz` explícitamente. Podman omite la instrucción HEALTHCHECK del Dockerfile cuando exporta en formato OCI.
 
 El repositorio público ejecuta la CI en cada push a `main` y en las pull requests. Las pruebas de la aplicación se ejecutan en runners AMD64 y ARM64 de GitHub. El workflow de publicación requiere un tag de versión autorizado. La primera admisión en CD v2 se realiza después de verificar la release y configurar el servicio en el host. [CI pública de TripPanel](https://github.com/Ulzuhan/trippanel/actions/workflows/ci.yml) · [Workflow de publicación](../.github/workflows/docker.yml)
+
+### Retorno a la imagen publicada de v0.1.0
+
+En una VM ARM64 de 2 GiB se creó un viaje con la imagen de GHCR de `v0.1.0` y se aprobó el cambio de vuelo a las 13:00 en la candidata `ce99a31`. Al volver a la imagen publicada sobre el mismo volumen se conservaron el horario, los bytes del billete, el calendario y un único aviso. El lector siguió sin poder descargar el billete. Tras arrancar de nuevo la candidata, el ensayo con OCR de 24 megapíxeles y PDF registró un pico de 331,8 MiB para el contenedor, con límite de 384 MiB, cero swap y cero procesos terminados por falta de memoria. La capacidad junto con los demás servicios del Mac mini queda por medir. [Ensayo del contenedor](../tests/image_smoke.py)
+
+Para repetir el recorrido desde el checkout de `ce99a31` en un laboratorio ARM64 con Podman, ejecuta
+
+```sh
+anterior=$(cat release/rollback-image)
+podman pull --platform linux/arm64 "$anterior"
+podman build --platform linux/arm64 --label "io.kaicorp.trippanel.rollback-image=$anterior" \
+  -t localhost/trippanel:ensayo-retorno .
+python3 tests/image_smoke.py --engine podman --arch arm64 \
+  --candidate localhost/trippanel:ensayo-retorno --previous "$anterior"
+```
 
 ### Captura por texto y enlace
 
