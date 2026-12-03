@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 
 from image_smoke import request, session
 from train_rollback import ROOT, running
-from wallet_fixture import sample_pass
+from wallet_fixture import air_pass_fields, sample_pass
 
 sys.path.insert(0, str(ROOT))
 from recovery import copy_database
@@ -22,7 +22,7 @@ def check(previous, directory):
         token = request(base, path + "/invite", cookie=alex, data={"member": "sam"})[1]["token"]
         request(base, "/api/join", cookie=sam, data={"token": token})
         public = "/s/" + request(base, path + "/share", cookie=alex, data={})[1]["share"]
-    original = sample_pass()
+    original = sample_pass(fields=air_pass_fields())
     google = "https://pay.google.com/gp/v/save/dW5v.ZG9z.dHJlcw"
     wallet = path + "/bookings/flight-a/wallet"
     with running(ROOT, db) as base:
@@ -41,6 +41,7 @@ def check(previous, directory):
         assert next(b for b in bookings if b["id"] == "flight-a")["depart"] == "18:30"
         assert request(base, wallet, cookie=sam)[1] == {"version": 2, "apple": True, "google": True}
         assert request(base, wallet + "/apple.pkpass", cookie=sam)[1] == original
+        assert request(base, wallet + "/boarding", cookie=sam)[1]["fields"]["departureGate"] == "F12"
         assert request(base, wallet + "/google", cookie=sam)[1]["url"] == google
         assert request(base, wallet, cookie=alex)[1] == {"version": 0, "apple": False, "google": False}
     print("Cartera personal recuperada con firma original y horario aprobado durante el retorno.")
