@@ -3,13 +3,48 @@ const { execFileSync } = require("node:child_process");
 const { readFile } = require("node:fs/promises");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
-const { chromium } = require("playwright");
+const { chromium, webkit } = require("playwright");
 const scenario = require("../fixtures/replay-viaje.json");
 
 const fixtures = path.join(__dirname, "../fixtures");
 const mobile = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
 const button = (page, name) => page.getByRole("button", { name, exact: true });
 const nameOf = id => id[0].toUpperCase() + id.slice(1);
+
+async function disconnectedContext(browser, engine, base) {
+  if (engine === "chromium") return browser.newContext({ ...mobile, offline: true });
+  // WebKit's offline emulation also rejects file URLs. Deny HTTP(S) at the context boundary.
+  const context = await browser.newContext({ ...mobile, serviceWorkers: "block" });
+  const blocked = [];
+  await context.route(/^https?:/, route => {
+    blocked.push(route.request().url());
+    return route.abort("internetdisconnected");
+  });
+  const control = await context.newPage();
+  await assert.rejects(control.goto(base + "/healthz"));
+  assert.deepEqual(blocked, [base + "/healthz"]);
+  await control.close();
+  return context;
+}
+
+async function openTicket(file, ticket, engine, step) {
+  if (engine === "webkit") {
+    await step(file.goto(pathToFileURL(ticket).href));
+    assert.equal(await file.evaluate(() => document.contentType), "application/pdf");
+    // The headless WebKit snapshot omits the PDF plug-in. Render the downloaded file with macOS.
+    const png = path.join(path.dirname(ticket), "primera-pagina.png");
+    execFileSync("sips", ["-s", "format", "png", ticket, "--out", png]);
+    const text = execFileSync("tesseract", [png, "stdout"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+    assert.match(text, /DOC-FERRY-28/);
+    return;
+  }
+  const viewer = file.waitForEvent("framenavigated", frame => frame.url().startsWith("chrome-extension://"));
+  await step(file.goto(pathToFileURL(ticket).href));
+  await (await viewer).waitForFunction(() => {
+    const pdf = document.querySelector("pdf-viewer");
+    return pdf?.loadState_ === "success" && pdf.documentDimensions?.pageDimensions?.length > 0;
+  });
+}
 
 async function post(page, url, data = {}, headers = {}) {
   const result = await page.request.post(url, { data, headers });
@@ -55,8 +90,10 @@ async function recordBooking(page, booking) {
 }
 
 async function run(base, directory, python) {
-  // The full browser opens downloaded PDFs in its own viewer.
-  const browser = await chromium.launch({ channel: "chromium" });
+  const engine = process.env.TRIPPANEL_ACCEPTANCE_BROWSER || "chromium";
+  assert.ok(engine === "chromium" || (engine === "webkit" && process.platform === "darwin"),
+    "El recorrido admite chromium o webkit en macOS para el renderizado nativo del PDF.");
+  const browser = engine === "webkit" ? await webkit.launch() : await chromium.launch({ channel: "chromium" });
   try {
     const people = {};
     for (const { id } of scenario.members) {
@@ -183,10 +220,10 @@ async function run(base, directory, python) {
     await (await ready).saveAs(copy);
     await sam.context().close();
 
-    const offline = await browser.newContext({ ...mobile, offline: true });
+    const offline = await disconnectedContext(browser, engine, base);
     const file = await offline.newPage();
     const requests = [];
-    file.on("request", r => { if (/^https?:/.test(r.url())) requests.push(r.url()); });
+    offline.on("request", r => { if (/^https?:/.test(r.url())) requests.push(r.url()); });
     const expected = await readFile(path.join(fixtures, "billete-ferry.pdf"));
     await measure("Sam · abrir el billete de ferry sin red", "acciones", async step => {
       await step(file.goto(pathToFileURL(copy).href));
@@ -197,12 +234,7 @@ async function run(base, directory, python) {
       const ticket = path.join(directory, "ferry-sin-red.pdf");
       await (await downloaded).saveAs(ticket);
       assert.deepEqual(await readFile(ticket), expected);
-      const viewer = file.waitForEvent("framenavigated", frame => frame.url().startsWith("chrome-extension://"));
-      await step(file.goto(pathToFileURL(ticket).href));
-      await (await viewer).waitForFunction(() => {
-        const pdf = document.querySelector("pdf-viewer");
-        return pdf?.loadState_ === "success" && pdf.documentDimensions?.pageDimensions?.length > 0;
-      });
+      await openTicket(file, ticket, engine, step);
     });
     assert.deepEqual(requests, []);
   } finally {

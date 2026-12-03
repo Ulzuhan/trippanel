@@ -26,6 +26,12 @@ Mediana de tres ejecuciones locales el 3 de diciembre de 2026, con una base nuev
 
 Para repetirlo, instala las dependencias de navegador de la CI y ejecuta `python3 tests/web_browser.py acceptance_browser.cjs`. El ensayo entrega los cuatro correos por la entrada local del MTA, repite la tercera entrega y usa dos sesiones para aprobarla a la vez. Comprueba los avisos por persona, los identificadores y horarios del calendario y los bytes del PDF que abre el visor. La preparación de la copia HTML se hace en línea. Para abrirla, el ensayo arranca un perfil nuevo con la red desactivada. Los resultados de cada arquitectura se imprimen en el paso de Chromium de la CI. [Ensayo de aceptación](../tests/acceptance_browser.cjs) · [Dependencias y ejecución en CI](../.github/workflows/ci.yml)
 
+### Copia y billete con WebKit en macOS
+
+Con Playwright, WebKit y Tesseract instalados en macOS, ejecuta `TRIPPANEL_ACCEPTANCE_BROWSER=webkit python3 tests/web_browser.py acceptance_browser.cjs`. El recorrido usa las mismas cinco personas y cuatro entregas de correo. Sam descarga la copia HTML y cierra el perfil. Un perfil nuevo bloquea HTTP y HTTPS, comprueba el bloqueo contra el servidor local y abre el archivo. Debe mostrar la hora confirmada de las 13:00 y la última sincronización. Al pulsar **Guardar billete PDF** se recuperan los mismos bytes que subió Sam.
+
+El 3 de diciembre de 2026 se comprobó en WebKit 26.6 sobre macOS ARM64. WebKit reconoció el PDF y el renderizador de macOS dibujó la primera página. Tesseract leyó en ella el identificador ficticio `DOC-FERRY-28`. El recorrido en un iPhone físico queda pendiente. Para comprobarlo, descarga la copia en Archivos, cierra TripPanel, activa el modo avión y abre desde Archivos la copia y el billete. [Ensayo reproducible](../tests/acceptance_browser.cjs)
+
 ## Qué debe observarse en cada paso
 
 | Entrada o acción | Resultado que se comprueba antes de continuar |
