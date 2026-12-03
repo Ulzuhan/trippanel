@@ -817,9 +817,9 @@ def check(args):
         try:
             with tempfile.TemporaryDirectory() as folder:
                 cert, key = certificate(Path(folder))
-                for container, path, target in ((name, cert, "imap-ca.pem"), (peer, cert, "ca.pem"), (peer, key, "tls.key"),
+                for container, source, target in ((name, cert, "imap-ca.pem"), (peer, cert, "ca.pem"), (peer, key, "tls.key"),
                                                (peer, Path(__file__).with_name("imap_fixture.py"), "imap_fixture.py")):
-                    with path.open("rb") as stream:
+                    with source.open("rb") as stream:
                         subprocess.run([*engine, "exec", "-i", container, "python3", "-c",
                                         "from pathlib import Path; import sys; Path(sys.argv[1]).write_bytes(sys.stdin.buffer.read())",
                                         "/tmp/" + target], stdin=stream, check=True)
