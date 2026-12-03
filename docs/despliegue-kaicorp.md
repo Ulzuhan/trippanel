@@ -229,6 +229,8 @@ La candidata integrada `ee07ed8` se construyó con el Dockerfile del repositorio
 
 Trivy 0.76.2 analizó esa misma imagen ARM64 con la base de vulnerabilidades del 3 de diciembre de 2026 a las 07:07 UTC. El ID de imagen fue `sha256:d0cf91edcf514244c269abbc21eb1627c492acc30942e6490284e6583610bf35`. El escaneo de los paquetes Debian encontró cero vulnerabilidades altas o críticas con corrección disponible, que es el umbral de la CI.
 
+La candidata `3b308cb` reúne la corrección de la fecha local de los vuelos y el perfil sin swap. En la VM ARM64 se ensayó su imagen `sha256:7a85d5ec1f98aff0f428b680113c963372bc6312208fec1043ada9fba6775e85` con la base publicada de `v0.1.0`. La vuelta y la restauración independiente conservaron el aviso personal y el billete con sus permisos. El pico del contenedor fue de 324,8 MiB con OCR de 24 megapíxeles y PDF, y de 51,9 MiB al descargar doce billetes en ZIP. El límite fue de 384 MiB, con cero swap y cero procesos terminados por falta de memoria. Trivy 0.76.2 analizó los paquetes Debian 13.8 de esta imagen con la misma base del 3 de diciembre y registró cero hallazgos altos o críticos con corrección disponible. [Ensayo reproducible](../tests/image_smoke.py)
+
 Para repetir el recorrido con esa revisión en un laboratorio ARM64 con Podman, ejecuta
 
 ```sh
