@@ -57,10 +57,18 @@ async function check(base) {
     assert.equal(await dialog.getByLabel("Fecha", { exact: true }).inputValue(), "2027-02-06");
     assert.equal(await dialog.getByLabel("Hora de salida", { exact: true }).inputValue(), "23:45");
     assert.equal(await dialog.getByLabel("Fecha de llegada (si cambia el día)").inputValue(), "2027-02-07");
+    assert.equal(await dialog.getByLabel(/Zona horaria del aeropuerto de salida/).inputValue(), "Asia/Tokyo");
     assert.equal(await dialog.getByRole("checkbox", { checked: true }).count(), 0);
     await dialog.getByRole("checkbox", { name: "Alex" }).check();
     await button("Confirmar y guardar reserva").click();
     await dialog.waitFor({ state: "hidden" });
+    await upload("tripit-trips.csv", await readFile(path.join(__dirname, "../fixtures/tripwaffle-tripit.csv")));
+    await dialog.getByRole("listitem").filter({ hasText: "TP204" }).getByRole("button", { name: "Ver reserva" }).click();
+    const tracking = dialog.locator(".flight-status");
+    await tracking.locator("summary").click();
+    assert.equal(await tracking.getByLabel(/Fecha de salida en el aeropuerto/).inputValue(), "2027-02-07");
+    assert.match(await tracking.locator("[data-public-flight]").getAttribute("href"), /\/TP\/204\?year=2027&month=2&date=7$/);
+    await button("Cerrar").click();
     const tripsy = await readFile(path.join(__dirname, "fixtures/tripsy-itinerario-ficticio.csv"));
     await upload("itinerario.csv", tripsy);
     await dialog.getByRole("listitem").filter({ hasText: "Vuelo de muestra" }).getByRole("button", { name: "Revisar" }).click();

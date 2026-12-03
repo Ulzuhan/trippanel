@@ -5,6 +5,9 @@
   "schedule": ["before 8am on monday"],
   "labels": ["dependencias"],
   "prConcurrentLimit": 3,
+  "minimumReleaseAge": "3 days",
+  "internalChecksFilter": "strict",
+  "automergeStrategy": "squash",
   "customManagers": [
     {
       "customType": "regex",
@@ -37,6 +40,28 @@
       "matchManagers": ["custom.regex"],
       "matchUpdateTypes": ["minor", "patch"],
       "groupName": "Herramientas de pruebas"
+    },
+    {
+      "matchUpdateTypes": ["minor", "patch", "digest"],
+      "automerge": true
+    },
+    {
+      "matchCurrentVersion": "/^\\D*0\\./",
+      "matchPackageNames": ["!golang.org/x/**", "!aquasecurity/trivy", "!aquasecurity/trivy-action"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "0.x, a revisar",
+      "automerge": false
+    },
+    {
+      "matchDepNames": ["node", "python", "golang", "go"],
+      "matchUpdateTypes": ["minor"],
+      "groupName": "versión de lenguaje",
+      "dependencyDashboardApproval": true,
+      "automerge": false
+    },
+    {
+      "matchUpdateTypes": ["major"],
+      "dependencyDashboardApproval": true
     }
   ],
   "vulnerabilityAlerts": {

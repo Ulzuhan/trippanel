@@ -23,6 +23,7 @@ COLUMNS = {
     "arrive": ("llegada", "arrive", "arrival", "fin", "end", "hora de devolucion", "return time"),
     "arriveDate": ("fecha de llegada", "arrivedate", "fecha de fin", "end date", "fecha de devolucion", "return date"),
     "flightNumber": ("numero de vuelo", "flightnumber"),
+    "departureTimezone": ("zona horaria del aeropuerto de salida", "departuretimezone"),
     "pickupInstructions": ("instrucciones de recogida", "pickup instructions", "pickupinstructions"),
     "returnInstructions": ("instrucciones de devolucion", "return instructions", "returninstructions"),
     "trainNumber": ("numero de tren", "trainnumber"), "platform": ("anden", "platform"),
@@ -95,6 +96,11 @@ def tripwaffle_fields(row, zone):
         elif kind:
             fields.update({"from": row.get("location_start"), "to": row.get("location_end")})
     if kind == "flight" and not row.get("export_note"):
+        if row.get("start_tz"):
+            try:
+                fields["departureTimezone"] = ZoneInfo(row["start_tz"]).key
+            except (ValueError, KeyError):
+                pass  # El valor original sigue disponible en el recibo.
         number = re.fullmatch(r"([A-Z0-9]{2,3}) ?[0-9]{1,4}[A-Z]?", title, re.I)
         if number and not number[1].isdigit():
             fields["flightNumber"] = title

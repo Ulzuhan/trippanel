@@ -22,10 +22,11 @@ from urllib.request import urlopen
 from gotrue_smoke import call, register_client, setup_auth
 
 ROOT = Path(__file__).resolve().parents[1]
-PEOPLE = {"owner": "alex@example.test", "reader": "noa@example.test", "guest": "luz@example.test"}
+PEOPLE = {"owner": "alex@example.test", "reader": "noa@example.test", "guest": "luz@example.test",
+          "reviewer": "revisor@example.test"}
 
 
-def certificate(folder):
+def certificate(folder, hosts):
     def openssl(*args, data=None):
         return subprocess.run(["openssl", *args], cwd=folder, input=data, capture_output=True, check=True).stdout
     openssl("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj", "/CN=TripPanel local CA",
@@ -34,7 +35,7 @@ def certificate(folder):
     openssl("req", "-newkey", "rsa:2048", "-nodes", "-subj", "/CN=TripPanel local", "-keyout", "leaf.key", "-out", "leaf.csr")
     (folder / "extensions").write_text("extendedKeyUsage=serverAuth\nbasicConstraints=critical,CA:FALSE\n"
         "authorityKeyIdentifier=keyid:always\nsubjectKeyIdentifier=hash\nkeyUsage=critical,digitalSignature,keyEncipherment\n"
-        "subjectAltName=DNS:trip.kaicorp.test,DNS:account.kaicorp.test,DNS:id.kaicorp.test,IP:127.0.0.1\n")
+        "subjectAltName=" + ",".join("DNS:" + host for host in hosts) + ",IP:127.0.0.1\n")
     openssl("x509", "-req", "-in", "leaf.csr", "-CA", "ca.pem", "-CAkey", "ca.key", "-CAcreateserial",
             "-days", "1", "-extfile", "extensions", "-out", "leaf.pem")
     pub = openssl("x509", "-in", "leaf.pem", "-pubkey", "-noout")
@@ -68,11 +69,11 @@ def ready(url, process=None, context=None):
     raise RuntimeError(f"No respondió la sonda local {url}") from error
 
 
-def proxy_config(folder, public, local, auth, portal, trip):
+def proxy_config(folder, public, local, auth, portal, trip, domain, trip_host, site_port):
     def vhost(host, port, path="/", target_path="", extra=""):
         return f"""server {{
             listen 127.0.0.1:{public} ssl;
-            server_name {host}.kaicorp.test;
+            server_name {host};
             {extra}
             location {path} {{ proxy_pass http://127.0.0.1:{port}{target_path}; }}
         }}"""
@@ -94,13 +95,14 @@ def proxy_config(folder, public, local, auth, portal, trip):
             proxy_set_header X-Forwarded-Proto https;
             proxy_set_header X-Forwarded-Host "";
             server {{ listen 127.0.0.1:{public} ssl default_server; return 404; }}
-            {vhost("trip", trip)}
-            {vhost("account", portal)}
-            {vhost("id", auth, "/auth/v1/", "/", "location ~ ^/auth/v1/(admin|signup|recover|resend|magiclink|otp|invite|reauthenticate|user)(/|$) { return 404; }")}
+            {vhost(trip_host, trip)}
+            {vhost(domain, site_port) if site_port else ""}
+            {vhost("account." + domain, portal)}
+            {vhost("id." + domain, auth, "/auth/v1/", "/", "location ~ ^/auth/v1/(admin|signup|recover|resend|magiclink|otp|invite|reauthenticate|user)(/|$) { return 404; }")}
             server {{
                 listen 127.0.0.1:{local} ssl;
                 location /auth/v1/ {{
-                    proxy_set_header Host id.kaicorp.test;
+                    proxy_set_header Host id.{domain};
                     proxy_set_header X-Forwarded-Proto https;
                     proxy_set_header X-Forwarded-Host "";
                     proxy_pass http://127.0.0.1:{auth}/;
@@ -111,6 +113,11 @@ def proxy_config(folder, public, local, auth, portal, trip):
 
 
 def run(args, folder, stack):
+    domain = "kaicorplabs.com" if args.landing_port else "kaicorp.test"
+    trip_host = "trippanel.kaicorplabs.com" if args.landing_port else "trip.kaicorp.test"
+    issuer = f"https://id.{domain}/auth/v1"
+    account_url = f"https://account.{domain}"
+    app_url = "https://" + trip_host
     # Allocate distinct ports while all sockets remain reserved.
     with ExitStack() as sockets:
         ports = []
@@ -119,13 +126,10 @@ def run(args, folder, stack):
             sock.bind(("127.0.0.1", 0))
             ports.append(sock.getsockname()[1])
         public, local, portal, app = ports
-        issuer = "https://id.kaicorp.test/auth/v1"
-        account_url = "https://account.kaicorp.test"
-        app_url = "https://trip.kaicorp.test"
         gateway = f"https://127.0.0.1:{local}"
         auth, _, admin, anon = setup_auth(stack, folder, args.auth_bin, issuer=issuer, portal=account_url)
-    pin = certificate(folder)
-    proxy_config(folder, public, local, auth, portal, app)
+    pin = certificate(folder, [domain, trip_host, "account." + domain, "id." + domain])
+    proxy_config(folder, public, local, auth, portal, app, domain, trip_host, args.landing_port)
     subprocess.run([args.nginx, "-e", "stderr", "-t", "-p", str(folder) + "/", "-c", "nginx.conf"], check=True)
     edge = start(stack, [args.nginx, "-e", "stderr", "-p", str(folder) + "/", "-c", "nginx.conf"], folder)
     ready(gateway + "/auth/v1/health", edge, ssl.create_default_context(cafile=folder / "ca.pem"))
@@ -153,12 +157,14 @@ def run(args, folder, stack):
     for email in PEOPLE.values():
         call(auth, "/signup", {"email": email, "password": password})
     sql("INSERT INTO account.grupos(nombre,titulo,tipo,solicitable,url) "
-        "VALUES ('trippanel','TripPanel','herramienta',true,'https://trip.kaicorp.test');")
+        f"VALUES ('trippanel','TripPanel','herramienta',true,'{app_url}'),"
+        "('otra-herramienta','Otra herramienta','herramienta',true,'');")
     def account_command(*command):
         subprocess.run([args.account_bin, *command], env=account_env, stdout=subprocess.DEVNULL, check=True)
     account_command("vincular", "trippanel", registration["client_id"])
-    for actor in ("owner", "reader"):
-        account_command("aprobar", PEOPLE[actor], "trippanel")
+    account_command("aprobar", PEOPLE["owner"], "trippanel")
+    account_command("aprobar", PEOPLE["reader"], "otra-herramienta")
+    account_command("admin", PEOPLE["reviewer"])
     portal_process = start(stack, [args.account_bin], folder, account_env)
     ready(f"http://127.0.0.1:{portal}/api/health", portal_process)
     app_env = {**common, "TRIPPANEL_AUTH_MODE": "account", "TRIPPANEL_OIDC_ISSUER": issuer,
@@ -198,6 +204,7 @@ def run(args, folder, stack):
     def browser(revoked=False):
         subprocess.run(["node", str(ROOT / "tests/account_portal_browser.cjs")], check=True, input=json.dumps({
             "app": app_url, "portal": account_url, "issuer": issuer, "people": PEOPLE, "password": password,
+            "site": "https://" + domain if args.landing_port else None,
             "home": str(browser_home), "pin": pin, "edgePort": public, "revoked": revoked,
         }), text=True, timeout=150)
 
@@ -220,7 +227,10 @@ if __name__ == "__main__":
     parser.add_argument("--account-source", type=Path, required=True)
     parser.add_argument("--nginx", default=shutil.which("nginx") or "nginx")
     parser.add_argument("--app-image", help="ID local de la imagen verificada que se ensaya en Linux.")
+    parser.add_argument("--landing-port", type=int, help="puerto HTTP de Nginx en loopback con la ficha de TripPanel")
     args = parser.parse_args()
+    if args.landing_port is not None and not 1 <= args.landing_port <= 65535:
+        parser.error("--landing-port requiere un puerto entre 1 y 65535")
     if args.app_image and not re.fullmatch(r"sha256:[a-f0-9]{64}", args.app_image):
         parser.error("--app-image requiere el ID de configuración SHA-256 de la imagen local")
     args.auth_bin, args.account_bin, args.account_source = (x.resolve() for x in (args.auth_bin, args.account_bin, args.account_source))

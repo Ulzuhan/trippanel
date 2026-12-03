@@ -823,7 +823,13 @@ class TripPanel(unittest.TestCase):
             self.assertEqual(entries[0]["path"], entries[1]["path"])
             self.assertEqual(archive.read(entries[0]["path"]), pdf)
             self.assertEqual(len(archive.namelist()), 2)
-        for export in ("/offline", "/export.zip"):
+        with zipfile.ZipFile(io.BytesIO(self.alex.get(self.path + "/offline.zip" + selected))) as archive:
+            self.assertCountEqual(archive.namelist(), ["viaje.html", "adjuntos/0001.pdf"])
+            self.assertEqual(archive.read("adjuntos/0001.pdf"), pdf)
+            agenda = archive.read("viaje.html")
+            self.assertEqual(agenda.count(b'href="adjuntos/0001.pdf"'), 2)
+            self.assertIn(b"Billete anterior al cambio", agenda)
+        for export in ("/offline", "/offline.zip", "/export.zip"):
             sam.get(self.path + export + "?doc=" + last)
             sam.get(self.path + export + selected, 404)
 
@@ -971,6 +977,7 @@ class TripPanel(unittest.TestCase):
                          ("TP204", "NRT", "CEB", "FICT-V01"))
         self.assertEqual((flight["date"], flight["depart"], flight["arriveDate"], flight["arrive"]),
                          ("2027-02-06", "23:45", "2027-02-07", "04:35"))
+        self.assertNotIn("departureTimezone", flight)
         self.assertEqual((stay["location"], stay["checkIn"], stay["checkOutDate"]), ("Posada de muestra", "16:00", "2027-02-11"))
         self.assertEqual((train["kind"], train["date"], train["trainNumber"], train["depart"], train["arrive"]),
                          ("train", "2027-02-14", "R42", "15:05", "16:15"))
@@ -1011,6 +1018,7 @@ class TripPanel(unittest.TestCase):
         flight, hotel, train, dinner, partial = [d["fields"] for d in drafts]
         self.assertEqual((flight["kind"], flight["flightNumber"], flight["from"], flight["to"]),
                          ("flight", "TP204", "Tokio (NRT)", "Manila (MNL)"))
+        self.assertEqual(flight["departureTimezone"], "Asia/Tokyo")
         self.assertEqual((flight["date"], flight["depart"], flight["arriveDate"], flight["arrive"]),
                          ("2027-02-06", "23:45", "2027-02-07", "04:35"))
         self.assertEqual((hotel["location"], hotel["checkIn"], hotel["checkOutDate"]), ("Hotel Bahía, muestra", "16:00", "2027-02-10"))
@@ -1024,6 +1032,21 @@ class TripPanel(unittest.TestCase):
         bid = sam.post(self.path + "/pastes/" + drafts[0]["id"] + "/confirm", {**flight, "travelers": ["sam"]})["id"]
         item = next(b for b in sam.get(self.path)["bookings"] if b["id"] == bid)
         self.assertEqual((item["travelers"], item["private"]["locator"]), (["sam"], "FICT-A7"))
+        self.assertEqual((item["date"], item["trackingDate"]), ("2027-02-06", "2027-02-07"))
+        self.assertIn(b'data-origin-day="2027-02-07"', sam.get(self.path + "/offline"))
+        other = next(b for b in noa.get(self.path)["bookings"] if b["id"] == bid)
+        self.assertNotIn("trackingDate", other)
+        share = self.alex.post(self.path + "/share")["share"]
+        cal = sam.get("/s/" + share + "/calendar.ics").decode()
+        event = next(e for e in cal.split("BEGIN:VEVENT") if bid in e)
+        self.assertIn("DTSTART:20270206T154500Z", event)
+        self.assertIn("DTEND:20270206T203500Z", event)
+        sam.post(self.path + "/proposals", {"booking": bid, "time": "22:45", "reason": "Nueva salida"})
+        change, = (c for c in sam.get(self.path)["changes"] if c["booking"] == bid)
+        sam.post(self.path + "/changes/" + change["id"] + "/approve")
+        revised = next(b for b in sam.get(self.path)["bookings"] if b["id"] == bid)
+        self.assertEqual((revised["depart"], revised["trackingDate"]), ("22:45", "2027-02-06"))
+        sam.post(self.path + "/bookings", {**flight, "travelers": ["sam"], "departureTimezone": "Invalid/Zone"}, 400)
         evidence = self.path + "/bookings/" + bid + "/source"
         self.assertIn("seat: 17C", sam.get(evidence)["text"])
         self.alex.get(evidence, 404)
@@ -1485,6 +1508,62 @@ class TripPanel(unittest.TestCase):
         noa.get(inbox, 403)
         noa.post(inbox + "/import", {"file": ""}, 403)
 
+    def test_price_and_seat_alerts_stay_in_the_personal_inbox(self):
+        sam = self.invite("sam")
+        inbox = self.path + "/mail"
+        original = self.alex.get(self.path)
+        share = "/s/" + self.alex.post(self.path + "/share")["share"]
+        calendar = self.alex.get(share + "/calendar.ics")
+        price = self.email("Cambio de tarifa", "Localizador: FICT-A7\nNueva salida: 13:00\n89 EUR", "billete-vuelo.pdf")
+        data = {"file": base64.b64encode(price.as_bytes()).decode(), "alert": "price-alert"}
+        seat = self.email("Fwd: [TripPanel asiento] Ventanilla disponible", "FICT-A7 · asiento 14A")
+        with patch.object(inbound, "reconcile_mail", side_effect=AssertionError("Una alerta entró en reconciliación")):
+            with ThreadPoolExecutor(2) as pool:
+                first, repeat = pool.map(lambda _: self.alex.post(inbox + "/import", data), range(2))
+            self.assertEqual(first, repeat)
+            second = self.upload_mail(seat)
+        for entry, state in ((first, "price-alert"), (second, "seat-alert")):
+            self.assertEqual((entry["state"], entry["booking"], entry["change_id"]), (state, None, None))
+            path = inbox + "/" + entry["id"]
+            sam.get(path, 404)
+            self.alex.post(path + "/link", {"booking": "flight-a"}, 409)
+            self.alex.post(path + "/confirm", {}, 409)
+            self.alex.get(path + "/draft", 409)
+        self.assertEqual(self.alex.get(inbox + "/" + first["id"] + "/files/0"),
+                         (store.FIXTURES / "billete-vuelo.pdf").read_bytes())
+        sam.get(inbox + "/" + first["id"] + "/files/0", 404)
+        self.assertEqual(sam.get(inbox)["receipts"], [])
+        self.assertEqual(len(self.alex.get(inbox)["receipts"]), 2)
+        view = self.alex.get(self.path)
+        for key in ("bookings", "changes", "notices"):
+            self.assertEqual(view[key], original[key])
+        self.assertEqual(self.alex.get(share + "/calendar.ics"), calendar)
+        self.alex.post(inbox + "/import", {**data, "alert": "seat-alert"}, 409)
+        self.alex.post(inbox + "/import", {**data, "alert": ["price-alert"]}, 400)
+        path = inbox + "/" + first["id"]
+        self.alex.post(path + "/discard")
+        self.alex.post(path + "/discard")
+        deleted = self.alex.post(inbox + "/import", data)
+        self.assertEqual((deleted["state"], deleted["body"], deleted["files"]), ("discarded", "", []))
+
+    def test_alert_marker_on_forwarded_attachment_and_preexisting_receipt(self):
+        inbox = self.path + "/mail"
+        message = self.email("Mi tarifa", "Precio personal 89 EUR")
+        prior = self.upload_mail(message)
+        self.assertEqual(prior["state"], "review")
+        wrapper = self.email("RV: [TripPanel precio] Seguimiento", "Correo adjunto")
+        wrapper.add_attachment(message)
+        alert = self.upload_mail(wrapper)
+        self.assertEqual((alert["id"], alert["state"]), (prior["id"], "price-alert"))
+        self.assertEqual(self.upload_mail(message), alert)
+        self.assertEqual(len(self.alex.get(inbox)["receipts"]), 1)
+        notice = self.email("Reprogramación confirmada", "Localizador: FICT-A7\nNueva salida: 13:00")
+        linked = self.upload_mail(notice)
+        self.assertIsNotNone(linked["change_id"])
+        self.alex.post(inbox + "/import", {"file": base64.b64encode(notice.as_bytes()).decode(),
+                                          "alert": "price-alert"}, 409)
+        self.assertEqual(self.upload_mail(notice)["change_id"], linked["change_id"])
+
     def test_mail_review_large_cmyk_jpeg_preserves_original(self):
         from PIL import Image
 
@@ -1599,6 +1678,12 @@ class TripPanel(unittest.TestCase):
         rule = self.path + "/mail-rule/flight-a"
         self.invite("rai").post(rule, {"sender": "reservas@aerolinea.example"}, 403)
         self.alex.post(rule, {"sender": "reservas@aerolinea.example"})
+        marked = self.email("[TripPanel precio] Tarifa disponible", body)
+        deliver(marked)
+        deliver(marked)
+        alert, = self.alex.get(inbox)["receipts"]
+        self.assertEqual(alert["state"], "price-alert")
+        self.assertEqual(self.alex.get(self.path)["changes"], [])
         forged = self.email("Reprogramación confirmada", body.replace("13:00", "13:15"))
         forged["Authentication-Results"] = "mx.example; dkim=pass"
         r = self.upload_mail(forged)
@@ -1917,6 +2002,20 @@ class TripPanel(unittest.TestCase):
         for message in ("m01", "m02", "m03"):
             self.alex.post(self.path + "/replay/" + message)
         self.alex.post(self.path + "/changes/m03/approve")
+        folder = self.path + "/offline.zip"
+        with zipfile.ZipFile(io.BytesIO(sam.get(folder + "?doc=ferry-a&doc=ferry-a"))) as archive:
+            self.assertCountEqual(archive.namelist(), ["viaje.html", "adjuntos/0001.pdf"])
+            self.assertEqual(archive.read("adjuntos/0001.pdf"), sam.get(self.path + "/documents/ferry-a"))
+            agenda = archive.read("viaje.html")
+            self.assertIn(b"13:00", agenda)
+            self.assertIn(b"Actualizado el", agenda)
+            self.assertIn(b' href="adjuntos/0001.pdf">adjuntos/0001.pdf</a>', agenda)
+            for private in (b"data:application/pdf", b"Paseo privado", b"FICT-A7"):
+                self.assertNotIn(private, agenda)
+        with zipfile.ZipFile(io.BytesIO(noa.get(folder))) as archive:
+            self.assertEqual(archive.namelist(), ["viaje.html"])
+        noa.get(folder + "?doc=ferry-a&doc=flight-a", 404)
+        self.browser().get("/s/" + share + "/offline.zip", 404)
         endpoint = self.path + "/export.zip"
         raw = self.alex.get(endpoint + "?doc=ferry-a&doc=ferry-a&map=1")
         with zipfile.ZipFile(io.BytesIO(raw)) as archive:

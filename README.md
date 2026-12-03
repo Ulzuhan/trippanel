@@ -18,15 +18,18 @@ Abre [TripPanel en tu equipo](http://127.0.0.1:8765). Puedes elegir otro puerto 
 
 ## Ejecutar con Podman o Docker
 
-Desde este repositorio puedes construir la imagen y arrancar una instalación para uso local. Estos comandos crean un volumen y publican el puerto únicamente en el equipo anfitrión. Elige otro puerto de origen si ya tienes el servidor Python en marcha.
+La imagen publicada de `v0.1.0` incluye la web y SQLite para ARM64 y AMD64. Este ejemplo arranca la versión verificada con un volumen persistente, 384 MiB de RAM y el puerto 8766 en loopback. [Publicación y procedencia](https://github.com/Ulzuhan/trippanel/actions/runs/47070999460)
 
 ```sh
-podman build -t localhost/trippanel:local .
+imagen=ghcr.io/ulzuhan/trippanel@sha256:a67ee577f5d233c1d9d8dc94513bbf5baba1186d6c25215cd3b6702924ea4c8d
 podman volume create trippanel-data
 podman run --name trippanel --read-only --cap-drop=ALL --security-opt=no-new-privileges \
+  --memory=384m --memory-swap=384m --pids-limit=120 \
   --tmpfs /tmp:rw,nosuid,nodev,noexec,size=96m -v trippanel-data:/data \
-  -p 127.0.0.1:8766:8765 localhost/trippanel:local
+  -p 127.0.0.1:8766:8765 "$imagen"
 ```
+
+Para probar cambios desde el código fuente, construye la imagen con `podman build -t localhost/trippanel:local .` y usa `localhost/trippanel:local` como valor de `imagen`.
 
 Abre [la instalación local en el contenedor](http://127.0.0.1:8766). El proceso usa UID/GID 1001, escribe en `/data` y extrae documentos con Poppler y Tesseract en español e inglés. Puedes sustituir `podman` por `docker`. La sonda HTTP es `/healthz`. La imagen incluye el cliente OIDC de Account. Para alojarla bajo HTTPS, configura el emisor, el cliente confidencial y el grupo de acceso antes de abrir la ruta pública. [Configuración de Account](docs/despliegue-kaicorp.md#identidad-y-demo-pública)
 
@@ -60,7 +63,11 @@ En **Viaje → Ideas → Todo el grupo**, cada persona con permiso de aportació
 
 En el detalle de un vuelo, abre **Plano de salida** o **Plano de llegada** para consultar las terminales de Mactán-Cebú (CEB), Busuanga (USU) o Manila-Ninoy Aquino (MNL). En Cebú y Manila, **Vista del plano** permite elegir una planta para localizar los aseos o mostradores de información cartografiados. En la copia HTML marca **Incluir coordenadas y el mapa** para consultarlos sin cobertura. Cebú ofrece además el plano interactivo de Living Map y Manila enlaza los planos de llegadas y salidas de la T3 de ANA. [Cobertura y reproducción](docs/prueba-de-aceptacion.md#planos-de-terminales-en-filipinas)
 
-En **Consultar puntualidad y retrasos**, FlightStats abre el vuelo y su fecha local de salida. Flightradar24 permite comparar sus fechas y Skyscanner ofrece una búsqueda gratuita por número de vuelo. **Copiar enlace de este vuelo** comparte únicamente el vuelo comercial y el día. Si solo tienes el localizador de reserva, abre la confirmación de la aerolínea o impórtala en TripPanel para obtener el número de cada tramo. [Prueba con un vuelo nocturno](docs/prueba-de-aceptacion.md#consultar-el-estado-de-un-vuelo-sin-coste)
+En **Consultar puntualidad y retrasos**, usa la fecha de salida que aparece en el billete. Si la reserva incluye la zona horaria del aeropuerto de origen, TripPanel calcula ese día a partir del horario confirmado. Si falta la zona, sugiere el día de la agenda. Puedes ajustar la fecha de consulta en la web y en la copia sin conexión. FlightStats abre el vuelo de ese día. **Copiar enlace de este vuelo** comparte únicamente el número comercial y la fecha elegida. Flightradar24 permite comparar fechas y Skyscanner ofrece una búsqueda por número de vuelo. Si solo tienes el localizador, abre la confirmación de la aerolínea o impórtala para obtener el número de cada tramo. [Prueba con un vuelo nocturno](docs/prueba-de-aceptacion.md#consultar-el-estado-de-un-vuelo-sin-coste)
+
+En **Alertas de precio y asiento**, puedes seguir el precio de una ruta y fecha en Google Vuelos o crear una alerta de asiento en ExpertFlyer si cubre tu vuelo. Las dos cuentas son personales. ExpertFlyer incluye una alerta activa en el plan gratuito. El proveedor avisa al correo que configures. [Seguimiento de precios en Google Vuelos](https://support.google.com/travel/answer/6235879?hl=es) · [Plan gratuito de ExpertFlyer](https://www.expertflyer.com/free-program)
+
+Para conservar el aviso en TripPanel, abre **Guardar un correo de alerta**, selecciona el EML y elige **Alerta personal de precio** o **Alerta personal de asiento**. Si usas la dirección de reenvío de tu viaje, antepón `[TripPanel precio]` o `[TripPanel asiento]` al asunto. La misma marca funciona al leer una carpeta IMAPS o importar un lote. El texto y los adjuntos quedan en tu bandeja personal. Puedes descartar el aviso y el grupo conserva su itinerario.
 
 Para ver las calles dentro de la web puedes usar el mapa alojado por OpenStreetMap. Este ejemplo habilita el botón **Mostrar calles** en una instalación local. Basta con arrancar TripPanel, sin instalar un servidor cartográfico ni descargar Filipinas.
 
@@ -135,6 +142,10 @@ En **Viaje → Costes del viaje**, abre **Personales** o **Compartidos** y añad
 Cada lista suma los importes en su moneda original. Los personales solo son visibles para su autor. Los compartidos también los ven los miembros con permiso de lectura. Quien creó el coste puede editarlo, cambiar su visibilidad o retirarlo mientras tenga permiso de escritura. TripPanel valida los decimales de cada moneda con una copia local del catálogo ISO 4217 publicada el 17 de septiembre de 2026. [Catálogo de SIX, organismo de mantenimiento de ISO 4217](https://www.six-group.com/dam/download/financial-information/data-center/iso-currrency/lists/list-one.xml)
 
 En **Guardar copia**, la opción **Costes que incluir** empieza en **Ninguno**. Puedes añadir tus costes personales, los compartidos o ambos al HTML y al ZIP. Las copias ya descargadas conservan la visibilidad que elegiste al crearlas. En el ZIP, el campo opcional `costs` guarda los importes y totales como cadenas decimales exactas. El enlace público y el calendario quedan reservados para el itinerario.
+
+### Llevar la agenda y los billetes en el iPhone
+
+Para llevar el viaje en **Archivos de iPhone**, abre **Guardar copia**, marca los billetes y pulsa **Descargar carpeta con billetes (ZIP)**. Antes de salir, toca el ZIP en Archivos para descomprimirlo. Abre `viaje.html` para leer la agenda y la hora de actualización. Cada reserva indica su archivo, por ejemplo `adjuntos/0001.pdf`. Puedes abrirlo directamente en la carpeta `adjuntos` sin conexión. La carpeta puede contener billetes privados. Guárdala en un dispositivo de confianza.
 
 ### Exportar la agenda en JSON y los billetes originales
 
