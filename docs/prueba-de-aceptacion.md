@@ -30,7 +30,15 @@ Para repetirlo, instala las dependencias de navegador de la CI y ejecuta `python
 
 Con Playwright, WebKit y Tesseract instalados en macOS, ejecuta `TRIPPANEL_ACCEPTANCE_BROWSER=webkit python3 tests/web_browser.py acceptance_browser.cjs`. El recorrido usa las mismas cinco personas y cuatro entregas de correo. Sam descarga la copia HTML y cierra el perfil. Un perfil nuevo bloquea HTTP y HTTPS, comprueba el bloqueo contra el servidor local y abre el archivo. Debe mostrar la hora confirmada de las 13:00 y la última sincronización. Al pulsar **Guardar billete PDF** se recuperan los mismos bytes que subió Sam.
 
-El 3 de diciembre de 2026 se comprobó en WebKit 26.6 sobre macOS ARM64. WebKit reconoció el PDF y el renderizador de macOS dibujó la primera página. Tesseract leyó en ella el identificador ficticio `DOC-FERRY-28`. El recorrido en un iPhone físico queda pendiente. Para comprobarlo, descarga la copia en Archivos, cierra TripPanel, activa el modo avión y abre desde Archivos la copia y el billete. [Ensayo reproducible](../tests/acceptance_browser.cjs)
+El 3 de diciembre de 2026 se comprobó en WebKit 26.6 sobre macOS ARM64. WebKit reconoció el PDF y el renderizador de macOS dibujó la primera página. Tesseract leyó en ella el identificador ficticio `DOC-FERRY-28`. [Ensayo reproducible](../tests/acceptance_browser.cjs)
+
+### Abrir el billete desde Archivos de iPhone
+
+En un iPhone 17 simulado con iOS 26.5, Archivos mostró el horario y la fecha de actualización del HTML de `v0.1.0`. Al tocar **Guardar billete PDF**, la vista previa siguió mostrando la agenda. Con esa versión, antes de salir se puede descargar el itinerario en PDF y elegir el ferry en **Descargar ZIP con JSON**. Archivos permite descomprimir el ZIP y abrir el original en `adjuntos`.
+
+En la candidata, Sam marca el ferry y pulsa **Descargar carpeta con billetes (ZIP)**. Para repetir el ensayo, guarda la descarga en Archivos y toca el ZIP. Cierra TripPanel y, sin conexión, abre `viaje.html` en la carpeta descomprimida. Comprueba el vuelo de las 13:00, la hora de actualización y la ruta del billete junto al ferry. Vuelve a la carpeta y abre `adjuntos/0001.pdf`. La primera página debe mostrar Tagbilaran, Cebú y `DOC-FERRY-28`.
+
+El 3 de diciembre de 2026 se usaron el HTML y el ZIP generados por la API con los permisos de Sam. Con el servidor de pruebas apagado, Archivos descomprimió la carpeta y el visor del simulador mostró el marcador del PDF. En Chromium y WebKit se comprueban la descarga desde el formulario, el enlace relativo de la agenda y los bytes del original. La prueba en un iPhone físico en modo avión queda pendiente. [Recorrido web](../tests/acceptance_browser.cjs) · [Pruebas de permisos y billetes compartidos](../tests/test_trip.py)
 
 ## Qué debe observarse en cada paso
 
