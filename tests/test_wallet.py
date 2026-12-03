@@ -9,12 +9,13 @@ from tempfile import TemporaryDirectory
 import threading
 import unittest
 import zipfile
+from zoneinfo import ZoneInfo
 
 import server
 import store
 import wallet
 from test_trip import Browser
-from wallet_fixture import archive, sample_pass
+from wallet_fixture import air_pass_fields, archive, sample_pass
 
 GOOGLE = "https://pay.google.com/gp/v/save/aGVhZGVy.cHJpdmF0ZQ.c2lnbmF0dXJl"
 
@@ -91,6 +92,7 @@ class Wallet(unittest.TestCase):
             with self.subTest(size=len(raw)), self.assertRaises(store.Problem):
                 wallet.apple_bytes(base64.b64encode(raw).decode())
         self.noa.post(self.path, self.file)
+        self.noa.get(self.path + "/boarding", 404)
         for value in ("https://other.invalid/gp/v/save/a.b.c", GOOGLE + "?redir=external", GOOGLE + "\r\n",
                       GOOGLE.replace("pay.google.com", "user@pay.google.com"), GOOGLE.replace("https:", "http:")):
             self.noa.post(self.path, {"version": 1, "kind": "google", "value": value}, 400)
@@ -100,3 +102,49 @@ class Wallet(unittest.TestCase):
                        (self.trip.split("/")[-1], self.path.split("/")[-2]))
         self.noa.get(self.path + "/apple.pkpass", 404)
         self.sam.get(self.path + "/apple.pkpass", 404)
+
+    def test_boarding_snapshot_only_for_own_pass_and_assigned_flight(self):
+        flight = self.alex.post(self.trip + "/bookings", {"kind": "flight", "flightNumber": "5J0572",
+            "date": "2027-02-06", "depart": "23:40", "from": "CEB", "to": "MNL", "travelers": ["noa", "sam"]})
+        path = self.trip + "/bookings/" + flight["id"] + "/wallet"
+        self.noa.get(path + "/boarding", 404)
+        self.noa.post(path, self.file)
+        self.assertEqual(self.noa.get(path + "/boarding"), {"state": "unavailable"})
+        raw = sample_pass(fields=air_pass_fields())
+        self.noa.post(path, {"version": 1, "kind": "apple", "value": base64.b64encode(raw).decode()})
+        self.assertEqual(self.noa.get(path + "/boarding"), {
+            "state": "available", "match": "numberAndDate", "timezone": "Asia/Manila", "departureChangeMinutes": 45,
+            "fields": {"flightCode": "5J572", "departureGate": "F12", "departureTerminal": "T1",
+                       "transitStatus": "Delayed", "departureAirportCode": "CEB", "destinationAirportCode": "MNL",
+                       "originalDepartureDate": "2027-02-06T23:40+08:00", "currentDepartureDate": "2027-02-07T00:25+08:00"}})
+        self.sam.get(path + "/boarding", 404)
+        self.alex.get(path + "/boarding", 404)
+        public = "/s/" + self.alex.post(self.trip + "/share")["share"]
+        for content in (self.noa.get(public), self.noa.get(public + "/calendar.ics"), self.noa.get(self.trip + "/offline"),
+                        json.dumps(self.noa.get(self.trip)).encode()):
+            self.assertNotIn(b"F12", content)
+            self.assertNotIn(b"Delayed", content)
+        with closing(store.connect(self.db)) as db:
+            db.execute("""UPDATE bookings SET data=json_set(data,'$.travelers',json('["sam"]')) WHERE trip=? AND id=?""",
+                       (self.trip.split("/")[-1], flight["id"]))
+        self.noa.get(path + "/boarding", 404)
+
+    def test_boarding_dates_conflicts_and_voided_pass(self):
+        zone = ZoneInfo("America/New_York")
+        booking = {"date": "2027-11-07", "flightNumber": "AA92", "from": "JFK", "to": "ORD"}
+        fields = {"flightCode": "AA92", "originalDepartureDate": "2027-11-07T01:30:00-04:00",
+                  "currentDepartureDate": "2027-11-07T01:30:00-05:00"}
+        info = {"boardingPass": {"transitType": "PKTransitTypeAir"}, "semantics": fields}
+        self.assertEqual(wallet.boarding_details(info, booking, zone)["departureChangeMinutes"], 60)
+        self.assertEqual(wallet.boarding_details(info, {**booking, "date": "2027-11-06"}, zone)["match"], "different")
+        fields["departureAirportCode"] = "LGA"
+        self.assertEqual(wallet.boarding_details(info, booking, zone)["match"], "different")
+        fields.update(departureAirportCode="?", currentDepartureDate="2027-11-07T01:30:00", airlineCode="AA", flightNumber=29)
+        result = wallet.boarding_details(info, booking, zone)
+        self.assertEqual(result["match"], "unknown")
+        self.assertEqual(result["fields"], {"originalDepartureDate": "2027-11-07T01:30-04:00"})
+        self.assertNotIn("departureChangeMinutes", result)
+        info["boardingPass"]["headerFields"] = [{"semantics": {"departureGate": "4"}}]
+        fields["departureGate"] = "2"
+        self.assertNotIn("departureGate", wallet.boarding_details(info, booking, zone)["fields"])
+        self.assertEqual(wallet.boarding_details({**info, "voided": True}, booking, zone), {"state": "voided"})

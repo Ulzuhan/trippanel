@@ -16,7 +16,7 @@ Un billete de ida y vuelta o con escalas se puede guardar como una sola reserva.
 
 Si el grupo vuelve a Filipinas otro año, Alex puede duplicar el recorrido y elegir la nueva salida. Revisa el ferry en **Por confirmar** y añade el billete cuando lo reserve. También puede usar su plantilla de equipaje en un viaje a otro destino. [Duplicar un viaje](../README.md#duplicar-un-viaje) · [Plantillas de tareas y equipaje](../README.md#tareas-y-equipaje)
 
-Cada viajero puede guardar su pase original de Apple Wallet y su enlace de Google Wallet en el detalle de la reserva asignada. Si Alex y Sam comparten el vuelo, cada uno ve únicamente lo que añadió a su propia cartera. [Guardar mi pase en la cartera](../README.md#guardar-mi-pase-en-la-cartera)
+Cada viajero puede guardar su pase original de Apple Wallet y su enlace de Google Wallet en el detalle de la reserva asignada. Si Alex y Sam comparten el vuelo, cada uno ve únicamente lo que añadió a su propia cartera. Pueden consultar el estado, la puerta, la terminal y la variación de la hora de salida que consten en su archivo de embarque. La vista indica el vuelo y la fecha del pase para cotejarlos con la reserva. El horario del grupo se actualiza por el flujo de aprobación de cambios. [Guardar mi pase en la cartera](../README.md#guardar-mi-pase-en-la-cartera)
 
 Si el grupo navega de Cebú a Manila con una escala de dos noches en Coron, Alex puede guardar el crucero con un único billete. Sam puede viajar solo hasta Coron. En su agenda verá el desembarco y podrá consultar su camarote. Quienes continúan en el mismo barco verán las noches en puerto y la salida hacia Manila. [Organizar un crucero con escalas](../README.md#organizar-un-crucero-con-escalas)
 

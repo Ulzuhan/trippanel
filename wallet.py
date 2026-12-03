@@ -1,6 +1,7 @@
 """Pases del operador que cada viajero guarda para una reserva."""
 
 import base64
+from datetime import datetime, timezone
 import hashlib
 import io
 import json
@@ -12,12 +13,17 @@ import subprocess
 from tempfile import TemporaryDirectory
 import zipfile
 import zlib
+from zoneinfo import ZoneInfo
 
 from capture import MAX_FILE
 import store
 
 GOOGLE = re.compile(r"https://pay\.google\.com/gp/v/save/[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+")
 MAX_METADATA = 256 * 1024
+PASS_TIMES = ("originalDepartureDate", "currentDepartureDate", "originalArrivalDate", "currentArrivalDate",
+              "originalBoardingDate", "currentBoardingDate")
+PASS_TEXT = {"flightCode", "airlineCode", "departureAirportCode", "destinationAirportCode", "departureGate",
+             "destinationGate", "departureTerminal", "destinationTerminal", "transitStatus", "transitStatusReason"}
 
 
 def check_manifest_signature(signature, manifest):
@@ -102,8 +108,119 @@ def apple_bytes(encoded):
 
 
 def assigned(db, trip, member, booking):
-    if member["id"] not in json.loads(store.booking_row(db, trip, booking)["data"]).get("travelers", []):
+    data = json.loads(store.booking_row(db, trip, booking)["data"])
+    if member["id"] not in data.get("travelers", []):
         raise store.Problem(404, "Cartera no disponible.")
+    return data
+
+
+class PassStream:
+    """Expone el BLOB SQLite a ZipFile sin cargar todos los archivos del pase."""
+
+    def __init__(self, blob):
+        self.read = blob.read
+        self.seek = blob.seek
+        self.tell = blob.tell
+
+    def seekable(self):
+        return True
+
+
+def boarding_tags(info, boarding):
+    groups = [info.get("semantics")]
+    for name in ("headerFields", "primaryFields", "secondaryFields", "auxiliaryFields", "backFields"):
+        fields = boarding.get(name)
+        if isinstance(fields, list):
+            groups.extend(field.get("semantics") for field in fields if isinstance(field, dict))
+    tags, conflicts = {}, set()
+    for group in groups:
+        if not isinstance(group, dict):
+            continue
+        for key, value in group.items():
+            if key == "flightNumber" and type(value) is int and 0 < value <= 9999:
+                value = str(value)
+            elif key not in PASS_TEXT and key not in PASS_TIMES:
+                continue
+            if not isinstance(value, str) or not 0 < len(value) <= 160 or not value.isprintable():
+                continue
+            value = value.strip()
+            if value:
+                if key in tags and value != tags[key]:
+                    conflicts.add(key)
+                tags[key] = value
+    return {key: value for key, value in tags.items() if key not in conflicts}
+
+
+def boarding_details(info, booking, zone):
+    if info.get("voided") is True:
+        return {"state": "voided"}
+    boarding = info.get("boardingPass")
+    if not isinstance(boarding, dict) or boarding.get("transitType") != "PKTransitTypeAir":
+        return {"state": "unavailable"}
+    values = boarding_tags(info, boarding)
+    code = store.public_flight_number({"flightNumber": values.pop("flightCode", "")})
+    airline = values.pop("airlineCode", "")
+    number = values.pop("flightNumber", "")
+    split_code = store.public_flight_number({"flightNumber": airline + number}) if airline and number else None
+    if code and split_code and (code[:2], int(code[2:])) != (split_code[:2], int(split_code[2:])):
+        code = None
+    else:
+        code = code or split_code
+    if code:
+        values["flightCode"] = code
+    for key in ("departureAirportCode", "destinationAirportCode"):
+        if key in values:
+            airport = values.pop(key).upper()
+            if re.fullmatch("[A-Z]{3}", airport):
+                values[key] = airport
+    instants = {}
+    for key in PASS_TIMES:
+        stamp = values.pop(key, None)
+        if stamp:
+            try:
+                moment = datetime.fromisoformat(stamp)
+                if moment.tzinfo is not None:
+                    values[key] = moment.astimezone(zone).isoformat(timespec="minutes")
+                    instants[key] = moment.astimezone(timezone.utc)
+            except (ValueError, OverflowError):
+                continue
+    if not values:
+        return {"state": "unavailable"}
+    match = "unknown"
+    number = store.public_flight_number(booking)
+    day = values.get("originalDepartureDate", "")[:10]
+    same_number = number and code and (number[:2], int(number[2:])) == (code[:2], int(code[2:]))
+    if (number and code and not same_number) or (day and day != booking["date"]):
+        match = "different"
+    elif number and code and day:
+        match = "numberAndDate"
+    for place, tag in (("from", "departureAirportCode"), ("to", "destinationAirportCode")):
+        airport = booking.get(place, "").strip().upper()
+        if re.fullmatch("[A-Z]{3}", airport) and tag in values and values[tag].upper() != airport:
+            match = "different"
+    result = {"state": "available", "match": match, "timezone": zone.key, "fields": values}
+    if "currentDepartureDate" in instants and "originalDepartureDate" in instants:
+        diff = instants["currentDepartureDate"] - instants["originalDepartureDate"]
+        result["departureChangeMinutes"] = int(diff.total_seconds() / 60)
+    return result
+
+
+def read_boarding(db, trip, digest, booking):
+    file = db.execute("SELECT rowid FROM wallet_files WHERE sha=?", (digest,)).fetchone()
+    if file is None:
+        raise store.Problem(404, "Pase no disponible.")
+    zone = ZoneInfo(db.execute("SELECT zone FROM trips WHERE id=?", (trip,)).fetchone()[0])
+    try:
+        with db.blobopen("wallet_files", "content", file[0], readonly=True) as blob, zipfile.ZipFile(PassStream(blob)) as package:
+            descriptor = package.getinfo("pass.json")
+            if descriptor.file_size > MAX_METADATA:
+                raise ValueError("size")
+            info = json.loads(package.read(descriptor), object_pairs_hook=object_pairs)
+            if not isinstance(info, dict):
+                raise ValueError("pass")
+    except (KeyError, ValueError, RecursionError, EOFError, zipfile.BadZipFile, zlib.error):
+        raise store.Problem(422, "No se han podido leer los datos del pase guardado.")
+    return boarding_details(info, booking, zone)
 
 
 def current(db, key):
@@ -116,10 +233,12 @@ def status(row):
 
 
 def read(db, trip, member, booking, item):
-    assigned(db, trip, member, booking)
+    data = assigned(db, trip, member, booking)
     row = current(db, (trip, booking, member["session"]))
     if not item:
         return status(row)
+    if item == ["boarding"] and row["apple"] and data["kind"] == "flight":
+        return read_boarding(db, trip, row["apple"], data)
     if item == ["apple.pkpass"] and row["apple"]:
         content = db.execute("SELECT content FROM wallet_files WHERE sha=?", (row["apple"],)).fetchone()[0]
         return content, "application/vnd.apple.pkpass", "pase.pkpass"

@@ -20,8 +20,24 @@ def archive(files):
     return raw.getvalue()
 
 
-def sample_pass(large=False):
-    files = {"pass.json": json.dumps({"formatVersion": 1, "description": "Pase de prueba", "generic": {},
+def air_pass_fields():
+    return {
+        "semantics": {"airlineCode": "5J", "flightNumber": 572, "departureAirportCode": "CEB",
+                      "destinationAirportCode": "MNL", "originalDepartureDate": "2027-02-06T15:40:00Z",
+                      "currentDepartureDate": "2027-02-07T00:25:00+08:00", "confirmationNumber": "PRIVADO-PASE"},
+        "boardingPass": {
+            "transitType": "PKTransitTypeAir",
+            "headerFields": [{"key": "gate", "label": "Gate", "value": "F12",
+                              "semantics": {"departureGate": "F12", "departureTerminal": "T1"}}],
+            "secondaryFields": [{"key": "status", "label": "Status", "value": "Delayed",
+                                 "semantics": {"transitStatus": "Delayed"}}],
+        },
+    }
+
+
+def sample_pass(large=False, *, fields=None):
+    files = {"pass.json": json.dumps({"formatVersion": 1, "description": "Pase de prueba",
+             **(fields if fields is not None else {"generic": {}}),
              "serialNumber": "PRIVADO-CARTERA", "teamIdentifier": "FICTICIO00", "organizationName": "Pruebas",
              "passTypeIdentifier": "pass.invalid.example.test"}).encode(),
              "icon.png": (Path(__file__).resolve().parents[1] / "web/app-icon.png").read_bytes()}

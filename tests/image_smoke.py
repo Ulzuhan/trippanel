@@ -93,7 +93,7 @@ def cruise_stages(base):
 
 
 def shared_wallets(base):
-    from wallet_fixture import sample_pass
+    from wallet_fixture import air_pass_fields, sample_pass
     alex = session(base)
     path = "/api/trips/" + request(base, "/api/demo", cookie=alex, data={})[1]["id"]
     people = [alex]
@@ -103,7 +103,7 @@ def shared_wallets(base):
         request(base, "/api/join", cookie=person, data={"token": token})
         people.append(person)
     wallet = path + "/bookings/flight-a/wallet"
-    original = sample_pass(large=True)
+    original = sample_pass(large=True, fields=air_pass_fields())
     data = {"kind": "apple", "version": 0, "value": base64.b64encode(original).decode()}
     def upload(cookie):
         assert request(base, wallet, cookie=cookie, data=data)[1]["version"] == 1
@@ -112,6 +112,7 @@ def shared_wallets(base):
     for person in people:
         headers, file = request(base, wallet + "/apple.pkpass", cookie=person)
         assert headers.get_content_type() == "application/vnd.apple.pkpass" and file == original
+        assert request(base, wallet + "/boarding", cookie=person)[1]["departureChangeMinutes"] == 45
     return len(original)
 
 

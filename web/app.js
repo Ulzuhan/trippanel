@@ -625,12 +625,40 @@ function walletFields(id, version, kind) {
     version + '"><input type="hidden" name="kind" value="' + kind + '">';
 }
 
+function boardingDetails(data) {
+  if (data.state === "voided") return "<p>Este pase está anulado. Comprueba tu reserva con la aerolínea.</p>";
+  if (data.state !== "available") return "<p>Este archivo no contiene datos de vuelo estructurados. Puedes abrir el pase original en tu cartera.</p>";
+  const f = data.fields;
+  const format = new Intl.DateTimeFormat("es", { timeZone: data.timezone, day: "numeric", month: "short",
+    year: "numeric", hour: "2-digit", minute: "2-digit", timeZoneName: "shortOffset" });
+  const local = value => value && format.format(new Date(value));
+  const minutes = data.departureChangeMinutes;
+  const rows = [
+    ["Vuelo del pase", f.flightCode], ["Aeropuerto de salida", f.departureAirportCode], ["Aeropuerto de llegada", f.destinationAirportCode],
+    ["Estado indicado", f.transitStatus], ["Motivo", f.transitStatusReason],
+    ["Terminal de salida", f.departureTerminal], ["Puerta de salida", f.departureGate],
+    ["Embarque previsto", local(f.originalBoardingDate)], ["Embarque actualizado", local(f.currentBoardingDate)],
+    ["Salida prevista", local(f.originalDepartureDate)], ["Salida actualizada", local(f.currentDepartureDate)],
+    ["Variación de la salida", Number.isFinite(minutes) ? (minutes > 0 ? "+" : "") + minutes + " min" : ""],
+    ["Llegada prevista", local(f.originalArrivalDate)], ["Llegada actualizada", local(f.currentArrivalDate)],
+    ["Terminal de llegada", f.destinationTerminal], ["Puerta de llegada", f.destinationGate],
+  ].filter(([, value]) => value);
+  const match = { different: "El vuelo, la fecha o los aeropuertos difieren de tu reserva. Comprueba el pase antes de usarlo.",
+    unknown: "Comprueba que el pase corresponde al tramo. Faltan datos para cotejar el vuelo y el día.",
+    numberAndDate: "El número de vuelo y el día de salida coinciden con tu reserva." };
+  const zone = Object.keys(f).some(key => key.endsWith("Date")) ? "<p>Horas en " + esc(data.timezone) + ".</p>" : "";
+  return "<p>" + esc(match[data.match]) + "</p>" + zone + "<dl>" +
+    rows.map(([key, value]) => "<dt>" + esc(key) + "</dt><dd>" + esc(value) + "</dd>").join("") +
+    "</dl><p>Datos del archivo guardado. Si recibes un pase más reciente, reemplázalo en tu cartera.</p>";
+}
+
 function renderWallet(id, state) {
   const booking = trip.bookings.find(b => b.id === id);
   const path = route("/bookings/" + encodeURIComponent(id) + "/wallet");
   modal("Mi cartera", '<p>' + esc(titleOf(booking)) + ' · ' + esc(booking.date) +
     '</p><p>Guarda el pase que te ha enviado el operador. Solo tú puedes abrirlo desde TripPanel.</p>' +
-    '<section><h3>Apple Wallet</h3>' + (state.apple ?
+    '<section><h3>Apple Wallet</h3>' + (state.apple && booking.kind === "flight" ?
+      button("wallet-boarding", "Consultar datos de embarque", "", id) : "") + (state.apple ?
       '<div class="actions"><a class="button" href="' + esc(path) + '/apple.pkpass">Abrir pase .pkpass</a>' +
       button("wallet-remove-apple", "Quitar pase de Apple", "", id) + '</div>' : '') +
     form("wallet-save", walletFields(id, state.version, "apple") +
@@ -1163,6 +1191,13 @@ async function runAction(action, id) {
       const previous = dialog.querySelector("header");
       const state = await api(route("/bookings/" + encodeURIComponent(id) + "/wallet"));
       if (previous?.isConnected && dialog.open) renderWallet(id, state);
+      break;
+    }
+    case "wallet-boarding": {
+      const previous = dialog.querySelector("header");
+      const data = await api(route("/bookings/" + encodeURIComponent(id) + "/wallet/boarding"));
+      if (previous?.isConnected && dialog.open) modal("Datos de mi pase", boardingDetails(data) +
+        button("wallet", "Volver a mi cartera", "", id));
       break;
     }
     case "wallet-google": {

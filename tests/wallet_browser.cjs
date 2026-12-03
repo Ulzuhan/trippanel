@@ -19,6 +19,18 @@ async function run(base, directory) {
     const pass = join(directory, "ejemplo.pkpass");
     await dialog.getByLabel("Archivo .pkpass").setInputFiles(pass);
     await button("Guardar pase de Apple").click();
+    const external = [];
+    page.on("request", req => {
+      if (new URL(req.url()).origin !== new URL(base).origin) external.push(req.url());
+    });
+    await button("Consultar datos de embarque").click();
+    await dialog.getByRole("heading", { name: "Datos de mi pase" }).waitFor();
+    for (const value of ["5J572", "F12", "Delayed", "+45 min"]) {
+      await dialog.getByText(value, { exact: true }).waitFor();
+    }
+    assert.equal(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1), true);
+    assert.deepEqual(external, []);
+    await button("Volver a mi cartera").click();
     const [download] = await Promise.all([
       page.waitForEvent("download"), dialog.getByRole("link", { name: "Abrir pase .pkpass" }).click(),
     ]);
@@ -41,6 +53,7 @@ async function run(base, directory) {
     await button("Quitar pase de Apple").click();
     await button("Confirmar retirada").click();
     await button("Guardar pase de Apple").waitFor();
+    assert.equal(await button("Consultar datos de embarque").count(), 0);
     assert.deepEqual(visits, []);
     await button("Abrir en Google Wallet").click();
     await page.waitForURL(google);

@@ -29,8 +29,8 @@ def run(*scripts):
             stack.enter_context(patch.dict(os.environ, {"SSL_CERT_FILE": str(cert)}))
             app.imap = imap_mail.Config("localhost", mailbox.server_address[1], os.urandom(32))
         if "wallet_browser.cjs" in scripts:
-            from wallet_fixture import sample_pass
-            (Path(directory) / "ejemplo.pkpass").write_bytes(sample_pass())
+            from wallet_fixture import air_pass_fields, sample_pass
+            (Path(directory) / "ejemplo.pkpass").write_bytes(sample_pass(fields=air_pass_fields()))
         if "push_browser.cjs" in scripts:
             app.push = device_push.Config(device_push.encode(os.urandom(32)), "mailto:prueba@example.invalid")
         app.db_path = Path(directory) / "trip.db"
