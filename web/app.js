@@ -289,7 +289,8 @@ function upcoming(mineBookings, current) {
     ) {
       const day = key === "arrive" ? b.arriveDate || b.date : b.date;
       if (b[key] && `${day}T${b[key]}` >= current) {
-        events.push({ b, label, day, when: b[key], stamp: `${day}T${b[key]}` });
+        const slot = b.location ? "location" : key === "arrive" ? "to" : "from";
+        events.push({ b, label, day, slot, when: b[key], stamp: `${day}T${b[key]}` });
       }
     }
   }
@@ -337,14 +338,8 @@ function today() {
     hour: "2-digit",
     minute: "2-digit",
   });
-  const slot = next?.b.location
-    ? "location"
-    : next?.label === "Llegada"
-    ? "to"
-    : "from";
-  const stop = next
-    ? { name: next.b[slot], address: next.b.private?.address, ...trip.places[next.b.id]?.[slot] }
-    : null;
+  const stop = next && TripAtlas.bookingStops([next.b], trip.places)
+    .find(point => point.slot === next.slot);
   const ticket = next
     ? `<article class="ticket"><p class="kicker">Lo siguiente para ${
       esc(nameOf(trip.me))
@@ -358,7 +353,7 @@ function today() {
           next.b.ticketChanged || next.b.revision ? "Abrir billete anterior" : "Abrir billete"
         }</a>`
         : ""
-    }${directions(stop)}</div></article>`
+    }${stop ? directions(stop) : ""}</div></article>`
     : `<div class="panel"><h2>Sin tramos próximos</h2><p class="empty">Consulta el itinerario completo en Viaje.</p></div>`;
   return `<div class="layout"><div class="stack"><p class="metadata">${
     trip.demo ? "Reloj del ejemplo" : "Hora local"

@@ -272,6 +272,8 @@ La suite HTTP comprueba permisos, reintentos, ediciones concurrentes, elementos 
 3. Propón devolver el coche a las 12:15 y aprueba el cambio. Comprueba en el calendario compartido que la reserva mantiene su UID y termina a la nueva hora. Con **Coche de alquiler** activo en los avisos de Alex, el ensayo SMTP comprueba la entrega de los recordatorios de recogida y devolución y la cancelación del aviso anterior a la prórroga.
 4. Duplica el itinerario para otra semana. Abre el alquiler pendiente y comprueba las oficinas y las fechas desplazadas. El nuevo viaje necesita su propio bono. [Pruebas de reserva, importación y permisos](../tests/test_trip.py) · [Recorrido móvil](../tests/car_browser.cjs) · [Ensayo SMTP](../tests/test_planning_alerts.py)
 
+En un viaje donde el alquiler sea la siguiente cita personal, abre **Cómo llegar** desde **Hoy** antes de la recogida y otra vez antes de la devolución. Comprueba el destino del enlace en ambas ocasiones. Si ubicas la oficina de devolución en el mapa, el enlace de esa cita debe usar sus coordenadas.
+
 ## Cena y actividad nocturna
 
 1. Añade **Casa Lila** como restaurante para Alex. Introduce cuatro plazas y una dirección privada. Abre **Reservas y billetes**, filtra por restaurante y busca la dirección. Repite con Noa, que puede ver el nombre y la hora en el itinerario del grupo.
