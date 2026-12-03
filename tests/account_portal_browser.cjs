@@ -7,7 +7,9 @@ const button = (page, name) => page.getByRole("button", { name, exact: true });
 let step = "arranque";
 let navigation = "";
 async function run() {
-  const args = ["--no-proxy-server", "--host-resolver-rules=MAP *.kaicorp.test 127.0.0.1:" + config.edgePort + ", MAP * ~NOTFOUND"];
+  const hosts = [config.app, config.portal, config.issuer, config.site].filter(Boolean).map(url => new URL(url).hostname);
+  const rules = hosts.map(host => "MAP " + host + " 127.0.0.1:" + config.edgePort);
+  const args = ["--no-proxy-server", "--disable-background-networking", "--host-resolver-rules=" + [...rules, "MAP * ~NOTFOUND"].join(", ")];
   // Linux trusts the temporary CA in a dedicated NSS database. On macOS pin only this lab's certificate.
   if (process.platform === "darwin") args.push("--ignore-certificate-errors-spki-list=" + config.pin);
   const browser = await chromium.launch({ args, env: { ...process.env, HOME: config.home,
@@ -38,6 +40,48 @@ async function run() {
       await page.getByLabel("Password", { exact: true }).fill(config.password);
       await page.getByRole("button", { name: /Sign in/ }).click();
     }
+    async function catalog(page, access) {
+      const response = await page.goto(config.site + "/projects/");
+      assert.equal(response.status(), 200);
+      assert.ok(response.headers()["content-security-policy"]);
+      assert.equal(response.headers()["x-content-type-options"], "nosniff");
+      await page.getByRole("heading", { name: "TripPanel", exact: true }).getByRole("link").click();
+      assert.equal(page.url(), config.site + "/projects/trippanel/");
+      if (access) {
+        await page.getByLabel("Account menu").waitFor();
+        const session = await page.evaluate(async portal => {
+          const response = await fetch(portal + "/api/session", { credentials: "include", cache: "no-store" });
+          return response.json();
+        }, config.portal);
+        assert.equal(session.signed_in, true);
+        for (const list of ["granted", "pending"]) {
+          assert.equal((session[list] || []).includes(new URL(config.app).host), list === access);
+        }
+      }
+      const create = page.getByRole("link", { name: "Create a trip" });
+      assert.equal(await create.getAttribute("href"), config.app + "/?crear=1" + (access === "granted" ? "&sso=1" : ""));
+      return create;
+    }
+    async function sampleTrip(page) {
+      const link = page.getByRole("link", { name: "Explore the sample trip" });
+      assert.equal(await link.getAttribute("href"), config.app + "/demo");
+      await link.click();
+      await page.getByText("Viaje ficticio de Filipinas", { exact: true }).waitFor();
+      assert.equal(page.url(), config.app + "/demo");
+      assert.ok(!(await page.context().cookies(config.app)).some(cookie => cookie.name === "__Host-tp_account"));
+    }
+    async function createTrip(page, name, traveler) {
+      const dialog = page.getByRole("dialog");
+      await dialog.getByLabel("Nombre del viaje").fill(name);
+      await dialog.getByLabel("Tu nombre").fill(traveler);
+      await dialog.getByLabel("Fecha de inicio").fill("2027-02-06");
+      await dialog.getByLabel("Zona horaria").fill("Asia/Manila");
+      await button(dialog, "Crear viaje").click();
+      await page.getByRole("heading", { name, exact: true }).waitFor();
+      const id = new URL(page.url()).searchParams.get("viaje");
+      assert.ok(id);
+      return id;
+    }
     async function enter(page, actor, start, { denied = false, consent = true } = {}) {
       step = actor + " · inicio en TripPanel";
       let pkce = false;
@@ -49,8 +93,13 @@ async function run() {
         }
       };
       page.on("request", observed);
-      await page.goto(start);
-      if (!start.includes("?crear=1")) await button(page, "Entrar con Account").click();
+      if (config.site && start === config.site) {
+        const create = await catalog(page);
+        await create.click();
+      } else {
+        await page.goto(start);
+        if (!start.includes("?crear=1")) await button(page, "Entrar con Account").click();
+      }
       await page.waitForURL(url => url.origin === config.portal && url.pathname === "/entrar");
       assert.ok(pkce);
       page.off("request", observed);
@@ -81,24 +130,21 @@ async function run() {
 
     if (config.revoked) {
       const returning = await profile();
-      await enter(returning, "owner", config.app + "/?crear=1", { denied: true });
+      await enter(returning, "owner", config.site || config.app + "/?crear=1", { denied: true });
       await returning.goto(config.app);
       assert.equal((await api(returning, "/api/session", {})).body.authenticated, false);
+      if (config.site) {
+        await catalog(returning, "revoked");
+        await sampleTrip(returning);
+      }
       console.log("La baja del grupo impide un nuevo acceso de la cuenta con consentimiento anterior.");
       return;
     }
     const owner = await profile();
-    await enter(owner, "owner", config.app + "/?crear=1");
+    await enter(owner, "owner", config.site || config.app + "/?crear=1");
     step = "crear el viaje e invitar desde el móvil";
     const dialog = owner.getByRole("dialog");
-    await dialog.getByLabel("Nombre del viaje").fill("Filipinas compartidas");
-    await dialog.getByLabel("Tu nombre").fill("Alex");
-    await dialog.getByLabel("Fecha de inicio").fill("2027-02-06");
-    await dialog.getByLabel("Zona horaria").fill("Asia/Manila");
-    await button(dialog, "Crear viaje").click();
-    await owner.getByRole("heading", { name: "Filipinas compartidas" }).waitFor();
-    const id = new URL(owner.url()).searchParams.get("viaje");
-    assert.ok(id);
+    const id = await createTrip(owner, "Filipinas compartidas", "Alex");
     await button(owner, "Invitar a una persona").click();
     await dialog.getByLabel("Nombre", { exact: true }).fill("Noa");
     await dialog.getByLabel("Permiso").selectOption("viewer");
@@ -107,7 +153,7 @@ async function run() {
     assert.ok(invite.startsWith(config.app + "/#invite="));
 
     const guest = await profile();
-    await enter(guest, "guest", invite, { denied: true });
+    await enter(guest, "guest", config.site || invite, { denied: true });
     step = "solicitar la primera herramienta y esperar la aprobación";
     await guest.getByRole("button", { name: /Ask for access/ }).click();
     await guest.getByText("Waiting for approval", { exact: true }).waitFor();
@@ -116,6 +162,10 @@ async function run() {
     assert.equal(await guest.getByRole("button", { name: /Ask for access|Continue to TripPanel/ }).count(), 0);
     await guest.goto(config.app);
     assert.equal((await api(guest, "/api/session", {})).body.authenticated, false);
+    if (config.site) {
+      await catalog(guest, "pending");
+      await sampleTrip(guest);
+    }
 
     step = "aprobar la primera solicitud desde el panel de Account";
     const reviewer = await profile();
@@ -127,14 +177,30 @@ async function run() {
     await reviewer.getByText(/Nothing pending/).waitFor();
     await reviewer.context().close();
 
-    const approved = await profile();
-    await enter(approved, "guest", config.app + "/?crear=1");
+    const approved = config.site ? guest : await profile();
+    if (config.site) {
+      const create = await catalog(approved, "granted");
+      await create.click();
+      await finishLogin(approved);
+    } else {
+      await enter(approved, "guest", config.app + "/?crear=1");
+    }
     step = "abrir la creación tras la aprobación y comprobar los viajes accesibles";
     await approved.getByRole("dialog").getByLabel("Nombre del viaje").waitFor();
     const session = await api(approved, "/api/session", {});
     assert.equal(session.body.authenticated, true);
     assert.deepEqual(session.body.trips, []);
     assert.equal((await api(approved, "/api/trips/" + id)).status, 404);
+    if (config.site) {
+      const own = await createTrip(approved, "Primer viaje de Luz", "Luz");
+      await approved.context().clearCookies({ name: "__Host-tp_account" });
+      const create = await catalog(approved, "granted");
+      await create.click();
+      await approved.getByRole("dialog").getByLabel("Nombre del viaje").waitFor();
+      const resumed = await api(approved, "/api/session", {});
+      assert.deepEqual(resumed.body.trips.map(trip => trip.id), [own]);
+      console.log("Catálogo por HTTPS · demo pública, solicitud pendiente, aprobación, creación y regreso con Account.");
+    }
     await approved.context().close();
 
     const reader = await profile();
