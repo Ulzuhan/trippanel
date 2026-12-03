@@ -5,6 +5,7 @@ from contextlib import ExitStack, contextmanager
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import socket
 import subprocess
@@ -53,7 +54,7 @@ def exercise(infra, digest, image):
     else:
         raise RuntimeError("Falta un puerto de loopback disponible para el ensayo.")
     base = f"http://127.0.0.1:{port}"
-    record = render(infra, "v0.1.0", digest, port, "/srv/kaicorp/ensayo/trippanel.env", no_swap=True)
+    record = render(infra, "v0.1.0", digest, port, "/srv/kaicorp/ensayo/trippanel.env")
     name = "kaicorp-trippanel-ensayo-" + secrets.token_hex(8)
     volume = name + "-data"
 
@@ -133,14 +134,27 @@ def exercise(infra, digest, image):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--infra", type=Path, required=True)
-    parser.add_argument("--layout", type=Path, required=True)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--layout", type=Path, help="directorio OCI del artefacto ARM64 de CI")
+    source.add_argument("--published", action="store_true", help="usar el índice de GHCR ya verificado y descargado")
     parser.add_argument("--digest", required=True)
     parser.add_argument("--revision", required=True)
     args = parser.parse_args()
     if os.getuid() == 0 or pod("info", "--format", "{{.Host.Security.Rootless}}") != "true":
         parser.exit(1, "El ensayo requiere Podman sin root.\n")
-    layout = args.layout.resolve()
-    image = verify(layout, args.digest, "arm64", args.revision, "", "trippanel")
-    pod("pull", "--quiet", "oci:" + str(layout))
-    assert pod("image", "inspect", "--format", "{{.Id}}", image).removeprefix("sha256:") == image[7:]
+    if args.published:
+        if not re.fullmatch(r"sha256:[a-f0-9]{64}", args.digest) or not re.fullmatch(r"[a-f0-9]{40}", args.revision):
+            parser.error("indica el digest completo del índice y el SHA del commit publicado")
+        image = "ghcr.io/ulzuhan/trippanel@" + args.digest
+        info, = json.loads(pod("image", "inspect", image))
+        labels = info["Config"].get("Labels") or {}
+        if (image not in (info.get("RepoDigests") or []) or (info["Os"], info["Architecture"]) != ("linux", "arm64") or
+                labels.get("org.opencontainers.image.revision") != args.revision or
+                labels.get("io.kaicorp.trippanel.component") != "trippanel"):
+            parser.error("la imagen local no corresponde al índice, revisión y componente ARM64 esperados")
+    else:
+        layout = args.layout.resolve()
+        image = verify(layout, args.digest, "arm64", args.revision, "", "trippanel")
+        pod("pull", "--quiet", "oci:" + str(layout))
+        assert pod("image", "inspect", "--format", "{{.Id}}", image).removeprefix("sha256:") == image[7:]
     exercise(args.infra.resolve(), args.digest, image)

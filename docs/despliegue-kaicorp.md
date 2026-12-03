@@ -83,6 +83,17 @@ python3 tests/kaicorp_podman_rehearsal.py --infra "$INFRA_CHECKOUT" \
 
 El ensayo verifica las capas y la identidad de la imagen ARM64 antes de cargarla en el almacén local. Aplica los argumentos de la ficha a una red y unos volúmenes temporales. Comprueba la diferencia de entorno tras un reinicio, la equivalencia tras recrear el contenedor y la denegación del arranque con un volumen vacío. Al recuperar el volumen original, la sesión de prueba vuelve a abrir el mismo PDF. [Ensayo de alta con Podman](../tests/kaicorp_podman_rehearsal.py)
 
+Para probar la primera imagen **publicada** en la misma VM, usa el ensayo de la rama candidata. Tras verificar la atestación del índice de `v0.1.0`, descarga el manifiesto ARM64 por ese digest. El ensayo coteja la imagen local con el índice, la revisión y el componente de la web.
+
+```sh
+BASELINE_DIGEST=sha256:a67ee577f5d233c1d9d8dc94513bbf5baba1186d6c25215cd3b6702924ea4c8d
+podman pull --platform linux/arm64 "ghcr.io/ulzuhan/trippanel@$BASELINE_DIGEST"
+python3 tests/kaicorp_podman_rehearsal.py --infra "$INFRA_CHECKOUT" --published \
+  --digest "$BASELINE_DIGEST" --revision 03146dcf9acb36fab7586a56d91ccf34a1137fbc
+```
+
+El 3 de diciembre de 2026 se ejecutó este comando sobre la imagen publicada de la web en una VM ARM64 con Podman sin root. El kernel devolvió `402653184` en `memory.max` y `0` en `memory.swap.max`. Recrear el contenedor con el volumen original conservó el billete y los bytes del PDF. Un volumen vacío impidió el arranque y un SHA de revisión incorrecto detuvo el ensayo antes de crear contenedores. La presión de memoria con el resto de los servicios corresponde a la medición en el Mac mini.
+
 El 3 de diciembre de 2026, en una VM de 2 GiB, la imagen ARM64 de la CI de `0d8cb64` recuperó el billete con 384 MiB de RAM y cero swap. Al detenerla, Podman agotó los diez segundos de gracia y envió SIGKILL. Se repitió el ensayo sobre esa imagen con la corrección del servidor. El contenedor terminó con código 0 dentro del plazo de seis segundos de la prueba. Al recibir SIGTERM, el servidor deja de aceptar conexiones y permite terminar las peticiones que ya ha aceptado. La prueba de regresión envía la señal durante una escritura y comprueba que el viaje queda guardado. [Imagen de partida](https://github.com/Ulzuhan/trippanel/actions/runs/47040723151) · [Prueba de escritura durante la parada](../tests/test_recovery.py)
 
 ### Reproducir la ficha de CD v2
@@ -96,21 +107,21 @@ python3 scripts/kaicorp_service.py --infra "$INFRA_CHECKOUT" \
 python3 tests/kaicorp_cd_rehearsal.py --infra "$INFRA_CHECKOUT" --no-swap
 ```
 
-El perfil del Mac mini requiere que CD v2 admita `container.no_swap`. La
-revisión `c1ffe90` de infraestructura solo admite el límite de RAM. El
-generador rechaza el alta con `--no-swap` si el checkout aún usa ese
-esquema. Desde la revisión `8705c64`, el reconciliador de infraestructura aplica `--memory 384m` y
+Si ejecutas el generador de `v0.1.0`, conserva `--no-swap` en ambos comandos.
+El generador de la candidata incluye siempre `container.no_swap: true` y acepta
+la orden anterior. Con el esquema antiguo de infraestructura (`c1ffe90`) sale
+con error antes de emitir la ficha. Desde la revisión `8705c64`, el reconciliador de infraestructura aplica `--memory 384m` y
 `--memory-swap 384m` en cada relevo. En una VM ARM64 con Podman sin root,
 la primera opción por sí sola permitía otros 384 MiB de swap. Con las dos
 opciones el kernel fijó la swap a cero. En la primera instalación, comprobar
 dentro del contenedor que `/sys/fs/cgroup/memory.max` devuelve `402653184`
 y `/sys/fs/cgroup/memory.swap.max` devuelve `0`.
 
-El ensayo usa el motor de CD v2 y el simulador de Podman de infraestructura. Comprueba que el primer ciclo queda en manual, el corte supervisado copia el volumen, la nueva imagen queda activa y el retorno recupera el contenedor y el pin anteriores. También comprueba el rechazo de un puerto ocupado en el catálogo. Las referencias de imagen del ensayo son sintéticas. El puerto `13476` se usa solo en la prueba. En el alta hay que verificar el puerto libre en el host, el volumen persistente, el acceso al relay y la ruta propuesta `trippanel.kaicorplabs.com`. Entonces se puede cotejar la ficha con el contenedor mediante `kaicorp-cd preview`. [Ensayo del motor](../tests/kaicorp_cd_rehearsal.py) · [Esquema del reconciliador](https://github.com/Ulzuhan/kaicorplabs-infra/blob/cc3581c0a47bb7dd3b5c8a360907d799c0516512/deploy/cd/ficha.py)
+El ensayo usa el motor de CD v2 y el simulador de Podman de infraestructura. Comprueba que el primer ciclo queda en manual, el corte supervisado copia el volumen, la nueva imagen queda activa y el retorno recupera el contenedor y el pin anteriores. También comprueba el rechazo de un puerto ocupado en el catálogo. Las referencias de imagen del ensayo son sintéticas. El puerto `13476` se usa solo en la prueba. En el alta hay que verificar el puerto libre en el host, el volumen persistente, el acceso al relay y la ruta propuesta `trippanel.kaicorplabs.com`. Entonces se puede cotejar la ficha con el contenedor mediante `kaicorp-cd preview`. [Ensayo del motor](../tests/kaicorp_cd_rehearsal.py) · [Esquema del reconciliador](https://github.com/Ulzuhan/kaicorplabs-infra/blob/8705c644fcddc62a639189ccc4a6964a68f2a140/deploy/cd/ficha.py)
 
 #### Ensayo de las actualizaciones automáticas
 
-El mismo comando ensaya la política posterior al alta con el reconciliador de la revisión `c1ffe90`. Tras un corte supervisado, la simulación habilita el automático para TripPanel. Si la CI probó la vuelta atrás contra otra imagen o la release declara una migración manual, la vista previa pide intervención y conserva el contenedor activo. Para un parche compatible se comprueban la copia del volumen, el pin que usará el lanzador y que solo la candidata puede escribir en los datos.
+El mismo comando ensaya la política posterior al alta con el reconciliador de la revisión `8705c64`. Tras un corte supervisado, la simulación habilita el automático para TripPanel. Si la CI probó la vuelta atrás contra otra imagen o la release declara una migración manual, la vista previa pide intervención y conserva el contenedor activo. Para un parche compatible se comprueban la copia del volumen, el límite de memoria sin swap, el pin que usará el lanzador y que solo la candidata puede escribir en los datos.
 
 En el parche siguiente, la sonda local responde 200 y la pública devuelve 503. El reconciliador recupera el contenedor anterior y su pin, marca el tag fallido y bloquea el siguiente intento. Este ensayo utiliza un checkout privado de infraestructura y referencias de laboratorio. La CI pública de TripPanel prueba las imágenes y la conservación de los datos al cambiar de versión. [Ensayo con el reconciliador](../tests/kaicorp_cd_rehearsal.py) · [Ensayo sobre datos actuales](../tests/multileg_rollback.py)
 

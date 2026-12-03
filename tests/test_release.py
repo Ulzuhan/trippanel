@@ -16,6 +16,26 @@ SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 
 
 class Release(unittest.TestCase):
+    def test_kaicorp_manifest_disables_swap_without_cli_flags(self):
+        with tempfile.TemporaryDirectory() as folder:
+            infra = Path(folder)
+            cd = infra / "deploy/cd"
+            cd.mkdir(parents=True)
+            (infra / "deploy/services").mkdir()
+            # This test reads the generated CLI output. The private rehearsal runs the real validator.
+            (cd / "ficha.py").write_text(
+                'import json\ndef load_all(catalog):\n'
+                '    return {"trippanel": json.loads((catalog / "trippanel.json").read_text())}\n'
+            )
+            command = [sys.executable, str(SCRIPTS / "kaicorp_service.py"), "--infra", str(infra),
+                       "--tag", "v0.1.0", "--digest", "sha256:" + "1" * 64,
+                       "--port", "13476", "--env-file", "/srv/kaicorp/ensayo/trippanel.env"]
+            default = subprocess.check_output(command)
+            self.assertEqual(subprocess.check_output([*command, "--no-swap"]), default)
+            container = json.loads(default)["container"]
+            self.assertEqual(container["memory"], "384m")
+            self.assertIs(container["no_swap"], True)
+
     def test_baseline_skips_failed_publications_and_waits_for_unresolved_tags(self):
         commit = "a" * 40
         def run(tag, status, conclusion):
