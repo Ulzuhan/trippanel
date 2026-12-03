@@ -1,11 +1,11 @@
 # Despliegue de TripPanel en KaiCorp Labs
 
-TripPanel tiene una ficha preparada en la rama local `trippanel-ficha` de `kaicorplabs-web` y un generador de alta en CD v2. La referencia para el servicio es **DocDrop**, que también conserva documentos privados y ya figura entre las aplicaciones con CD v2 habilitado. La portada se publica por separado. El 3 de diciembre de 2026 se publicó `v0.1.0` desde `03146dc`. El verificador de CD v2 comprobó la procedencia de los dos índices OCI y su lectura anónima. La primera instalación en el host y el anuncio en el catálogo siguen pendientes. [Tag v0.1.0](https://github.com/Ulzuhan/trippanel/tree/v0.1.0) · [Ejecución de publicación](https://github.com/Ulzuhan/trippanel/actions/runs/47070999460)
+TripPanel tiene una ficha preparada en la rama local `trippanel-ficha` de `kaicorplabs-web` y un generador de alta en CD v2. La referencia para el servicio es **DocDrop**, que también conserva documentos privados y ya figura entre las aplicaciones con CD v2 habilitado. La portada se publica por separado. El 3 de diciembre de 2026 se publicó `v0.2.0` desde `0fa865d`. El verificador de CD v2 comprobó la procedencia de los dos índices OCI y su lectura anónima. La primera instalación en el host y el anuncio en el catálogo siguen pendientes. [Tag v0.2.0](https://github.com/Ulzuhan/trippanel/tree/v0.2.0) · [Ejecución de publicación](https://github.com/Ulzuhan/trippanel/actions/runs/47111190466)
 
-| Imagen de v0.1.0 | Índice OCI firmado | Uso previsto en KaiCorp |
+| Imagen de v0.2.0 | Índice OCI firmado | Uso previsto en KaiCorp |
 | --- | --- | --- |
-| `ghcr.io/ulzuhan/trippanel:0.1.0` | `sha256:a67ee577f5d233c1d9d8dc94513bbf5baba1186d6c25215cd3b6702924ea4c8d` | Web con SQLite, 384 MiB, sin swap. |
-| `ghcr.io/ulzuhan/trippanel-routing:0.1.0` | `sha256:2231593717e5e0143194e2f3ff86f2c83c50845b2502470ef1f664379ac962ac` | Piloto de rutas opcional. |
+| `ghcr.io/ulzuhan/trippanel:0.2.0` | `sha256:7f50b552e66a132808f3a465e7a9b568af14146a1452e5e7b19e2d3e42ecb843` | Web con SQLite, 384 MiB, sin swap. |
+| `ghcr.io/ulzuhan/trippanel-routing:0.2.0` | `sha256:c4a4ff45d688fa07e85d6204daedea80a8bed999fec24ea91fdaeceefa0377f9` | Piloto de rutas opcional. |
 
 ## Qué prepara el repositorio de la aplicación
 
@@ -119,7 +119,7 @@ python3 tests/kaicorp_cd_rehearsal.py --infra "$INFRA_CHECKOUT" --no-swap
 ```
 
 Si ejecutas el generador de `v0.1.0`, conserva `--no-swap` en ambos comandos.
-El generador de la candidata incluye siempre `container.no_swap: true` y acepta
+El generador de `v0.2.0` incluye siempre `container.no_swap: true` y acepta
 la orden anterior. Con el esquema antiguo de infraestructura (`c1ffe90`) sale
 con error antes de emitir la ficha. Desde la revisión `8705c64`, el reconciliador de infraestructura aplica `--memory 384m` y
 `--memory-swap 384m` en cada relevo. En una VM ARM64 con Podman sin root,
@@ -238,6 +238,8 @@ Para comprobar un escaneo local con Podman, guarda la candidata con `podman save
 El repositorio público ejecuta la CI en cada push a `main` y en las pull requests. Las pruebas de la aplicación se ejecutan en runners AMD64 y ARM64 de GitHub. El workflow de publicación requiere un tag de versión autorizado. La primera admisión en CD v2 se realiza después de verificar la release y configurar el servicio en el host. [CI pública de TripPanel](https://github.com/Ulzuhan/trippanel/actions/workflows/ci.yml) · [Workflow de publicación](../.github/workflows/docker.yml)
 
 ### Retorno a la imagen publicada de v0.1.0
+
+Con las imágenes de GHCR de `v0.1.0` y `v0.2.0`, la VM ARM64 de 2 GiB conservó la salida de las 13:00, el billete privado, el calendario y el aviso después de volver a la primera versión. También se recuperó el billete desde una copia independiente. En la candidata, el OCR de 24 megapíxeles junto a un PDF alcanzó 240,1 MiB y la descarga de doce billetes en ZIP alcanzó 51,7 MiB, con un límite de 384 MiB, cero swap y cero procesos terminados por falta de memoria. Las medidas corresponden a la aplicación. [Prueba de la release](https://github.com/Ulzuhan/trippanel/blob/v0.2.0/tests/image_smoke.py)
 
 En una VM ARM64 de 2 GiB se creó un viaje con la imagen de GHCR de `v0.1.0` y se aprobó el cambio de vuelo a las 13:00 en la candidata `ce99a31`. Al volver a la imagen publicada sobre el mismo volumen se conservaron el horario, los bytes del billete, el calendario y un único aviso. El lector siguió sin poder descargar el billete. Tras arrancar de nuevo la candidata, el ensayo con OCR de 24 megapíxeles y PDF registró un pico de 331,8 MiB para el contenedor, con límite de 384 MiB, cero swap y cero procesos terminados por falta de memoria. La capacidad junto con los demás servicios del Mac mini queda por medir. [Ensayo del contenedor](../tests/image_smoke.py)
 
@@ -541,7 +543,7 @@ Para consultar la puntualidad, el perfil inicial ofrece enlaces públicos por tr
 
 El primer despliegue usa **solo TripPanel, con un límite de 384 MiB**. El navegador pide las calles al proveedor cuando se pulsa **Mostrar calles**. La agenda admite intervalos de traslado manuales. El perfil inicial deja las dos variables de OSRM vacías y la ficha CD v2 solo instala la aplicación. [Entorno inicial](../deploy/kaicorp-routing.env.example) · [Ficha de CD](../scripts/kaicorp_service.py)
 
-La ficha de TripPanel pide `memory: 384m` y `no_swap: true`. En infraestructura `8705c64`, CD v2 traduce esos valores a `--memory 384m --memory-swap 384m` al crear el contenedor. Para generar esa ficha con `v0.1.0`, pasa `--no-swap`. La candidata ya lo aplica por defecto. Durante el alta, verifica dentro del contenedor creado por el reconciliador que `/sys/fs/cgroup/memory.max` vale `402653184` y `/sys/fs/cgroup/memory.swap.max` vale `0`. [Generador de la ficha](../scripts/kaicorp_service.py) · [Argumentos que aplica CD v2](https://github.com/Ulzuhan/kaicorplabs-infra/blob/8705c644fcddc62a639189ccc4a6964a68f2a140/deploy/cd/ficha.py#L231)
+La ficha de TripPanel pide `memory: 384m` y `no_swap: true`. En infraestructura `8705c64`, CD v2 traduce esos valores a `--memory 384m --memory-swap 384m` al crear el contenedor. Para generar esa ficha con `v0.1.0`, pasa `--no-swap`. En `v0.2.0` está activado por defecto. Durante el alta, verifica dentro del contenedor creado por el reconciliador que `/sys/fs/cgroup/memory.max` vale `402653184` y `/sys/fs/cgroup/memory.swap.max` vale `0`. [Generador de la ficha](../scripts/kaicorp_service.py) · [Argumentos que aplica CD v2](https://github.com/Ulzuhan/kaicorplabs-infra/blob/8705c644fcddc62a639189ccc4a6964a68f2a140/deploy/cd/ficha.py#L231)
 
 El Mac mini de 8 GB tiene 7.544 MiB de RAM utilizables. El 2 de diciembre de 2026 se consultaron los contadores del host por SSH en modo de lectura. La primera muestra dio 3.928 MiB disponibles y 1.224 MiB de swap ocupada. En otra ventana de 20 segundos hubo entre 3.996 y 4.040 MiB disponibles, PSI de memoria `avg60=0.00` y los contadores de entrada y salida de swap permanecieron estables. Son muestras puntuales con los servicios habituales. El vigilante de KaiCorp pide al menos 1.536 MiB disponibles y PSI `avg60 < 5`. El perfil original del motor (2,46 GiB medidos) más el límite de TripPanel habría dejado unos 1.021 MiB en la primera muestra si ambos consumos coincidieran. La preparación del grafo nacional, con su pico de 6,92 GiB, corresponde a otro equipo.
 
