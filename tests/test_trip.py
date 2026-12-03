@@ -242,6 +242,48 @@ class TripPanel(unittest.TestCase):
         guest.get(shared, 404)
         guest.get(shared + "/calendar.ics", 404)
 
+    def test_private_locator_until_flight_number_is_confirmed(self):
+        base = {"kind": "flight", "date": "2027-02-07", "depart": "12:10",
+                "from": "Cebú", "to": "Busuanga", "travelers": ["alex"]}
+        self.alex.post(self.path + "/bookings", base, 400)
+        pair = self.alex.post(self.path + "/bookings", {**base, "commonLocator": "PR1234",
+                              "additionalLegs": [{**base, "date": "2027-02-08", "flightNumber": "PR-1234"}]})
+        legs = {b["id"]: b for b in self.alex.get(self.path)["bookings"]}
+        self.assertEqual([legs[key]["flightNumber"] for key in pair["legIds"]], ["", ""])
+        bid = self.alex.post(self.path + "/bookings", {**base, "locator": "AB1234"})["id"]
+
+        def flight(client):
+            return next(b for b in client.get(self.path)["bookings"] if b["id"] == bid)
+
+        self.assertEqual(flight(self.alex)["private"]["locator"], "AB1234")
+        self.assertFalse(flight(self.alex)["flightNumber"])
+
+        # A pre-upgrade booking may have copied the same reference into the public field.
+        with closing(store.connect(self.db_path)) as db:
+            db.execute("UPDATE bookings SET data=json_set(data,'$.flightNumber','AB-1234') WHERE trip=? AND id=?",
+                       (self.trip_id, bid))
+        reader = self.invite("noa")
+        self.assertFalse(flight(reader)["flightNumber"])
+        share = "/s/" + self.alex.post(self.path + "/share")["share"]
+        for path in (share, share + "/calendar.ics"):
+            response = self.browser().get(path)
+            self.assertNotIn(b"AB-1234", response)
+            self.assertNotIn(b"AB1234", response)
+        copied = self.alex.post(self.path + "/duplicate/copia-vuelo-con-localizador",
+                                {"title": "Otro viaje", "date": "2028-02-07", "sections": ["itinerary"]})
+        self.assertNotIn("AB-1234", json.dumps(self.alex.get("/api/trips/" + copied["id"])["planned"]))
+        change = {"booking": bid, "time": "12:10", "reason": "Número confirmado por la compañía"}
+        self.alex.post(self.path + "/proposals", {**change, "flightNumber": "ab 1234"}, 400)
+        self.alex.post(self.path + "/proposals", {**change, "flightNumber": "Pendiente"}, 400)
+        self.alex.post(self.path + "/proposals", {**change, "flightNumber": "PR2680"})
+        proposed, = self.alex.get(self.path)["changes"]
+        self.assertEqual(proposed["previous"]["flightNumber"], "")
+        self.assertFalse(flight(reader)["flightNumber"])
+        self.alex.post(self.path + "/changes/" + proposed["id"] + "/approve")
+        self.assertEqual(flight(self.alex)["trackingNumber"], "PR2680")
+        self.assertEqual(flight(reader)["flightNumber"], "PR2680")
+        self.assertIn(b"PR2680", self.browser().get(share + "/calendar.ics"))
+
     def test_custom_trip_booking_attachment_and_stale_proposal(self):
         own = self.alex.post(
             "/api/trips",

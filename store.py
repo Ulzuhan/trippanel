@@ -489,8 +489,29 @@ def join(db, session, token):
     return member["trip"]
 
 
+def itinerary_flight_number(number, locator, group_locator):
+    """Conserva el texto del vuelo salvo que sea un localizador de la reserva."""
+    if not number:
+        return ""
+
+    def compact(value):
+        return re.sub(r"[\s-]", "", value or "").upper()
+
+    code = compact(number)
+    return "" if code in (compact(locator), compact(group_locator)) else number
+
+
+def separate_flight_number(booking):
+    if booking.get("flightNumber"):
+        private = booking.get("private", {})
+        booking["flightNumber"] = itinerary_flight_number(
+            booking["flightNumber"], private.get("locator"), private.get("groupLocator")
+        )
+
+
 def stored_booking(fields):
     booking = dict(fields)
+    separate_flight_number(booking)
     # Previous releases understand transfers and preserve additional fields on edits.
     if booking["kind"] in ("train", "car"):
         booking.update(kind="transfer", transportMode="rail" if fields["kind"] == "train" else "rental")
@@ -517,6 +538,7 @@ def insert_booking(db, trip, booking, day, content=None):
 
 def read_booking(data):
     booking = json.loads(data)
+    separate_flight_number(booking)
     if booking.get("transportMode") in ("rail", "rental") and booking["kind"] == "transfer":
         booking["kind"] = "train" if booking.pop("transportMode") == "rail" else "car"
     elif booking["kind"] == "ferry" and booking.get("transportMode") == "cruise":
@@ -633,7 +655,7 @@ def booking_fields(db, trip, member, people, data, source, attachment):
             private["baggageAllowance"] = allowance
     if kind == "flight":
         booking.update(
-            flightNumber=field(data, "flightNumber", required=True),
+            flightNumber=field(data, "flightNumber"),
             bagDropCloses=time_field(data, "bagDropCloses"),
         )
         if booking["bagDropCloses"] > booking["depart"]:
@@ -719,6 +741,8 @@ def new_booking(db, trip, member, data, *, source="manual", attachment=None, pla
             if saved:
                 return saved["booking"]
         for position, booking in enumerate(bookings, 1):
+            if booking["kind"] == "flight" and not (booking["flightNumber"] or booking["private"]["locator"]):
+                raise Problem(400, "Indica el número de vuelo o el localizador privado de la reserva.")
             if extra:
                 booking["multiLeg"] = {"id": first["id"], "position": position, "count": len(bookings)}
                 if position > 1 and content is not None:
@@ -773,6 +797,7 @@ def document(db, trip, member, booking):
 
 def save_change(db, trip, change_id, row, kind, subject, body, source, received, patch):
     booking = json.loads(row["data"]) if row else {}
+    separate_flight_number(booking)
     before = {name: booking.get(name) for name in patch}
     db.execute(
         "INSERT OR IGNORE INTO changes VALUES(?,?,?,?,?,?,?,?,?,?,?,?,NULL)",
@@ -856,6 +881,13 @@ def schedule_patch(db, trip, booking, data):
         if updated.get("arriveDate", booking.get("arriveDate")) and not updated.get("arrive", booking.get("arrive")):
             raise Problem(400, "Indica también la hora de fin.")
     if kind == "flight":
+        if "flightNumber" in data:
+            number = field(data, "flightNumber")
+            private = booking.get("private", {})
+            if number and not itinerary_flight_number(number, private.get("locator"), private.get("groupLocator")):
+                raise Problem(400, "El número de vuelo debe ser distinto del localizador privado.")
+            if number:
+                updated["flightNumber"] = number
         closes = time_field(data, "bagDropCloses") if "bagDropCloses" in data else (booking.get("bagDropCloses") or "")
         if closes > updated[start]:
             raise Problem(400, "Revisa el cierre de equipaje para la nueva salida.")
@@ -889,6 +921,8 @@ def propose(db, trip, member, data, *, proposal_id=None):
     if member["role"] == "viewer" or not can_read(booking, member["id"]):
         raise Problem(403, "Necesitas acceso a la reserva.")
     patch = schedule_patch(db, trip, booking, data)
+    if "flightNumber" in patch and not public_flight_number({**booking, **patch}):
+        raise Problem(400, "Indica el código de la aerolínea y el número de vuelo, por ejemplo PR2680.")
     if not patch:
         raise Problem(400, "El horario coincide con el vigente.")
     subject = "Propuesta de horario sin conexión" if proposal_id else "Propuesta de horario"
@@ -945,6 +979,7 @@ def approve(db, trip, member, change_id):
                            (replacement, kind, trip, change_id))
                 return {"status": "review", "id": replacement}
     booking.update(patch)
+    separate_flight_number(booking)
     if booking.get("transportMode") == "cruise":
         validate_arrival(db, trip, {**booking, "kind": "cruise"})
     db.execute(
@@ -992,16 +1027,14 @@ def add_port_calls(bookings):
 
 
 def public_flight_number(booking):
-    number = (booking.get("flightNumber") or "").strip().upper()
+    private = booking.get("private", {})
+    number = itinerary_flight_number(
+        booking.get("flightNumber"), private.get("locator"), private.get("groupLocator")
+    ).strip().upper()
     match = re.fullmatch(r"([A-Z][A-Z0-9]|[0-9][A-Z])[\s-]*([0-9]{1,4})", number, re.ASCII)
     if not match:
         return None
-    public = "".join(match.groups())
-    private = booking.get("private", {})
-    for key in ("locator", "groupLocator"):
-        if public == re.sub(r"[\s-]", "", private.get(key) or "").upper():
-            return None
-    return public
+    return "".join(match.groups())
 
 
 def airport_departure_day(booking, trip_zone):
