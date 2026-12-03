@@ -977,6 +977,7 @@ class TripPanel(unittest.TestCase):
                          ("TP204", "NRT", "CEB", "FICT-V01"))
         self.assertEqual((flight["date"], flight["depart"], flight["arriveDate"], flight["arrive"]),
                          ("2027-02-06", "23:45", "2027-02-07", "04:35"))
+        self.assertNotIn("departureTimezone", flight)
         self.assertEqual((stay["location"], stay["checkIn"], stay["checkOutDate"]), ("Posada de muestra", "16:00", "2027-02-11"))
         self.assertEqual((train["kind"], train["date"], train["trainNumber"], train["depart"], train["arrive"]),
                          ("train", "2027-02-14", "R42", "15:05", "16:15"))
@@ -1017,6 +1018,7 @@ class TripPanel(unittest.TestCase):
         flight, hotel, train, dinner, partial = [d["fields"] for d in drafts]
         self.assertEqual((flight["kind"], flight["flightNumber"], flight["from"], flight["to"]),
                          ("flight", "TP204", "Tokio (NRT)", "Manila (MNL)"))
+        self.assertEqual(flight["departureTimezone"], "Asia/Tokyo")
         self.assertEqual((flight["date"], flight["depart"], flight["arriveDate"], flight["arrive"]),
                          ("2027-02-06", "23:45", "2027-02-07", "04:35"))
         self.assertEqual((hotel["location"], hotel["checkIn"], hotel["checkOutDate"]), ("Hotel Bahía, muestra", "16:00", "2027-02-10"))
@@ -1030,6 +1032,21 @@ class TripPanel(unittest.TestCase):
         bid = sam.post(self.path + "/pastes/" + drafts[0]["id"] + "/confirm", {**flight, "travelers": ["sam"]})["id"]
         item = next(b for b in sam.get(self.path)["bookings"] if b["id"] == bid)
         self.assertEqual((item["travelers"], item["private"]["locator"]), (["sam"], "FICT-A7"))
+        self.assertEqual((item["date"], item["trackingDate"]), ("2027-02-06", "2027-02-07"))
+        self.assertIn(b'data-origin-day="2027-02-07"', sam.get(self.path + "/offline"))
+        other = next(b for b in noa.get(self.path)["bookings"] if b["id"] == bid)
+        self.assertNotIn("trackingDate", other)
+        share = self.alex.post(self.path + "/share")["share"]
+        cal = sam.get("/s/" + share + "/calendar.ics").decode()
+        event = next(e for e in cal.split("BEGIN:VEVENT") if bid in e)
+        self.assertIn("DTSTART:20270206T154500Z", event)
+        self.assertIn("DTEND:20270206T203500Z", event)
+        sam.post(self.path + "/proposals", {"booking": bid, "time": "22:45", "reason": "Nueva salida"})
+        change, = (c for c in sam.get(self.path)["changes"] if c["booking"] == bid)
+        sam.post(self.path + "/changes/" + change["id"] + "/approve")
+        revised = next(b for b in sam.get(self.path)["bookings"] if b["id"] == bid)
+        self.assertEqual((revised["depart"], revised["trackingDate"]), ("22:45", "2027-02-06"))
+        sam.post(self.path + "/bookings", {**flight, "travelers": ["sam"], "departureTimezone": "Invalid/Zone"}, 400)
         evidence = self.path + "/bookings/" + bid + "/source"
         self.assertIn("seat: 17C", sam.get(evidence)["text"])
         self.alex.get(evidence, 404)
