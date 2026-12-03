@@ -109,6 +109,8 @@ El 3 de diciembre de 2026, en una VM de 2 GiB, la imagen ARM64 de la CI de `0d8c
 
 ### Reproducir la ficha de CD v2
 
+Antes de descargar con CD v2, comprueba el espacio libre del volumen de la caché. La web ARM64 de `v0.2.0` suma 261.592.578 bytes comprimidos, incluida su configuración. Con la caché vacía, CD v2 exige 2.120.112.136 bytes libres para descargarla y cargarla en Podman. Al preparar el corte comprueba además el tamaño del volumen de datos que va a copiar. [Descargador de KaiCorp](https://github.com/Ulzuhan/kaicorplabs-infra/blob/fc09bbe928292eb671fa1b932d909ec6ad5b1377/deploy/cd/descarga.py#L344)
+
 Usa un checkout de confianza de infraestructura. El ejemplo se ejecuta desde TripPanel. `BASELINE_DIGEST` contiene el digest completo del índice OCI publicado y verificado para la release ya instalada. `PRIVATE_ENV_PATH` contiene la ruta absoluta del archivo del host con las variables de Account y del relay. Guarda la salida en un directorio de trabajo distinto de `deploy/services` y comprueba el código de salida antes de incorporar la ficha al PR.
 
 ```sh
