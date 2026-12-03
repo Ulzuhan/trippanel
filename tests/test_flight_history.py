@@ -47,6 +47,14 @@ class FlightHistory(unittest.TestCase):
         person.post("/api/join", {"token": invitation["token"]})
         return person, person.get(self.trip)["me"]
 
+    def test_old_flight_with_its_booking_reference_in_the_number_field(self):
+        bid = self.alex.post(self.trip + "/bookings", self.flight([self.alex_id], locator="XY1234"))["id"]
+        with closing(store.connect(self.path)) as db:
+            db.execute("UPDATE bookings SET data=json_set(data,'$.flightNumber','xy-1234') WHERE id=?", (bid,))
+        row, = self.alex.get(self.api)["rows"]
+        self.assertEqual(row["booking"], bid)
+        self.assertEqual(row["number"], "")
+
     def test_own_legs_statistics_across_trips_and_private_reader_marks(self):
         luz, luz_id = self.member("Luz", "viewer")
         incoming = self.flight([self.alex_id, luz_id], requestId="first-booking",

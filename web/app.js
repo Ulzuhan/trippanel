@@ -609,7 +609,7 @@ function detail(id) {
     }
     ${b.kind === "flight" ? passengerGuideLink : ""}
     ${b.travelers.includes(trip.me) ? button("wallet", "Mi cartera", "", id) : ""}
-    ${b.canPropose ? button("propose", "Proponer horario", "", id) : ""}${
+    ${b.canPropose ? button("propose", b.kind === "flight" && !b.flightNumber ? "Completar vuelo o proponer horario" : "Proponer horario", "", id) : ""}${
       b.kind === "flight" && b.private && me().role === "reviewer"
         ? button("mail-rule", "Regla de correo", "", id)
         : ""
@@ -727,7 +727,7 @@ function bookingFields(kind) {
     (train ? control("trainNumber", "Número de tren") + control("platform", "Andén de salida") +
       control("seat", "Coche y asiento privados") : "") +
     (kind === "flight"
-      ? control("flightNumber", "Número de vuelo", "text", "", true) +
+      ? control("flightNumber", "Número de vuelo", "text", "", false, 'placeholder="Opcional con localizador"') +
         control("bagDropCloses", "Cierre de equipaje", "time") +
         control("departureTimezone", "Zona horaria del aeropuerto de salida (opcional)", "text", "", false, 'placeholder="Asia/Tokyo"') +
         '<p class="full muted">Introduce las fechas y horas en la zona del viaje (' + esc(trip.timezone) +
@@ -1519,6 +1519,7 @@ async function runAction(action, id) {
       const booking = trip.bookings.find(b => b.id === id);
       modal("Proponer un horario", form("proposal",
         `<input type="hidden" name="booking" value="${esc(id)}"><div class="full form-grid" data-schedule-fields></div>` +
+        (booking.kind === "flight" && !booking.flightNumber ? control("flightNumber", "Número de vuelo comercial") : "") +
         control("reason", "Motivo o fuente", "text", "", true, 'maxlength="160"'), "Guardar propuesta"));
       dialog.querySelector("[data-schedule-fields]").append(...TripSchedule.controls(booking.kind, TripSchedule.fromBooking(booking)));
       break;
