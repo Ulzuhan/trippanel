@@ -49,6 +49,18 @@ async function check(base, directory) {
     await external.waitForLoadState();
     assert.deepEqual(requests, [[expected, "GET", undefined, null]]);
     await external.close();
+    const alerts = dialog.locator(".flight-alerts");
+    await alerts.locator("summary").click();
+    const providers = ["https://www.google.com/travel/flights", "https://www.expertflyer.com/free-program"];
+    for (const [i, url] of providers.entries()) {
+      const link = alerts.getByRole("link").nth(i);
+      assert.equal(await link.getAttribute("href"), url);
+      const [provider] = await Promise.all([context.waitForEvent("page"), link.click()]);
+      await provider.waitForLoadState();
+      await provider.close();
+      assert.deepEqual(requests.at(-1), [url, "GET", undefined, null]);
+    }
+    assert.equal(requests.length, 3);
     await dialog.getByRole("button", { name: /Tramo 2 de 2/ }).click();
     await panel.locator("summary").click();
     assert.match(await dated.getAttribute("href"), /\/PR\/1844\?year=2027&month=2&date=8$/);
@@ -69,6 +81,7 @@ async function check(base, directory) {
     file.on("request", req => { if (/^https?:/.test(req.url())) surprises.push(req.url()); });
     await file.goto(pathToFileURL(filename).href);
     assert.equal(await file.locator("[data-public-flight]").count(), 2);
+    assert.equal(await file.getByRole("button", { name: "Guardar un correo de alerta", includeHidden: true }).count(), 0);
     assert.equal(await file.locator("[data-public-flight]").first().getAttribute("href"), expected);
     assert.deepEqual(surprises, []);
     const token = (await (await page.request.post(root + "/invite", { data: { member: "noa" } })).json()).token;
@@ -79,7 +92,20 @@ async function check(base, directory) {
     assert.ok(view.bookings.every(b => !b.trackingNumber));
     const share = (await (await page.request.post(root + "/share", { data: {} })).json()).share;
     assert.ok(!(await (await page.request.get(base + "/s/" + share)).text()).includes("data-flight-status"));
-    console.log("Estado externo por número y fecha local, dos tramos, copia pública y protección del localizador.");
+    await alerts.locator("summary").click();
+    await button("Guardar un correo de alerta").click();
+    const eml = "From: alertas@example.test\r\nSubject: Precio para Cebu\r\n\r\nFICT-GROUP · 89 EUR";
+    await dialog.getByLabel(/Correo en formato EML/).setInputFiles({
+      name: "precio.eml", mimeType: "message/rfc822", buffer: Buffer.from(eml),
+    });
+    await dialog.getByLabel("Guardar como").selectOption({ label: "Alerta personal de precio" });
+    await button("Importar correo").click();
+    await dialog.getByText("Alerta personal de precio", { exact: true }).waitFor();
+    await dialog.locator("pre").filter({ hasText: "89 EUR" }).waitFor();
+    assert.equal(await button("Vincular a esta reserva").count(), 0);
+    await button("Descartar correo").click();
+    await dialog.getByText(/Descartado/).waitFor();
+    console.log("Estado por tramo y fecha, enlaces externos sin localizador y correo de precio guardado y descartado en la bandeja personal.");
   } finally { await browser.close(); }
 }
 check(process.argv[2], process.argv[3]).catch(e => { console.error(e); process.exitCode = 1; });

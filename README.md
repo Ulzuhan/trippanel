@@ -65,6 +65,10 @@ En el detalle de un vuelo, abre **Plano de salida** o **Plano de llegada** para 
 
 En **Consultar puntualidad y retrasos**, FlightStats abre el vuelo y su fecha local de salida. Flightradar24 permite comparar sus fechas y Skyscanner ofrece una búsqueda gratuita por número de vuelo. **Copiar enlace de este vuelo** comparte únicamente el vuelo comercial y el día. Si solo tienes el localizador de reserva, abre la confirmación de la aerolínea o impórtala en TripPanel para obtener el número de cada tramo. [Prueba con un vuelo nocturno](docs/prueba-de-aceptacion.md#consultar-el-estado-de-un-vuelo-sin-coste)
 
+En **Alertas de precio y asiento**, puedes seguir el precio de una ruta y fecha en Google Vuelos o crear una alerta de asiento en ExpertFlyer si cubre tu vuelo. Las dos cuentas son personales. ExpertFlyer incluye una alerta activa en el plan gratuito. El proveedor avisa al correo que configures. [Seguimiento de precios en Google Vuelos](https://support.google.com/travel/answer/6235879?hl=es) · [Plan gratuito de ExpertFlyer](https://www.expertflyer.com/free-program)
+
+Para conservar el aviso en TripPanel, abre **Guardar un correo de alerta**, selecciona el EML y elige **Alerta personal de precio** o **Alerta personal de asiento**. Si usas la dirección de reenvío de tu viaje, antepón `[TripPanel precio]` o `[TripPanel asiento]` al asunto. La misma marca funciona al leer una carpeta IMAPS o importar un lote. El texto y los adjuntos quedan en tu bandeja personal. Puedes descartar el aviso y el grupo conserva su itinerario.
+
 Para ver las calles dentro de la web puedes usar el mapa alojado por OpenStreetMap. Este ejemplo habilita el botón **Mostrar calles** en una instalación local. Basta con arrancar TripPanel, sin instalar un servidor cartográfico ni descargar Filipinas.
 
 ```sh

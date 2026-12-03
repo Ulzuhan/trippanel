@@ -27,6 +27,9 @@ ADDRESS = re.compile(
 ALIAS = re.compile(r"tp-[0-9a-f]{40}@[a-z0-9.-]+", re.IGNORECASE)
 FORMATS = {"application/pdf": "pdf", "image/png": "png", "image/jpeg": "jpg"}
 MAX_MAIL = 4 * 1024 * 1024
+ALERT_STATES = {"precio": "price-alert", "asiento": "seat-alert"}
+ALERT_PREFIX = re.compile(r"^(?:(?:fw|fwd|rv|re):\s*)*\[trippanel (precio|asiento)\]", re.ASCII | re.IGNORECASE)
+
 
 
 class VisibleText(HTMLParser):
@@ -129,7 +132,9 @@ def parse(raw):
             raise store.Problem(
                 422, "El correo no contiene texto ni billetes compatibles."
             )
+        marker = ALERT_PREFIX.match(str(msg.get("Subject", "")).strip()) or ALERT_PREFIX.match(subject)
         return {
+            "alert": ALERT_STATES[marker[1].lower()] if marker else None,
             "sender": sender,
             "subject": subject,
             "body": body,
@@ -261,15 +266,12 @@ def receipt(db, trip, member, id):
 
 
 def receipt_view(db, row):
-    change = db.execute(
-        "SELECT status FROM changes WHERE trip=? AND id=?",
-        (row["trip"], row["change_id"]),
-    ).fetchone()
-    state = (
-        "applied"
-        if row["state"] == "proposal" and change and change[0] == "applied"
-        else row["state"]
-    )
+    state = row["state"]
+    if state == "proposal":
+        change = db.execute("SELECT status FROM changes WHERE trip=? AND id=?",
+                            (row["trip"], row["change_id"])).fetchone()
+        if change and change[0] == "applied":
+            state = "applied"
     return {
         **{
             k: row[k]
@@ -324,29 +326,7 @@ def mail_change(db, trip, sha, booking):
     return row["id"], "applied" if row["status"] == "applied" else row["kind"]
 
 
-def receive(db, trip, member, raw, verified_sender=""):
-    writer(member)
-    mail = parse(raw)
-    canonical = [
-        mail["sender"],
-        mail["subject"],
-        mail["full_hash"],
-        sorted(f[2] for f in mail["files"]),
-    ]
-    sha = hashlib.sha256(json.dumps(canonical, ensure_ascii=False).encode()).hexdigest()
-    old = db.execute(
-        "SELECT id FROM mail_receipts WHERE trip=? AND member=? AND sha=?",
-        (trip, member["id"], sha),
-    ).fetchone()
-    if old:
-        return receipt_view(db, receipt(db, trip, member, old[0]))
-    id = store.key()
-    received = store.now()
-    verified = bool(
-        verified_sender
-        and not mail["forwarded"]
-        and verified_sender.lower() == mail["sender"]
-    )
+def reconcile_mail(db, trip, member, mail, sha, received, verified):
     conflict_id = bool(
         mail["message_id"]
         and db.execute(
@@ -421,6 +401,44 @@ def receive(db, trip, member, raw, verified_sender=""):
                 if authorized:
                     store.approve(db, trip, member, change_id)
                     state = "automatic"
+    return state, booking_id, change_id
+
+
+def receive(db, trip, member, raw, verified_sender="", *, alert=None):
+    writer(member)
+    if alert is not None and (not isinstance(alert, str) or alert not in ALERT_STATES.values()):
+        raise store.Problem(400, "Elige una alerta de precio o de asiento.")
+    mail = parse(raw)
+    alert_state = alert or mail["alert"]
+    canonical = [
+        mail["sender"],
+        mail["subject"],
+        mail["full_hash"],
+        sorted(f[2] for f in mail["files"]),
+    ]
+    sha = hashlib.sha256(json.dumps(canonical, ensure_ascii=False).encode()).hexdigest()
+    old = db.execute(
+        "SELECT * FROM mail_receipts WHERE trip=? AND member=? AND sha=?",
+        (trip, member["id"], sha),
+    ).fetchone()
+    if old:
+        if alert_state and old["state"] in ("review", "ambiguous"):
+            db.execute("UPDATE mail_receipts SET state=? WHERE id=?", (alert_state, old["id"]))
+            return receipt_view(db, receipt(db, trip, member, old["id"]))
+        if alert and old["state"] not in (alert, "discarded"):
+            raise store.Problem(409, "El correo ya se guardó con otra clasificación.")
+        return receipt_view(db, old)
+    id = store.key()
+    received = store.now()
+    verified = bool(
+        verified_sender
+        and not mail["forwarded"]
+        and verified_sender.lower() == mail["sender"]
+    )
+    if alert_state:
+        state, booking_id, change_id = alert_state, None, None
+    else:
+        state, booking_id, change_id = reconcile_mail(db, trip, member, mail, sha, received, verified)
     db.execute(
         "INSERT INTO mail_receipts VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (
@@ -446,7 +464,7 @@ def receive(db, trip, member, raw, verified_sender=""):
     return receipt_view(db, receipt(db, trip, member, id))
 
 
-def upload(db, trip, member, file):
+def upload(db, trip, member, file, *, alert=None):
     writer(member)
     if not isinstance(file, str) or len(file) > 4 * ((MAX_MAIL + 2) // 3):
         raise store.Problem(400, "Selecciona un correo EML de hasta 4 MiB.")
@@ -454,7 +472,7 @@ def upload(db, trip, member, file):
         raw = base64.b64decode(file, validate=True)
     except (binascii.Error, ValueError):
         raise store.Problem(400, "Archivo EML no válido.")
-    return receive(db, trip, member, raw)
+    return receive(db, trip, member, raw, alert=alert)
 
 
 def inbox(db, trip, member):
@@ -472,7 +490,7 @@ def inbox(db, trip, member):
 def discard(db, row):
     if row["state"] == "discarded":
         return {}
-    if row["state"] not in ("review", "ambiguous"):
+    if row["state"] not in ("review", "ambiguous") and row["state"] not in ALERT_STATES.values():
         raise store.Problem(409, "Este correo ya está clasificado.")
     db.execute("DELETE FROM mail_files WHERE receipt=?", (row["id"],))
     db.execute(

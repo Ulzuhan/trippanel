@@ -56,6 +56,18 @@ class PersonalIMAP(unittest.TestCase):
     def action(self, kind, **extra):
         return self.alex.post(self.url, {"id": self.id, "action": kind, **extra})["source"]
 
+    def test_tagged_seat_alert_from_imap_is_personal_even_with_matching_locator(self):
+        sam = self.invite("sam")
+        self.remote.messages = {2: mail("[TripPanel asiento] 14A disponible", "Localizador: FICT-A7")}
+        self.id = self.alex.post(self.url, self.link)["source"]["id"]
+        self.action("sync")
+        self.action("sync")
+        entry, = self.alex.get(self.trip + "/mail")["receipts"]
+        self.assertEqual(entry["state"], "seat-alert")
+        self.assertEqual(self.remote.fetched, [2])
+        self.assertEqual(sam.get(self.trip + "/mail")["receipts"], [])
+        self.assertEqual(self.alex.get(self.trip)["changes"], [])
+
     def test_real_tls_folder_permissions_recovery_and_readonly_commands(self):
         sam, noa = self.invite("sam"), self.invite("noa")
         self.assertIsNone(self.alex.get(self.url)["source"])

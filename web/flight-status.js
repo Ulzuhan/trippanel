@@ -1,7 +1,10 @@
 const TripFlightStatus = (() => {
   const search = '<a href="https://www.skyscanner.es/seguimiento-de-vuelos" target="_blank" rel="noopener noreferrer">Buscar en Skyscanner</a>';
+  const alerts = '<details class="flight-alerts"><summary>Alertas de precio y asiento</summary>' +
+    '<p><a href="https://www.google.com/travel/flights" target="_blank" rel="noopener noreferrer">Seguir el precio en Google Vuelos</a>. Busca la ruta y la fecha y activa el seguimiento para recibir correos.</p>' +
+    '<p><a href="https://www.expertflyer.com/free-program" target="_blank" rel="noopener noreferrer">Buscar un asiento en ExpertFlyer</a>. Si hay plano para tu vuelo, el plan gratuito admite una alerta activa.</p>';
 
-  function render(number, day) {
+  function render(number, day, canImportAlerts = false) {
     const flight = /^([A-Z][A-Z0-9]|[0-9][A-Z])([0-9]{1,4})$/.exec(number || "");
     const date = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day || "");
     const time = date && new Date(day + "T12:00:00Z");
@@ -19,7 +22,9 @@ const TripFlightStatus = (() => {
     } else {
       content = '<p>Busca en tu billete el número de vuelo comercial, como 5J584. Si solo tienes el localizador, abre tu reserva en la aerolínea para encontrarlo.</p><p>' + search + '</p>';
     }
-    return '<details class="flight-status"><summary>Consultar puntualidad y retrasos</summary>' + content + '</details>';
+    const inbox = canImportAlerts ? '<button type="button" data-action="mail">Guardar un correo de alerta</button>' : '';
+    return '<details class="flight-status"><summary>Consultar puntualidad y retrasos</summary>' + content + '</details>' +
+      alerts + inbox + '</details>';
   }
 
   document.addEventListener("click", async event => {

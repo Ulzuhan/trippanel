@@ -864,7 +864,7 @@ class Handler(BaseHTTPRequestHandler):
                                                     self.provider.cfg if self.provider else None)
                 return result
             if action == ["mail", "import"] and write:
-                return inbound.upload(db, trip, member, data.get("file"))
+                return inbound.upload(db, trip, member, data.get("file"), alert=data.get("alert"))
             if action == ["mail", "imap"]:
                 return imap_mail.route(db, trip, member, getattr(self.server, "imap", None),
                                        self.provider.cfg if self.provider else None, data, self.session)
