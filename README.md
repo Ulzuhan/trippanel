@@ -60,6 +60,8 @@ En **Viaje → Ideas → Todo el grupo**, cada persona con permiso de aportació
 
 En el detalle de un vuelo, abre **Plano de salida** o **Plano de llegada** para consultar las terminales de Mactán-Cebú (CEB), Busuanga (USU) o Manila-Ninoy Aquino (MNL). En Cebú y Manila, **Vista del plano** permite elegir una planta para localizar los aseos o mostradores de información cartografiados. En la copia HTML marca **Incluir coordenadas y el mapa** para consultarlos sin cobertura. Cebú ofrece además el plano interactivo de Living Map y Manila enlaza los planos de llegadas y salidas de la T3 de ANA. [Cobertura y reproducción](docs/prueba-de-aceptacion.md#planos-de-terminales-en-filipinas)
 
+En **Consultar puntualidad y retrasos**, FlightStats abre el vuelo y su fecha local de salida. Flightradar24 permite comparar sus fechas y Skyscanner ofrece una búsqueda gratuita por número de vuelo. **Copiar enlace de este vuelo** comparte únicamente el vuelo comercial y el día. Si solo tienes el localizador de reserva, abre la confirmación de la aerolínea o impórtala en TripPanel para obtener el número de cada tramo. [Prueba con un vuelo nocturno](docs/prueba-de-aceptacion.md#consultar-el-estado-de-un-vuelo-sin-coste)
+
 Para ver las calles dentro de la web puedes usar el mapa alojado por OpenStreetMap. Este ejemplo habilita el botón **Mostrar calles** en una instalación local. Basta con arrancar TripPanel, sin instalar un servidor cartográfico ni descargar Filipinas.
 
 ```sh

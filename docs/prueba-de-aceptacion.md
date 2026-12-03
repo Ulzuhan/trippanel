@@ -90,6 +90,12 @@ Los edificios y servicios proceden de dos lecturas de OpenStreetMap del 3 de dic
 
 Cada planta indica los servicios que tienen un nivel y una posición cartografiados. Para itinerarios interiores de Cebú se puede abrir el mapa del proveedor desde el propio plano. En Manila, la guía de ANA cubre las llegadas y salidas de la T3. La asignación de terminal de cada vuelo procede de su billete. [Mapa de pasajeros de Cebú](https://www.livingmap.com/use-cases/transport/case-study-mactan-cebu-airport) · [Guía de ANA en Manila](https://www.ana.co.jp/es/mx/travel-information/airport-and-city-info/manila/)
 
+### Consultar el estado de un vuelo sin coste
+
+1. Crea un billete con dos tramos. El primero sale el 6 de febrero a las 23:40 como `5J 584` y llega el día 7. El segundo sale el día 8 como `PR-1844`. Abre cada reserva y despliega **Consultar puntualidad y retrasos**. FlightStats debe recibir respectivamente los días 6 y 8, y Flightradar24 debe mostrar la ficha del número elegido. Compara la ruta y la fecha con tu billete en la web del proveedor. La cobertura de vuelos muy lejanos o antiguos depende del servicio.
+2. Copia el enlace del primer tramo. Contiene el número público y la fecha. La consulta externa se inicia cuando abres el enlace. El destinatario puede abrirlo sin acceso a tu viaje. Si el campo de vuelo contiene el localizador de la reserva o un código que TripPanel no reconoce, se ofrece la búsqueda manual de Skyscanner.
+3. Abre la copia HTML en modo avión. Conserva los enlaces para cuando vuelva la cobertura. El resumen público del viaje y los perfiles sin acceso al billete omiten el enlace personalizado. [Recorrido móvil y comprobación de los datos salientes](../tests/flight_status_browser.cjs)
+
 ### Visados y derechos en Filipinas
 
 1. Desde un vuelo o desde **Preparativos**, abre **Visados y derechos en Filipinas**. Selecciona turismo de adulto con pasaporte ordinario. Compara España con 30 y 31 días y Brasil con 59 y 60. La respuesta debe advertir cuándo la estancia propuesta supera el plazo inicial. Cambia a **Otra nacionalidad o caso especial** para consultar la política aplicable.

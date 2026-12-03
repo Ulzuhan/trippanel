@@ -580,9 +580,11 @@ input[readonly] {
 summary {
   cursor: pointer;
 }
+.flight-status,
 .terminal-plan {
   margin: .6rem 0;
 }
+.flight-status summary,
 .terminal-plan summary {
   color: var(--green);
   padding: .35rem 0;
@@ -591,6 +593,9 @@ summary {
 .terminal-plan label {
   display: block;
   margin: .5rem 0;
+}
+.flight-status a {
+  color: var(--green);
 }
 .tall {
   margin: 1rem 0;

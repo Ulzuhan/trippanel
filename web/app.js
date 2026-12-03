@@ -606,7 +606,7 @@ function detail(id) {
       fields.filter(([, v]) => v).map(([k, v]) =>
         `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`
       ).join("")
-    }</dl>${TripTerminalMaps.render(b, trip.places?.[id])}
+    }</dl>${b.kind === "flight" ? TripFlightStatus.render(b.trackingNumber, b.date) : ""}${TripTerminalMaps.render(b, trip.places?.[id])}
     <div class="actions">${
       ticketLink(b, "button primary") + reservationLink(b.private?.url)
     }
