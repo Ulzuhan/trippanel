@@ -56,11 +56,13 @@ async function run(base) {
     const id = "c".repeat(32);
     await client.send("ServiceWorker.deliverPushMessage", {origin:base, registrationId:registration,
       data: JSON.stringify({ kind:"change", trip, id })});
-    await page.waitForFunction(async tag => (await (await navigator.serviceWorker.ready).getNotifications({tag})).length === 1, id);
-    const note = await page.evaluate(async () => {
-      const [n] = await (await navigator.serviceWorker.ready).getNotifications();
-      return { title: n.title, path: n.data.path, body: n.body };
-    });
+    const shown = await page.waitForFunction(async tag => {
+      const registration = await navigator.serviceWorker.ready;
+      const [notification] = await registration.getNotifications({ tag });
+      return notification && { title: notification.title, path: notification.data.path, body: notification.body };
+    }, id);
+    const note = await shown.jsonValue();
+    await shown.dispose();
     assert.equal(note.title, "Cambio confirmado en TripPanel");
     assert.equal(note.body, "Abre Cambios para consultar tu reserva.");
     await button("Desactivar en este viaje").click();
