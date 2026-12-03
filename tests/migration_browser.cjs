@@ -1,4 +1,6 @@
 const assert = require("node:assert/strict");
+const { readFile } = require("node:fs/promises");
+const path = require("node:path");
 const { chromium } = require("playwright");
 
 async function check(base) {
@@ -48,7 +50,18 @@ async function check(base) {
     assert.equal(await dialog.getByLabel("Fecha", { exact: true }).inputValue(), "2027-02-09");
     await button("Descartar borrador").click();
     await dialog.waitFor({ state: "hidden" });
-    console.log("Chromium móvil · dos formatos, recibo por entrada, revisión, reimportación y descarte verificados.");
+    await button("Viaje").click();
+    await upload("tripit-trips.csv", await readFile(path.join(__dirname, "../fixtures/tripwaffle-tripit.csv")));
+    await dialog.getByText("El exportador indica que este viaje no tiene reservas.").waitFor();
+    await dialog.getByRole("listitem").filter({ hasText: "TP204" }).getByRole("button", { name: "Revisar" }).click();
+    assert.equal(await dialog.getByLabel("Fecha", { exact: true }).inputValue(), "2027-02-06");
+    assert.equal(await dialog.getByLabel("Hora de salida", { exact: true }).inputValue(), "23:45");
+    assert.equal(await dialog.getByLabel("Fecha de llegada (si cambia el día)").inputValue(), "2027-02-07");
+    assert.equal(await dialog.getByRole("checkbox", { checked: true }).count(), 0);
+    await dialog.getByRole("checkbox", { name: "Alex" }).check();
+    await button("Confirmar y guardar reserva").click();
+    await dialog.waitFor({ state: "hidden" });
+    console.log("Chromium móvil · CSV del conversor de TripWaffle, zonas horarias, ICS, revisión y reimportación verificados.");
   } finally {
     await browser.close();
   }

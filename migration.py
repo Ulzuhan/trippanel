@@ -39,12 +39,85 @@ ALIASES = {alias: key for key, aliases in COLUMNS.items() for alias in aliases}
 KINDS = {"vuelo": "flight", "ferry": "ferry", "crucero": "cruise", "estancia": "stay", "hotel": "stay", "traslado": "transfer", "tren": "train",
          "restaurante": "restaurant", "actividad": "activity", "coche": "car", "coche de alquiler": "car", "car rental": "car"}
 
+TRIPWAFFLE_HEADERS = {"tripit_trip_id", "trip_name", "type", "title", "start", "end", "start_tz", "end_tz",
+                      "location_start", "location_end", "confirmation", "export_note"}
+TRIPWAFFLE_KINDS = {"air": "flight", "lodging": "stay", "rail": "train", "car": "car", "ferry": "ferry",
+                    "cruise": "cruise", "transport": "transfer", "driving": "transfer", "restaurant": "restaurant",
+                    "event": "activity", "parking": "activity", "port_of_call": "activity"}
+
 
 def folded(value):
     return "".join(c for c in unicodedata.normalize("NFKD", value.strip().lower()) if not unicodedata.combining(c))
 
 
-def csv_entries(text):
+def tripwaffle_time(value, source_zone, trip_zone):
+    # A date without a clock stays a calendar date, including for an all-day booking.
+    if not value:
+        return "", ""
+    try:
+        if len(value) == 10:
+            return date.fromisoformat(value).isoformat(), ""
+        stamp = datetime.fromisoformat(value)
+        if stamp.tzinfo is None:
+            if not source_zone:
+                return "", ""
+            stamp = store.local_instant(stamp.date().isoformat(), stamp.time().isoformat(), source_zone)
+            if stamp is None:
+                return "", ""
+        local = stamp.astimezone(trip_zone)
+        return local.date().isoformat(), local.strftime("%H:%M")
+    except (ValueError, KeyError, OverflowError):
+        return "", ""
+
+
+def tripwaffle_fields(row, zone):
+    kind = TRIPWAFFLE_KINDS.get(row.get("type"))
+    title = row.get("title", "")
+    start_day, start_time = tripwaffle_time(row.get("start"), row.get("start_tz"), zone)
+    end_day, end_time = tripwaffle_time(row.get("end"), row.get("end_tz"), zone)
+    fields = {"kind": kind, "summary": title, "locator": row.get("confirmation"), "note": row.get("notes"),
+              "date": start_day}
+    if kind == "stay":
+        fields.update(location=title, checkIn=start_time, checkOutDate=end_day)
+    else:
+        fields.update(depart=start_time, arrive=end_time)
+        if end_time and start_day != end_day:
+            fields["arriveDate"] = end_day
+        if kind in store.VISITS:
+            fields.update(location=title, address=row.get("location_start"))
+        elif kind:
+            fields.update({"from": row.get("location_start"), "to": row.get("location_end")})
+    if kind == "flight" and not row.get("export_note"):
+        number = re.fullmatch(r"([A-Z0-9]{2,3}) ?[0-9]{1,4}[A-Z]?", title, re.I)
+        if number and not number[1].isdigit():
+            fields["flightNumber"] = title
+    elif kind == "train":
+        fields.update(trainNumber=row.get("vehicle_number"), seat=row.get("seat"))
+    elif kind == "cruise":
+        fields["cabin"] = row.get("seat")
+    return {key: value for key, value in fields.items() if value}
+
+
+def generic_csv_fields(row):
+    summary = row.pop("summary", "")
+    fields = capture.suggest(summary) if summary else {}
+    fields.update(row)
+    if summary:
+        fields["summary"] = summary
+    if "kind" in fields:
+        kind = fields.pop("kind").lower()
+        if kind in store.KINDS or kind in KINDS:
+            fields["kind"] = KINDS.get(kind, kind)
+    if fields.get("kind") in store.VISITS:
+        if summary and not fields.get("location"):
+            fields["location"] = summary
+        size = fields.get("partySize")
+        if isinstance(size, str) and re.fullmatch(r"[0-9]{1,16}", size):
+            fields["partySize"] = int(size)
+    return fields
+
+
+def csv_entries(text, zone):
     header = text.partition("\n")[0]
     if len(header) > 4096:
         raise store.Problem(400, "La cabecera CSV supera los 4.096 caracteres.")
@@ -55,7 +128,8 @@ def csv_entries(text):
     stream = csv.reader(io.StringIO(text, newline=""), delimiter=delimiter, strict=True)
     try:
         headers = next(stream, [])
-        keys = [ALIASES.get(folded(h)) for h in headers]
+        tripwaffle = TRIPWAFFLE_HEADERS.issubset(headers)
+        keys = headers if tripwaffle else [ALIASES.get(folded(h)) for h in headers]
         known = [k for k in keys if k]
         if not known or set(known) <= {"id"} or len(known) != len(set(known)):
             raise store.Problem(400, "Comprueba las cabeceras del CSV. Debe haber columnas de reserva sin repetir.")
@@ -71,25 +145,22 @@ def csv_entries(text):
             if len(original) > capture.MAX_TEXT or not (row.keys() - {"id"}):
                 yield label, None, "Comprueba las columnas de reserva y el máximo de 24.000 caracteres por fila."
                 continue
-            uid = row.pop("id", "")
-            summary = row.pop("summary", "")
-            fields = capture.suggest(summary) if summary else {}
-            fields.update(row)
-            if summary:
-                fields["summary"] = summary
-            if "kind" in fields:
-                kind = fields.pop("kind").lower()
-                if kind in store.KINDS or kind in KINDS:
-                    fields["kind"] = KINDS.get(kind, kind)
-            if fields.get("kind") in store.VISITS:
-                if summary and not fields.get("location"):
-                    fields["location"] = summary
-                size = fields.get("partySize")
-                if isinstance(size, str) and re.fullmatch(r"[0-9]{1,16}", size):
-                    fields["partySize"] = int(size)
-            # A column order change must not duplicate a row without a stable ID.
-            fingerprint = hashlib.sha256(json.dumps(sorted(zip(headers, values))).encode()).hexdigest()
-            key = "id:" + uid if uid else "row:" + fingerprint
+            if tripwaffle:
+                if row.get("trip_name"):
+                    label += " · " + row["trip_name"][:80]
+                if not row.get("type"):
+                    yield label, None, "El exportador indica que este viaje no tiene reservas."
+                    continue
+                fields = tripwaffle_fields(row, zone)
+                # Extra columns are chosen for the whole export. Adding another kind of
+                # booking can introduce blank columns in a previously imported row.
+                fingerprint = hashlib.sha256(json.dumps(sorted(row.items())).encode()).hexdigest()
+                key = "tripwaffle:" + fingerprint
+            else:
+                uid = row.pop("id", "")
+                fields = generic_csv_fields(row)
+                fingerprint = hashlib.sha256(json.dumps(sorted(zip(headers, values))).encode()).hexdigest()
+                key = "id:" + uid if uid else "row:" + fingerprint
             yield label, (key, original, fields, fingerprint), None
     except csv.Error:
         raise store.Problem(400, "No se pudo leer el CSV. Revisa las comillas y el separador.")
@@ -271,7 +342,7 @@ def review_file(db, trip, member, data):
     db.commit()
     text = text.removeprefix("\ufeff")
     parsed = []
-    for entry in (csv_entries(text) if fmt == "csv" else ics_entries(text, zone)):
+    for entry in (csv_entries(text, zone) if fmt == "csv" else ics_entries(text, zone)):
         if len(parsed) == MAX_ENTRIES:
             raise store.Problem(400, "Importa hasta 200 entradas por archivo.")
         parsed.append(entry)
