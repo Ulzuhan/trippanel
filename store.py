@@ -69,7 +69,17 @@ def connect(path, *, existing=False, timeout=10):
             raise sqlite3.OperationalError("El volumen de TripPanel no permite escritura.")
         for suffix in ("-wal", "-shm", "-journal"):
             sidecar = str(path) + suffix
-            if not os.access(sidecar, os.W_OK) and os.path.exists(sidecar):
+            # SQLite creates and unlinks these as concurrent clients open and close.
+            try:
+                before = os.stat(sidecar)
+                if os.access(sidecar, os.W_OK):
+                    continue
+                after = os.stat(sidecar)
+            except FileNotFoundError:
+                continue
+            except OSError as exc:
+                raise sqlite3.OperationalError("No se puede comprobar el diario de SQLite.") from exc
+            if os.path.samestat(before, after) and before.st_ctime_ns == after.st_ctime_ns:
                 raise sqlite3.OperationalError("El diario de SQLite no permite escritura.")
         path = path.absolute().as_uri() + "?mode=rw"
     db = sqlite3.connect(path, uri=existing, isolation_level=None, timeout=timeout)

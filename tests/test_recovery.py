@@ -8,6 +8,7 @@ import tempfile
 import unittest
 from contextlib import closing
 from pathlib import Path
+from unittest.mock import patch
 
 import recovery
 import capture
@@ -17,6 +18,29 @@ import store
 
 
 class Recovery(unittest.TestCase):
+    def test_open_while_another_connection_creates_the_wal(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "trip.sqlite3"
+            with closing(store.connect(path)) as db:
+                store.initialize(db)
+            wal = Path(str(path) + "-wal")
+            self.assertFalse(wal.exists())
+            access = os.access
+            with closing(sqlite3.connect(path)) as other:
+                def check(pathname, mode):
+                    allowed = access(pathname, mode)
+                    if Path(pathname) == wal and not allowed and not wal.exists():
+                        other.execute("SELECT count(*) FROM trips")
+                        self.assertTrue(wal.exists())
+                    return allowed
+
+                with patch.object(store.os, "access", check), closing(store.connect(path, existing=True)) as db:
+                    self.assertEqual(db.execute("SELECT count(*) FROM trips").fetchone()[0], 0)
+                other.execute("SELECT count(*) FROM trips")
+                with patch.object(store.os, "access", lambda p, m: Path(p) != wal and access(p, m)):
+                    with self.assertRaisesRegex(sqlite3.OperationalError, "escritura"):
+                        store.connect(path, existing=True)
+
     def test_readiness_during_volume_loss_and_after_restore(self):
         from image_smoke import request, session
         from train_rollback import running
