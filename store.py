@@ -638,6 +638,12 @@ def booking_fields(db, trip, member, people, data, source, attachment):
         )
         if booking["bagDropCloses"] > booking["depart"]:
             raise Problem(400, "El equipaje debe cerrar antes de la salida.")
+        if zone := field(data, "departureTimezone"):
+            try:
+                ZoneInfo(zone)
+            except (ValueError, ZoneInfoNotFoundError):
+                raise Problem(400, "Comprueba la zona horaria del aeropuerto de salida.")
+            booking["departureTimezone"] = zone
     if kind == "cruise":
         booking["ship"] = field(data, "ship")
         private["cabin"] = field(data, "cabin")
@@ -998,6 +1004,18 @@ def public_flight_number(booking):
     return public
 
 
+def airport_departure_day(booking, trip_zone):
+    if not booking.get("departureTimezone"):
+        return None
+    instant = local_instant(booking["date"], booking["depart"], trip_zone)
+    if instant:
+        try:
+            return instant.astimezone(ZoneInfo(booking["departureTimezone"])).date().isoformat()
+        except (OverflowError, ZoneInfoNotFoundError):
+            return None
+    return None
+
+
 def trip_view(db, trip, member=None, *, include_travelers=False, first_drafts=False):
     info = db.execute("SELECT * FROM trips WHERE id=?", (trip,)).fetchone()
     bookings = []
@@ -1016,6 +1034,8 @@ def trip_view(db, trip, member=None, *, include_travelers=False, first_drafts=Fa
                 number = public_flight_number(b)
                 if number:
                     b["trackingNumber"] = number
+                    if day := airport_departure_day(b, info["zone"]):
+                        b["trackingDate"] = day
             b["canPropose"] = member["role"] != "viewer"
             ticket = b.get("private", {}).pop("sharedTicket", None)
             if ticket:

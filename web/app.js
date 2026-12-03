@@ -608,7 +608,7 @@ function detail(id) {
       fields.filter(([, v]) => v).map(([k, v]) =>
         `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`
       ).join("")
-    }</dl>${b.kind === "flight" ? TripFlightStatus.render(b.trackingNumber, b.date, me().role !== "viewer") : ""}${TripTerminalMaps.render(b, trip.places?.[id])}
+    }</dl>${b.kind === "flight" ? TripFlightStatus.render(b.trackingNumber, b.date, b.trackingDate, me().role !== "viewer") : ""}${TripTerminalMaps.render(b, trip.places?.[id])}
     <div class="actions">${
       ticketLink(b, "button primary") + reservationLink(b.private?.url)
     }
@@ -733,7 +733,10 @@ function bookingFields(kind) {
       control("seat", "Coche y asiento privados") : "") +
     (kind === "flight"
       ? control("flightNumber", "Número de vuelo", "text", "", true) +
-        control("bagDropCloses", "Cierre de equipaje", "time")
+        control("bagDropCloses", "Cierre de equipaje", "time") +
+        control("departureTimezone", "Zona horaria del aeropuerto de salida (opcional)", "text", "", false, 'placeholder="Asia/Tokyo"') +
+        '<p class="full muted">Introduce las fechas y horas en la zona del viaje (' + esc(trip.timezone) +
+        '). La zona del aeropuerto sirve para consultar el vuelo por su fecha local.</p>'
       : "");
 }
 function updateBookingReview(formElement) {

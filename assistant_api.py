@@ -91,7 +91,7 @@ REQUEST = string(
 BOOKING = string("Identificador de la reserva en el itinerario.")
 BOOKING_FIELDS = {
     "kind": {"type": "string", "enum": sorted(store.KINDS)},
-    "date": string("Fecha local YYYY-MM-DD"),
+    "date": string("Fecha en la zona del viaje YYYY-MM-DD"),
     "travelers": {"type": "array", "items": {"type": "string"}, "minItems": 1},
     "from": string("Origen del transporte u oficina de recogida del coche"),
     "to": string("Destino del transporte u oficina de devolución del coche"),
@@ -99,6 +99,7 @@ BOOKING_FIELDS = {
     "arrive": string("Hora de llegada o fin de la reserva HH:MM"),
     "arriveDate": string("Fecha de llegada o fin si cambia el día"),
     "flightNumber": string("Número de vuelo"),
+    "departureTimezone": string("Zona IANA del aeropuerto de salida. Los horarios se introducen en la zona del viaje."),
     "ship": string("Nombre del barco del crucero"),
     "cabin": string("Camarote privado de esta etapa"),
     "trainNumber": string("Número o servicio de tren"),

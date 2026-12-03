@@ -198,7 +198,8 @@ h1{{font:3rem Georgia;margin:.4em 0}}h2{{font-size:1.12rem;margin:.3em 0}}li{{bo
         )
         if view.get("me") and b.get("trackingNumber"):
             has_flight_status = True
-            yield f'<div data-flight-status="{ESC(b["trackingNumber"])}" data-day="{ESC(b["date"])}"></div>'
+            yield (f'<div data-flight-status="{ESC(b["trackingNumber"])}" data-day="{ESC(b["date"])}" '
+                   f'data-origin-day="{ESC(b.get("trackingDate", ""))}"></div>')
         if places is not None and b["kind"] == "flight":
             has_flight_plans = True
             flight = {key: b[key] for key in ("kind", "from", "to", "departureTerminal", "arrivalTerminal") if key in b}

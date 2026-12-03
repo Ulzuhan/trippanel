@@ -109,6 +109,8 @@ Cada planta indica los servicios que tienen un nivel y una posición cartografia
 1. Crea un billete con dos tramos. El primero sale el 6 de febrero a las 23:40 como `5J 584` y llega el día 7. El segundo sale el día 8 como `PR-1844`. Abre cada reserva y despliega **Consultar puntualidad y retrasos**. FlightStats debe recibir respectivamente los días 6 y 8, y Flightradar24 debe mostrar la ficha del número elegido. Compara la ruta y la fecha con tu billete en la web del proveedor. La cobertura de vuelos muy lejanos o antiguos depende del servicio.
 2. Copia el enlace del primer tramo. Contiene el número público y la fecha. La consulta externa se inicia cuando abres el enlace. El destinatario puede abrirlo sin acceso a tu viaje. Si el campo de vuelo contiene el localizador de la reserva o un código que TripPanel no reconoce, se ofrece la búsqueda manual de Skyscanner.
 3. Abre la copia HTML en modo avión. Conserva los enlaces para cuando vuelva la cobertura. El resumen público del viaje y los perfiles sin acceso al billete omiten el enlace personalizado. [Recorrido móvil y comprobación de los datos salientes](../tests/flight_status_browser.cjs)
+4. Importa el vuelo TP204 del CSV de TripWaffle en el viaje de Filipinas. La salida del billete es el 7 de febrero a las 00:45 en Tokio. La agenda de Manila muestra el 6 a las 23:45, el calendario exporta `20270206T154500Z` y FlightStats recibe el día 7. Propón adelantar el vuelo a las 22:45 de Manila. Tras aprobar el cambio, la consulta corresponde al día 6 en Tokio. [CSV de prueba](../fixtures/tripwaffle-tripit.csv) · [Prueba del calendario y del horario aprobado](../tests/test_trip.py)
+5. En una reserva sin zona de salida, cambia **Fecha de salida en el aeropuerto de origen** al día que figura en el billete. Abre FlightStats y copia el enlace. Ambos usan el día elegido. Al reabrir la reserva se recupera la sugerencia de la agenda. [Recorrido de la consulta en línea y sin conexión](../tests/flight_status_browser.cjs)
 
 ### Alertas personales de precio y asiento
 
@@ -155,7 +157,7 @@ El 3 de diciembre de 2026 abrimos una copia local del conversor público de Trip
 
 La muestra usa datos ficticios escritos con las columnas documentadas por Tripsy. La comparación con un archivo generado por la aplicación queda pendiente. [Archivo de prueba](../tests/fixtures/tripsy-itinerario-ficticio.csv) · [Especificación de la exportación](https://tripsy.help/article/93-exporting-your-itinerary)
 
-1. Carga el archivo en el viaje de Filipinas con zona `Asia/Manila`. El vuelo debe salir de NRT el 6 de febrero a las 23:45 y llegar a CEB el 7 a las 04:35. Comprueba el número TP204, el localizador privado y que puedes elegir a los viajeros.
+1. Carga el archivo en el viaje de Filipinas con zona `Asia/Manila`. En esa zona, la agenda debe mostrar la salida de NRT el 6 de febrero a las 23:45 y la llegada a CEB el 7 a las 04:35. Comprueba el número TP204, el localizador privado y que puedes elegir a los viajeros.
 2. Abre el tren y comprueba la salida del 14 de febrero a las 15:05. La visita con fecha `05/06/2027` debe pedir fecha y tipo. La fuente conserva el texto para resolverlo.
 3. Confirma el vuelo para Sam, vuelve a cargar el mismo CSV y abre la reserva desde **Ya guardada**. El lector ajeno al vuelo debe carecer de acceso al localizador y la fuente. [Pruebas HTTP](../tests/test_trip.py) · [Recorrido móvil](../tests/migration_browser.cjs)
 
