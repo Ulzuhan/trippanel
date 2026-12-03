@@ -1,0 +1,8 @@
+﻿trip_name,tripit_trip_id,not_traveling,type,title,start,end,start_tz,end_tz,location_start,location_end,confirmation,seat,participants,notes,vehicle_number,carriage,export_note
+Ensayo de migración,demo-filipinas,false,air,TP204,2027-02-07 00:45:00,2027-02-07 04:35:00,Asia/Tokyo,Asia/Manila,Tokio (NRT),Manila (MNL),FICT-A7,17C,Alex; Sam,"Entrada ficticia, puerta por confirmar.
+Referencia de prueba.",,,
+Ensayo de migración,demo-filipinas,false,lodging,"Hotel Bahía, muestra",2027-02-07 16:00:00,2027-02-10 11:00:00,Asia/Manila,Asia/Manila,Dirección ficticia del hotel,,FICT-H8,,,,,,
+Ensayo de migración,demo-filipinas,false,rail,Tren de prueba,2027-02-10 19:40:00,2027-02-10 21:00:00,Asia/Manila,Asia/Manila,Estación de muestra,Puerto de muestra,,22A,,,R42,3,
+Ensayo de migración,demo-filipinas,false,restaurant,Mesa de prueba,2027-02-11 19:30:00,,Asia/Manila,,Dirección ficticia del restaurante,,FICT-R9,,,,,,
+Viaje sin reservas,demo-vacio,,,,,,,,,,,,,,,,This trip has no bookings in TripIt.
+Ensayo de migración,,,air,42,2027-02-12,,,,MNL,CEB,,,,,,,"TripIt did not return this flight in full (no airline code), so only these details were exported."

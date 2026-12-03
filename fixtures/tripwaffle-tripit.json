@@ -1,0 +1,33 @@
+{
+  "trips": [
+    {
+      "tripit_id": "demo-filipinas",
+      "name": "Ensayo de migración",
+      "not_traveling": false,
+      "events": [
+        {
+          "type": "air", "title": "TP204", "start": "2027-02-07 00:45:00", "end": "2027-02-07 04:35:00",
+          "start_tz": "Asia/Tokyo", "end_tz": "Asia/Manila", "location_start": "Tokio (NRT)", "location_end": "Manila (MNL)",
+          "confirmation": "FICT-A7", "seat": "17C", "participants": ["Alex", "Sam"],
+          "notes": "Entrada ficticia, puerta por confirmar.\nReferencia de prueba."
+        },
+        {
+          "type": "lodging", "title": "Hotel Bahía, muestra", "start": "2027-02-07 16:00:00", "end": "2027-02-10 11:00:00",
+          "start_tz": "Asia/Manila", "end_tz": "Asia/Manila", "location_start": "Dirección ficticia del hotel",
+          "confirmation": "FICT-H8"
+        },
+        {
+          "type": "rail", "title": "Tren de prueba", "start": "2027-02-10 19:40:00", "end": "2027-02-10 21:00:00",
+          "start_tz": "Asia/Manila", "end_tz": "Asia/Manila", "location_start": "Estación de muestra", "location_end": "Puerto de muestra",
+          "vehicle_number": "R42", "seat": "22A", "carriage": "3"
+        },
+        {
+          "type": "restaurant", "title": "Mesa de prueba", "start": "2027-02-11 19:30:00",
+          "start_tz": "Asia/Manila", "location_start": "Dirección ficticia del restaurante", "confirmation": "FICT-R9"
+        }
+      ]
+    },
+    {"tripit_id": "demo-vacio", "name": "Viaje sin reservas", "events": []}
+  ],
+  "_skipped": [{"trip": "Ensayo de migración", "route": "MNL->CEB", "date": "2027-02-12", "number": "42"}]
+}

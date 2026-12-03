@@ -1,4 +1,5 @@
 import base64
+import csv
 import hashlib
 import http.client
 import io
@@ -907,6 +908,65 @@ class TripPanel(unittest.TestCase):
         implicit = sam.post(route, {"format": "csv", "text": "tipo,fecha\nferry,2027-02-10"})["entries"][0]
         reordered = sam.post(route, {"format": "csv", "text": "fecha,tipo\n2027-02-10,ferry"})["entries"][0]
         self.assertEqual((reordered["state"], reordered["id"]), ("pending", implicit["id"]))
+
+    def test_tripwaffle_tripit_export_review_and_reimport(self):
+        route = self.path + "/migrations"
+        sam, noa = self.invite("sam"), self.invite("noa")
+        text = (store.FIXTURES / "tripwaffle-tripit.csv").read_bytes().decode()
+        receipt = sam.post(route, {"format": "csv", "text": text})["entries"]
+        self.assertEqual([r.get("state") for r in receipt], ["new", "new", "new", "new", None, "new"])
+        self.assertIn("Ensayo de migración", receipt[0]["label"])
+        self.assertIn("Viaje sin reservas", receipt[4]["label"])
+        self.assertIn("no tiene reservas", receipt[4]["error"])
+        drafts = [sam.get(self.path + "/pastes/" + r["id"]) for r in receipt if "id" in r]
+        flight, hotel, train, dinner, partial = [d["fields"] for d in drafts]
+        self.assertEqual((flight["kind"], flight["flightNumber"], flight["from"], flight["to"]),
+                         ("flight", "TP204", "Tokio (NRT)", "Manila (MNL)"))
+        self.assertEqual((flight["date"], flight["depart"], flight["arriveDate"], flight["arrive"]),
+                         ("2027-02-06", "23:45", "2027-02-07", "04:35"))
+        self.assertEqual((hotel["location"], hotel["checkIn"], hotel["checkOutDate"]), ("Hotel Bahía, muestra", "16:00", "2027-02-10"))
+        self.assertEqual((train["trainNumber"], train["seat"]), ("R42", "22A"))
+        self.assertEqual((dinner["kind"], dinner["address"]), ("restaurant", "Dirección ficticia del restaurante"))
+        self.assertEqual((partial["kind"], partial["date"], partial["from"], partial["to"]), ("flight", "2027-02-12", "MNL", "CEB"))
+        self.assertNotIn("flightNumber", partial)
+        self.assertNotIn("depart", partial)
+        self.assertNotIn("travelers", flight)
+        self.assertIn("participants: Alex; Sam", drafts[0]["text"])
+        bid = sam.post(self.path + "/pastes/" + drafts[0]["id"] + "/confirm", {**flight, "travelers": ["sam"]})["id"]
+        item = next(b for b in sam.get(self.path)["bookings"] if b["id"] == bid)
+        self.assertEqual((item["travelers"], item["private"]["locator"]), (["sam"], "FICT-A7"))
+        evidence = self.path + "/bookings/" + bid + "/source"
+        self.assertIn("seat: 17C", sam.get(evidence)["text"])
+        self.alex.get(evidence, 404)
+        noa.get(evidence, 404)
+
+        # A different kind of booking can add an empty extra column to every older row.
+        extended = io.StringIO()
+        writer = csv.writer(extended)
+        rows = csv.reader(io.StringIO(text.removeprefix("\ufeff"), newline=""))
+        writer.writerow([*next(rows), "ship_name"])
+        writer.writerows([*row, ""] for row in rows)
+        repeated = sam.post(route, {"format": "csv", "text": extended.getvalue()})["entries"]
+        self.assertEqual(repeated[0]["booking"], bid)
+        self.assertEqual([r.get("id") for r in repeated], [r.get("id") for r in receipt])
+
+    def test_tripwaffle_uncertain_local_times_stay_in_evidence(self):
+        sam = self.invite("sam")
+        sample = (store.FIXTURES / "tripwaffle-tripit.csv").read_bytes().decode("utf-8-sig")
+        reader = csv.DictReader(io.StringIO(sample, newline=""))
+        flight = next(reader)
+        for stamp, zone in [("2027-02-07 00:45:00", ""), ("2027-02-07 00:45:00", "Zona/Desconocida"),
+                            ("2027-03-14 02:30:00", "America/New_York"), ("2027-11-07 01:30:00", "America/New_York")]:
+            with self.subTest(stamp=stamp, zone=zone):
+                output = io.StringIO()
+                writer = csv.DictWriter(output, fieldnames=reader.fieldnames)
+                writer.writeheader()
+                writer.writerow({**flight, "start": stamp, "start_tz": zone})
+                entry, = sam.post(self.path + "/migrations", {"format": "csv", "text": output.getvalue()})["entries"]
+                draft = sam.get(self.path + "/pastes/" + entry["id"])
+                self.assertNotIn("depart", draft["fields"])
+                self.assertNotIn("date", draft["fields"])
+                self.assertIn(stamp, draft["text"])
 
     def test_calendar_migration_timezones_all_day_and_unsupported_events(self):
         def cal(*events):
