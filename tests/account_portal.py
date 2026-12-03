@@ -22,7 +22,8 @@ from urllib.request import urlopen
 from gotrue_smoke import call, register_client, setup_auth
 
 ROOT = Path(__file__).resolve().parents[1]
-PEOPLE = {"owner": "alex@example.test", "reader": "noa@example.test", "guest": "luz@example.test"}
+PEOPLE = {"owner": "alex@example.test", "reader": "noa@example.test", "guest": "luz@example.test",
+          "reviewer": "revisor@example.test"}
 
 
 def certificate(folder):
@@ -153,12 +154,14 @@ def run(args, folder, stack):
     for email in PEOPLE.values():
         call(auth, "/signup", {"email": email, "password": password})
     sql("INSERT INTO account.grupos(nombre,titulo,tipo,solicitable,url) "
-        "VALUES ('trippanel','TripPanel','herramienta',true,'https://trip.kaicorp.test');")
+        "VALUES ('trippanel','TripPanel','herramienta',true,'https://trip.kaicorp.test'),"
+        "('otra-herramienta','Otra herramienta','herramienta',true,'');")
     def account_command(*command):
         subprocess.run([args.account_bin, *command], env=account_env, stdout=subprocess.DEVNULL, check=True)
     account_command("vincular", "trippanel", registration["client_id"])
-    for actor in ("owner", "reader"):
-        account_command("aprobar", PEOPLE[actor], "trippanel")
+    account_command("aprobar", PEOPLE["owner"], "trippanel")
+    account_command("aprobar", PEOPLE["reader"], "otra-herramienta")
+    account_command("admin", PEOPLE["reviewer"])
     portal_process = start(stack, [args.account_bin], folder, account_env)
     ready(f"http://127.0.0.1:{portal}/api/health", portal_process)
     app_env = {**common, "TRIPPANEL_AUTH_MODE": "account", "TRIPPANEL_OIDC_ISSUER": issuer,

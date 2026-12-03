@@ -68,6 +68,9 @@ async function run() {
         assert.equal(await page.locator('button[value="approve"]').count(), 0);
         return;
       }
+      await finishLogin(page, consent);
+    }
+    async function finishLogin(page, consent = true) {
       if (consent) await page.getByRole("button", { name: /Continue to TripPanel/ }).click();
       await page.waitForURL(url => url.origin === config.app && url.pathname === "/");
       const cookies = await page.context().cookies(config.app);
@@ -105,11 +108,40 @@ async function run() {
 
     const guest = await profile();
     await enter(guest, "guest", invite, { denied: true });
+    step = "solicitar la primera herramienta y esperar la aprobación";
+    await guest.getByRole("button", { name: /Ask for access/ }).click();
+    await guest.getByText("Waiting for approval", { exact: true }).waitFor();
+    await guest.reload();
+    await guest.getByText("Waiting for approval", { exact: true }).waitFor();
+    assert.equal(await guest.getByRole("button", { name: /Ask for access|Continue to TripPanel/ }).count(), 0);
     await guest.goto(config.app);
     assert.equal((await api(guest, "/api/session", {})).body.authenticated, false);
 
+    step = "aprobar la primera solicitud desde el panel de Account";
+    const reviewer = await profile();
+    await reviewer.goto(config.portal + "/admin");
+    await credentials(reviewer, "reviewer");
+    const request = reviewer.locator("tr").filter({ hasText: config.people.guest })
+      .filter({ has: reviewer.getByText("trippanel", { exact: true }) });
+    await button(request, "Approve").click();
+    await reviewer.getByText(/Nothing pending/).waitFor();
+    await reviewer.context().close();
+
+    const approved = await profile();
+    await enter(approved, "guest", config.app + "/?crear=1");
+    step = "abrir la creación tras la aprobación y comprobar los viajes accesibles";
+    await approved.getByRole("dialog").getByLabel("Nombre del viaje").waitFor();
+    const session = await api(approved, "/api/session", {});
+    assert.equal(session.body.authenticated, true);
+    assert.deepEqual(session.body.trips, []);
+    assert.equal((await api(approved, "/api/trips/" + id)).status, 404);
+    await approved.context().close();
+
     const reader = await profile();
-    await enter(reader, "reader", invite);
+    await enter(reader, "reader", invite, { denied: true });
+    step = "pedir TripPanel como segunda herramienta y continuar con la invitación";
+    await reader.getByRole("button", { name: /Ask for access/ }).click();
+    await finishLogin(reader);
     step = "canjear la invitación y comprobar el rol";
     await reader.getByRole("heading", { name: "Filipinas compartidas" }).waitFor();
     const view = await api(reader, "/api/trips/" + id);
@@ -146,7 +178,8 @@ async function run() {
     await reminder.getByRole("heading", { name: "Filipinas compartidas" }).waitFor();
     assert.equal(await button(reminder, "Cambios").getAttribute("aria-current"), "page");
     assert.equal(new URL(reminder.url()).searchParams.get("viaje"), id);
-    console.log("Account y GoTrue por HTTPS · creación, consentimiento, invitación personal, denegación por grupo y dos dispositivos.");
+    console.log("Account y GoTrue por HTTPS · primera herramienta aprobada en /admin, segunda concedida al solicitarla, " +
+      "creación, invitación de lectura y acceso desde dos dispositivos.");
   } finally { await browser.close(); }
 }
 run().catch(error => {
