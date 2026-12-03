@@ -11,6 +11,7 @@ import logging
 import os
 import re
 import shutil
+import sqlite3
 import tempfile
 import zipfile
 from contextlib import ExitStack, closing
@@ -38,6 +39,7 @@ import migration
 import notifications
 import notes
 import planning
+import recovery
 import routing
 import store
 import trip_copy
@@ -448,6 +450,17 @@ def public_example(step):
     return "".join(iter_itinerary_html(view)).replace("<ul>", intro + "<ul>", 1)
 
 
+def database_ready(path):
+    # Keep the probe cheap while another connection writes tickets in WAL mode.
+    try:
+        with closing(store.connect(path, existing=True, timeout=0.25)) as db:
+            recovery.check_core_schema(db)
+            db.execute("SELECT 1 FROM trips LIMIT 1").fetchone()
+            return os.access(path, os.W_OK) and os.access(path.parent, os.W_OK | os.X_OK)
+    except (sqlite3.Error, OSError):
+        return False
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         # Shared links are bearer credentials and must stay out of access logs.
@@ -673,9 +686,6 @@ class Handler(BaseHTTPRequestHandler):
                     mime if mime.startswith("image/") else mime + "; charset=utf-8",
                     None,
                 )
-            if path == "/healthz":
-                db.execute("SELECT 1").fetchone()
-                return {"status": "ok"}
             if (
                 len(parts) in (2, 3)
                 and parts[0] == "s"
@@ -1034,7 +1044,15 @@ class Handler(BaseHTTPRequestHandler):
                     )
             elif not loopback:
                 raise store.Problem(403, "Usa la dirección local de TripPanel.")
-            with ExitStack() as downloads, closing(store.connect(self.server.db_path)) as db:
+            if path == "/healthz" and not write:
+                ready = database_ready(self.server.db_path)
+                self.send(200 if ready else 503, json.dumps({"status": "ok" if ready else "unavailable"}), "application/json")
+                return
+            try:
+                connection = store.connect(self.server.db_path, existing=True)
+            except sqlite3.Error as exc:
+                raise store.Problem(503, "El almacén de viajes no está disponible.") from exc
+            with ExitStack() as downloads, closing(connection) as db:
                 if path.startswith("/api/auth/"):
                     self.account_route(db, path, write)
                     return
@@ -1122,8 +1140,15 @@ def serve(path, port, listen="127.0.0.1"):
     push = device_push.Config.environment()
     router = routing.Router.environment()
     street_map = street_map_config()
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    with closing(store.connect(path)) as db:
+    setting = os.environ.get("TRIPPANEL_REQUIRE_EXISTING_DB", "0")
+    if setting not in ("0", "1"):
+        raise ValueError("TRIPPANEL_REQUIRE_EXISTING_DB debe valer 0 o 1.")
+    require_existing = setting == "1"
+    if not require_existing:
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with closing(store.connect(path, existing=require_existing)) as db:
+        if require_existing:
+            recovery.check_core_schema(db)
         store.initialize(db)
     with ThreadingHTTPServer((listen, port), Handler) as server:
         server.router = router
@@ -1159,4 +1184,7 @@ if __name__ == "__main__":
         "--db", type=store.Path, default=ROOT / ".data" / "trippanel.sqlite3"
     )
     args = parser.parse_args()
-    serve(args.db, args.port, args.listen)
+    try:
+        serve(args.db, args.port, args.listen)
+    except sqlite3.Error as exc:
+        parser.exit(1, f"No se pudo preparar la base de TripPanel. Comprueba el volumen y la copia disponible. {exc}\n")
