@@ -1,6 +1,6 @@
 """Ejecuta los recorridos web en una instalación temporal aislada."""
 
-from contextlib import ExitStack, closing
+from contextlib import ExitStack, closing, nullcontext
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 import subprocess
@@ -39,14 +39,23 @@ def run(*scripts):
         threading.Thread(target=app.serve_forever, daemon=True).start()
         try:
             for script in scripts:
-                subprocess.run(["node", ROOT / "tests" / script, f"http://127.0.0.1:{app.server_port}", directory], check=True)
+                command = ["node", ROOT / "tests" / script, f"http://127.0.0.1:{app.server_port}", directory]
+                environment = nullcontext()
+                if script == "acceptance_browser.cjs":
+                    environment = patch.dict(os.environ, {"TRIPPANEL_MAIL_DOMAIN": "replay.example"})
+                    command.append(sys.executable)
+                with environment:
+                    subprocess.run(command, check=True)
         finally:
             app.shutdown()
 
 
 if __name__ == "__main__":
-    run("street_map_browser.cjs", "checklist_browser.cjs", "costs_browser.cjs", "directory_browser.cjs",
+    scripts = sys.argv[1:] or (
+        "acceptance_browser.cjs", "street_map_browser.cjs", "checklist_browser.cjs", "costs_browser.cjs", "directory_browser.cjs",
         "paste_browser.cjs", "migration_browser.cjs", "train_browser.cjs", "idea_votes_browser.cjs", "trip_copy_browser.cjs",
         "notes_browser.cjs", "visits_browser.cjs", "car_browser.cjs", "multileg_browser.cjs", "offline_ideas_browser.cjs",
         "offline_schedule_browser.cjs", "day_route_browser.cjs", "push_browser.cjs", "flight_history_browser.cjs",
-        "batch_import_browser.cjs", "cruise_browser.cjs", "wallet_browser.cjs", "mail_schedule_browser.cjs", "imap_browser.cjs")
+        "batch_import_browser.cjs", "cruise_browser.cjs", "wallet_browser.cjs", "mail_schedule_browser.cjs", "imap_browser.cjs",
+    )
+    run(*scripts)
