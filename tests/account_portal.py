@@ -77,12 +77,17 @@ def proxy_config(folder, public, local, auth, portal, trip, domain, trip_host, s
             {extra}
             location {path} {{ proxy_pass http://127.0.0.1:{port}{target_path}; }}
         }}"""
+    issuer_routes = """
+        access_log member-oidc.log oidc_route;
+        location ~ ^/auth/v1/(admin|signup|recover|resend|magiclink|otp|invite|reauthenticate|user)(/|$) { return 404; }
+    """
     (folder / "nginx.conf").write_text(f"""
         daemon off;
         pid nginx.pid;
         error_log stderr crit;
         events {{ worker_connections 64; }}
         http {{
+            log_format oidc_route '$host $request_method $uri $status';
             access_log off;
             ssl_certificate "{folder}/leaf.pem";
             ssl_certificate_key "{folder}/leaf.key";
@@ -98,7 +103,7 @@ def proxy_config(folder, public, local, auth, portal, trip, domain, trip_host, s
             {vhost(trip_host, trip)}
             {vhost(domain, site_port) if site_port else ""}
             {vhost("account." + domain, portal)}
-            {vhost("id." + domain, auth, "/auth/v1/", "/", "location ~ ^/auth/v1/(admin|signup|recover|resend|magiclink|otp|invite|reauthenticate|user)(/|$) { return 404; }")}
+            {vhost("id." + domain + " 127.0.0.1", auth, "/auth/v1/", "/", issuer_routes)}
             server {{
                 listen 127.0.0.1:{local} ssl;
                 location /auth/v1/ {{
@@ -126,13 +131,13 @@ def run(args, folder, stack):
             sock.bind(("127.0.0.1", 0))
             ports.append(sock.getsockname()[1])
         public, local, portal, app = ports
-        gateway = f"https://127.0.0.1:{local}"
+        account_gateway = f"https://127.0.0.1:{local}"
         auth, _, admin, anon = setup_auth(stack, folder, args.auth_bin, issuer=issuer, portal=account_url)
     pin = certificate(folder, [domain, trip_host, "account." + domain, "id." + domain])
     proxy_config(folder, public, local, auth, portal, app, domain, trip_host, args.landing_port)
     subprocess.run([args.nginx, "-e", "stderr", "-t", "-p", str(folder) + "/", "-c", "nginx.conf"], check=True)
     edge = start(stack, [args.nginx, "-e", "stderr", "-p", str(folder) + "/", "-c", "nginx.conf"], folder)
-    ready(gateway + "/auth/v1/health", edge, ssl.create_default_context(cafile=folder / "ca.pem"))
+    ready(account_gateway + "/auth/v1/health", edge, ssl.create_default_context(cafile=folder / "ca.pem"))
     registration = register_client(auth, app_url + "/api/auth/callback", admin)
     password = secrets.token_urlsafe(24)
     migration_pw, runtime_pw = secrets.token_hex(24), secrets.token_hex(24)
@@ -147,7 +152,7 @@ def run(args, folder, stack):
     # Restrict the child environment to this installation and its temporary CA.
     common = {"PATH": os.environ["PATH"], "SSL_CERT_FILE": str(folder / "ca.pem")}
     account_env = {**common, "PORT": str(portal), "HOSTNAME": "127.0.0.1", "ACCOUNT_PUBLIC_URL": account_url,
-                   "ACCOUNT_GOTRUE_URL": gateway + "/auth/v1", "ACCOUNT_ANON_KEY": anon, "ACCOUNT_SERVICE_KEY": admin,
+                   "ACCOUNT_GOTRUE_URL": account_gateway + "/auth/v1", "ACCOUNT_ANON_KEY": anon, "ACCOUNT_SERVICE_KEY": admin,
                    "ACCOUNT_DATABASE_URL": database("account", runtime_pw), "ACCOUNT_SESSION_KEY": secrets.token_hex(32),
                    "ACCOUNT_EMAIL_LINK_TTL_SECONDS": "3600", "GOTRUE_MAILER_OTP_EXP": "3600", "ACCOUNT_UNCONFIRMED_DAYS": "0"}
     subprocess.run([args.account_bin, "migrar"], check=True, env={**account_env,
@@ -167,8 +172,10 @@ def run(args, folder, stack):
     account_command("admin", PEOPLE["reviewer"])
     portal_process = start(stack, [args.account_bin], folder, account_env)
     ready(f"http://127.0.0.1:{portal}/api/health", portal_process)
+    # Chromium resolves the issuer through the test proxy. Use the same public TLS listener from Python.
+    member_gateway = f"https://127.0.0.1:{public}"
     app_env = {**common, "TRIPPANEL_AUTH_MODE": "account", "TRIPPANEL_OIDC_ISSUER": issuer,
-               "TRIPPANEL_OIDC_INTERNAL_BASE": gateway, "TRIPPANEL_OIDC_CLIENT_ID": registration["client_id"],
+               "TRIPPANEL_OIDC_INTERNAL_BASE": member_gateway, "TRIPPANEL_OIDC_CLIENT_ID": registration["client_id"],
                "TRIPPANEL_OIDC_CLIENT_SECRET": registration["client_secret"], "TRIPPANEL_OIDC_REQUIRED_GROUP": "trippanel",
                "TRIPPANEL_OIDC_REDIRECT_URI": app_url + "/api/auth/callback", "TRIPPANEL_ACCOUNT_URL": account_url}
     container = None
@@ -211,6 +218,15 @@ def run(args, folder, stack):
     browser()
     account_command("revocar", PEOPLE["owner"], "trippanel")
     browser(revoked=True)
+    routes = set((folder / "member-oidc.log").read_text().splitlines())
+    expected = {
+        "127.0.0.1 GET /auth/v1/.well-known/openid-configuration 200",
+        "127.0.0.1 GET /auth/v1/.well-known/jwks.json 200",
+        "127.0.0.1 POST /auth/v1/oauth/token 200",
+        "127.0.0.1 GET /auth/v1/oauth/userinfo 200",
+    }
+    assert expected <= routes, f"Faltaron peticiones OIDC de la aplicación en la pasarela pública: {sorted(expected - routes)}"
+    print("TripPanel completó discovery, la lectura de claves, el canje y UserInfo en la pasarela pública.")
     if container:
         def counter(name):
             return subprocess.check_output(["docker", "exec", container, "cat", "/sys/fs/cgroup/memory." + name], text=True)
