@@ -1,6 +1,11 @@
 # Despliegue de TripPanel en KaiCorp Labs
 
-TripPanel tiene una ficha preparada en la rama local `trippanel-ficha` de `kaicorplabs-web` y un generador de alta en CD v2. La referencia para el servicio es **DocDrop**, que también conserva documentos privados y ya figura entre las aplicaciones con CD v2 habilitado. La portada se publica por separado. TripPanel ya tiene una imagen autoalojable con SQLite y un flujo de construcción y publicación en el repositorio. Quedan por autorizar y hacer la primera publicación en GHCR, el alta en el host y el anuncio en el catálogo. Referencia revisada el 2 de diciembre de 2026 en `main` de infraestructura, commit `c1ffe90`. [Inventario y estado del automático](https://github.com/Ulzuhan/kaicorplabs-infra/blob/c1ffe9024c8be00f70ad148247e17ebb0e7655eb/estado/servicios.md)
+TripPanel tiene una ficha preparada en la rama local `trippanel-ficha` de `kaicorplabs-web` y un generador de alta en CD v2. La referencia para el servicio es **DocDrop**, que también conserva documentos privados y ya figura entre las aplicaciones con CD v2 habilitado. La portada se publica por separado. El 3 de diciembre de 2026 se publicó `v0.1.0` desde `03146dc`. El verificador de CD v2 comprobó la procedencia de los dos índices OCI y su lectura anónima. La primera instalación en el host y el anuncio en el catálogo siguen pendientes. [Tag v0.1.0](https://github.com/Ulzuhan/trippanel/tree/v0.1.0) · [Ejecución de publicación](https://github.com/Ulzuhan/trippanel/actions/runs/47070999460)
+
+| Imagen de v0.1.0 | Índice OCI firmado | Uso previsto en KaiCorp |
+| --- | --- | --- |
+| `ghcr.io/ulzuhan/trippanel:0.1.0` | `sha256:a67ee577f5d233c1d9d8dc94513bbf5baba1186d6c25215cd3b6702924ea4c8d` | Web con SQLite, 384 MiB, sin swap. |
+| `ghcr.io/ulzuhan/trippanel-routing:0.1.0` | `sha256:2231593717e5e0143194e2f3ff86f2c83c50845b2502470ef1f664379ac962ac` | Piloto de rutas opcional. |
 
 ## Qué prepara el repositorio de la aplicación
 
@@ -38,7 +43,7 @@ En la revisión `23ac3dc`, KaiCorp incorporó al alta las protecciones de GitHub
 | Acceso con Account | `Consentimiento y sesiones con GoTrue` |
 | Índices OCI y ensayo de promoción | `merge` |
 
-Tras el PR verde, el administrador puede activar las tres reglas de la plataforma. La primera protege la rama principal frente a borrado y reescritura. La segunda protege los tags `v*` ya creados. La tercera exige los ocho controles de GitHub Actions sobre `main`, sin excepciones ni obligación de actualizar la rama antes de fusionar. Se incluyen los controles que ejecutan las pruebas y construyen las imágenes porque GitHub puede aceptar un control dependiente omitido. Después se habilita la opción de fusión automática del repositorio. Comprueba las reglas aplicadas con `gh api repos/Ulzuhan/trippanel/rules/branches/main` y revisa por separado el ruleset de tags.
+Las tres reglas de la plataforma están activas desde la primera release. La primera protege la rama principal frente a borrado y reescritura. La segunda protege los tags `v*` ya creados. La tercera exige los ocho controles de GitHub Actions sobre `main`, sin excepciones ni obligación de actualizar la rama antes de fusionar. Se incluyen los controles que ejecutan las pruebas y construyen las imágenes porque GitHub puede aceptar un control dependiente omitido. La opción de fusión automática del repositorio se configura por separado. Comprueba las reglas aplicadas con `gh api repos/Ulzuhan/trippanel/rules/branches/main` y revisa por separado el ruleset de tags.
 
 El propietario incorpora TripPanel a la GitHub App de releases y configura el entorno `release` para admitir únicamente la rama `main`. Los identificadores públicos de la App van en las variables del entorno. El propietario genera y guarda su clave privada directamente en los secretos de ese entorno. El alta de la App, la activación de las reglas y la publicación del primer tag son operaciones separadas.
 
@@ -94,7 +99,7 @@ python3 tests/kaicorp_cd_rehearsal.py --infra "$INFRA_CHECKOUT" --no-swap
 El perfil del Mac mini requiere que CD v2 admita `container.no_swap`. La
 revisión `c1ffe90` de infraestructura solo admite el límite de RAM. El
 generador rechaza el alta con `--no-swap` si el checkout aún usa ese
-esquema. La propuesta de infraestructura aplica `--memory 384m` y
+esquema. Desde la revisión `8705c64`, el reconciliador de infraestructura aplica `--memory 384m` y
 `--memory-swap 384m` en cada relevo. En una VM ARM64 con Podman sin root,
 la primera opción por sí sola permitía otros 384 MiB de swap. Con las dos
 opciones el kernel fijó la swap a cero. En la primera instalación, comprobar

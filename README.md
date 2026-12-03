@@ -18,15 +18,18 @@ Abre [TripPanel en tu equipo](http://127.0.0.1:8765). Puedes elegir otro puerto 
 
 ## Ejecutar con Podman o Docker
 
-Desde este repositorio puedes construir la imagen y arrancar una instalación para uso local. Estos comandos crean un volumen y publican el puerto únicamente en el equipo anfitrión. Elige otro puerto de origen si ya tienes el servidor Python en marcha.
+La imagen publicada de `v0.1.0` incluye la web y SQLite para ARM64 y AMD64. Este ejemplo arranca la versión verificada con un volumen persistente, 384 MiB de RAM y el puerto 8766 en loopback. [Publicación y procedencia](https://github.com/Ulzuhan/trippanel/actions/runs/47070999460)
 
 ```sh
-podman build -t localhost/trippanel:local .
+imagen=ghcr.io/ulzuhan/trippanel@sha256:a67ee577f5d233c1d9d8dc94513bbf5baba1186d6c25215cd3b6702924ea4c8d
 podman volume create trippanel-data
 podman run --name trippanel --read-only --cap-drop=ALL --security-opt=no-new-privileges \
+  --memory=384m --memory-swap=384m --pids-limit=120 \
   --tmpfs /tmp:rw,nosuid,nodev,noexec,size=96m -v trippanel-data:/data \
-  -p 127.0.0.1:8766:8765 localhost/trippanel:local
+  -p 127.0.0.1:8766:8765 "$imagen"
 ```
+
+Para probar cambios desde el código fuente, construye la imagen con `podman build -t localhost/trippanel:local .` y usa `localhost/trippanel:local` como valor de `imagen`.
 
 Abre [la instalación local en el contenedor](http://127.0.0.1:8766). El proceso usa UID/GID 1001, escribe en `/data` y extrae documentos con Poppler y Tesseract en español e inglés. Puedes sustituir `podman` por `docker`. La sonda HTTP es `/healthz`. La imagen incluye el cliente OIDC de Account. Para alojarla bajo HTTPS, configura el emisor, el cliente confidencial y el grupo de acceso antes de abrir la ruta pública. [Configuración de Account](docs/despliegue-kaicorp.md#identidad-y-demo-pública)
 
