@@ -985,6 +985,19 @@ def add_port_calls(bookings):
                                                (arrival.get("arriveDate") or arrival["date"], arrival["arrive"]))}
 
 
+def public_flight_number(booking):
+    number = (booking.get("flightNumber") or "").strip().upper()
+    match = re.fullmatch(r"([A-Z][A-Z0-9]|[0-9][A-Z])[\s-]*([0-9]{1,4})", number, re.ASCII)
+    if not match:
+        return None
+    public = "".join(match.groups())
+    private = booking.get("private", {})
+    for key in ("locator", "groupLocator"):
+        if public == re.sub(r"[\s-]", "", private.get(key) or "").upper():
+            return None
+    return public
+
+
 def trip_view(db, trip, member=None, *, include_travelers=False, first_drafts=False):
     info = db.execute("SELECT * FROM trips WHERE id=?", (trip,)).fetchone()
     bookings = []
@@ -999,6 +1012,10 @@ def trip_view(db, trip, member=None, *, include_travelers=False, first_drafts=Fa
             changed_tickets.add(details.get("sharedTicket", {}).get("id", b["id"]))
         if member and can_read(b, member["id"]):
             accessible.add(b["id"])
+            if b["kind"] == "flight":
+                number = public_flight_number(b)
+                if number:
+                    b["trackingNumber"] = number
             b["canPropose"] = member["role"] != "viewer"
             ticket = b.get("private", {}).pop("sharedTicket", None)
             if ticket:

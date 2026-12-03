@@ -69,6 +69,7 @@ ASSETS = {
     "/street-map.js": ("street-map.js", "text/javascript"),
     "/terminal-geometry.js": ("terminal-geometry.js", "text/javascript"),
     "/terminal-maps.js": ("terminal-maps.js", "text/javascript"),
+    "/flight-status.js": ("flight-status.js", "text/javascript"),
     "/guia-filipinas": ("passenger-guide.html", "text/html"),
     "/passenger-guide.js": ("passenger-guide.js", "text/javascript"),
     "/passenger-guide.css": ("passenger-guide.css", "text/css"),
@@ -160,6 +161,7 @@ h1{{font:3rem Georgia;margin:.4em 0}}h2{{font-size:1.12rem;margin:.3em 0}}li{{bo
     remaining = set(selected)
     embedded = set()
     has_flight_plans = False
+    has_flight_status = False
     for b in sorted(
         view["bookings"], key=lambda item: (item["date"], hour(item) or "99")
     ):
@@ -192,6 +194,9 @@ h1{{font:3rem Georgia;margin:.4em 0}}h2{{font-size:1.12rem;margin:.3em 0}}li{{bo
             f"<li><small>{ESC(b['date'])}</small><h2>{ESC(hour(b) or 'Hora pendiente')} · {ESC(title(b))}</h2>"
             f"<p>{ESC(detail)}</p>"
         )
+        if view.get("me") and b.get("trackingNumber"):
+            has_flight_status = True
+            yield f'<div data-flight-status="{ESC(b["trackingNumber"])}" data-day="{ESC(b["date"])}"></div>'
         if places is not None and b["kind"] == "flight":
             has_flight_plans = True
             flight = {key: b[key] for key in ("kind", "from", "to", "departureTerminal", "arrivalTerminal") if key in b}
@@ -227,6 +232,8 @@ h1{{font:3rem Georgia;margin:.4em 0}}h2{{font-size:1.12rem;margin:.3em 0}}li{{bo
     connections_html = f"<section><h2>Mis conexiones</h2><ul>{transfers}</ul></section>" if transfers else ""
     yield "</ul>" + connections_html + extra_sections
     yield from sections
+    if has_flight_status:
+        yield "<script>" + (ROOT / "web" / "flight-status.js").read_text(encoding="utf-8") + "</script>"
     if places is not None:
         yield offline_map(view["bookings"], places, connections)
         if has_flight_plans:

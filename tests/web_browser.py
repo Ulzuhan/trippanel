@@ -57,6 +57,6 @@ if __name__ == "__main__":
         "notes_browser.cjs", "visits_browser.cjs", "car_browser.cjs", "multileg_browser.cjs", "offline_ideas_browser.cjs",
         "offline_schedule_browser.cjs", "day_route_browser.cjs", "push_browser.cjs", "flight_history_browser.cjs",
         "batch_import_browser.cjs", "cruise_browser.cjs", "wallet_browser.cjs", "mail_schedule_browser.cjs", "imap_browser.cjs",
-        "terminal_maps_browser.cjs", "passenger_guide_browser.cjs",
+        "terminal_maps_browser.cjs", "passenger_guide_browser.cjs", "flight_status_browser.cjs",
     )
     run(*scripts)
