@@ -72,7 +72,9 @@ HOY · Hora local de Cebú                 Última sync 10:12
 
 Ejecutar el lote ficticio sobre cada versión de TripPanel. Tres viajeros comparten una reserva de vuelo y Luz tiene otra en la misma salida. Los mensajes y billetes se entregan sin clasificar. Medir los pasos y el tiempo para aportar cada reserva, identificar el horario vigente y abrir el billete en móvil sin cobertura. Comparar también el historial tras dos aprobaciones simultáneas y el contenido del enlace y el calendario que recibe Noa. [Lote de entrada](../fixtures/replay-viaje.json) · [Procedimiento y resultados esperados](prueba-de-aceptacion.md)
 
-La matriz anterior describe el alcance de las fases. El estado del código al 2 de diciembre de 2026 es el siguiente.
+La CI ejecuta este recorrido en Chromium sobre ARM64 y AMD64. Cuenta las acciones de cada viajero y mide el tiempo hasta que el visor abre el billete guardado con la red desactivada. [Método, tiempos de referencia y reproducción](prueba-de-aceptacion.md#pasos-y-tiempos-del-recorrido-móvil)
+
+La matriz anterior describe el alcance de las fases. El estado del código al 3 de diciembre de 2026 es el siguiente.
 
 | Área | Disponible para probar | Trabajo pendiente |
 | --- | --- | --- |

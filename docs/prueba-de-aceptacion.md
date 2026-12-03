@@ -8,6 +8,24 @@
 2. Introduce el vuelo de Alex por el asistente y adjunta su [billete inicial](../fixtures/billete-vuelo.pdf). Sam sube el [billete de ferry](../fixtures/billete-ferry.pdf) y revisa los campos extraídos. Rai introduce el traslado y la estancia a mano. Luz introduce por separado su reserva del mismo vuelo. Para evaluar la importación PDF, entrega al importador el archivo y contrasta su salida con la reserva del JSON.
 3. Comparte con Noa las horas de ambas reservas de vuelo por enlace y por calendario. Guarda los identificadores de sus dos eventos ICS, la versión inicial de cada reserva y el recuento inicial de avisos. Entrega los mensajes de uno en uno al mismo canal de entrada. En el ensayo, el remitente de la aerolínea está verificado y la agencia es una fuente secundaria. Desactiva la aplicación automática para poder probar la aprobación simultánea.
 
+## Pasos y tiempos del recorrido móvil
+
+La CI parte de un viaje vacío con cinco perfiles independientes. Mide desde que cada viajero abre «Añadir reserva» hasta que el formulario se cierra tras guardar. Cuenta cada pulsación, selección de archivo, cambio de opción o campo completado. Los campos que ya tienen el valor correcto requieren cero acciones. Para el asistente mide la llamada a `add_booking` con el PDF y una credencial ya emitida. La preparación del viaje y la escritura de instrucciones para un asistente quedan fuera del cronómetro.
+
+Mediana de tres ejecuciones locales el 3 de diciembre de 2026, con una base nueva por ejecución. Se usaron Chromium 151, una pantalla emulada de 390 × 844 y el servidor en loopback sobre macOS ARM64. Los milisegundos miden la respuesta del recorrido automatizado. El tiempo de lectura y decisión de una persona requiere una prueba con viajeros.
+
+| Tarea | Acciones | Mediana local |
+| --- | ---: | ---: |
+| Alex aporta el vuelo compartido y su PDF por MCP | 1 llamada | 2 ms |
+| Luz registra a mano su reserva del mismo vuelo | 9 | 159 ms |
+| Sam sube el PDF del ferry y confirma la extracción | 7 | 278 ms |
+| Rai registra el traslado con duración pendiente | 7 | 192 ms |
+| Rai registra la estancia | 7 | 165 ms |
+| Sam encuentra el vuelo confirmado de las 13:00 desde «Hoy» mediante su localizador | 3 | 56 ms |
+| Sam abre la copia guardada, guarda el PDF y abre la primera página sin red | 3 | 317 ms |
+
+Para repetirlo, instala las dependencias de navegador de la CI y ejecuta `python3 tests/web_browser.py acceptance_browser.cjs`. El ensayo entrega los cuatro correos por la entrada local del MTA, repite la tercera entrega y usa dos sesiones para aprobarla a la vez. Comprueba los avisos por persona, los identificadores y horarios del calendario y los bytes del PDF que abre el visor. La preparación de la copia HTML se hace en línea. Para abrirla, el ensayo arranca un perfil nuevo con la red desactivada. Los resultados de cada arquitectura se imprimen en el paso de Chromium de la CI. [Ensayo de aceptación](../tests/acceptance_browser.cjs) · [Dependencias y ejecución en CI](../.github/workflows/ci.yml)
+
 ## Qué debe observarse en cada paso
 
 | Entrada o acción | Resultado que se comprueba antes de continuar |
