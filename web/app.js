@@ -1164,7 +1164,7 @@ function offlineDialog() {
     <button>Descargar itinerario PDF</button></fieldset></form>
     <form method="get" action="${
       route("/offline")
-    }"><p>El HTML guarda la agenda y los preparativos que puedes ver. El ZIP también incluye tus cambios e ideas visibles en JSON. Elige qué billetes y coordenadas guardar en este dispositivo.</p>
+    }"><p>Elige qué guardar en este dispositivo. En Archivos de iPhone, descomprime la carpeta ZIP y abre <b>viaje.html</b>. Cada billete seleccionado indica su archivo en <b>adjuntos</b>. El ZIP con JSON incluye además los cambios y las ideas que puedes ver.</p>
     ${trip.bookings.some(b => b.canPropose) ? '<label class="check tall"><input type="checkbox" name="schedule" value="1">Preparar cambios de horario en la copia HTML</label>' : ""}
     <label class="check tall"><input type="checkbox" name="guide" value="1">Incluir la guía de visados y derechos en Filipinas en el HTML</label>
     <label class="tall">Ideas para la copia HTML<select name="ideas"><option value="none">Ninguna</option><option value="personal">Solo personales</option><option value="shared">Solo compartidas</option><option value="all">Personales y compartidas</option></select></label>
@@ -1180,8 +1180,8 @@ function offlineDialog() {
         }</fieldset>`
         : ""
     }${trip.costs?.entries.length ? '<label class="tall">Costes que incluir<select name="costs"><option value="none">Ninguno</option><option value="personal">Solo personales</option><option value="shared">Solo compartidos</option><option value="all">Personales y compartidos</option></select></label>' : ""}<label class="check tall"><input type="checkbox" name="map" value="1">Incluir coordenadas y el mapa de la copia HTML</label><div class="actions"><button class="primary">Descargar copia HTML</button><button formaction="${
-      route("/export.zip")
-    }">Descargar ZIP con JSON</button></div></form>`,
+      route("/offline.zip")
+    }">Descargar carpeta con billetes (ZIP)</button><button formaction="${route("/export.zip")}">Descargar ZIP con JSON</button></div></form>`,
   );
 }
 async function runAction(action, id) {

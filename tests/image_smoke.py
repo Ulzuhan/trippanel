@@ -242,7 +242,26 @@ def offline_with_documents(base, cookie, ticket):
         with mmap.mmap(output.fileno(), 0, access=mmap.ACCESS_READ) as html:
             files = re.finditer(rb'data:application/pdf;base64,([^"]+)"', html)
             assert [hashlib.sha256(base64.b64decode(f[1], validate=True)).digest() for f in files] == hashes
-    return trip, size
+    return trip, size, dict(zip(ids, hashes))
+
+
+def offline_folder(base, cookie, trip, documents):
+    query = urlencode({"doc": list(documents)}, doseq=True)
+    url = base + trip + "/offline.zip?" + query
+    with tempfile.TemporaryFile() as output, urlopen(Request(url, headers={"Cookie": cookie}), timeout=90) as response:
+        assert response.headers.get_content_type() == "application/zip"
+        shutil.copyfileobj(response, output)
+        size = output.tell()
+        assert size == int(response.headers["Content-Length"])
+        with zipfile.ZipFile(output) as archive:
+            paths = [f"adjuntos/{i:04d}.pdf" for i in range(1, len(documents) + 1)]
+            assert sorted(archive.namelist()) == sorted(["viaje.html", *paths])
+            html = archive.read("viaje.html")
+            assert b"data:application/pdf" not in html
+            for path, digest in zip(paths, documents.values()):
+                assert f'href="{path}"'.encode() in html
+                assert hashlib.sha256(archive.read(path)).digest() == digest
+    return size
 
 
 def shared_document(base, cookie, ticket):
@@ -637,11 +656,18 @@ def check(args):
         request(base, path + "/export.zip?doc=flight-a", cookie=noa, status=404)
         base = start(candidate)
         library_owner = session(base)
-        library, size = offline_with_documents(base, library_owner, pdf)
+        library, size, documents = offline_with_documents(base, library_owner, pdf)
         events = cli("exec", name, "cat", "/sys/fs/cgroup/memory.events")
         assert dict(line.split() for line in events.splitlines())["oom_kill"] == "0", events
         proc = dict(line.split(":", 1) for line in cli("exec", name, "cat", "/proc/1/status").splitlines() if ":" in line)
         print(f"{args.arch} · HTML con doce billetes · {size} bytes · pico RSS del servidor {proc['VmHWM'].strip()}"
+              f" · pico del contenedor {cli('exec', name, 'cat', '/sys/fs/cgroup/memory.peak')} bytes")
+        base = start(candidate)
+        size = offline_folder(base, library_owner, library, documents)
+        events = cli("exec", name, "cat", "/sys/fs/cgroup/memory.events")
+        assert dict(line.split() for line in events.splitlines())["oom_kill"] == "0", events
+        assert cli("exec", name, "cat", "/sys/fs/cgroup/memory.swap.max") == "0"
+        print(f"{args.arch} · Carpeta ZIP con doce billetes · {size} bytes"
               f" · pico del contenedor {cli('exec', name, 'cat', '/sys/fs/cgroup/memory.peak')} bytes")
         base = start(candidate)
         fresh_copy = request(base, library + "/duplicate/copia-ensayo-memoria", cookie=library_owner, data={
