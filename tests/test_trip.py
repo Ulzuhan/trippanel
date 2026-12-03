@@ -242,6 +242,27 @@ class TripPanel(unittest.TestCase):
         guest.get(shared, 404)
         guest.get(shared + "/calendar.ics", 404)
 
+    def test_initialize_removes_old_locator_from_public_field_before_rollback(self):
+        with closing(store.connect(self.db_path)) as db:
+            def saved():
+                row = db.execute("SELECT data,revision,updated FROM bookings WHERE trip=? AND id='flight-a'",
+                                 (self.trip_id,)).fetchone()
+                return json.loads(row["data"]), row["revision"], row["updated"]
+
+            booking, revision, updated = saved()
+            booking["private"]["groupLocator"] = "AB1234"
+            for number in ("ab-1234", "FICT A7"):
+                old = {**booking, "flightNumber": number}
+                db.execute("UPDATE bookings SET data=? WHERE trip=? AND id='flight-a'",
+                           (json.dumps(old), self.trip_id))
+                store.initialize(db)
+                self.assertEqual(saved(), ({**booking, "flightNumber": ""}, revision, updated))
+            store.initialize(db)
+            self.assertEqual(saved(), ({**booking, "flightNumber": ""}, revision, updated))
+            other = db.execute("SELECT json_extract(data,'$.flightNumber') FROM bookings WHERE trip=? AND id='flight-b'",
+                               (self.trip_id,)).fetchone()[0]
+            self.assertEqual(other, "TPF204")
+
     def test_private_locator_until_flight_number_is_confirmed(self):
         base = {"kind": "flight", "date": "2027-02-07", "depart": "12:10",
                 "from": "Cebú", "to": "Busuanga", "travelers": ["alex"]}

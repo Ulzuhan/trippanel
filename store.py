@@ -339,6 +339,16 @@ def initialize(db):
                 AND NOT EXISTS (SELECT 1 FROM json_each(NEW.kinds) WHERE value=json_extract(bookings.data,'$.visitKind')));
         END;
     """)
+    # An older release reads flightNumber directly when sharing the itinerary.
+    # Repeat on startup in case a rollback allowed new duplicates to be stored.
+    db.create_function("itinerary_flight_number", 3, itinerary_flight_number, deterministic=True)
+    db.execute("""
+        UPDATE bookings SET data=json_set(data,'$.flightNumber','')
+        WHERE json_extract(data,'$.kind')='flight' AND json_extract(data,'$.flightNumber')!=''
+          AND itinerary_flight_number(json_extract(data,'$.flightNumber'),
+                                      json_extract(data,'$.private.locator'),
+                                      json_extract(data,'$.private.groupLocator'))=''
+    """)
     # An older scheduler reads these rows as ferries. Keep each channel's opt-in
     # effective across a rollback, including reminders queued before an opt-out.
     for channel in ("email", "push"):
