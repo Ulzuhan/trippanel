@@ -28,6 +28,7 @@ const boardingPoints = {
   flight: [["departureTerminal", "Terminal de salida"], ["arrivalTerminal", "Terminal de llegada"]],
   ferry: [["departurePier", "Muelle de salida"], ["arrivalPier", "Muelle de llegada"]],
 };
+const passengerGuideLink = '<a class="button" href="/guia-filipinas" target="_blank" rel="noopener noreferrer">Visados y derechos en Filipinas</a>';
 const roles = {
   reviewer: "Revisión",
   contributor: "Aportación",
@@ -609,6 +610,7 @@ function detail(id) {
     <div class="actions">${
       ticketLink(b, "button primary") + reservationLink(b.private?.url)
     }
+    ${b.kind === "flight" ? passengerGuideLink : ""}
     ${b.travelers.includes(trip.me) ? button("wallet", "Mi cartera", "", id) : ""}
     ${b.canPropose ? button("propose", "Proponer horario", "", id) : ""}${
       b.kind === "flight" && b.private && me().role === "reviewer"
@@ -1136,6 +1138,7 @@ function offlineDialog() {
       route("/offline")
     }"><p>El HTML guarda la agenda y los preparativos que puedes ver. El ZIP también incluye tus cambios e ideas visibles en JSON. Elige qué billetes y coordenadas guardar en este dispositivo.</p>
     ${trip.bookings.some(b => b.canPropose) ? '<label class="check tall"><input type="checkbox" name="schedule" value="1">Preparar cambios de horario en la copia HTML</label>' : ""}
+    <label class="check tall"><input type="checkbox" name="guide" value="1">Incluir la guía de visados y derechos en Filipinas en el HTML</label>
     <label class="tall">Ideas para la copia HTML<select name="ideas"><option value="none">Ninguna</option><option value="personal">Solo personales</option><option value="shared">Solo compartidas</option><option value="all">Personales y compartidas</option></select></label>
     <label class="tall">Notas del viaje que incluir<select name="notes"><option value="none">Ninguna</option><option value="personal">Solo personales</option><option value="shared">Solo compartidas</option><option value="all">Personales y compartidas</option></select></label>
     ${

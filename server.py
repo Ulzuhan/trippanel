@@ -69,6 +69,9 @@ ASSETS = {
     "/street-map.js": ("street-map.js", "text/javascript"),
     "/terminal-geometry.js": ("terminal-geometry.js", "text/javascript"),
     "/terminal-maps.js": ("terminal-maps.js", "text/javascript"),
+    "/guia-filipinas": ("passenger-guide.html", "text/html"),
+    "/passenger-guide.js": ("passenger-guide.js", "text/javascript"),
+    "/passenger-guide.css": ("passenger-guide.css", "text/css"),
     "/land.json": ("land.json", "application/json"),
     "/app.js": ("app.js", "text/javascript"),
     "/style.css": ("style.css", "text/css"),
@@ -254,10 +257,15 @@ def attachment_html(original, revision):
 
 
 def write_trip_html(output, db, trip, member, selected, include_places, cost_data, note_scope="none", idea_scope="none",
-                    edit_schedule=False):
+                    edit_schedule=False, include_guide=False):
     places = planning.member_places(db, trip, member) if include_places else None
     view = store.trip_view(db, trip, member)
     extra = checklist.offline_html(view, checklist.visible(db, trip, member), member["role"] != "viewer")
+    if include_guide:
+        guide = (ROOT / "web" / "passenger-guide.js").read_text(encoding="utf-8")
+        style = (ROOT / "web" / "passenger-guide.css").read_text(encoding="utf-8")
+        extra += (f'<style>{style}</style><details><summary>Visados y derechos en Filipinas</summary><div data-passenger-guide></div>'
+                  f'<script>{guide}</script></details>')
     planned = sorted(trip_copy.planned(db, trip), key=lambda b: (b["date"], hour(b)))
     if planned:
         rows = "".join(f"<li>{ESC(b['date'])} · {ESC(hour(b) or 'Hora pendiente')} · {ESC(title(b))}</li>" for b in planned)
@@ -979,8 +987,11 @@ class Handler(BaseHTTPRequestHandler):
                         schedule = query.get("schedule", ["0"])
                         if schedule not in (["0"], ["1"]):
                             raise store.Problem(400, "Selección de horarios no válida.")
+                        guide = query.get("guide", ["0"])
+                        if guide not in (["0"], ["1"]):
+                            raise store.Problem(400, "Selección de guía no válida.")
                         write_trip_html(output, db, trip, member, selected, include_places, cost_data, note_scope[0], ideas[0],
-                                        edit_schedule=schedule == ["1"])
+                                        edit_schedule=schedule == ["1"], include_guide=guide == ["1"])
                         mime, filename = "text/html; charset=utf-8", "viaje.html"
                     output.flush()
                     return output, mime, filename
