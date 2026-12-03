@@ -39,6 +39,14 @@ class Recovery(unittest.TestCase):
 
             strict = {"TRIPPANEL_REQUIRE_EXISTING_DB": "1"}
             with running(store.ROOT, database, strict) as url:
+                if os.geteuid() != 0:
+                    mode = database.stat().st_mode & 0o777
+                    database.chmod(0o400)
+                    self.assertEqual(request(url, "/healthz", status=503)[1], {"status": "unavailable"})
+                    request(url, "/api/session", data={}, status=503)
+                    database.chmod(mode)
+                    self.assertEqual(request(url, "/healthz")[1], {"status": "ok"})
+                    self.assertTrue(session(url))
                 volume.rename(root / "unmounted")
                 volume.mkdir()
                 for _ in range(2):

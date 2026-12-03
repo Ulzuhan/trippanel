@@ -45,6 +45,8 @@ En la primera instalación supervisada, arranca TripPanel en loopback con el vol
 
 El arranque protegido comprueba el esquema básico de TripPanel antes de aplicar las migraciones. Si falta el archivo, está vacío o pertenece a otra aplicación con un esquema distinto, el proceso termina antes de abrir el puerto. Durante el servicio, `GET /healthz` devuelve 200 con `{"status":"ok"}` cuando puede consultar el esquema y la tabla de viajes y el proceso dispone de permisos de escritura en el archivo y su directorio. Ante una pérdida del volumen o de esos permisos responde 503 con `{"status":"unavailable"}`. La sonda puede atenderse mientras SQLite guarda un billete en WAL.
 
+La aplicación comprueba los permisos antes de abrir la base y sus diarios. Si el volumen pasa a solo lectura, una consulta de salud podría dejar un archivo `-shm` sin permiso de escritura. TripPanel evita crearlo en ese estado. En la prueba de la imagen se restablecen los permisos, se comprueba el 200 y se vuelve a guardar una aportación.
+
 Para reproducir la pérdida y la restauración en un directorio temporal, ejecuta `python3 -m unittest discover -s tests -p test_recovery.py -v`. El ensayo recupera el mismo billete después de restaurar la copia. La comprobación completa de integridad y de referencias se ejecuta al copiar o restaurar la base. [Ensayo con volúmenes de prueba](../tests/test_recovery.py) · [Ensayo de la imagen sin privilegios](../tests/image_smoke.py)
 
 ### Reproducir la ficha de CD v2
