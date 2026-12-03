@@ -379,6 +379,57 @@ class Account(unittest.TestCase):
             trip, self.login("alice").request("/api/session", {})["trips"][0]["id"]
         )
 
+    @patch.dict("os.environ", {"TRIPPANEL_MAIL_DOMAIN": "example.invalid"})
+    def test_restore_requires_reissuing_delegated_access(self):
+        owner = self.login("alice")
+        path = "/api/trips/" + owner.request("/api/demo", {})["id"]
+        guest = Client(self.app)
+        invite = owner.request(path + "/invite", {"member": "noa"})["token"]
+        public = "/s/" + owner.request(path + "/share", {})["share"]
+        grant = {"label": "agenda", "scopes": ["read"]}
+        key = owner.request(path + "/credentials", grant)
+        alias = owner.request(path + "/mail/address", {"enabled": True})["address"]
+        sender = {"sender": "vuelos@example.invalid"}
+        self.assertEqual(owner.request(path + "/mail-rule/flight-a", sender), sender)
+
+        def list_tools(token, status):
+            return guest.request("/mcp", {"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
+                                 headers={"Authorization": "Bearer " + token,
+                                          "Accept": "application/json, text/event-stream"}, status=status)
+
+        calendar = guest.request(public + "/calendar.ics")
+        self.assertIn("tools", list_tools(key["token"], 200)["result"])
+        snapshot = self.app.db_path.with_name("backup.db")
+        restored = self.app.db_path.with_name("restored.db")
+        recovery.copy_database(self.app.db_path, snapshot)
+        self.login("bob").request("/api/join", {"token": invite})
+        owner.request(path + "/share", {"revoke": True})
+        owner.request(path + "/credentials/" + key["id"] + "/revoke", {})
+        owner.request(path + "/mail/address", {"enabled": False})
+        owner.request(path + "/mail-rule/flight-a", {"sender": ""})
+
+        recovery.copy_database(snapshot, restored, restore=True)
+        self.app.db_path = restored
+        owner = self.login("alice")
+        viewer = self.login("bob")
+        viewer.request("/api/join", {"token": invite}, status=404)
+        guest.request(public, status=404)
+        guest.request(public + "/calendar.ics", status=404)
+        list_tools(key["token"], 401)
+        self.assertIsNone(owner.request(path + "/mail")["address"])
+        self.assertEqual(owner.request(path + "/mail-rule/flight-a"), {"sender": ""})
+        with closing(store.connect(restored)) as db, self.assertRaises(store.Problem) as denied:
+            inbound.deliver(db, alias, b"")
+        self.assertEqual(denied.exception.status, 404)
+
+        renewed = owner.request(path + "/invite", {"member": "noa"})["token"]
+        viewer.request("/api/join", {"token": renewed})
+        self.assertEqual(viewer.request(path)["me"], "noa")
+        share = owner.request(path + "/share", {})["share"]
+        self.assertEqual(guest.request("/s/" + share + "/calendar.ics"), calendar)
+        list_tools(owner.request(path + "/credentials", grant)["token"], 200)
+        self.assertNotEqual(owner.request(path + "/mail/address", {"enabled": True})["address"], alias)
+
     def test_state_one_use_and_browser_binding(self):
         a, b = Client(self.app), Client(self.app)
         callback = self.authorize(a)

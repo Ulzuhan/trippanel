@@ -42,7 +42,13 @@ def copy_database(source, destination, *, restore=False):
             copy.execute("PRAGMA journal_mode=DELETE")
             validate(copy)
             if restore:
+                # The snapshot predates any grants revoked or invitations used since backup.
+                copy.execute("UPDATE trips SET share=NULL WHERE share IS NOT NULL")
+                copy.execute("UPDATE members SET invite=NULL WHERE invite IS NOT NULL")
                 for table in (
+                    "assistant_keys",
+                    "mail_aliases",
+                    "mail_rules",
                     "imap_sources",
                     "push_outbox",
                     "push_subscriptions",

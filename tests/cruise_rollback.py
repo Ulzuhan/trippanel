@@ -42,7 +42,11 @@ def check(previous, directory):
         stages = {x["id"]: x for x in request(base, path, cookie=owner)[1]["bookings"] if x["kind"] == "cruise"}
         assert stages[a]["portCall"]["depart"] == "17:30" and stages[a]["private"]["cabin"] == "CAM-23"
         assert stages[b]["ship"] == "Sampaguita" and request(base, path + "/documents/" + b, cookie=owner)[1] == ticket
-        calendar = request(base, public + "/calendar.ics")[1]
+        request(base, public, status=404)
+        request(base, public + "/calendar.ics", status=404)
+        renewed = request(base, path + "/share", cookie=owner, data={})[1]["share"]
+        calendar = request(base, "/s/" + renewed + "/calendar.ics")[1].replace(b"\r\n ", b"")
+        assert all((stage + "@trippanel").encode() in calendar for stage in (a, b))
         assert calendar.count(b"CATEGORIES:CRUISE") == 2 and b"CAM-23" not in calendar
     print("Crucero recuperado con las dos etapas, sus permisos, el billete y el horario aprobado durante el retorno.")
 
