@@ -47,6 +47,8 @@ const mailStates = {
   automatic: "Aplicado por regla",
   applied: "Cambio aprobado",
   booked: "Reserva guardada",
+  "price-alert": "Alerta personal de precio",
+  "seat-alert": "Alerta personal de asiento",
   discarded: "Descartado",
 };
 let trips = [], trip = null, tab = "Hoy", mine = true, feedbackTimer;
@@ -606,7 +608,7 @@ function detail(id) {
       fields.filter(([, v]) => v).map(([k, v]) =>
         `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`
       ).join("")
-    }</dl>${b.kind === "flight" ? TripFlightStatus.render(b.trackingNumber, b.date) : ""}${TripTerminalMaps.render(b, trip.places?.[id])}
+    }</dl>${b.kind === "flight" ? TripFlightStatus.render(b.trackingNumber, b.date, me().role !== "viewer") : ""}${TripTerminalMaps.render(b, trip.places?.[id])}
     <div class="actions">${
       ticketLink(b, "button primary") + reservationLink(b.private?.url)
     }
@@ -887,7 +889,9 @@ async function mailDialog() {
     address + (inbox.imap?.host || inbox.imap?.source ? button("imap", "Carpeta de correo") : "") +
       form(
         "mail-upload",
-        '<label class="full">Correo en formato EML (hasta 4 MiB)<input type="file" name="file" accept=".eml,message/rfc822" required></label>',
+        '<label class="full">Correo en formato EML (hasta 4 MiB)<input type="file" name="file" accept=".eml,message/rfc822" required></label>' +
+        '<label>Guardar como<select name="alert"><option value="">Correo de reserva</option>' +
+        '<option value="price-alert">Alerta personal de precio</option><option value="seat-alert">Alerta personal de asiento</option></select></label>',
         "Importar correo",
       ) + items,
   );
@@ -955,8 +959,7 @@ async function mailReceiptDialog(id, isCurrent = () => true) {
           `<label>Reserva existente<select name="booking" required><option value="">Elige una reserva</option>${choices}</select></label>`,
         "Vincular a esta reserva",
       )
-      : "") +
-      button("mail-discard", "Descartar correo", "text-btn", id)
+      : "")
     : "";
   modal(
     r.subject || "Correo sin asunto",
@@ -971,6 +974,8 @@ async function mailReceiptDialog(id, isCurrent = () => true) {
     }<section class="evidence"><pre>${
       esc(r.body)
     }</pre>${files}</section>${review}${
+      open || ["price-alert", "seat-alert"].includes(r.state) ? button("mail-discard", "Descartar correo", "text-btn", id) : ""
+    }${
       r.booking ? button("detail", "Ver reserva", "", r.booking) : ""
     }${button("mail", "Volver a la bandeja")}`,
   );
@@ -1711,6 +1716,7 @@ async function submitForm(formElement) {
     case "mail-upload": {
       const r = await api(route("/mail/import"), {
         file: await asBase64(data.file),
+        alert: data.alert || null,
       });
       await refresh();
       return mailReceiptDialog(r.id);

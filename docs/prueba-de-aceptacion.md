@@ -102,6 +102,12 @@ Cada planta indica los servicios que tienen un nivel y una posición cartografia
 2. Copia el enlace del primer tramo. Contiene el número público y la fecha. La consulta externa se inicia cuando abres el enlace. El destinatario puede abrirlo sin acceso a tu viaje. Si el campo de vuelo contiene el localizador de la reserva o un código que TripPanel no reconoce, se ofrece la búsqueda manual de Skyscanner.
 3. Abre la copia HTML en modo avión. Conserva los enlaces para cuando vuelva la cobertura. El resumen público del viaje y los perfiles sin acceso al billete omiten el enlace personalizado. [Recorrido móvil y comprobación de los datos salientes](../tests/flight_status_browser.cjs)
 
+### Alertas personales de precio y asiento
+
+1. En el vuelo de Cebú, abre **Alertas de precio y asiento**. Al pulsar los enlaces, Google Vuelos y ExpertFlyer reciben una visita a su página de inicio de seguimiento. La ruta, el localizador y la dirección del viaje se quedan en TripPanel. El viajero introduce la búsqueda en el proveedor.
+2. Desde **Guardar un correo de alerta**, importa como alerta personal de precio un EML con el localizador ficticio `FICT-A7`, otro horario y un PDF. Comprueba que su texto y billete son accesibles para el titular, que Sam carece de acceso a ese recibo y que el calendario conserva los mismos bytes.
+3. Reenvía un correo adjunto con el asunto exterior `RV: [TripPanel asiento] Ventanilla disponible`. Repite la entrega y comprueba que hay un único recibo para ese aviso. Descártalo y repite la entrega. El recibo sigue descartado y los adjuntos se han eliminado. [Pruebas HTTP y de correo](../tests/test_trip.py) · [Recorrido móvil](../tests/flight_status_browser.cjs)
+
 ### Visados y derechos en Filipinas
 
 1. Desde un vuelo o desde **Preparativos**, abre **Visados y derechos en Filipinas**. Selecciona turismo de adulto con pasaporte ordinario. Compara España con 30 y 31 días y Brasil con 59 y 60. La respuesta debe advertir cuándo la estancia propuesta supera el plazo inicial. Cambia a **Otra nacionalidad o caso especial** para consultar la política aplicable.
