@@ -212,7 +212,9 @@ El repositorio público ejecuta la CI en cada push a `main` y en las pull reques
 
 En una VM ARM64 de 2 GiB se creó un viaje con la imagen de GHCR de `v0.1.0` y se aprobó el cambio de vuelo a las 13:00 en la candidata `ce99a31`. Al volver a la imagen publicada sobre el mismo volumen se conservaron el horario, los bytes del billete, el calendario y un único aviso. El lector siguió sin poder descargar el billete. Tras arrancar de nuevo la candidata, el ensayo con OCR de 24 megapíxeles y PDF registró un pico de 331,8 MiB para el contenedor, con límite de 384 MiB, cero swap y cero procesos terminados por falta de memoria. La capacidad junto con los demás servicios del Mac mini queda por medir. [Ensayo del contenedor](../tests/image_smoke.py)
 
-Para repetir el recorrido desde el checkout de `ce99a31` en un laboratorio ARM64 con Podman, ejecuta
+La candidata integrada `ee07ed8` se construyó con el Dockerfile del repositorio en esa VM. Alex importó un aviso de asiento con un PDF privado. Al volver a `v0.1.0`, Alex pudo abrirlo y Sam recibió 404. Al reactivar la candidata, Sam pudo descargar su billete de vuelo desde la carpeta ZIP. El ensayo arrancó también una base restaurada en otro archivo. Recuperó ambos documentos con sus permisos y comprobó que el enlace de calendario anterior a la restauración devolvía 404. El contenedor alcanzó **51,7 MiB** al exportar doce billetes y **324,5 MiB** durante la carga de OCR y PDF. Las dos cargas terminaron con cero procesos terminados por falta de memoria. [Prueba de retorno y restauración](../tests/image_smoke.py)
+
+Para repetir el recorrido con esa revisión en un laboratorio ARM64 con Podman, ejecuta
 
 ```sh
 anterior=$(cat release/rollback-image)
