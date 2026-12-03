@@ -1,0 +1,32 @@
+.passenger-page {
+  max-width: 43rem;
+  padding: 1.5rem 0 3rem;
+}
+.passenger-page p,
+[data-passenger-guide] {
+  line-height: 1.45;
+}
+.passenger-page a,
+[data-passenger-guide] a {
+  color: #174b3c;
+}
+[data-passenger-guide] .guide-field,
+[data-passenger-guide] label:not([for]):not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .25rem;
+  margin: .75rem 0;
+}
+[data-passenger-guide] select,
+[data-passenger-guide] input {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  font: inherit;
+}
+[data-passenger-guide] [data-result]:not(:empty) {
+  margin: 1rem 0;
+  padding: .8rem 1rem;
+  border-left: 3px solid #174b3c;
+  background: #dfebde;
+}

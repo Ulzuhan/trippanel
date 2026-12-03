@@ -37,7 +37,7 @@ function checklistPanel(items) {
         : '<p class="empty">La lista está vacía en esta vista.</p>'
     }</section>`;
   }).join("");
-  return sections + button("templates", "Mis plantillas") +
+  return sections + passengerGuideLink + button("templates", "Mis plantillas") +
     (writable ? button("import-check", "Importar cambios sin conexión") : "");
 }
 

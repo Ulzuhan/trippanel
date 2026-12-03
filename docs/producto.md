@@ -59,6 +59,8 @@ En **Hoy** y **Viaje**, cada viajero ve el tiempo entre la llegada de un tren, f
 
 En los vuelos del piloto de Filipinas se pueden consultar los planos de salida y llegada desde el billete. El mapa identifica los edificios de pasajeros y, donde hay datos por planta, los aseos y puntos de información. El viajero puede llevarlos en la copia HTML con mapa. [Aeropuertos y plantas disponibles](prueba-de-aceptacion.md#planos-de-terminales-en-filipinas)
 
+En **Preparativos** y en el detalle de un vuelo, la guía de Filipinas permite revisar las condiciones de entrada por turismo y las opciones ante una incidencia aérea. Cada viajero indica por su cuenta la nacionalidad y las condiciones de su caso. Las selecciones duran mientras consulta la página y los portales oficiales se abren mediante un enlace. [Consulta en línea y sin cobertura](prueba-de-aceptacion.md#visados-y-derechos-en-filipinas)
+
 Cada miembro puede llevarse un PDF con los horarios del grupo o con sus propias reservas y conexiones. Al descargarlo elige si añade los localizadores y las notas a los que tiene acceso. La copia lleva la hora de generación y la zona horaria del viaje. [Descargar el itinerario](../README.md#descargar-el-itinerario-en-pdf)
 
 En **Viaje → Preparativos**, cada persona lleva sus tareas y su equipaje. Puede asignar un preparativo al grupo o a una persona e indicar una fecha. Una copia HTML permite marcar elementos durante el trayecto e importar las marcas al volver a tener conexión. TripPanel muestra los conflictos antes de que el viajero decida qué hacer con la versión actual. [Usar las listas](../README.md#tareas-y-equipaje)
