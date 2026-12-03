@@ -46,9 +46,19 @@ Usa un checkout de confianza de infraestructura. El ejemplo se ejecuta desde Tri
 ```sh
 python3 scripts/kaicorp_service.py --infra "$INFRA_CHECKOUT" \
   --tag "$BASELINE_TAG" --digest "$BASELINE_DIGEST" \
-  --port "$LOOPBACK_PORT" --env-file "$PRIVATE_ENV_PATH" > "$DRAFT_DIR/trippanel.json"
-python3 tests/kaicorp_cd_rehearsal.py --infra "$INFRA_CHECKOUT"
+  --port "$LOOPBACK_PORT" --env-file "$PRIVATE_ENV_PATH" --no-swap > "$DRAFT_DIR/trippanel.json"
+python3 tests/kaicorp_cd_rehearsal.py --infra "$INFRA_CHECKOUT" --no-swap
 ```
+
+El perfil del Mac mini requiere que CD v2 admita `container.no_swap`. La
+revisión `c1ffe90` de infraestructura solo admite el límite de RAM. El
+generador rechaza el alta con `--no-swap` si el checkout aún usa ese
+esquema. La propuesta de infraestructura aplica `--memory 384m` y
+`--memory-swap 384m` en cada relevo. En una VM ARM64 con Podman sin root,
+la primera opción por sí sola permitía otros 384 MiB de swap. Con las dos
+opciones el kernel fijó la swap a cero. En la primera instalación, comprobar
+dentro del contenedor que `/sys/fs/cgroup/memory.max` devuelve `402653184`
+y `/sys/fs/cgroup/memory.swap.max` devuelve `0`.
 
 El ensayo usa el motor de CD v2 y el simulador de Podman de infraestructura. Comprueba que el primer ciclo queda en manual, el corte supervisado copia el volumen, la nueva imagen queda activa y el retorno recupera el contenedor y el pin anteriores. También comprueba el rechazo de un puerto ocupado en el catálogo. Las referencias de imagen del ensayo son sintéticas. El puerto `13476` se usa solo en la prueba. En el alta hay que verificar el puerto libre en el host, el volumen persistente, el acceso al relay y la ruta propuesta `trippanel.kaicorplabs.com`. Entonces se puede cotejar la ficha con el contenedor mediante `kaicorp-cd preview`. [Ensayo del motor](../tests/kaicorp_cd_rehearsal.py) · [Esquema del reconciliador](https://github.com/Ulzuhan/kaicorplabs-infra/blob/cc3581c0a47bb7dd3b5c8a360907d799c0516512/deploy/cd/ficha.py)
 

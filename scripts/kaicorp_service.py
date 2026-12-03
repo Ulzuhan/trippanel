@@ -10,7 +10,7 @@ import sys
 import tempfile
 
 
-def render(infra, tag, digest, port, env_file):
+def render(infra, tag, digest, port, env_file, *, no_swap=False):
     if not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
         raise ValueError("se requiere el digest sha256 completo de la imagen base")
     cd = infra / "deploy"
@@ -52,6 +52,8 @@ def render(infra, tag, digest, port, env_file):
             "public": {"url": f"https://{host}/healthz", "status": 200},
         },
     }
+    if no_swap:
+        candidate["container"]["no_swap"] = True
     with tempfile.TemporaryDirectory() as temp:
         catalog = Path(temp) / "services"
         shutil.copytree(services, catalog, symlinks=True, ignore=shutil.ignore_patterns("trippanel.json"))
@@ -66,9 +68,10 @@ def main():
     parser.add_argument("--digest", required=True, help="digest de la imagen instalada, incluido sha256:")
     parser.add_argument("--port", required=True, type=int, help="puerto de loopback asignado")
     parser.add_argument("--env-file", required=True, help="ruta en el host, bajo /srv/kaicorp")
+    parser.add_argument("--no-swap", action="store_true", help="exigir el perfil de 384 MiB sin swap en CD v2")
     args = parser.parse_args()
     try:
-        record = render(args.infra, args.tag, args.digest, args.port, args.env_file)
+        record = render(args.infra, args.tag, args.digest, args.port, args.env_file, no_swap=args.no_swap)
     except (OSError, ValueError) as error:
         parser.exit(1, f"{error}\n")
     json.dump(record, sys.stdout, indent=2)

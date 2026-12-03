@@ -93,7 +93,7 @@ def check_automatic_updates(lab, record, installed_tag):
     lab.assertIn("bloqueado", lab.engine.cycle(apply=True)["services"][service])
 
 
-def exercise(infra):
+def exercise(infra, no_swap=False):
     sys.path.insert(0, str(infra / "deploy/cd"))
     from test_engine import EngineCase, digest
     import ficha
@@ -107,7 +107,7 @@ def exercise(infra):
         catalog = ficha.load_all(infra / "deploy/services")
         used = {ficha.local_port(f) for f in catalog.values() if f["service"] != service}
         port = next(p for p in range(13476, 20000) if p not in used)
-        record = render(infra, tag, digest("ensayo"), port, "/srv/kaicorp/stage/trippanel/test.env")
+        record = render(infra, tag, digest("ensayo"), port, "/srv/kaicorp/stage/trippanel/test.env", no_swap=no_swap)
         for port in (ficha.local_port(catalog["docdrop"]), 80):
             with lab.assertRaises(ValueError):
                 render(infra, tag, digest("ensayo"), port, record["container"]["env_file"])
@@ -130,6 +130,10 @@ def exercise(infra):
         lab.engine.corte(service, update)
         active = lab.host.by_name(name)
         lab.assertEqual(active["ImageName"], lab.candidate_ref(service, update))
+        if no_swap:
+            for container in (lab.host.c[original], active):
+                lab.assertEqual(container["HostConfig"]["Memory"], 384 * 1024**2)
+                lab.assertEqual(container["HostConfig"]["MemorySwap"], 384 * 1024**2)
         lab.assertEqual(lab.read_pins()[name], active["Id"])
         lab.assertEqual(lab.host.copied[0][0], ("/vol/" + record["data"]["paths"][0],))
         lab.engine.manual_rollback(service)
@@ -146,4 +150,6 @@ def exercise(infra):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--infra", required=True, type=Path)
-    exercise(parser.parse_args().infra.resolve())
+    parser.add_argument("--no-swap", action="store_true", help="ensayar la ficha del Mac mini con swap desactivada")
+    args = parser.parse_args()
+    exercise(args.infra.resolve(), no_swap=args.no_swap)
