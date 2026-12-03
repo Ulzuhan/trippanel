@@ -152,12 +152,13 @@ def run(args, folder, stack):
     sql("INSERT INTO account.grupos(nombre,titulo,tipo,solicitable) VALUES ('account-admin','Admin','rol',false);")
     for email in PEOPLE.values():
         call(auth, "/signup", {"email": email, "password": password})
-    sql("\\set client " + registration["client_id"] + "\n" + """
-        INSERT INTO account.grupos(nombre,titulo,tipo,solicitable,cliente_id)
-          VALUES ('trippanel','TripPanel','herramienta',true,:'client');
-        INSERT INTO account.membresias(user_id,grupo,por)
-          SELECT id,'trippanel','ci' FROM auth.users WHERE email IN ('alex@example.test','noa@example.test');
-    """)
+    sql("INSERT INTO account.grupos(nombre,titulo,tipo,solicitable,url) "
+        "VALUES ('trippanel','TripPanel','herramienta',true,'https://trip.kaicorp.test');")
+    def account_command(*command):
+        subprocess.run([args.account_bin, *command], env=account_env, stdout=subprocess.DEVNULL, check=True)
+    account_command("vincular", "trippanel", registration["client_id"])
+    for actor in ("owner", "reader"):
+        account_command("aprobar", PEOPLE[actor], "trippanel")
     portal_process = start(stack, [args.account_bin], folder, account_env)
     ready(f"http://127.0.0.1:{portal}/api/health", portal_process)
     app_env = {**common, "TRIPPANEL_AUTH_MODE": "account", "TRIPPANEL_OIDC_ISSUER": issuer,
@@ -201,8 +202,7 @@ def run(args, folder, stack):
         }), text=True, timeout=150)
 
     browser()
-    subprocess.run([args.account_bin, "revocar", PEOPLE["owner"], "trippanel"], env=account_env,
-                   stdout=subprocess.DEVNULL, check=True)
+    account_command("revocar", PEOPLE["owner"], "trippanel")
     browser(revoked=True)
     if container:
         def counter(name):

@@ -527,13 +527,19 @@ class Handler(BaseHTTPRequestHandler):
             invite = store.field(data, "invite", limit=100)
             if invite and not re.fullmatch(r"[a-zA-Z0-9_-]{16,100}", invite):
                 raise store.Problem(400, "Invitación no válida.")
-            continuation = (
-                "/#invite=" + invite
-                if invite
-                else "/?crear=1"
-                if data.get("create") is True
-                else "/"
-            )
+            continuation = "/"
+            if invite:
+                continuation = "/#invite=" + invite
+            elif data.get("create") is True:
+                continuation = "/?crear=1"
+            else:
+                trip = store.field(data, "trip", limit=100)
+                if trip:
+                    if not re.fullmatch(r"[a-zA-Z0-9_-]+", trip):
+                        raise store.Problem(400, "Identificador de viaje no válido.")
+                    continuation = "/?viaje=" + trip
+                    if data.get("changes") is True:
+                        continuation += "&vista=cambios"
             url, browser = provider.start(db, continuation)
             db.commit()
             self.account_cookie("login", browser, 600)

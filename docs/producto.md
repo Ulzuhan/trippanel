@@ -4,6 +4,8 @@
 
 Los coches de alquiler tienen dos citas en el mapa y un solo bono. La recogida y la devolución pueden hacerse en oficinas distintas. Durante el alquiler, TripPanel tiene en cuenta qué viajeros disponen del coche al señalar traslados pendientes. Las noches siguen sujetas a las estancias confirmadas. [Cómo añadir un alquiler](../README.md#añadir-un-coche-de-alquiler)
 
+En una instalación con KaiCorp Account, **Open** abre TripPanel desde el panel de herramientas de la cuenta. Si abres un aviso de reprogramación después de caducar tu sesión, al identificarte vuelves a **Cambios** en el viaje de ese aviso.
+
 # Cómo se arma un viaje
 
 Alex aporta el vuelo que reservó para tres personas. Sam sube el PDF del ferry y Rai añade el traslado y la estancia a mano. Luz tiene otro billete para el mismo vuelo. Cada persona ve los tramos que le corresponden y puede consultar las horas que el grupo comparte. Si la aerolínea recoloca solo a los pasajeros de Alex, Luz conserva su itinerario. [Probar con el viaje de ejemplo](prueba-de-aceptacion.md)

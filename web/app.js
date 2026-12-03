@@ -107,7 +107,10 @@ function forgetAccount() {
 async function enterAccount(create = false) {
   const invite = new URLSearchParams(location.hash.slice(1)).get("invite") ||
     "";
-  const { url } = await api("/api/auth/login", { invite, create });
+  const query = new URLSearchParams(location.search);
+  const { url } = await api("/api/auth/login", {
+    invite, create, trip: query.get("viaje") || "", changes: query.get("vista") === "cambios",
+  });
   location.assign(url);
 }
 function feedback(message) {
@@ -1950,12 +1953,18 @@ async function start() {
   accountMode = bootstrap.mode === "account";
   signedIn = bootstrap.authenticated;
   accountUrl = bootstrap.accountUrl;
-  const create = new URLSearchParams(location.search).get("crear") === "1";
+  const landing = new URL(location.href);
+  const create = landing.searchParams.get("crear") === "1";
+  const sso = landing.searchParams.get("sso") === "1";
+  if (sso) {
+    landing.searchParams.delete("sso");
+    history.replaceState(null, "", landing.pathname + landing.search + landing.hash);
+  }
   if (accountMode && !signedIn) {
     render();
-    if (create) {
+    if (create || sso) {
       try {
-        await enterAccount(true);
+        await enterAccount(create);
       } catch (error) {
         showError(error);
       }
