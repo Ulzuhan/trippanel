@@ -218,6 +218,14 @@ async function run(base, directory, python) {
     const ready = sam.waitForEvent("download");
     await button(dialog, "Descargar copia HTML").click();
     await (await ready).saveAs(copy);
+    const folder = sam.waitForEvent("download");
+    await button(dialog, "Descargar carpeta con billetes (ZIP)").click();
+    const download = await folder;
+    assert.equal(download.suggestedFilename(), "viaje-sin-conexion.zip");
+    const archive = path.join(directory, download.suggestedFilename());
+    await download.saveAs(archive);
+    const extracted = path.join(directory, "carpeta-viaje");
+    execFileSync(python, ["-m", "zipfile", "-e", archive, extracted]);
     await sam.context().close();
 
     const offline = await disconnectedContext(browser, engine, base);
@@ -225,6 +233,10 @@ async function run(base, directory, python) {
     const requests = [];
     offline.on("request", r => { if (/^https?:/.test(r.url())) requests.push(r.url()); });
     const expected = await readFile(path.join(fixtures, "billete-ferry.pdf"));
+    await file.goto(pathToFileURL(path.join(extracted, "viaje.html")).href);
+    const original = file.getByRole("link", { name: "adjuntos/0001.pdf" });
+    assert.equal(await original.getAttribute("href"), "adjuntos/0001.pdf");
+    assert.deepEqual(await readFile(path.join(extracted, "adjuntos/0001.pdf")), expected);
     await measure("Sam · abrir el billete de ferry sin red", "acciones", async step => {
       await step(file.goto(pathToFileURL(copy).href));
       await file.getByText(/Actualizado el .*Asia\/Manila/).waitFor();

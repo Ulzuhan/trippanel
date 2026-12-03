@@ -519,6 +519,8 @@ También se ensayaron **las dos imágenes ARM64 juntas**, en esa VM de 2 GiB con
 
 La copia HTML sin conexión escribe los billetes uno a uno y codifica cada adjunto en fragmentos. Al superar 128 KiB se usa un archivo temporal en el volumen de datos, que se cierra al terminar o interrumpirse la descarga. Hay que disponer de espacio para las copias que se descarguen a la vez. El tamaño de los adjuntos en el HTML crece aproximadamente un tercio por la codificación Base64. Una selección que incluya un documento sin permiso se rechaza antes de enviar las cabeceras. [Generación de las copias](../server.py) · [Prueba de aceptación](prueba-de-aceptacion.md#captura-y-pdf-simultáneos-con-384-mib)
 
+La descarga **Carpeta con billetes** escribe el ZIP en un archivo temporal del volumen. Cada original seleccionado se escribe una vez y la agenda guarda su ruta relativa. El 3 de diciembre de 2026, en la VM ARM64 de 2 GiB, se arrancó un contenedor nuevo sobre el volumen de un viaje con doce PDF distintos de más de 2 MiB cada uno. Con la base de `v0.1.0` y el servidor de la candidata, el ZIP ocupó **25.192.584 bytes**. Las doce huellas coincidieron con los originales. El pico del contenedor fue de **53,8 MiB**, con límite de 384 MiB, swap a cero y cero procesos terminados por falta de memoria. [Ensayo de las imágenes](../tests/image_smoke.py)
+
 | Carga en el laboratorio ARM64 | Resultado | Pico de memoria del contenedor |
 | --- | --- | ---: |
 | PNG de 6.000 × 4.000 píxeles y PDF de treinta días con el contenedor recién arrancado | Se recuperaron el original y la hora de salida del ferry. La última página del itinerario contenía el día 30. | 354,6 MiB |

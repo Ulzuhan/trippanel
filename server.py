@@ -148,7 +148,7 @@ def offline_map(bookings, places, connections=()):
 
 
 def iter_itinerary_html(view, *, places=None, connections=(), extra_sections="", sections=(), selected=(),
-                        load_document=None, edit_schedule=False):
+                        load_document=None, edit_schedule=False, document_paths=None):
     """Produce fragmentos de una página autónoma, en el orden de la agenda."""
     updated = datetime.now(ZoneInfo(view["timezone"])).strftime("%d/%m/%Y %H:%M")
     yield f"""<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -213,7 +213,11 @@ h1{{font:3rem Georgia;margin:.4em 0}}h2{{font-size:1.12rem;margin:.3em 0}}li{{bo
                 raise store.Problem(404, "Billete no disponible.")
             original = private.get("documentId", b["id"])
             anchor = "billete-" + ESC(original)
-            if original in embedded:
+            if document_paths is not None:
+                path = ESC(document_paths[b["id"]])
+                caption = "Billete anterior al cambio" if b.get("ticketChanged") or b["revision"] else "Billete"
+                yield f'<p>{caption} · <a href="{path}">{path}</a></p>'
+            elif original in embedded:
                 yield f'<p><a href="#{anchor}">Ver billete compartido</a></p>'
             else:
                 embedded.add(original)
@@ -266,7 +270,7 @@ def attachment_html(original, revision):
 
 
 def write_trip_html(output, db, trip, member, selected, include_places, cost_data, note_scope="none", idea_scope="none",
-                    edit_schedule=False, include_guide=False):
+                    edit_schedule=False, include_guide=False, as_folder=False):
     places = planning.member_places(db, trip, member) if include_places else None
     view = store.trip_view(db, trip, member)
     extra = checklist.offline_html(view, checklist.visible(db, trip, member), member["role"] != "viewer")
@@ -281,15 +285,47 @@ def write_trip_html(output, db, trip, member, selected, include_places, cost_dat
         extra += "<section><h2>Itinerario por confirmar</h2><ul>" + rows + "</ul></section>"
     if cost_data is not None:
         extra += costs.offline_html(cost_data, view["members"], {b["id"]: title(b) for b in view["bookings"]})
-    parts = iter_itinerary_html(view, places=places, connections=planning.connections(db, view, member),
-                                extra_sections=extra, selected=selected, edit_schedule=edit_schedule,
-                                sections=chain(
-                                    notes.offline_html(db, trip, member, note_scope) if note_scope != "none" else (),
-                                    idea_changes.offline_html(db, trip, member, idea_scope, include_places, view["date"])
-                                    if idea_scope != "none" else ()),
-                                load_document=lambda bid: store.document(db, trip, member, bid))
-    for part in parts:
-        output.write(part.encode())
+    with ExitStack() as stack:
+        paths = None
+        if as_folder:
+            archive = stack.enter_context(zipfile.ZipFile(output, "w"))
+            files = write_zip_documents(archive, db, trip, member, view["bookings"], selected, metadata=False)
+            paths = {f["bookingId"]: f["path"] for f in files}
+            entry = zipfile.ZipInfo("viaje.html")
+            entry.compress_type = zipfile.ZIP_DEFLATED
+            output = stack.enter_context(archive.open(entry, "w", force_zip64=True))
+        parts = iter_itinerary_html(view, places=places, connections=planning.connections(db, view, member),
+                                    extra_sections=extra, selected=selected, edit_schedule=edit_schedule, document_paths=paths,
+                                    sections=chain(
+                                        notes.offline_html(db, trip, member, note_scope) if note_scope != "none" else (),
+                                        idea_changes.offline_html(db, trip, member, idea_scope, include_places, view["date"])
+                                        if idea_scope != "none" else ()),
+                                    load_document=lambda bid: store.document(db, trip, member, bid))
+        for part in parts:
+            output.write(part.encode())
+
+
+def write_zip_documents(archive, db, trip, member, bookings, selected, *, metadata):
+    allowed = {b["id"]: b["private"].get("documentId", b["id"]) for b in bookings
+               if b.get("private", {}).get("attachment")}
+    if not all(bid in allowed for bid in selected):
+        raise store.Problem(404, "Billete no disponible.")
+    written = {}
+    files = []
+    for bid in dict.fromkeys(selected):
+        original = allowed[bid]
+        if original not in written:
+            row = store.document(db, trip, member, bid)
+            ext = row["name"].rsplit(".", 1)[-1]
+            path = f"adjuntos/{len(written) + 1:04d}.{ext}"
+            archive.writestr(path, row["content"])
+            entry = {"path": path}
+            if metadata:
+                entry.update(name=row["name"], mediaType=capture.FORMATS[ext], bytes=len(row["content"]),
+                             sha256=hashlib.sha256(row["content"]).hexdigest())
+            written[original] = entry
+        files.append({"bookingId": bid, **written[original]})
+    return files
 
 
 def write_trip_zip(output, db, trip, member, selected, include_places, cost_data=None, note_scope="none"):
@@ -307,7 +343,6 @@ def write_trip_zip(output, db, trip, member, selected, include_places, cost_data
         "connections": planning.connections(db, view, member),
         "ideas": plan["ideas"],
         "checklist": checklist.visible(db, trip, member),
-        "attachments": [],
     }
     if cost_data is not None:
         manifest["costs"] = cost_data
@@ -330,22 +365,7 @@ def write_trip_zip(output, db, trip, member, selected, include_places, cost_data
             info.compress_type = zipfile.ZIP_DEFLATED
             with archive.open(info, "w", force_zip64=True) as output_notes:
                 notes.write_json(output_notes, db, trip, member, note_scope)
-        written = {}
-        allowed = {b["id"]: b["private"].get("documentId", b["id"]) for b in view["bookings"]
-                   if b.get("private", {}).get("attachment")}
-        for bid in dict.fromkeys(selected):
-            if bid not in allowed:
-                raise store.Problem(404, "Billete no disponible.")
-            original = allowed[bid]
-            if original not in written:
-                row = store.document(db, trip, member, bid)
-                content = row["content"]
-                ext = row["name"].rsplit(".", 1)[-1]
-                path = f"adjuntos/{len(written) + 1:04d}.{ext}"
-                archive.writestr(path, content)
-                written[original] = {"path": path, "name": row["name"], "mediaType": capture.FORMATS[ext],
-                                     "bytes": len(content), "sha256": hashlib.sha256(content).hexdigest()}
-            manifest["attachments"].append({"bookingId": bid, **written[original]})
+        manifest["attachments"] = write_zip_documents(archive, db, trip, member, view["bookings"], selected, metadata=True)
         archive.writestr("viaje.json", json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
                          compress_type=zipfile.ZIP_DEFLATED)
 
@@ -971,7 +991,7 @@ class Handler(BaseHTTPRequestHandler):
                 db.commit()
                 document = print_html(view, scope[0], details == ["1"], connections)
                 return render_pdf(document), "application/pdf", "itinerario.pdf"
-            if action in (["offline"], ["export.zip"]):
+            if action in (["offline"], ["offline.zip"], ["export.zip"]):
                 query = parse_qs(urlsplit(self.path).query)
                 selected = query.get("doc", [])
                 include_places = query.get("map") == ["1"]
@@ -992,16 +1012,21 @@ class Handler(BaseHTTPRequestHandler):
                         ideas = query.get("ideas", ["none"])
                         if len(ideas) != 1 or ideas[0] not in ("none", "personal", "shared", "all"):
                             raise store.Problem(400, "Selecciona las ideas que quieres incluir.")
-                        output = downloads.enter_context(tempfile.SpooledTemporaryFile(max_size=128 * 1024, dir=directory))
                         schedule = query.get("schedule", ["0"])
                         if schedule not in (["0"], ["1"]):
                             raise store.Problem(400, "Selección de horarios no válida.")
                         guide = query.get("guide", ["0"])
                         if guide not in (["0"], ["1"]):
                             raise store.Problem(400, "Selección de guía no válida.")
-                        write_trip_html(output, db, trip, member, selected, include_places, cost_data, note_scope[0], ideas[0],
-                                        edit_schedule=schedule == ["1"], include_guide=guide == ["1"])
-                        mime, filename = "text/html; charset=utf-8", "viaje.html"
+                        as_folder = action == ["offline.zip"]
+                        if as_folder:
+                            output = downloads.enter_context(tempfile.TemporaryFile(dir=directory))
+                            mime, filename = "application/zip", "viaje-sin-conexion.zip"
+                        else:
+                            output = downloads.enter_context(tempfile.SpooledTemporaryFile(max_size=128 * 1024, dir=directory))
+                            mime, filename = "text/html; charset=utf-8", "viaje.html"
+                        write_trip_html(output, db, trip, member, selected, include_places, cost_data, note_scope[0],
+                                        ideas[0], edit_schedule=schedule == ["1"], include_guide=guide == ["1"], as_folder=as_folder)
                     output.flush()
                     return output, mime, filename
                 except OSError as exc:

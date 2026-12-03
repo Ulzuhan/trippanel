@@ -823,7 +823,13 @@ class TripPanel(unittest.TestCase):
             self.assertEqual(entries[0]["path"], entries[1]["path"])
             self.assertEqual(archive.read(entries[0]["path"]), pdf)
             self.assertEqual(len(archive.namelist()), 2)
-        for export in ("/offline", "/export.zip"):
+        with zipfile.ZipFile(io.BytesIO(self.alex.get(self.path + "/offline.zip" + selected))) as archive:
+            self.assertCountEqual(archive.namelist(), ["viaje.html", "adjuntos/0001.pdf"])
+            self.assertEqual(archive.read("adjuntos/0001.pdf"), pdf)
+            agenda = archive.read("viaje.html")
+            self.assertEqual(agenda.count(b'href="adjuntos/0001.pdf"'), 2)
+            self.assertIn(b"Billete anterior al cambio", agenda)
+        for export in ("/offline", "/offline.zip", "/export.zip"):
             sam.get(self.path + export + "?doc=" + last)
             sam.get(self.path + export + selected, 404)
 
@@ -1917,6 +1923,20 @@ class TripPanel(unittest.TestCase):
         for message in ("m01", "m02", "m03"):
             self.alex.post(self.path + "/replay/" + message)
         self.alex.post(self.path + "/changes/m03/approve")
+        folder = self.path + "/offline.zip"
+        with zipfile.ZipFile(io.BytesIO(sam.get(folder + "?doc=ferry-a&doc=ferry-a"))) as archive:
+            self.assertCountEqual(archive.namelist(), ["viaje.html", "adjuntos/0001.pdf"])
+            self.assertEqual(archive.read("adjuntos/0001.pdf"), sam.get(self.path + "/documents/ferry-a"))
+            agenda = archive.read("viaje.html")
+            self.assertIn(b"13:00", agenda)
+            self.assertIn(b"Actualizado el", agenda)
+            self.assertIn(b' href="adjuntos/0001.pdf">adjuntos/0001.pdf</a>', agenda)
+            for private in (b"data:application/pdf", b"Paseo privado", b"FICT-A7"):
+                self.assertNotIn(private, agenda)
+        with zipfile.ZipFile(io.BytesIO(noa.get(folder))) as archive:
+            self.assertEqual(archive.namelist(), ["viaje.html"])
+        noa.get(folder + "?doc=ferry-a&doc=flight-a", 404)
+        self.browser().get("/s/" + share + "/offline.zip", 404)
         endpoint = self.path + "/export.zip"
         raw = self.alex.get(endpoint + "?doc=ferry-a&doc=ferry-a&map=1")
         with zipfile.ZipFile(io.BytesIO(raw)) as archive:
