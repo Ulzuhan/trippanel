@@ -224,7 +224,7 @@ def dispatch(db, config, scope, now):
 
 def tick(path, config, scope, now=None, stop=None):
     stamp = int(time.time()) if now is None else now
-    with closing(store.connect(path)) as db:
+    with closing(store.connect(path, existing=True)) as db:
         db.execute("BEGIN IMMEDIATE")
         db.execute("DELETE FROM push_outbox WHERE deadline<=?", (stamp,))
         notifications.schedule_for(db, stamp, scope, "push_subscriptions", "push_outbox", "s.vapid=?",

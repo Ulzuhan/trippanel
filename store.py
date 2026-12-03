@@ -59,8 +59,10 @@ def digest(token):
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def connect(path):
-    db = sqlite3.connect(path, isolation_level=None, timeout=10)
+def connect(path, *, existing=False, timeout=10):
+    if existing:
+        path = Path(path).absolute().as_uri() + "?mode=rw"
+    db = sqlite3.connect(path, uri=existing, isolation_level=None, timeout=timeout)
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA foreign_keys=ON")
     return db

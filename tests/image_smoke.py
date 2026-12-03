@@ -553,7 +553,16 @@ def check(args):
         request(base, edit_idea, cookie=alex, data={**plan, "version": 1, "day": "2027-02-22"})
         old_booking = next(b for b in request(base, path, cookie=alex)[1]["bookings"] if b["id"] == booking_id)
         assert old_booking["location"] == "Amapola" and old_booking["private"]["url"] == pasted["url"]
-        base = start(candidate)
+        base = start(candidate, "-e", "TRIPPANEL_REQUIRE_EXISTING_DB=1")
+        database = "/data/trippanel.sqlite3"
+        permissions = cli("exec", name, "stat", "-c", "%a", database)
+        cli("exec", name, "chmod", "400", database)
+        try:
+            assert request(base, "/healthz", status=503)[1] == {"status": "unavailable"}
+        finally:
+            cli("exec", name, "chmod", permissions, database)
+        assert request(base, "/healthz")[1] == {"status": "ok"}
+        print(f"{args.arch} · volumen inscrito: sonda 503 en solo lectura y 200 al recuperar escritura")
         assert request(base, evidence_path, cookie=alex)[1] == pasted
         request(base, evidence_path, cookie=noa, status=404)
         assert request(base, path + "/pastes/" + pending, cookie=alex)[1]["text"] == "Texto pendiente del viajero"

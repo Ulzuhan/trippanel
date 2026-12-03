@@ -9,13 +9,17 @@ from contextlib import closing
 from pathlib import Path
 
 
-def validate(db):
+def check_core_schema(db):
     db.execute("PRAGMA trusted_schema=OFF")
     # These tables and columns also exist in the first local version.
     db.execute(
         """SELECT t.id,m.role,b.revision,d.content,c.status,n.change_id,s.id
            FROM trips t,members m,bookings b,documents d,changes c,notices n,sessions s LIMIT 0"""
     )
+
+
+def validate(db):
+    check_core_schema(db)
     if db.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
         raise ValueError("La copia no supera la comprobación de integridad.")
     if db.execute("PRAGMA foreign_key_check").fetchone():

@@ -1,5 +1,6 @@
 import hashlib
 import json
+import os
 import sqlite3
 import subprocess
 import sys
@@ -16,6 +17,75 @@ import store
 
 
 class Recovery(unittest.TestCase):
+    def test_readiness_during_volume_loss_and_after_restore(self):
+        from image_smoke import request, session
+        from train_rollback import running
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            volume = root / "volume"
+            database = volume / "viaje #1?.sqlite3"
+            backup = root / "backup.db"
+            with running(store.ROOT, database) as url:
+                self.assertEqual(request(url, "/healthz")[1], {"status": "ok"})
+                cookie = session(url)
+                trip = "/api/trips/" + request(url, "/api/demo", cookie=cookie, data={})[1]["id"]
+                ticket = request(url, trip + "/documents/flight-a", cookie=cookie)[1]
+                with closing(store.connect(database)) as writer:
+                    writer.execute("BEGIN IMMEDIATE")
+                    self.assertEqual(request(url, "/healthz", timeout=2)[1], {"status": "ok"})
+                    writer.rollback()
+                recovery.copy_database(database, backup)
+
+            strict = {"TRIPPANEL_REQUIRE_EXISTING_DB": "1"}
+            with running(store.ROOT, database, strict) as url:
+                volume.rename(root / "unmounted")
+                volume.mkdir()
+                for _ in range(2):
+                    headers, result = request(url, "/healthz", status=503)
+                    self.assertEqual(result, {"status": "unavailable"})
+                    self.assertEqual(headers["Cache-Control"], "no-store")
+                    self.assertIsNone(headers.get("Set-Cookie"))
+                    request(url, "/api/session", data={}, status=503)
+                self.assertEqual(list(volume.iterdir()), [])
+                database.touch()
+                self.assertEqual(request(url, "/healthz", status=503)[1], {"status": "unavailable"})
+                self.assertEqual(database.read_bytes(), b"")
+                database.write_bytes(b"archivo de ensayo")
+                self.assertEqual(request(url, "/healthz", status=503)[1], {"status": "unavailable"})
+
+            database.unlink()
+            recovery.copy_database(backup, database, restore=True)
+            with running(store.ROOT, database, strict) as url:
+                self.assertEqual(request(url, "/healthz")[1], {"status": "ok"})
+                self.assertEqual(request(url, trip + "/documents/flight-a", cookie=cookie)[1], ticket)
+
+    def test_enrolled_startup_rejects_missing_or_unrelated_database(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            database = root / "volume" / "trip.db"
+            env = {k: v for k, v in os.environ.items() if not k.startswith("TRIPPANEL_")}
+            env["TRIPPANEL_REQUIRE_EXISTING_DB"] = "1"
+
+            def rejected():
+                result = subprocess.run([sys.executable, "server.py", "--port", "0", "--db", str(database)],
+                                        cwd=store.ROOT, env=env, capture_output=True, timeout=5)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertNotIn(b"TripPanel en", result.stdout)
+                self.assertIn(b"Comprueba el volumen", result.stderr)
+
+            rejected()
+            self.assertFalse(database.parent.exists())
+            database.parent.mkdir()
+            database.touch()
+            rejected()
+            self.assertEqual(database.read_bytes(), b"")
+            with closing(sqlite3.connect(database)) as other:
+                other.execute("CREATE TABLE otro_servicio(id INTEGER)")
+            before = database.read_bytes()
+            rejected()
+            self.assertEqual(database.read_bytes(), before)
+
     def test_restore_committed_wal_state_permissions_evidence_and_calendar(self):
         import server
 

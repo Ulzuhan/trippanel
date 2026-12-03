@@ -418,7 +418,7 @@ def send(config, recipient, handoff):
 
 def tick(path, smtp, cfg, now=None, stop=None):
     stamp = int(time.time()) if now is None else now
-    with closing(store.connect(path)) as db:
+    with closing(store.connect(path, existing=True)) as db:
         db.execute("BEGIN IMMEDIATE")
         schedule(db, stamp, binding(cfg))
         db.commit()

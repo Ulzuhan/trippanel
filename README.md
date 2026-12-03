@@ -30,6 +30,8 @@ podman run --name trippanel --read-only --cap-drop=ALL --security-opt=no-new-pri
 
 Abre [la instalación local en el contenedor](http://127.0.0.1:8766). El proceso usa UID/GID 1001, escribe en `/data` y extrae documentos con Poppler y Tesseract en español e inglés. Puedes sustituir `podman` por `docker`. La sonda HTTP es `/healthz`. La imagen incluye el cliente OIDC de Account. Para alojarla bajo HTTPS, configura el emisor, el cliente confidencial y el grupo de acceso antes de abrir la ruta pública. [Configuración de Account](docs/despliegue-kaicorp.md#identidad-y-demo-pública)
 
+Tras el primer arranque, una instalación con datos persistentes puede fijar `TRIPPANEL_REQUIRE_EXISTING_DB=1`. Así, si al reiniciar falta la base, el servicio se detiene antes de aceptar viajeros. Este es el perfil previsto para el alta en CD de KaiCorp. [Comprobar el volumen y la sonda de salud](docs/despliegue-kaicorp.md#comprobar-el-volumen-antes-de-habilitar-cd)
+
 ## Probarlo en cinco minutos
 
 1. Abre **Viaje de ejemplo** para cargar Filipinas. **Hoy** muestra tu siguiente tramo y **Viaje** permite alternar entre tus reservas y las del grupo.

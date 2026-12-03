@@ -30,11 +30,14 @@ def running(root, db, settings=None):
 
 def check(previous, db):
     ticket = (ROOT / "fixtures" / "billete-ferry.pdf").read_bytes()
-    with running(ROOT, db) as url:
+    strict = {"TRIPPANEL_REQUIRE_EXISTING_DB": "1"}
+    with running(previous, db) as url:
         alex = session(url)
         trip = request(url, "/api/demo", cookie=alex, data={})[1]["id"]
         path = "/api/trips/" + trip
         share = request(url, path + "/share", cookie=alex, data={})[1]["share"]
+    with running(ROOT, db, strict) as url:
+        assert request(url, path + "/documents/ferry-a", cookie=alex)[1] == ticket
         bid = request(url, path + "/bookings", cookie=alex, data={
             "kind": "train", "date": "2027-02-10", "from": "Estación Norte", "to": "Estación Sur",
             "depart": "21:00", "arrive": "08:00", "arriveDate": "2027-02-11", "travelers": ["alex"],
@@ -84,7 +87,7 @@ def check(previous, db):
             proposal, = (c["id"] for c in changes if c["booking"] == booking_id and c["status"] == "pending")
             request(url, path + "/changes/" + proposal + "/approve", cookie=alex, data={})
 
-    with running(ROOT, db) as url:
+    with running(ROOT, db, strict) as url:
         train = booking(url, bid)
         rental = booking(url, car)
         assert rental["kind"] == "car" and rental["private"]["returnInstructions"] == "CAJA-PRIVADA"

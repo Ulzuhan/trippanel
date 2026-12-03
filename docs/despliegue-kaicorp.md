@@ -39,6 +39,14 @@ En la web, cada PR a `main` ejecuta el ensayo ARM64. Comprueba un paquete firmad
 
 En el ensayo local, el empaquetador de la web produjo el archivo de la revisión `e84f5e5` con SHA-256 `932421b61a37a975d252466998641766900391dd3b9efb329a5af69199c1e6d8`. La atestación de GitHub y la promoción en el host corresponden a la publicación.
 
+### Comprobar el volumen antes de habilitar CD
+
+En la primera instalación supervisada, arranca TripPanel en loopback con el volumen previsto y comprueba el viaje y su billete. Guarda la primera copia. Antes de inscribir el servicio en CD v2, añade `TRIPPANEL_REQUIRE_EXISTING_DB=1` al archivo privado que recibe el contenedor por `--env-file`. Vuelve a arrancar con ese archivo y el mismo volumen. Recupera el viaje y abre el billete desde la sesión de prueba. La misma variable se conserva durante cada actualización, retorno y reinicio. Con una copia restaurada se puede arrancar directamente en este modo.
+
+El arranque protegido comprueba el esquema básico de TripPanel antes de aplicar las migraciones. Si falta el archivo, está vacío o pertenece a otra aplicación con un esquema distinto, el proceso termina antes de abrir el puerto. Durante el servicio, `GET /healthz` devuelve 200 con `{"status":"ok"}` cuando puede consultar el esquema y la tabla de viajes y el proceso dispone de permisos de escritura en el archivo y su directorio. Ante una pérdida del volumen o de esos permisos responde 503 con `{"status":"unavailable"}`. La sonda puede atenderse mientras SQLite guarda un billete en WAL.
+
+Para reproducir la pérdida y la restauración en un directorio temporal, ejecuta `python3 -m unittest discover -s tests -p test_recovery.py -v`. El ensayo recupera el mismo billete después de restaurar la copia. La comprobación completa de integridad y de referencias se ejecuta al copiar o restaurar la base. [Ensayo con volúmenes de prueba](../tests/test_recovery.py) · [Ensayo de la imagen sin privilegios](../tests/image_smoke.py)
+
 ### Reproducir la ficha de CD v2
 
 Usa un checkout de confianza de infraestructura. El ejemplo se ejecuta desde TripPanel. `BASELINE_DIGEST` contiene el digest completo del índice OCI publicado y verificado para la release ya instalada. `PRIVATE_ENV_PATH` contiene la ruta absoluta del archivo del host con las variables de Account y del relay. Guarda la salida en un directorio de trabajo distinto de `deploy/services` y comprueba el código de salida antes de incorporar la ficha al PR.

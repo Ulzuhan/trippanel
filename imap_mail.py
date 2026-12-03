@@ -330,7 +330,7 @@ def start(path, cfg, account):
             if not SLOT.acquire(blocking=False):
                 continue
             try:
-                with closing(store.connect(path)) as db:
+                with closing(store.connect(path, existing=True)) as db:
                     source = db.execute("""SELECT * FROM imap_sources WHERE automatic=1 AND binding=? AND
                                            due<=unixepoch() AND lease<=unixepoch() ORDER BY due,rowid LIMIT 1""",
                                         (cfg.binding(account),)).fetchone()

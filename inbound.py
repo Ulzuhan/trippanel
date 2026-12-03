@@ -589,7 +589,7 @@ def main():
         if not args.db.is_file():
             raise sqlite3.OperationalError("base inexistente")
         raw = sys.stdin.buffer.read(MAX_MAIL + 1)
-        with closing(store.connect(args.db)) as db:
+        with closing(store.connect(args.db, existing=True)) as db:
             db.execute("BEGIN IMMEDIATE")
             deliver(db, args.recipient, raw, args.verified_sender)
             db.commit()
