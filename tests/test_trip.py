@@ -958,6 +958,46 @@ class TripPanel(unittest.TestCase):
         reordered = sam.post(route, {"format": "csv", "text": "fecha,tipo\n2027-02-10,ferry"})["entries"][0]
         self.assertEqual((reordered["state"], reordered["id"]), ("pending", implicit["id"]))
 
+    def test_tripsy_itinerary_fields_privacy_and_reimport(self):
+        sam, noa = self.invite("sam"), self.invite("noa")
+        text = (Path(__file__).parent / "fixtures/tripsy-itinerario-ficticio.csv").read_text(encoding="utf-8")
+        route = self.path + "/migrations"
+        upload = {"format": "csv", "text": text}
+        rows = sam.post(route, upload)["entries"]
+        self.assertEqual([row["state"] for row in rows], ["new"] * 5)
+        drafts = [self.path + "/pastes/" + row["id"] for row in rows]
+        flight, stay, train, dinner, unknown = [sam.get(draft)["fields"] for draft in drafts]
+        self.assertEqual((flight["flightNumber"], flight["from"], flight["to"], flight["locator"]),
+                         ("TP204", "NRT", "CEB", "FICT-V01"))
+        self.assertEqual((flight["date"], flight["depart"], flight["arriveDate"], flight["arrive"]),
+                         ("2027-02-06", "23:45", "2027-02-07", "04:35"))
+        self.assertEqual((stay["location"], stay["checkIn"], stay["checkOutDate"]), ("Posada de muestra", "16:00", "2027-02-11"))
+        self.assertEqual((train["kind"], train["date"], train["trainNumber"], train["depart"], train["arrive"]),
+                         ("train", "2027-02-14", "R42", "15:05", "16:15"))
+        self.assertEqual((dinner["location"], dinner["address"], dinner["note"]),
+                         ("Mesa, junto al río", "Dirección ficticia B", "Entrada lateral\nMesa de muestra"))
+        self.assertFalse({"kind", "date", "depart"} & unknown.keys())
+        self.assertNotIn("travelers", flight)
+        self.assertIn("Assigned Guests: Sam, Luz", sam.get(drafts[0])["text"])
+        self.alex.get(drafts[0], 404)
+        booking = sam.post(drafts[0] + "/confirm", {**flight, "to": "MNL", "travelers": ["sam"]})["id"]
+        # Old TripPanel versions interpreted Departure as a clock and Arrival as another clock.
+        with closing(store.connect(self.db_path)) as db:
+            db.execute("UPDATE migration_fields SET fields=? WHERE source=?", ('{"depart":"Estación Norte"}', rows[2]["id"]))
+            db.commit()
+        repeated = sam.post(route, upload)["entries"]
+        self.assertEqual([row["id"] for row in rows], [row["id"] for row in repeated])
+        self.assertEqual((repeated[0]["state"], repeated[0]["booking"]), ("saved", booking))
+        self.assertEqual(sam.get(drafts[2])["fields"], train)
+        saved = next(b for b in sam.get(self.path)["bookings"] if b["id"] == booking)
+        self.assertEqual((saved["to"], saved["travelers"]), ("MNL", ["sam"]))
+        source = self.path + "/bookings/" + booking + "/source"
+        self.assertIn("FICT-V01", sam.get(source)["text"])
+        noa.get(source, 404)
+        self.assertNotIn("FICT-V01", json.dumps(noa.get(self.path)))
+        expense = "ActivityType,Activity,Date,Price,Currency,Conversion,ConvertedPrice\nFlight,Viaje,2027-02-07,450,EUR,EUR,450"
+        self.assertIn("gastos de Tripsy", sam.post(route, {"format": "csv", "text": expense}, 400)["error"])
+
     def test_tripwaffle_tripit_export_review_and_reimport(self):
         route = self.path + "/migrations"
         sam, noa = self.invite("sam"), self.invite("noa")

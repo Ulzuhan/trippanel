@@ -61,7 +61,23 @@ async function check(base) {
     await dialog.getByRole("checkbox", { name: "Alex" }).check();
     await button("Confirmar y guardar reserva").click();
     await dialog.waitFor({ state: "hidden" });
-    console.log("Chromium móvil · CSV del conversor de TripWaffle, zonas horarias, ICS, revisión y reimportación verificados.");
+    const tripsy = await readFile(path.join(__dirname, "fixtures/tripsy-itinerario-ficticio.csv"));
+    await upload("itinerario.csv", tripsy);
+    await dialog.getByRole("listitem").filter({ hasText: "Vuelo de muestra" }).getByRole("button", { name: "Revisar" }).click();
+    assert.equal(await dialog.getByLabel("Origen", { exact: true }).inputValue(), "NRT");
+    assert.equal(await dialog.getByLabel("Destino", { exact: true }).inputValue(), "CEB");
+    assert.equal(await dialog.getByLabel("Hora de salida", { exact: true }).inputValue(), "23:45");
+    assert.equal(await dialog.getByLabel("Localizador privado").inputValue(), "FICT-V01");
+    assert.equal(await dialog.getByRole("checkbox", { checked: true }).count(), 0);
+    await dialog.getByRole("checkbox", { name: "Sam" }).check();
+    await button("Confirmar y guardar reserva").click();
+    await dialog.waitFor({ state: "hidden" });
+    await upload("itinerario.csv", tripsy);
+    await dialog.getByRole("listitem").filter({ hasText: "Vuelo de muestra" }).getByText("Ya guardada").waitFor();
+    await dialog.getByRole("listitem").filter({ hasText: "Visita sin fecha segura" }).getByRole("button", { name: "Revisar" }).click();
+    assert.equal(await dialog.getByLabel("Fecha", { exact: true }).inputValue(), "");
+    assert.equal(await dialog.getByLabel("Tipo de reserva").inputValue(), "");
+    console.log("Chromium móvil · CSV de Tripsy y TripWaffle, zonas horarias, ICS, revisión y reimportación verificados.");
   } finally {
     await browser.close();
   }

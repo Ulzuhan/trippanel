@@ -131,6 +131,14 @@ El 3 de diciembre de 2026 abrimos una copia local del conversor público de Trip
 2. El exportador incluyó una fila para el viaje vacío y otra para un vuelo con datos parciales. Comprueba que el recibo explica la primera y que la segunda se puede completar a mano. El campo de hora debe seguir vacío cuando la fuente solo contiene una fecha.
 3. Desde la cuenta de Sam, confirma el primer vuelo y selecciona únicamente a Sam. Solo Sam debe poder leer el localizador y la fila de origen, aunque Alex también figure en esa fila. Al volver a importar el mismo CSV desde la cuenta de Sam, la fila debe abrir la reserva guardada. El conversor identifica el viaje, y TripPanel reconoce cada reserva por los valores de su fila. Si esos valores cambian, revisa el nuevo borrador antes de confirmar. [Pruebas HTTP](../tests/test_trip.py) · [Recorrido móvil](../tests/migration_browser.cjs)
 
+### CSV de itinerario de Tripsy
+
+La muestra usa datos ficticios escritos con las columnas documentadas por Tripsy. La comparación con un archivo generado por la aplicación queda pendiente. [Archivo de prueba](../tests/fixtures/tripsy-itinerario-ficticio.csv) · [Especificación de la exportación](https://tripsy.help/article/93-exporting-your-itinerary)
+
+1. Carga el archivo en el viaje de Filipinas con zona `Asia/Manila`. El vuelo debe salir de NRT el 6 de febrero a las 23:45 y llegar a CEB el 7 a las 04:35. Comprueba el número TP204, el localizador privado y que puedes elegir a los viajeros.
+2. Abre el tren y comprueba la salida del 14 de febrero a las 15:05. La visita con fecha `05/06/2027` debe pedir fecha y tipo. La fuente conserva el texto para resolverlo.
+3. Confirma el vuelo para Sam, vuelve a cargar el mismo CSV y abre la reserva desde **Ya guardada**. El lector ajeno al vuelo debe carecer de acceso al localizador y la fuente. [Pruebas HTTP](../tests/test_trip.py) · [Recorrido móvil](../tests/migration_browser.cjs)
+
 ### CSV general y calendario
 
 Para probar una migración, carga el CSV de ejemplo de la guía, revisa el horario y asigna el ferry a Alex. Vuelve a cargarlo y comprueba que abre la misma reserva. Si cambias la hora conservando el identificador, el recibo debe indicar que la fuente cambió y la agenda debe mantener la hora confirmada. Con un calendario en UTC, comprueba la fecha local en Filipinas después de cruzar medianoche. Reabre el borrador desde **Cambios** y comprueba que un lector ajeno a la reserva carece de acceso a la fuente. [Guía de importación](../README.md#importar-un-calendario-ics-o-un-csv) · [Prueba móvil](../tests/migration_browser.cjs)

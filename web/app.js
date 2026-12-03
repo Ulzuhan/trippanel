@@ -1434,7 +1434,7 @@ async function runAction(action, id) {
       modal("Importar ICS o CSV", form("migration",
         '<label class="full">Calendario o tabla<input type="file" name="file" accept=".ics,.csv" required></label>' +
         '<p class="muted full">Hasta 200 entradas y 512 KiB en UTF-8. Cada reserva se revisa antes de incorporarla al viaje.</p>' +
-        '<details class="full"><summary>Formato CSV</summary><p>Usa comas o punto y coma, fechas AAAA-MM-DD y horas HH:MM.</p><pre>id,tipo,fecha,origen,destino,salida\nferry-1,ferry,2027-02-09,Bohol,Leyte,10:35</pre></details>',
+        '<details class="full"><summary>Formato CSV</summary><p>Puedes cargar el itinerario exportado por Tripsy o el CSV del conversor de TripWaffle para TripIt. Para tu propia tabla, usa fechas AAAA-MM-DD y horas HH:MM.</p><pre>id,tipo,fecha,origen,destino,salida\nferry-1,ferry,2027-02-09,Bohol,Leyte,10:35</pre></details>',
         "Preparar importación"));
       break;
     case "paste":

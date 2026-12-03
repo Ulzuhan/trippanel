@@ -47,13 +47,17 @@ TRIPWAFFLE_HEADERS = {"tripit_trip_id", "trip_name", "type", "title", "start", "
 TRIPWAFFLE_KINDS = {"air": "flight", "lodging": "stay", "rail": "train", "car": "car", "ferry": "ferry",
                     "cruise": "cruise", "transport": "transfer", "driving": "transfer", "restaurant": "restaurant",
                     "event": "activity", "parking": "activity", "port_of_call": "activity"}
+TRIPSY_HEADERS = {"starts", "ends", "timezone", "activitytype", "activity"}
+TRIPSY_EXPENSE_HEADERS = {"activitytype", "activity", "date", "currency", "price", "conversion", "convertedprice"}
+TRIPSY_KINDS = {**{kind: kind for kind in store.KINDS}, **KINDS, "lodging": "stay", "subway": "train",
+                "rental car": "car", "bus": "transfer", "taxi": "transfer", "dining": "restaurant"}
 
 
 def folded(value):
     return "".join(c for c in unicodedata.normalize("NFKD", value.strip().lower()) if not unicodedata.combining(c))
 
 
-def tripwaffle_time(value, source_zone, trip_zone):
+def export_time(value, source_zone, trip_zone):
     # A date without a clock stays a calendar date, including for an all-day booking.
     if not value:
         return "", ""
@@ -76,8 +80,8 @@ def tripwaffle_time(value, source_zone, trip_zone):
 def tripwaffle_fields(row, zone):
     kind = TRIPWAFFLE_KINDS.get(row.get("type"))
     title = row.get("title", "")
-    start_day, start_time = tripwaffle_time(row.get("start"), row.get("start_tz"), zone)
-    end_day, end_time = tripwaffle_time(row.get("end"), row.get("end_tz"), zone)
+    start_day, start_time = export_time(row.get("start"), row.get("start_tz"), zone)
+    end_day, end_time = export_time(row.get("end"), row.get("end_tz"), zone)
     fields = {"kind": kind, "summary": title, "locator": row.get("confirmation"), "note": row.get("notes"),
               "date": start_day}
     if kind == "stay":
@@ -98,6 +102,58 @@ def tripwaffle_fields(row, zone):
         fields.update(trainNumber=row.get("vehicle_number"), seat=row.get("seat"))
     elif kind == "cruise":
         fields["cabin"] = row.get("seat")
+    return {key: value for key, value in fields.items() if value}
+
+
+def tripsy_time(value, source_zone, zone):
+    if not value:
+        return "", ""
+    # Numeric dates with a trailing year may use either day/month or month/day.
+    numeric = re.fullmatch(r"(\d{1,2})/(\d{1,2})/(\d{4})(?:,?\s+(.+))?", value)
+    if numeric:
+        first, second, year = map(int, numeric.groups()[:3])
+        days = set()
+        for month, day in ((first, second), (second, first)):
+            try:
+                days.add(date(year, month, day))
+            except ValueError:
+                continue
+        if len(days) != 1:
+            return "", ""
+        value = days.pop().isoformat()
+        if clock := numeric[4]:
+            clock = " ".join(clock.split()).upper()
+            if clock.endswith(("AM", "PM")):
+                try:
+                    clock = datetime.strptime(clock, "%I:%M %p").strftime("%H:%M")
+                except ValueError:
+                    return "", ""
+            value += "T" + clock
+    return export_time(value, source_zone, zone)
+
+
+def tripsy_fields(row, zone):
+    kind = TRIPSY_KINDS.get(folded(row.get("activitytype", "")))
+    day, start = tripsy_time(row.get("starts"), row.get("timezone"), zone)
+    end_day, end = tripsy_time(row.get("ends"), row.get("timezone"), zone)
+    title = row.get("activity")
+    fields = {"kind": kind, "summary": title, "date": day, "locator": row.get("reservation"), "note": row.get("notes")}
+    if kind == "stay":
+        fields.update(location=title, checkIn=start, checkOutDate=end_day)
+    else:
+        fields.update(depart=start, arrive=end)
+        if end and end_day != day:
+            fields["arriveDate"] = end_day
+        if kind in store.VISITS or not kind:
+            fields.update(location=title, address=row.get("address"))
+        if kind not in store.VISITS:
+            fields.update({"from": row.get("departure"), "to": row.get("arrival")})
+        if kind == "flight":
+            fields["flightNumber"] = row.get("transport number")
+        elif kind == "train":
+            fields["trainNumber"] = row.get("transport number")
+        elif kind == "car":
+            fields["returnInstructions"] = row.get("address")
     return {key: value for key, value in fields.items() if value}
 
 
@@ -132,7 +188,16 @@ def csv_entries(text, zone):
     try:
         headers = next(stream, [])
         tripwaffle = TRIPWAFFLE_HEADERS.issubset(headers)
-        keys = headers if tripwaffle else [ALIASES.get(folded(h)) for h in headers]
+        normalized = [folded(h) for h in headers]
+        tripsy = TRIPSY_HEADERS.issubset(normalized)
+        if tripsy:
+            keys = normalized
+        elif tripwaffle:
+            keys = headers
+        else:
+            if TRIPSY_EXPENSE_HEADERS.issubset(normalized):
+                raise store.Problem(400, "Has seleccionado gastos de Tripsy. Exporta el CSV desde el itinerario del viaje.")
+            keys = [ALIASES.get(h) for h in normalized]
         known = [k for k in keys if k]
         if not known or set(known) <= {"id"} or len(known) != len(set(known)):
             raise store.Problem(400, "Comprueba las cabeceras del CSV. Debe haber columnas de reserva sin repetir.")
@@ -161,7 +226,7 @@ def csv_entries(text, zone):
                 key = "tripwaffle:" + fingerprint
             else:
                 uid = row.pop("id", "")
-                fields = generic_csv_fields(row)
+                fields = tripsy_fields(row, zone) if tripsy else generic_csv_fields(row)
                 fingerprint = hashlib.sha256(json.dumps(sorted(zip(headers, values))).encode()).hexdigest()
                 key = "id:" + uid if uid else "row:" + fingerprint
             yield label, (key, original, fields, fingerprint), None
@@ -385,6 +450,11 @@ def review_file(db, trip, member, data):
             item.update(id=row["id"], booking=row["booking"], state="saved" if row["booking"] else "pending")
             if row["fingerprint"] != fingerprint:
                 item["state"] = "changed"
+            elif not row["booking"] and fmt == "csv" and key.startswith("row:"):
+                # A previous parser may have prepared the same CSV row with different suggestions.
+                suggestions = json.dumps(fields)
+                db.execute("UPDATE migration_fields SET fields=?,label=? WHERE source=? AND fields<>?",
+                           (suggestions, item["label"], row["id"], suggestions))
             continue
         source_id = store.key()
         db.execute("INSERT INTO pasted_sources(id,trip,member,sha,original,url) VALUES(?,?,?,?,?,?)",

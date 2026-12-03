@@ -1,0 +1,7 @@
+Starts,Ends,Timezone,ActivityType,Activity,Address,Phone,Reservation,Transport Number,Departure,Arrival,Notes,Assigned Guests
+2027-02-07 00:45,2027-02-07 05:35,Asia/Tokyo,Flight,Vuelo de muestra,,,FICT-V01,TP204,NRT,CEB,Billete ficticio,"Sam, Luz"
+2027-02-07 16:00,2027-02-11 11:00,Asia/Manila,Stay,Posada de muestra,Dirección ficticia A,,FICT-H02,,,,Habitación de muestra,Sam
+"14/02/2027, 3:05 PM","14/02/2027, 4:15 PM",Asia/Manila,Train,Tren de muestra,,,FICT-T03,R42,Estación Norte,Estación Sur,,
+2027-02-15T19:00:00+08:00,2027-02-15T20:30:00+08:00,Asia/Manila,Restaurant,"Mesa, junto al río",Dirección ficticia B,,FICT-R04,,,,"Entrada lateral
+Mesa de muestra","Sam, Luz"
+05/06/2027 08:15,,Asia/Manila,Categoría de prueba,Visita sin fecha segura,Punto de encuentro,,,,,,,
