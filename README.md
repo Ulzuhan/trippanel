@@ -314,7 +314,11 @@ python3 recovery.py restore --backup /ruta/copias/viaje.sqlite3 --db /ruta/ensay
 python3 server.py --port 8766 --db /ruta/ensayo/recuperada.sqlite3
 ```
 
-La copia y la restauración comprueban la integridad de SQLite, las referencias entre tablas y el esquema básico de TripPanel. Ambas crean un archivo nuevo con permisos 0600. Al restaurar, TripPanel descarta las sesiones de Account y los intentos de acceso en curso. Al identificarse de nuevo, los titulares recuperan sus viajes y permisos. Para comprobar una restauración, abre el servidor recuperado con un perfil de prueba, revisa una reserva modificada, compara el ICS y los bytes del billete y verifica el acceso con dos viajeros de permisos distintos. La prueba automatizada ejecuta estas comprobaciones con datos ficticios y también guarda un nuevo cambio en la base recuperada.
+La copia y la restauración comprueban la integridad de SQLite, las referencias entre tablas y el esquema básico de TripPanel. Ambas crean un archivo nuevo con permisos 0600. En una instalación con Account, los viajeros deben volver a identificarse tras la restauración. Recuperan los viajes y los roles que tenían en la fecha de la copia. Antes de volver a abrir el servicio, contrasta la lista de miembros y sus permisos con las bajas o cambios posteriores.
+
+La restauración invalida los enlaces de lectura y calendario, las invitaciones pendientes, las credenciales MCP y las direcciones de recepción de correo. También retira las reglas de aprobación automática por remitente. Cada titular puede volver a habilitar los accesos que necesite. Quienes usaban el calendario compartido deben suscribirse a la URL nueva.
+
+Para comprobar la recuperación, abre una reserva modificada y compara los bytes del billete con el original. Verifica los permisos con dos viajeros distintos, comprueba que la URL anterior del calendario devuelve 404 y compara el calendario servido por el enlace nuevo con el de la copia. Las pruebas automatizadas usan datos ficticios.
 
 En un relevo de producción, detén el servicio web y la entrega de correo antes de cambiar el volumen activo. Recuperar una instantánea devuelve el viaje al momento de esa copia. La vuelta a una versión previa del programa se ensaya sobre los datos **actuales**. [Procedimiento de despliegue](docs/despliegue-kaicorp.md)
 
