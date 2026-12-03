@@ -102,7 +102,8 @@ jobs:
           "$RUNNER_TEMP/trippanel-sdk/bin/python" tests/mcp_client_smoke.py
   account:
     name: Consentimiento y sesiones con GoTrue
-    runs-on: ubuntu-24.04
+    needs: image
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -123,9 +124,38 @@ jobs:
           sudo apt-get install -y --no-install-recommends postgresql python3-jwt python3-cryptography
           export PATH="$(pg_config --bindir):$PATH"
           PYTHONPATH=. /usr/bin/python3 tests/gotrue_smoke.py --auth-bin "$RUNNER_TEMP/gotrue-bin"
+      - name: Obtener el portal de Account utilizado por KaiCorp
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Ulzuhan/kaicorp-account
+          ref: 318e2fa3a75d6874ae9a7d1e4152c59b5a6b427c
+          path: account-source
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: trippanel-oci-arm64-${{ github.run_id }}
+          path: ${{ runner.temp }}/portal-image
+      - name: Canjear una invitación por HTTPS en Chromium con el portal real de Account
+        run: |
+          sudo apt-get install -y --no-install-recommends nginx libnss3-tools skopeo
+          dir="$RUNNER_TEMP/portal-image"
+          tar -xf "$dir/verified.tar" -C "$dir"
+          previous=""
+          if test -f release/rollback-image; then previous=$(cat release/rollback-image); fi
+          image_id=$(python3 scripts/verify_oci.py --layout "$dir/oci" --digest "$(cat "$dir/digest.txt")" \
+            --arch arm64 --revision "$GITHUB_SHA" --component trippanel --previous "$previous")
+          skopeo --override-os linux --override-arch arm64 copy "oci:$dir/oci" docker-daemon:trippanel:portal
+          test "$(docker image inspect --format '{{.Id}}' trippanel:portal)" = "$image_id"
+          (cd account-source && go build -trimpath -o "$RUNNER_TEMP/account-bin" ./cmd/account)
+          npm install --prefix "$RUNNER_TEMP/account-browser" --ignore-scripts --no-audit --no-fund playwright@1.62.1
+          "$RUNNER_TEMP/account-browser/node_modules/.bin/playwright" install --with-deps chromium
+          export PATH="$(pg_config --bindir):$PATH"
+          export NODE_PATH="$RUNNER_TEMP/account-browser/node_modules"
+          PYTHONPATH=. /usr/bin/python3 tests/account_portal.py --auth-bin "$RUNNER_TEMP/gotrue-bin" \
+            --account-bin "$RUNNER_TEMP/account-bin" --account-source account-source --app-image "$image_id"
   image:
     name: ${{ matrix.component }} · linux/${{ matrix.arch }}
-    needs: [test, account]
+    needs: test
     strategy:
       fail-fast: false
       matrix:
@@ -229,7 +259,7 @@ jobs:
           retention-days: 5
 
   merge:
-    needs: image
+    needs: [image, account]
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     outputs:

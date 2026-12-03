@@ -108,7 +108,25 @@ git -C "$lab/auth" rev-parse HEAD
 PYTHONPATH=. python3 tests/gotrue_smoke.py --auth-bin "$lab/gotrue"
 ```
 
-El commit esperado es `4eee58f296d9698a1c2c0ae14d7a0b379c7622d3`. El ensayo usa un grupo de prueba en PostgreSQL. La validación con grupos reales, TLS, gateway y proxy pertenece al alta supervisada. Antes de autorizar el retorno de una versión alojada, verificar que la imagen anterior aplica las mismas comprobaciones de acceso sobre los datos actuales. [Ensayo de GoTrue](../tests/gotrue_smoke.py) · [Pruebas de sesiones y permisos](../tests/test_account.py)
+El commit esperado es `4eee58f296d9698a1c2c0ae14d7a0b379c7622d3`. El ensayo usa un grupo de prueba en PostgreSQL. El dominio público, el túnel y los grupos de producción se verifican en el alta supervisada. Antes de autorizar el retorno de una versión alojada, verificar que la imagen anterior aplica las mismas comprobaciones de acceso sobre los datos actuales. [Ensayo de GoTrue](../tests/gotrue_smoke.py) · [Pruebas de sesiones y permisos](../tests/test_account.py)
+
+### Ensayo HTTPS con el portal de Account
+
+El job de identidad usa Chromium en un runner ARM64. Arranca la imagen de TripPanel que la CI construyó y escaneó para ese commit. Comprueba el ID de configuración antes de iniciar el contenedor con límite de 384 MiB, raíz de solo lectura y swap desactivada. El navegador entra por tres nombres de laboratorio que terminan en el mismo proxy HTTPS en loopback. TripPanel y el portal se comunican con el emisor a través de un listener privado. Las contraseñas, claves TLS, clientes OAuth y bases de este ensayo se generan para esa ejecución. [Workflow](../.github/workflows/ci.yml) · [Ensayo de integración](../tests/account_portal.py)
+
+La revisión de Account es `318e2fa`. Su política de formularios admite los subdominios HTTPS de la misma organización. Para que Chromium complete la redirección después del consentimiento, la dirección pública de TripPanel debe usar el puerto HTTPS estándar. El puerto de origen del contenedor puede ser distinto. El ensayo conserva ambos puertos independientes. Prueba la creación después del acceso, el rechazo de una cuenta sin grupo, el canje de la invitación por una lectora y la recuperación del viaje desde otro navegador. La orden de baja de Account impide un nuevo acceso al antiguo miembro que ya había consentido. [Portal de Account](https://github.com/Ulzuhan/kaicorp-account/tree/318e2fa3a75d6874ae9a7d1e4152c59b5a6b427c) · [Política de formularios](https://github.com/Ulzuhan/kaicorp-account/blob/318e2fa3a75d6874ae9a7d1e4152c59b5a6b427c/internal/httpapi/server.go#L193)
+
+Para repetir el recorrido con el servidor local, prepara GoTrue como en el ejemplo anterior, instala Nginx y las herramientas NSS en Linux, y ejecuta lo siguiente. Chromium usa un perfil desechable con la CA del laboratorio en Linux. En macOS, el proceso de Chromium acepta la clave pública del certificado efímero. En ambos sistemas, TripPanel y Account verifican el certificado del gateway.
+
+```sh
+git clone https://github.com/Ulzuhan/kaicorp-account.git "$lab/account-src"
+git -C "$lab/account-src" checkout --detach 318e2fa3a75d6874ae9a7d1e4152c59b5a6b427c
+(cd "$lab/account-src" && go build -trimpath -o "$lab/account" ./cmd/account)
+npm install --prefix "$lab/browser" --ignore-scripts --no-audit --no-fund playwright@1.62.1
+"$lab/browser/node_modules/.bin/playwright" install chromium
+NODE_PATH="$lab/browser/node_modules" PYTHONPATH=. python3 tests/account_portal.py \
+  --auth-bin "$lab/gotrue" --account-bin "$lab/account" --account-source "$lab/account-src"
+```
 
 ## Evidencia de recuperación local
 

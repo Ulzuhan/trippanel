@@ -204,7 +204,7 @@ La suite HTTP también verifica monedas con cero, tres y cuatro decimales, impor
 3. Entra desde otro dispositivo con la cuenta creadora y comprueba que recupera su viaje. Cierra la sesión del primer dispositivo y verifica de nuevo ambos. En la prueba de expiración, la API debe solicitar un acceso nuevo y el itinerario debe seguir disponible al volver con el mismo sujeto.
 4. Repite el consentimiento con una cuenta sin el grupo de TripPanel. Debe recibir una denegación. Verifica por separado que un aviso firmado de cierre puede invalidar una sesión y que, al caducar la última, MCP deniega el acceso y el MTA aplaza la entrega.
 
-La suite de identidad ensaya cookies, permisos, reintentos y rotación de claves con un emisor de pruebas. El ensayo de GoTrue recorre el consentimiento real de la versión utilizada por la plataforma. [Pruebas HTTP](../tests/test_account.py) · [Cómo repetir el ensayo](despliegue-kaicorp.md#identidad-y-demo-pública)
+La suite de identidad ensaya cookies, permisos, reintentos y rotación de claves con un emisor de pruebas. El ensayo de GoTrue recorre el consentimiento del emisor. El recorrido en Chromium entra además por el portal real de KaiCorp Account. Alex crea el viaje, una cuenta sin grupo intenta canjear la invitación y Noa todavía puede usarla como lectora. Alex abre el viaje desde otro perfil, cierra la primera sesión y comprueba que la segunda sigue activa. Después de retirar su grupo, Alex recibe una denegación al intentar iniciar una sesión nueva. [Recorrido del navegador](../tests/account_portal_browser.cjs) [Pruebas HTTP](../tests/test_account.py) · [Cómo repetir el ensayo](despliegue-kaicorp.md#identidad-y-demo-pública)
 
 ## Huecos y avisos personales
 

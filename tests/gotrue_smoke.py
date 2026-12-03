@@ -45,7 +45,7 @@ def call(port, path, data=None, bearer=None, expected=200):
         return json.loads(raw)
 
 
-def setup_auth(stack, folder, binary):
+def setup_auth(stack, folder, binary, *, issuer=None, portal=None):
     pg = folder / "pg"
     subprocess.run(
         [
@@ -86,6 +86,8 @@ def setup_auth(stack, folder, binary):
     )
     sql = """
         CREATE ROLE supabase_auth_admin LOGIN CREATEROLE;
+        CREATE ROLE anon NOLOGIN;
+        CREATE ROLE authenticated NOLOGIN;
         CREATE SCHEMA auth AUTHORIZATION supabase_auth_admin;
         GRANT CREATE ON DATABASE postgres TO supabase_auth_admin;
         ALTER ROLE supabase_auth_admin SET search_path TO auth;
@@ -114,7 +116,7 @@ def setup_auth(stack, folder, binary):
     with closing(socket.socket()) as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
-    origin = f"http://127.0.0.1:{port}"
+    origin = issuer or f"http://127.0.0.1:{port}"
     key = ec.generate_private_key(ec.SECP256R1())
     private = p256_jwk(key, private=True)
     private.update(
@@ -131,7 +133,7 @@ def setup_auth(stack, folder, binary):
         "API_EXTERNAL_URL": origin,
         "GOTRUE_API_HOST": "127.0.0.1",
         "GOTRUE_API_PORT": str(port),
-        "GOTRUE_SITE_URL": origin,
+        "GOTRUE_SITE_URL": portal or origin,
         "GOTRUE_DB_DRIVER": "postgres",
         "GOTRUE_DB_DATABASE_URL": db_url,
         "GOTRUE_JWT_KEYS": json.dumps([private]),
@@ -142,11 +144,14 @@ def setup_auth(stack, folder, binary):
         "GOTRUE_JWT_DEFAULT_GROUP_NAME": "authenticated",
         "GOTRUE_JWT_AUD": "authenticated",
         "GOTRUE_OAUTH_SERVER_ENABLED": "true",
-        "GOTRUE_OAUTH_SERVER_AUTHORIZATION_PATH": "/consent",
+        "GOTRUE_OAUTH_SERVER_ISSUER": origin,
+        "GOTRUE_OAUTH_SERVER_AUTHORIZATION_PATH": "/oauth/consent" if portal else "/consent",
+        "GOTRUE_MAILER_OTP_EXP": "3600",
         "GOTRUE_EXTERNAL_EMAIL_ENABLED": "true",
         "GOTRUE_MAILER_AUTOCONFIRM": "true",
         "GOTRUE_HOOK_CUSTOM_ACCESS_TOKEN_ENABLED": "true",
-        "GOTRUE_HOOK_CUSTOM_ACCESS_TOKEN_URI": "pg-functions://postgres/public/group_hook",
+        "GOTRUE_HOOK_CUSTOM_ACCESS_TOKEN_URI": "pg-functions://postgres/public/" +
+            ("custom_access_token_hook" if portal else "group_hook"),
     }
     log_path = folder / "auth.log"
     log = stack.enter_context(log_path.open("w"))
@@ -179,18 +184,21 @@ def setup_auth(stack, folder, binary):
             time.sleep(0.1)
     else:
         raise RuntimeError("GoTrue no respondió a la sonda local.")
-    admin = jwt.encode(
-        {
-            "role": "service_role",
-            "iss": origin,
-            "aud": "authenticated",
-            "exp": int(time.time()) + 600,
-        },
-        key,
-        algorithm="ES256",
-        headers={"kid": "account-lab"},
-    )
-    return port, origin, admin
+    def api_key(role):
+        return jwt.encode(
+            {"role": role, "iss": origin, "aud": "authenticated", "exp": int(time.time()) + 600},
+            key, algorithm="ES256", headers={"kid": "account-lab"},
+        )
+
+    return port, origin, api_key("service_role"), api_key("anon")
+
+
+def register_client(port, callback, admin):
+    return call(port, "/admin/oauth/clients", {
+        "client_name": "TripPanel", "client_uri": callback.removesuffix(identity.CALLBACK),
+        "grant_types": ["authorization_code", "refresh_token"], "redirect_uris": [callback],
+        "token_endpoint_auth_method": "client_secret_post",
+    }, admin, 201)
 
 
 def run(binary):
@@ -199,22 +207,10 @@ def run(binary):
         ExitStack() as stack,
     ):
         folder = Path(temp)
-        port, origin, admin = setup_auth(stack, folder, binary)
+        port, origin, admin, _ = setup_auth(stack, folder, binary)
         app = stack.enter_context(ThreadingHTTPServer(("127.0.0.1", 0), server.Handler))
         callback = f"http://127.0.0.1:{app.server_port}" + identity.CALLBACK
-        registration = call(
-            port,
-            "/admin/oauth/clients",
-            {
-                "client_name": "TripPanel",
-                "client_uri": callback.removesuffix(identity.CALLBACK),
-                "grant_types": ["authorization_code", "refresh_token"],
-                "redirect_uris": [callback],
-                "token_endpoint_auth_method": "client_secret_post",
-            },
-            admin,
-            201,
-        )
+        registration = register_client(port, callback, admin)
         cfg = identity.Config(
             origin,
             registration["client_id"],
