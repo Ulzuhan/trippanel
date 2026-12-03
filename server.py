@@ -67,6 +67,8 @@ ASSETS = {
     "/atlas.js": ("atlas.js", "text/javascript"),
     "/day-route.js": ("day-route.js", "text/javascript"),
     "/street-map.js": ("street-map.js", "text/javascript"),
+    "/terminal-geometry.js": ("terminal-geometry.js", "text/javascript"),
+    "/terminal-maps.js": ("terminal-maps.js", "text/javascript"),
     "/land.json": ("land.json", "application/json"),
     "/app.js": ("app.js", "text/javascript"),
     "/style.css": ("style.css", "text/css"),
@@ -154,6 +156,7 @@ h1{{font:3rem Georgia;margin:.4em 0}}h2{{font-size:1.12rem;margin:.3em 0}}li{{bo
     visible = {b["id"] for b in view["bookings"]}
     remaining = set(selected)
     embedded = set()
+    has_flight_plans = False
     for b in sorted(
         view["bookings"], key=lambda item: (item["date"], hour(item) or "99")
     ):
@@ -186,6 +189,11 @@ h1{{font:3rem Georgia;margin:.4em 0}}h2{{font-size:1.12rem;margin:.3em 0}}li{{bo
             f"<li><small>{ESC(b['date'])}</small><h2>{ESC(hour(b) or 'Hora pendiente')} · {ESC(title(b))}</h2>"
             f"<p>{ESC(detail)}</p>"
         )
+        if places is not None and b["kind"] == "flight":
+            has_flight_plans = True
+            flight = {key: b[key] for key in ("kind", "from", "to", "departureTerminal", "arrivalTerminal") if key in b}
+            payload = json.dumps({"booking": flight, "places": places.get(b["id"], {})})
+            yield f'<div data-flight-plans="{ESC(payload)}"></div>'
         if edit_schedule and b.get("canPropose"):
             yield booking_changes.edit_button(b)
         if b["id"] in remaining:
@@ -218,6 +226,9 @@ h1{{font:3rem Georgia;margin:.4em 0}}h2{{font-size:1.12rem;margin:.3em 0}}li{{bo
     yield from sections
     if places is not None:
         yield offline_map(view["bookings"], places, connections)
+        if has_flight_plans:
+            for script in ("terminal-geometry.js", "terminal-maps.js"):
+                yield "<script>" + (ROOT / "web" / script).read_text(encoding="utf-8") + "</script>"
         yield ('<details id="offline-route"><summary>Ordenar paradas</summary><div></div></details><script>' +
                (ROOT / "web" / "day-route.js").read_text(encoding="utf-8") + '</script>')
     if edit_schedule:

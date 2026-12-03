@@ -4,7 +4,7 @@
 
 TripPanel es una aplicación propia para reunir reservas y revisar cambios de horario. Puedes ejecutarla en local o autoalojarla con inicio de sesión mediante Account. Guarda viajes, billetes, permisos e historial en SQLite. La interfaz web y el servidor se distribuyen juntos. La publicación del servicio en KaiCorp Labs está pendiente.
 
-KaiCorp Labs distribuye el código propio de TripPanel bajo la licencia MIT. La imagen incluye su texto en `/app/LICENSE`. Leaflet conserva su propia licencia. [Licencia MIT de TripPanel](LICENSE) · [Licencia de Leaflet](web/vendor/leaflet/LICENSE)
+KaiCorp Labs distribuye el código propio de TripPanel bajo la licencia MIT. La imagen incluye su texto en `/app/LICENSE`. Leaflet conserva su propia licencia. El extracto de terminales y sus contornos proceden de OpenStreetMap y se distribuyen con ODbL 1.0. [Licencia MIT de TripPanel](LICENSE) · [Licencia de Leaflet](web/vendor/leaflet/LICENSE) · [Datos y atribución de OpenStreetMap](https://www.openstreetmap.org/copyright)
 
 ## Arrancar
 
@@ -57,6 +57,8 @@ En **Viaje** selecciona un día y alterna **Para mí** y **Todo el grupo**. Las 
 **Ideas → Nueva idea** guarda un lugar, un día y una nota. Las coordenadas son opcionales. La idea es privada hasta que su autor marca **Compartir con todo el grupo**. Los enlaces públicos, los calendarios y los avisos solo usan reservas confirmadas.
 
 En **Viaje → Ideas → Todo el grupo**, cada persona con permiso de aportación o revisión puede elegir **Me apunto** o **Paso** en un plan compartido. **Sin votar** retira su respuesta. El grupo ve los dos totales y cada persona ve su propia elección. Si quien propuso el plan modifica la fecha, el lugar o los detalles, el recuento vuelve a cero para votar sobre la idea actualizada. Los lectores del viaje consultan el resultado.
+
+En el detalle de un vuelo, abre **Plano de salida** o **Plano de llegada** para consultar las terminales de Mactán-Cebú (CEB), Busuanga (USU) o Manila-Ninoy Aquino (MNL). En Cebú y Manila, **Vista del plano** permite elegir una planta para localizar los aseos o mostradores de información cartografiados. En la copia HTML marca **Incluir coordenadas y el mapa** para consultarlos sin cobertura. Cebú ofrece además el plano interactivo de Living Map y Manila enlaza los planos de llegadas y salidas de la T3 de ANA. [Cobertura y reproducción](docs/prueba-de-aceptacion.md#planos-de-terminales-en-filipinas)
 
 Para ver las calles dentro de la web puedes usar el mapa alojado por OpenStreetMap. Este ejemplo habilita el botón **Mostrar calles** en una instalación local. Basta con arrancar TripPanel, sin instalar un servidor cartográfico ni descargar Filipinas.
 

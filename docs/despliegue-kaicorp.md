@@ -435,6 +435,8 @@ En Cebú los puntos redondeados de la demo quedaban a 256 y 377 metros de una v�
 
 ### Presupuesto de memoria del Mac mini
 
+Los planos de terminales viajan con la aplicación. El navegador pide al propio TripPanel un archivo de unos 16 kB al abrir el primer plano del vuelo y lo reutiliza al cambiar de aeropuerto o planta. La copia HTML con mapa lo incorpora para consultarlo en modo avión. El Mac mini sirve el archivo estático. [Cobertura y ensayo de terminales](prueba-de-aceptacion.md#planos-de-terminales-en-filipinas)
+
 El primer despliegue usa **solo TripPanel, con un límite de 384 MiB**. El navegador pide las calles al proveedor cuando se pulsa **Mostrar calles**. La agenda admite intervalos de traslado manuales. El perfil inicial deja las dos variables de OSRM vacías y la ficha CD v2 solo instala la aplicación. [Entorno inicial](../deploy/kaicorp-routing.env.example) · [Ficha de CD](../scripts/kaicorp_service.py)
 
 La cifra de 384 MiB es el límite del contenedor. Los ensayos también fijan `--memory-swap=384m` y leen `memory.swap.max=0`. En la revisión de infraestructura `cc3581c`, CD v2 pasa `--memory` a Podman y el esquema carece de un campo para el límite de swap. Durante el alta hay que leer `memory.max` y `memory.swap.max` del contenedor que arranque el reconciliador y registrar ambos valores. [Esquema y argumentos de Podman](https://github.com/Ulzuhan/kaicorplabs-infra/blob/cc3581c0a47bb7dd3b5c8a360907d799c0516512/deploy/cd/ficha.py#L228)
