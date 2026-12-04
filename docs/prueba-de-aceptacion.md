@@ -90,6 +90,8 @@ Con el dominio de correo entrante desactivado, entrega al asistente de Alex un `
 
 Importa después la reprogramación del vuelo de las 15:40 a las 13:00. Aunque Alex tenga una regla activa para el remitente, el mensaje aportado por MCP debe dejar el cambio pendiente y el horario vigente en las 15:40. El asistente recibe el identificador del recibo. [Recorrido con dos clientes MCP](../tests/mcp_client_smoke.py) · [Recuperación del adjunto tras volver a la imagen anterior](../tests/image_smoke.py)
 
+En el ensayo ARM64 del 4 de diciembre, dos llamadas simultáneas importaron el mismo EML de 4 MiB con identificadores de operación distintos. Se recuperó un solo recibo y el PDF original. Un mensaje de 4 MiB más un byte se rechazó. El pico del contenedor fue de 101,2 MiB con un límite de 384 MiB, cero swap y cero eventos OOM. En el ensayo de retorno, `v0.2.1` pudo leer el recibo y servir el mismo adjunto al titular. La restauración independiente conservó esos permisos.
+
 ### Votación de una idea compartida
 
 Alex comparte la visita al mercado. En **Viaje → Ideas → Todo el grupo**, Alex elige **Me apunto** y Rai elige **Paso**. Noa, con acceso de lectura, debe ver un voto en cada opción. Rai retira su respuesta con **Sin votar**. Cuando Alex cambie la fecha de la visita, ambos contadores deben volver a cero. Un voto enviado desde una pestaña que aún muestre la fecha anterior debe pedir revisar el plan. El calendario compartido conserva los mismos eventos durante todo el recorrido. [Prueba con sesiones concurrentes](../tests/test_trip.py) · [Prueba móvil con tres perfiles](../tests/idea_votes_browser.cjs)
