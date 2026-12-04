@@ -401,12 +401,18 @@ def calendar(view):
         stamp = datetime.fromisoformat(b["updated"]).astimezone(timezone.utc)
         summary = " ".join(filter(None, (b.get("flightNumber"), title(b))))
         details = []
-        if b["kind"] in store.BOARDING_POINTS:
+        if b["kind"] in (*store.BOARDING_POINTS, "train", "transfer"):
             route = ["Origen: " + b["from"], "Destino: " + b["to"], *boarding_points(b)]
             if b.get("flightNumber"):
                 route.append("Vuelo: " + b["flightNumber"])
             if b.get("bagDropCloses"):
                 route.append("Cierre de equipaje: " + b["bagDropCloses"])
+            if b["kind"] == "train":
+                summary = " ".join(filter(None, ("Tren", b.get("trainNumber"), title(b))))
+                if b.get("trainNumber"):
+                    route.append("Número de tren: " + b["trainNumber"])
+                if b.get("platform"):
+                    route.append("Andén: " + b["platform"])
             details.extend(["CATEGORIES:" + b["kind"].upper(), "DESCRIPTION:" + ics_text("\n".join(route))])
         if group := b.get("multiLeg"):
             first = first_legs.get(group["id"])
@@ -425,10 +431,8 @@ def calendar(view):
             if b.get("ship"):
                 ports += "\nBarco: " + b["ship"]
             details.extend(["CATEGORIES:CRUISE", "LOCATION:" + ics_text(b["from"]), "DESCRIPTION:" + ics_text(ports)])
-        if b["kind"] == "train":
-            summary = " ".join(filter(None, ("Tren", b.get("trainNumber"), title(b))))
-            if b.get("platform"):
-                details.append("DESCRIPTION:" + ics_text("Andén " + b["platform"]))
+        if b["kind"] == "stay":
+            details.extend(["CATEGORIES:STAY", "LOCATION:" + ics_text(b["location"])])
         if b.get("arrive"):
             end = store.local_instant(b.get("arriveDate") or b["date"], b["arrive"], view["timezone"])
             if end and end > dt.astimezone(timezone.utc):
