@@ -97,6 +97,8 @@ En **Viaje → Herramientas del viaje → Ordenar paradas**, elige el día, el p
 
 **Distancia en línea recta** busca el orden de menor distancia geográfica en tu navegador. Si el operador habilita el motor de rutas, quienes tengan permiso de aportación también pueden elegir **Tiempo de conducción**. TripPanel muestra el orden de menor tiempo estimado en coche, los minutos de cada tramo y el mapa utilizado. Si las dos reservas forman una conexión tuya, contrasta el recorrido con el margen hasta el cierre de equipaje o la siguiente salida. **Guardar recorrido en texto** descarga el resultado en tu dispositivo.
 
+Si el motor deja de responder durante el cálculo, pulsa **Calcular por distancia en línea recta**. TripPanel conserva el origen, las visitas y el destino y calcula los kilómetros en tu navegador. Comprueba los cruces por carretera o ferry antes de usar ese orden.
+
 Para usarlo en modo avión, descarga la copia HTML con **Incluir coordenadas y el mapa de la copia HTML** y selecciona las ideas que quieras llevar. En el archivo, abre **Ordenar paradas** para hacer el cálculo por distancia. [Ensayo con el ferry y el vuelo de Cebú](docs/prueba-de-aceptacion.md#recorrido-entre-el-ferry-y-el-vuelo-de-cebú)
 
 ### Proponer cambios de horario sin cobertura

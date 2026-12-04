@@ -2,10 +2,11 @@ const assert = require("node:assert/strict");
 const { readFile } = require("node:fs/promises");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
-const { chromium } = require("playwright");
+const { chromium, webkit } = require("playwright");
 
 async function run(base, directory) {
-  const browser = await chromium.launch();
+  const engine = process.env.TRIPPANEL_ROUTE_BROWSER === "webkit" ? webkit : chromium;
+  const browser = await engine.launch();
   try {
     const mobile = { viewport: { width: 360, height: 800 }, isMobile: true };
     const page = await browser.newPage(mobile);
@@ -70,7 +71,9 @@ async function run(base, directory) {
     await button("Descargar copia HTML").click();
     const copy = path.join(directory, "ruta-offline.html");
     await (await copyEvent).saveAs(copy);
-    const offline = await browser.newContext({ ...mobile, offline: true });
+    // WebKit's offline switch blocks file:// too. In that engine reject all HTTP(S).
+    const offline = await browser.newContext({ ...mobile, offline: engine === chromium, serviceWorkers: "block" });
+    if (engine === webkit) await offline.route(/^https?:/, route => route.abort("internetdisconnected"));
     const file = await offline.newPage();
     const unexpected = [];
     file.on("pageerror", e => unexpected.push(e.message));
@@ -87,7 +90,30 @@ async function run(base, directory) {
     assert.deepEqual(current.bookings, trip.bookings);
     assert.equal(current.changes.length, trip.changes.length);
     await offline.close();
-    console.log("Chromium móvil · recorrido con extremos fijos, visitas ordenadas y descarga en modo avión.");
+    // El viaje sigue abierto mientras el operador retira el motor del piloto.
+    await page.route(target => target.origin + target.pathname === url, async route => {
+      const state = await (await route.fetch()).json();
+      await route.fulfill({ json: { ...state, routingAvailable: true } });
+    });
+    await page.route(url + "/day-route/driving", route => route.fulfill({
+      status: 503, json: { error: "El motor de rutas no está disponible. Puedes introducir tu estimación." },
+    }));
+    await page.reload();
+    await button("Viaje").click();
+    await button("Ordenar paradas").click();
+    await configure(dialog);
+    await dialog.getByLabel("Ordenar por").selectOption("driving");
+    const beforeFailure = requests.length;
+    await button("Calcular recorrido").click();
+    await button("Calcular por distancia en línea recta").click();
+    await dialog.getByRole("heading", { name: "Recorrido propuesto" }).waitFor();
+    assert.equal(await dialog.getByLabel("Ordenar por").inputValue(), "direct");
+    assert.match(await dialog.locator("ol").innerText(), /Museo occidental[\s\S]*Mercado oriental/);
+    await dialog.getByText(/Distancia en línea recta · .* km/).waitFor();
+    assert.equal(await dialog.getByText(/Conducción estimada|Quedan \d+ min para visitas/).count(), 0);
+    assert.equal(requests.length, beforeFailure + 1);
+    console.log("Motor retirado · las mismas visitas se ordenan en el navegador con una sola consulta al motor.");
+    console.log("Recorrido móvil con extremos fijos, visitas ordenadas y descarga en modo avión.");
   } finally { await browser.close(); }
 }
 run(process.argv[2], process.argv[3]).catch(e => { console.error(e); process.exitCode = 1; });
