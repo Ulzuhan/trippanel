@@ -324,6 +324,15 @@ function peopleCard() {
     trip.owner ? button("invite", "Invitar a una persona") : ""
   }</section>`;
 }
+function todayStatus(stamp) {
+  const sync = lastSync.toLocaleString("es-ES", {
+    timeZone: trip.timezone, day: "numeric", month: "numeric", year: "numeric",
+    hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  });
+  const clock = trip.demo ? "Reloj del ejemplo" : "Hora local";
+  const offline = !navigator.onLine || syncFailed ? "Sin conexión · " : "";
+  return `${clock} ${stamp.slice(11)} · ${trip.timezone} · ${offline}Última sincronización ${sync}`;
+}
 function today() {
   const personal = trip.bookings.filter((b) => b.travelers.includes(trip.me));
   const stamp = localStamp();
@@ -348,11 +357,6 @@ function today() {
       }).join("")
     }${button("tab", "Revisar historial", "text-btn", "Cambios")}</section>`
     : "";
-  const sync = lastSync.toLocaleTimeString("es", {
-    timeZone: trip.timezone,
-    hour: "2-digit",
-    minute: "2-digit",
-  });
   const stop = next && TripAtlas.bookingStops([next.b], trip.places)
     .find(point => point.slot === next.slot);
   const ticket = next
@@ -370,13 +374,7 @@ function today() {
         : ""
     }${stop ? directions(stop) : ""}</div></article>`
     : `<div class="panel"><h2>Sin tramos próximos</h2><p class="empty">Consulta el itinerario completo en Viaje.</p></div>`;
-  return `<div class="layout"><div class="stack"><p class="metadata">${
-    trip.demo ? "Reloj del ejemplo" : "Hora local"
-  } ${esc(stamp.slice(11))} · ${esc(trip.timezone)} · ${
-    !navigator.onLine || syncFailed ? "Sin conexión · " : ""
-  }Última sincronización ${
-    esc(sync)
-  }</p>${ticket}${notice}<section class="panel"><div class="section-head"><h2>Mi itinerario</h2>${
+  return `<div class="layout"><div class="stack"><p class="metadata" data-today-clock="${esc(stamp)}" data-next="${esc(next?.stamp || "")}">${esc(todayStatus(stamp))}</p>${ticket}${notice}<section class="panel"><div class="section-head"><h2>Mi itinerario</h2>${
     button("tab", "Ver viaje", "text-btn", "Viaje")
   }</div>${agenda(personal, agendaDay)}</section></div>
     <aside class="stack">${
@@ -2075,9 +2073,28 @@ async function start() {
   }
   render();
 }
+function refreshCachedToday() {
+  if (!trip || tab !== "Hoy" || document.hidden || dialog.open) return;
+  const clock = app.querySelector("[data-today-clock]");
+  if (!clock) return;
+  const stamp = localStamp();
+  const previous = clock.dataset.todayClock;
+  if (stamp < previous || stamp.slice(0, 10) !== previous.slice(0, 10) ||
+      (clock.dataset.next && clock.dataset.next < stamp)) {
+    render();
+    return;
+  }
+  clock.dataset.todayClock = stamp;
+  clock.textContent = todayStatus(stamp);
+}
 async function syncVisibleTrip(checkSession = false) {
-  if (document.hidden || !navigator.onLine) return;
+  if (document.hidden) return;
+  if (!navigator.onLine) {
+    refreshCachedToday();
+    return;
+  }
   if (viewSession && (checkSession || dialog.open || !trip)) {
+    const generation = loadGeneration;
     try {
       const session = await api("/api/session");
       if (session.viewSession !== viewSession) {
@@ -2086,6 +2103,10 @@ async function syncVisibleTrip(checkSession = false) {
         return;
       }
     } catch {
+      if (trip && generation === loadGeneration) {
+        syncFailed = true;
+        refreshCachedToday();
+      }
       return;
     }
   }
@@ -2101,15 +2122,14 @@ async function syncVisibleTrip(checkSession = false) {
   } catch {
     if (generation === loadGeneration && trip?.id === id) {
       syncFailed = true;
-      if (tab === "Hoy") render();
+      refreshCachedToday();
     }
   }
 }
 window.setInterval(syncVisibleTrip, 60000);
 window.addEventListener("online", syncVisibleTrip);
-window.addEventListener("offline", () => {
-  if (trip && tab === "Hoy") render();
-});
+window.addEventListener("offline", refreshCachedToday);
+dialog.addEventListener("close", refreshCachedToday);
 document.addEventListener("visibilitychange", () => syncVisibleTrip(true));
 window.addEventListener("pageshow", (event) => {
   if (event.persisted) syncVisibleTrip(true);
