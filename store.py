@@ -178,6 +178,12 @@ def initialize(db):
         CREATE TABLE IF NOT EXISTS migration_fields (
             source TEXT PRIMARY KEY REFERENCES pasted_sources(id) ON DELETE CASCADE,
             format TEXT NOT NULL, label TEXT NOT NULL, fields TEXT NOT NULL, fingerprint TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS tripit_stay_sources (
+            source TEXT PRIMARY KEY REFERENCES pasted_sources(id) ON DELETE CASCADE, checkout_sha TEXT NOT NULL,
+            arrival_hash TEXT NOT NULL, checkout_hash TEXT NOT NULL);
+        CREATE INDEX IF NOT EXISTS tripit_checkout_by_sha ON tripit_stay_sources(checkout_sha);
+        CREATE TABLE IF NOT EXISTS migration_draft_aliases (
+            id TEXT PRIMARY KEY, source TEXT NOT NULL REFERENCES pasted_sources(id) ON DELETE CASCADE);
         CREATE TABLE IF NOT EXISTS assistant_keys (
             id TEXT PRIMARY KEY, trip TEXT, member TEXT, label TEXT NOT NULL, secret TEXT NOT NULL UNIQUE,
             scopes TEXT NOT NULL, expires INTEGER NOT NULL, FOREIGN KEY(trip,member) REFERENCES members);

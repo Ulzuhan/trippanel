@@ -515,9 +515,10 @@ def pasted_draft(db, trip, member, draft_id):
         """SELECT p.id,p.booking,coalesce(t.original,p.original) AS original,coalesce(t.url,p.url) AS url,
                   m.format,m.fields AS suggestions FROM pasted_sources p
            LEFT JOIN multileg_paste_text t ON t.source=p.id
-           LEFT JOIN migration_fields m ON m.source=p.id WHERE trip=? AND member=? AND id=?
+           LEFT JOIN migration_fields m ON m.source=p.id WHERE trip=? AND member=?
+           AND p.id=coalesce((SELECT source FROM migration_draft_aliases WHERE id=?),?)
            AND (booking IS NOT NULL OR created >= unixepoch()-86400)""",
-        (trip, member["id"], draft_id),
+        (trip, member["id"], draft_id, draft_id),
     ).fetchone()
     if not row:
         raise store.Problem(404, "Importación no disponible.")

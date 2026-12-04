@@ -155,6 +155,62 @@ El 3 de diciembre de 2026 abrimos una copia local del conversor público de Trip
 2. El exportador incluyó una fila para el viaje vacío y otra para un vuelo con datos parciales. Comprueba que el recibo explica la primera y que la segunda se puede completar a mano. El campo de hora debe seguir vacío cuando la fuente solo contiene una fecha.
 3. Desde la cuenta de Sam, confirma el primer vuelo y selecciona únicamente a Sam. Solo Sam debe poder leer el localizador y la fila de origen, aunque Alex también figure en esa fila. Al volver a importar el mismo CSV desde la cuenta de Sam, la fila debe abrir la reserva guardada. El conversor identifica el viaje, y TripPanel reconoce cada reserva por los valores de su fila. Si esos valores cambian, revisa el nuevo borrador antes de confirmar. [Pruebas HTTP](../tests/test_trip.py) · [Recorrido móvil](../tests/migration_browser.cjs)
 
+### Vuelos de un calendario de TripIt
+
+Importa el ICS en un viaje de prueba. En un evento marcado `[Flight]` cuyo
+título tiene la forma `TP204 NRT to CEB`, abre **Revisar**. Trabaja con los
+dos aeropuertos y el número de vuelo que figuran en el título. Comprueba que
+los horarios se muestran en la zona del viaje y elige los viajeros antes de
+confirmar. Vuelve a cargar el archivo y abre la misma reserva desde **Ya
+guardada**. El enlace compartido muestra el recorrido y el número de vuelo.
+El localizador queda en el detalle de los viajeros autorizados.
+[Prueba HTTP](../tests/test_trip.py) · [Exportar un viaje desde TripIt](https://help.tripit.com/en/support/solutions/articles/103000063293-export-an-individual-trip-to-your-calendar)
+
+El 4 de diciembre de 2026 se importaron en una base temporal los 47 eventos
+de la muestra histórica de `ical.js` y los siete del congreso ficticio de
+Aerly. Se actualizaron los borradores creados por `795bdfb` volviendo a
+cargar los archivos. Los 14 vuelos de la primera muestra y los dos de la
+segunda recuperaron su número y sus dos aeropuertos con el mismo identificador
+de borrador. Tras confirmar uno de los vuelos ficticios y volver a `795bdfb`,
+la reserva conservó el recorrido y el calendario coincidió byte por byte.
+Las muestras proceden de proyectos de terceros. Queda contrastar una
+descarga de la versión actual de TripIt.
+[Calendario histórico de ical.js](https://github.com/peterbraden/ical.js/blob/4ea191cf65207cfcddc7d451d2ff0f818a787558/test/test4.ics) · [Muestra y procedencia de Aerly](https://github.com/dpage/aerly/blob/5bb70f3787931b8b6cb00a2f1551402b41bdba5a/internal/importics/tripit_fixtures_test.go)
+
+### Estancias de un calendario de TripIt
+
+1. Importa un ICS que contenga `Check-in` y `Check-out` para un mismo hotel.
+   Cuando el viaje de origen, el hotel y la dirección coinciden, abre la
+   estancia y comprueba la hora de entrada y el día en que empieza la cita de
+   salida. Si falta la dirección, ambas citas deben tener la misma referencia
+   de reserva. La fuente privada permite revisar los dos eventos.
+2. Repite la carga con los eventos en orden inverso y, después, con la salida
+   sola. Ambos recibos deben abrir la misma estancia. Prueba también dos
+   entradas posibles para una salida o dos referencias de reserva distintas.
+   Revisa la fecha manualmente cuando el archivo sea ambiguo.
+3. Confirma la estancia, modifica el día de salida en el archivo y vuelve a
+   cargarlo. El recibo debe señalar el cambio y el calendario debe conservar el
+   día confirmado. Un lector ajeno a la estancia recibe 404 al pedir la fuente.
+   [Pruebas de la reserva y del recibo anterior](../tests/test_trip.py)
+
+El ensayo del 4 de diciembre de 2026 cubrió seis estancias de la muestra
+histórica y dos de los viajes ficticios de Aerly. Al actualizar desde `795bdfb`,
+los 16 enlaces de borrador abrieron las ocho estancias correspondientes.
+En el congreso ficticio se abrió la estancia en Chromium móvil. Tras confirmar
+una sola reserva, volver a `795bdfb` y reactivar la candidata, se conservaron
+las fechas y cada byte del calendario. Al reactivar la candidata, los enlaces
+del recibo anterior volvieron a abrir la misma reserva.
+[Calendario del congreso](https://github.com/dpage/aerly/blob/5bb70f3787931b8b6cb00a2f1551402b41bdba5a/internal/importics/testdata/tripit_conf_2026.ics) · [Calendario del ferry](https://github.com/dpage/aerly/blob/5bb70f3787931b8b6cb00a2f1551402b41bdba5a/internal/importics/testdata/tripit_ferry_2025.ics)
+
+Para repetir la prueba de carga, prepara 100 hoteles ficticios con un nombre
+y una dirección distintos por hotel. Pon primero los 100 eventos de salida
+del día 9 y después las 100 entradas del día 6. Usa un UID distinto por
+evento y la misma referencia de viaje en todos. Carga dos veces el ICS y
+abre los 100 borradores. En Linux ARM64 se mantuvieron los 100 identificadores
+y las tres noches de cada estancia. El contenedor alcanzó **29,0 MiB** de los
+384 MiB asignados, con swap deshabilitada y cero procesos terminados por
+falta de memoria. La imagen pasó también los retornos a `v0.2.0` y `v0.2.1`.
+
 ### CSV de itinerario de Tripsy
 
 La muestra usa datos ficticios escritos con las columnas documentadas por Tripsy. La comparación con un archivo generado por la aplicación queda pendiente. [Archivo de prueba](../tests/fixtures/tripsy-itinerario-ficticio.csv) · [Especificación de la exportación](https://tripsy.help/article/93-exporting-your-itinerary)
