@@ -53,6 +53,8 @@ const mailStates = {
 };
 let trips = [], trip = null, tab = "Hoy", mine = true, feedbackTimer;
 let accountMode = false, signedIn = false, accountUrl = "";
+let viewSession = null;
+const accountChannel = typeof BroadcastChannel === "function" ? new BroadcastChannel("trippanel-account") : null;
 let lastSync, syncFailed = false, loadGeneration = 0;
 
 const esc = (value) =>
@@ -86,6 +88,7 @@ const button = (action, label, css = "", id = "") =>
   }">${esc(label)}</button>`;
 
 async function api(path, data) {
+  const sessionAtStart = viewSession;
   const options = data === undefined ? {} : {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -93,6 +96,7 @@ async function api(path, data) {
   };
   const response = await fetch(path, options);
   const body = await response.json();
+  if (sessionAtStart !== viewSession) throw new Error("La sesión ha cambiado.");
   if (!response.ok) {
     if (response.status === 401 && accountMode && signedIn) forgetAccount();
     throw Object.assign(new Error(body.error || "No se pudo completar la operación."), { status: response.status });
@@ -101,6 +105,7 @@ async function api(path, data) {
 }
 function forgetAccount() {
   ++loadGeneration;
+  viewSession = null;
   trip = null;
   trips = [];
   signedIn = false;
@@ -111,12 +116,19 @@ function forgetAccount() {
   document.title = "TripPanel";
   render();
 }
+function leaveAccount() {
+  history.replaceState(null, "", "/");
+  forgetAccount();
+}
+accountChannel?.addEventListener("message", ({ data }) => {
+  if (viewSession && data?.logout === viewSession) leaveAccount();
+});
 async function enterAccount(create = false) {
   const invite = new URLSearchParams(location.hash.slice(1)).get("invite") ||
     "";
   const query = new URLSearchParams(location.search);
   const { url } = await api("/api/auth/login", {
-    invite, create, trip: query.get("viaje") || "", changes: query.get("vista") === "cambios",
+    invite, create, trip: query.get("viaje") || "", view: query.get("vista"),
   });
   location.assign(url);
 }
@@ -158,8 +170,10 @@ function form(id, content, submit) {
     esc(submit)
   }</button></div></form>`;
 }
-function tripUrl(id) {
-  return id ? `/?viaje=${encodeURIComponent(id)}` : "/";
+function tripUrl(id, view) {
+  const query = new URLSearchParams({ viaje: id });
+  if (view === "Viaje" || view === "Cambios") query.set("vista", view.toLowerCase());
+  return "/?" + query;
 }
 async function loadTrip(id, newTab = "Hoy") {
   const generation = ++loadGeneration;
@@ -174,7 +188,6 @@ async function loadTrip(id, newTab = "Hoy") {
   trip = nextTrip;
   if (!trips.some((t) => t.id === id)) trips.unshift({ id, title: trip.title });
   tab = newTab;
-  history.replaceState(null, "", tripUrl(id));
   render();
 }
 async function refresh() {
@@ -534,6 +547,8 @@ function render() {
     return;
   }
   document.title = `${trip.title} · TripPanel`;
+  const url = tripUrl(trip.id, tab);
+  if (location.pathname + location.search + location.hash !== url) history.replaceState(null, "", url);
   const prefix = trip.demo ? "Viaje de ejemplo" : "Viaje compartido";
   app.innerHTML = `<div class="intro"><div><p class="kicker">${prefix}</p><h1>${
     esc(trip.title)
@@ -1227,8 +1242,8 @@ async function runAction(action, id) {
       break;
     case "logout":
       await api("/api/auth/logout", {});
-      history.replaceState(null, "", "/");
-      forgetAccount();
+      if (viewSession) accountChannel?.postMessage({ logout: viewSession });
+      leaveAccount();
       break;
     case "demo":
       if (accountMode && !signedIn) {
@@ -2006,6 +2021,7 @@ async function start() {
   trips = bootstrap.trips;
   accountMode = bootstrap.mode === "account";
   signedIn = bootstrap.authenticated;
+  viewSession = bootstrap.viewSession || null;
   accountUrl = bootstrap.accountUrl;
   const landing = new URL(location.href);
   const create = landing.searchParams.get("crear") === "1";
@@ -2044,7 +2060,8 @@ async function start() {
   }
   if (id && /^[\w-]+$/.test(id)) {
     try {
-      await loadTrip(id, !invite && requested.get("vista") === "cambios" ? "Cambios" : "Hoy");
+      const view = invite ? null : requested.get("vista");
+      await loadTrip(id, view === "cambios" ? "Cambios" : view === "viaje" ? "Viaje" : "Hoy");
       return;
     } catch (error) {
       feedback(error.message);
@@ -2052,8 +2069,21 @@ async function start() {
   }
   render();
 }
-async function syncVisibleTrip() {
-  if (!trip || document.hidden || dialog.open || !navigator.onLine) return;
+async function syncVisibleTrip(checkSession = false) {
+  if (document.hidden || !navigator.onLine) return;
+  if (viewSession && (checkSession || dialog.open || !trip)) {
+    try {
+      const session = await api("/api/session");
+      if (session.viewSession !== viewSession) {
+        leaveAccount();
+        location.replace("/");
+        return;
+      }
+    } catch {
+      return;
+    }
+  }
+  if (!trip || dialog.open) return;
   const id = trip.id, generation = loadGeneration;
   try {
     const current = await api(`/api/trips/${id}?drafts=first`);
@@ -2074,7 +2104,10 @@ window.addEventListener("online", syncVisibleTrip);
 window.addEventListener("offline", () => {
   if (trip && tab === "Hoy") render();
 });
-document.addEventListener("visibilitychange", syncVisibleTrip);
+document.addEventListener("visibilitychange", () => syncVisibleTrip(true));
+window.addEventListener("pageshow", (event) => {
+  if (event.persisted) syncVisibleTrip(true);
+});
 start().catch((error) => {
   app.textContent = error.message;
 });
