@@ -177,6 +177,31 @@ Las muestras proceden de proyectos de terceros. Queda contrastar una
 descarga de la versión actual de TripIt.
 [Calendario histórico de ical.js](https://github.com/peterbraden/ical.js/blob/4ea191cf65207cfcddc7d451d2ff0f818a787558/test/test4.ics) · [Muestra y procedencia de Aerly](https://github.com/dpage/aerly/blob/5bb70f3787931b8b6cb00a2f1551402b41bdba5a/internal/importics/tripit_fixtures_test.go)
 
+### Estancias de un calendario de TripIt
+
+1. Importa un ICS que contenga `Check-in` y `Check-out` para un mismo hotel.
+   Cuando el viaje de origen, el hotel y la dirección coinciden, abre la
+   estancia y comprueba la hora de entrada y el día en que empieza la cita de
+   salida. Si falta la dirección, ambas citas deben tener la misma referencia
+   de reserva. La fuente privada permite revisar los dos eventos.
+2. Repite la carga con los eventos en orden inverso y, después, con la salida
+   sola. Ambos recibos deben abrir la misma estancia. Prueba también dos
+   entradas posibles para una salida o dos referencias de reserva distintas.
+   Revisa la fecha manualmente cuando el archivo sea ambiguo.
+3. Confirma la estancia, modifica el día de salida en el archivo y vuelve a
+   cargarlo. El recibo debe señalar el cambio y el calendario debe conservar el
+   día confirmado. Un lector ajeno a la estancia recibe 404 al pedir la fuente.
+   [Pruebas de la reserva y del recibo anterior](../tests/test_trip.py)
+
+El ensayo del 4 de diciembre de 2026 cubrió seis estancias de la muestra
+histórica y dos de los viajes ficticios de Aerly. Al actualizar desde `795bdfb`,
+los 16 enlaces de borrador abrieron las ocho estancias correspondientes.
+En el congreso ficticio se abrió la estancia en Chromium móvil. Tras confirmar
+una sola reserva, volver a `795bdfb` y reactivar la candidata, se conservaron
+las fechas y cada byte del calendario. Al reactivar la candidata, los enlaces
+del recibo anterior volvieron a abrir la misma reserva.
+[Calendario del congreso](https://github.com/dpage/aerly/blob/5bb70f3787931b8b6cb00a2f1551402b41bdba5a/internal/importics/testdata/tripit_conf_2026.ics) · [Calendario del ferry](https://github.com/dpage/aerly/blob/5bb70f3787931b8b6cb00a2f1551402b41bdba5a/internal/importics/testdata/tripit_ferry_2025.ics)
+
 ### CSV de itinerario de Tripsy
 
 La muestra usa datos ficticios escritos con las columnas documentadas por Tripsy. La comparación con un archivo generado por la aplicación queda pendiente. [Archivo de prueba](../tests/fixtures/tripsy-itinerario-ficticio.csv) · [Especificación de la exportación](https://tripsy.help/article/93-exporting-your-itinerary)

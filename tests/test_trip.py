@@ -1097,6 +1097,84 @@ class TripPanel(unittest.TestCase):
             fields = sam.get(self.path + "/pastes/" + row["id"])["fields"]
             self.assertFalse({"from", "to"} & fields.keys())
 
+    def test_tripit_hotel_uses_checkout_appointment_once(self):
+        sam, noa = self.invite("sam"), self.invite("noa")
+        route = self.path + "/migrations"
+        def appointment(phase, uid, date):
+            return "\r\n".join(("BEGIN:VEVENT", "UID:" + uid + "@tripit.com", "DTSTART:" + date + "T100000Z",
+                "DTEND:" + date + "T110000Z", "SUMMARY:Check-" + phase + ": Casa Sol", "LOCATION:Muelle 3",
+                r"DESCRIPTION:https://www.tripit.com/trip/show/id/12345\n[Lodging] Casa Sol\nConf #FICT-STAY", "END:VEVENT"))
+
+        def upload(*events):
+            text = "\r\n".join(("BEGIN:VCALENDAR", "VERSION:2.0", *events, "END:VCALENDAR"))
+            return sam.post(route, {"format":"ics", "text":text})["entries"]
+
+        arrival = appointment("in", "item-10", "20270206")
+        checkout = appointment("out", "item-11", "20270209")
+        self.assertIn("salida de hotel", upload(checkout)[0]["error"])
+        # An unmatched arrival stays available for review. Completing the pair upgrades that same draft.
+        lone, = upload(arrival)
+        row, = upload(checkout, arrival)
+        self.assertEqual((row["id"], row["state"]), (lone["id"], "pending"))
+        draft = self.path + "/pastes/" + row["id"]
+        fields = sam.get(draft)["fields"]
+        self.assertEqual((fields["kind"], fields["location"], fields["date"], fields["checkIn"], fields["checkOutDate"], fields["locator"]),
+                         ("stay", "Casa Sol", "2027-02-06", "18:00", "2027-02-09", "FICT-STAY"))
+        self.assertEqual(sam.get(draft)["text"].count("BEGIN:VEVENT"), 2)
+        for events in ((arrival,), (checkout,), (arrival, checkout)):
+            self.assertEqual(upload(*events)[0]["id"], row["id"])
+            self.assertEqual(sam.get(draft)["fields"], fields)
+        saved = sam.post(draft + "/confirm", {**fields, "travelers": ["sam"]})["id"]
+        self.assertEqual(upload(checkout)[0]["booking"], saved)
+        late = appointment("out", "item-11", "20270211")
+        changed, = upload(late, arrival)
+        self.assertEqual((changed["state"], changed["booking"]), ("changed", saved))
+        source = self.path + "/bookings/" + saved + "/source"
+        self.assertIn("UID:item-11", sam.get(source)["text"])
+        noa.get(source, 404)
+        shared = "/s/" + self.alex.post(self.path + "/share")["share"] + "/calendar.ics"
+        calendar = noa.get(shared)
+        self.assertIn(b"2027-02-09", calendar)
+        self.assertNotIn(b"FICT-STAY", calendar)
+        self.assertNotIn(b"Muelle 3", calendar)
+        other = appointment("in", "item-12", "20270205")
+        self.assertEqual(upload(other, checkout)[0]["state"], "changed")
+        # Two check-ins at the same address or a different confirmation do not identify a unique reservation.
+        for events in ((arrival, other, late), (other, late.replace("FICT-STAY", "DIFFERENT"))):
+            rows = upload(*events)
+            self.assertEqual(len(rows), len(events))
+            self.assertEqual(sam.get(draft)["booking"], saved)
+
+    def test_tripit_checkout_link_in_an_older_batch(self):
+        from unittest.mock import patch
+        sam, noa = self.invite("sam"), self.invite("noa")
+        lines = ["BEGIN:VCALENDAR", "VERSION:2.0"]
+        for phase, day in (("in", "06"), ("out", "09")):
+            lines.extend(("BEGIN:VEVENT", "UID:" + phase + "@tripit.com",
+                "SUMMARY:Check-" + phase + ": Casa Sol", "DTSTART:202702" + day + "T100000Z",
+                r"DESCRIPTION:http://www.tripit.com/trip/show?id=42\n[Lodging] Conf #Prueba-123", "END:VEVENT"))
+        text = "\r\n".join([*lines, "END:VCALENDAR"])
+        raw = text.encode()
+        path = self.path + "/import-batches"
+        batch = sam.post(path, {"files": [{"name": "viaje.ics", "size": len(raw), "sha": hashlib.sha256(raw).hexdigest()}]})["id"]
+        file = path + "/" + batch + "/0"
+        # Earlier releases stored both original VEVENTs separately, keyed by their individual UIDs.
+        with patch("migration.tripit_lodging"):
+            sam.post(file, {"file": base64.b64encode(raw).decode()})
+        old = sam.get(file)["items"]
+        self.assertEqual(len(old), 2)
+        upload = {"format":"ics", "text":text}
+        row, = sam.post(self.path + "/migrations", upload)["entries"]
+        arrival, departure = [self.path + "/pastes/" + item["id"] for item in old]
+        self.assertEqual(row["id"], old[0]["id"])
+        self.assertEqual(sam.get(arrival), sam.get(departure))
+        self.alex.get(departure, 404)
+        noa.get(departure, 403)
+        fields = sam.get(departure)["fields"]
+        saved = sam.post(departure + "/confirm", {**fields, "travelers":["sam"]})["id"]
+        self.assertEqual(sam.post(arrival + "/confirm", {**fields, "travelers":["sam"]})["id"], saved)
+        self.assertEqual([(r["state"], r["booking"]) for r in sam.get(file)["items"]], [("saved", saved)] * 2)
+
     def test_tripsy_itinerary_fields_privacy_and_reimport(self):
         sam, noa = self.invite("sam"), self.invite("noa")
         text = (Path(__file__).parent / "fixtures/tripsy-itinerario-ficticio.csv").read_text(encoding="utf-8")
