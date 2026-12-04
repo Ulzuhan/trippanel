@@ -34,6 +34,17 @@ El CI prueba la aplicación y el motor de rutas en runners nativos AMD64 y ARM64
 
 El patrón de publicación y sus permisos se pueden consultar en el [CI de DocDrop](https://github.com/Ulzuhan/docdrop/blob/e25eaee86cb7f04b6bbc92722f33e717f898d3ee/.github/workflows/ci.yml) y en su [workflow de publicación](https://github.com/Ulzuhan/docdrop/blob/e25eaee86cb7f04b6bbc92722f33e717f898d3ee/.github/workflows/docker.yml).
 
+En la publicación de `v0.2.1`, los runners ARM64 y AMD64 ya incluían
+Skopeo. Un trabajo de imagen agotó sus 45 minutos y hubo que reintentar
+la promoción cuando quedó detenida al preparar el paquete. Para las
+siguientes entregas, los trabajos de imagen, validación del tag, atestación
+y promoción usan el Skopeo disponible en el runner. Si falta, lo instalan
+desde Ubuntu. El paso de preparación tiene un límite de cinco minutos.
+En Ubuntu 24.04 ARM64 se comprobó la instalación desde cero y una segunda
+ejecución con Skopeo instalado y sin permisos para usar APT.
+[Trabajo que agotó su tiempo](https://github.com/Ulzuhan/trippanel/actions/runs/47232607544/job/144705531693) ·
+[Promoción completada](https://github.com/Ulzuhan/trippanel/actions/runs/47232607544/job/144761134827)
+
 ## Qué hace el CD v2
 
 1. Cada cinco minutos el reconciliador del host busca el siguiente tag de versión. Espera si su publicación está en curso. Si todas las ejecuciones de publicación de ese tag han fallado, avisa y pasa al siguiente. Para admitir una imagen comprueba el commit en `main`, la publicación del tag, el CI configurado, el digest del índice, el manifiesto ARM64 y la atestación emitida por el workflow de confianza para ese tag y commit.
