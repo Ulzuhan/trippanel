@@ -95,23 +95,26 @@ async function run(base, directory) {
       const state = await (await route.fetch()).json();
       await route.fulfill({ json: { ...state, routingAvailable: true } });
     });
-    await page.route(url + "/day-route/driving", route => route.fulfill({
-      status: 503, json: { error: "El motor de rutas no está disponible. Puedes introducir tu estimación." },
-    }));
     await page.reload();
     await button("Viaje").click();
     await button("Ordenar paradas").click();
     await configure(dialog);
-    await dialog.getByLabel("Ordenar por").selectOption("driving");
-    const beforeFailure = requests.length;
-    await button("Calcular recorrido").click();
-    await button("Calcular por distancia en línea recta").click();
-    await dialog.getByRole("heading", { name: "Recorrido propuesto" }).waitFor();
-    assert.equal(await dialog.getByLabel("Ordenar por").inputValue(), "direct");
-    assert.match(await dialog.locator("ol").innerText(), /Museo occidental[\s\S]*Mercado oriental/);
-    await dialog.getByText(/Distancia en línea recta · .* km/).waitFor();
-    assert.equal(await dialog.getByText(/Conducción estimada|Quedan \d+ min para visitas/).count(), 0);
-    assert.equal(requests.length, beforeFailure + 1);
+    for (const reply of [
+      route => route.fulfill({ status: 503, json: { error: "El motor de rutas no está disponible." } }),
+      route => route.abort("internetdisconnected"),
+    ]) {
+      await page.route(url + "/day-route/driving", reply, { times: 1 });
+      await dialog.getByLabel("Ordenar por").selectOption("driving");
+      const beforeFailure = requests.length;
+      await button("Calcular recorrido").click();
+      await button("Calcular por distancia en línea recta").click();
+      await dialog.getByRole("heading", { name: "Recorrido propuesto" }).waitFor();
+      assert.equal(await dialog.getByLabel("Ordenar por").inputValue(), "direct");
+      assert.match(await dialog.locator("ol").innerText(), /Museo occidental[\s\S]*Mercado oriental/);
+      await dialog.getByText(/Distancia en línea recta · .* km/).waitFor();
+      assert.equal(await dialog.getByText(/Conducción estimada|Quedan \d+ min para visitas/).count(), 0);
+      assert.equal(requests.length, beforeFailure + 1);
+    }
     console.log("Motor retirado · las mismas visitas se ordenan en el navegador con una sola consulta al motor.");
     console.log("Recorrido móvil con extremos fijos, visitas ordenadas y descarga en modo avión.");
   } finally { await browser.close(); }

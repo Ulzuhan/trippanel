@@ -613,6 +613,26 @@ La candidata `5acd45b` pasó la actualización y el retorno con el mismo volumen
 
 Si se autoriza un piloto en el host, el candidato es **128 MiB para OSRM y 384 MiB para TripPanel**. Los 512 MiB son la suma de sus límites. Para el ensayo, observar `MemAvailable`, PSI, actividad de swap y latencia de ambos servicios durante arranque en frío, descargas PDF y copias. Conservar el suelo de 1.536 MiB de KaiCorp. Si el host pierde margen, detener el motor y vaciar las dos variables de OSRM al reiniciar TripPanel. El mapa de calles y las estimaciones ya guardadas siguen disponibles.
 
+### Retirar el motor durante un viaje
+
+En una VM Linux ARM64 con Podman sin root, verifica la pareja de imágenes y el volumen de Filipinas antes de proponer el piloto. El ensayo crea su propia red y un volumen temporal para los viajes. Comprueba los 26 archivos del grafo con la identidad del motor y monta los datos del mapa en solo lectura.
+
+```sh
+python3 tests/routing_withdrawal.py \
+  --web "$IMAGEN_WEB" --motor "$IMAGEN_MOTOR" --graph "$VOLUMEN_GRAFO"
+```
+
+El ensayo guarda la ruta de Cebú y detiene OSRM mientras la web sigue atendiendo peticiones. Comprueba la sonda de salud, la consulta de la estimación guardada en el HTML y la edición manual. Después arranca la web con el motor deshabilitado sobre el mismo volumen, crea una instantánea y restaura la base en un archivo nuevo. Desde la web restaurada verifica la duración corregida, el billete del propietario, el permiso de la lectora y el calendario compartido mediante un enlace nuevo. [Ensayo de retirada y recuperación](../tests/routing_withdrawal.py)
+
+El 4 de diciembre de 2026 se repitió el ensayo en una VM ARM64 de 2 GiB con las imágenes de GHCR por digest. En ambas versiones, la ruta guardada entre el ferry y el aeropuerto era de 33 minutos para una conexión con 25 minutos disponibles. Después de retirar el motor, Alex cambió la estimación a 40–55 minutos. El HTML y la base restaurada mostraron un margen de −30 a −15 minutos. La lectora conservó su rol y el calendario publicado de nuevo coincidió con el anterior byte a byte. [Imágenes de v0.2.0](https://github.com/Ulzuhan/trippanel/actions/runs/47111190466) · [Imágenes de v0.2.1](https://github.com/Ulzuhan/trippanel/actions/runs/47232607544)
+
+| Versión | Pico de OSRM | Pico de la web durante la retirada | Pico de la web al hacer y restaurar la copia | Pico de la web arrancada sobre la restauración |
+| --- | ---: | ---: | ---: | ---: |
+| `v0.2.0` | 128 MiB | 33,4 MiB | 31,4 MiB | 22,1 MiB |
+| `v0.2.1` | 128 MiB | 45,1 MiB | 31,2 MiB | 22,2 MiB |
+
+Cada columna recoge el pico del cgroup durante esa fase. Los límites fueron 128 MiB para el motor y 384 MiB para la web, con cero swap y cero eventos OOM. La carga de este ensayo fue una conexión del viaje de aceptación. Las cargas de OCR y exportación tienen sus propias medidas en el presupuesto de memoria.
+
 ### Preparación del alta en KaiCorp
 
 1. Para el piloto de rutas, preparar el grafo **fuera del Mac mini**, en una máquina de construcción con espacio para el extracto, los archivos intermedios y la salida. En el ejemplo, `RUTA_PBF` es el archivo verificado de esta edición, `NUEVO_GRAFO` un directorio de salida que aún no existe e `IMAGEN_MOTOR` la referencia inmutable de la imagen ensayada en el almacén del constructor. Cada actualización usa un directorio distinto. [Preparación y medidas](../scripts/build_routing_graph.py)
@@ -623,7 +643,22 @@ python3 scripts/build_routing_graph.py --engine podman --image "$IMAGEN_MOTOR" \
   --output "$NUEVO_GRAFO" --threads 2 --memory 11g
 ```
 
-2. Transferir la salida al host junto con `build.json` y `graph.sha256`. Comparar el digest de la lista con el del constructor y ejecutar `sha256sum -c graph.sha256` desde la copia. El ensayo verificó los 26 componentes. La lista de esta construcción tuvo SHA-256 `606536dd9a72f1adb2b36f33579986f07dea6ffd9087e08511af9a2ef2ac25fc`. Conservar el grafo y la imagen anteriores hasta comprobar el relevo.
+2. Transferir la salida junto con `build.json` y `graph.sha256` e importarla en un volumen nuevo. Asignar los archivos del volumen al UID/GID 1001 que ejecuta OSRM. En el grafo de Filipinas, `region.osrm.fileIndex` tenía modo 0700 y pertenecía al usuario del constructor. Al conservar ese propietario durante la primera importación, el motor carecía de permiso para leer el índice. Este ejemplo de Bash con GNU tar asigna el propietario al escribir el archivo de transferencia. Conserva el grafo original y la edición anterior.
+
+   ```bash
+   set -euo pipefail
+   # GRAFO es el directorio transferido. PODMAN es el binario de Podman del entorno de destino.
+   volumen=$("$PODMAN" volume create)
+   tar --numeric-owner --owner=1001 --group=1001 -C "$GRAFO" -cf - . |
+     "$PODMAN" volume import "$volumen" -
+   # Para otra edición, usa la huella de graph.sha256 entregada por su constructor.
+   lista=606536dd9a72f1adb2b36f33579986f07dea6ffd9087e08511af9a2ef2ac25fc
+   "$PODMAN" run --rm --pull=never --network=none --read-only --cap-drop=all \
+     --security-opt=no-new-privileges --memory=128m --memory-swap=128m \
+     -v "$volumen:/data:ro" --entrypoint=sh "$IMAGEN_MOTOR" -ec \
+     'test "$(id -u)" = 1001; cd /data; echo "$1  graph.sha256" | sha256sum -c -; sha256sum -c graph.sha256' sh "$lista"
+   printf 'Volumen verificado: %s\n' "$volumen"
+   ```
 3. Con el piloto autorizado, incorporar el contenedor al lanzador con la imagen verificada, nombre `kaicorp-trippanel-routing`, red privada, raíz y grafo de solo lectura. Usar las opciones de Podman `--cpus 1 --memory 128m --memory-swap 128m --pids-limit 64`. El comando del motor es `osrm-routed /data/region.osrm --algorithm mld --mmap=1 -t 1 --disable-feature-dataset ROUTE_STEPS --disable-feature-dataset ROUTE_GEOMETRY --verbosity WARNING`. El puerto 5000 solo necesita ser accesible desde la red del servicio. Aplicar la comprobación de memoria y latencia anterior antes de promover.
 4. Incorporar al entorno de TripPanel el origen privado y la edición del mapa. Probar las paradas corregidas con un viajero autorizado y comprobar el rechazo para el lector. Para repetir la aceptación en laboratorio, publicar el puerto del motor en loopback y ejecutar `python3 tests/philippines_routes.py --port "$PUERTO_LOCAL" --dataset "Filipinas · Geofabrik 2026-12-01"`. La aplicación y los datos del ensayo se crean de forma temporal. Quedan por fijar la frecuencia de actualización y el espacio disponible en el host. [Variables del servicio](../deploy/kaicorp-routing.env.example) · [Créditos de OpenStreetMap](https://www.openstreetmap.org/copyright)
 
