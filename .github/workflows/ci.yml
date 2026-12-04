@@ -93,6 +93,8 @@ jobs:
         run: |
           npm install --prefix "$RUNNER_TEMP/map-browser" --ignore-scripts --no-audit --no-fund playwright@1.62.1
           "$RUNNER_TEMP/map-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Verificar el cierre y el retorno de Account entre pestañas
+        run: NODE_PATH="$RUNNER_TEMP/map-browser/node_modules" /usr/bin/python3 tests/with_local_account.py node tests/account_tabs.cjs
       - name: Medir el viaje de aceptación en Chromium ARM64
         if: matrix.runner == 'ubuntu-24.04-arm'
         run: NODE_PATH="$RUNNER_TEMP/map-browser/node_modules" /usr/bin/python3 tests/web_browser.py acceptance_browser.cjs
