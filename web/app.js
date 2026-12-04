@@ -1007,7 +1007,7 @@ async function assistantDialog() {
   const { credentials } = await api(route("/credentials"));
   const choices = [["read", "Consultar horarios y cambios"]];
   if (me().role !== "viewer") {
-    choices.push(["contribute", "Aportar reservas y proponer horarios"]);
+    choices.push(["contribute", "Añadir reservas, importar correos y proponer horarios"]);
   }
   if (me().role === "reviewer") choices.push(["review", "Aprobar cambios"]);
   const active = credentials.map((k) => {
