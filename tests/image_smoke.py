@@ -102,7 +102,11 @@ def shared_wallets(base):
         token = request(base, path + "/invite", cookie=alex, data={"member": member})[1]["token"]
         request(base, "/api/join", cookie=person, data={"token": token})
         people.append(person)
-    wallet = path + "/bookings/flight-a/wallet"
+    booking = request(base, path + "/bookings", cookie=alex, data={
+        "kind": "flight", "from": "CEB", "to": "MNL", "date": "2027-02-06", "depart": "23:40",
+        "locator": "PRIVADO-PASE", "travelers": ["alex", "sam", "rai"],
+    })[1]["id"]
+    wallet = path + "/bookings/" + booking + "/wallet"
     original = sample_pass(large=True, fields=air_pass_fields())
     data = {"kind": "apple", "version": 0, "value": base64.b64encode(original).decode()}
     def upload(cookie):
@@ -112,7 +116,9 @@ def shared_wallets(base):
     for person in people:
         headers, file = request(base, wallet + "/apple.pkpass", cookie=person)
         assert headers.get_content_type() == "application/vnd.apple.pkpass" and file == original
-        assert request(base, wallet + "/boarding", cookie=person)[1]["departureChangeMinutes"] == 45
+        snapshot = request(base, wallet + "/boarding", cookie=person)[1]
+        assert (snapshot["match"], snapshot["fields"]["flightCode"], snapshot["departureChangeMinutes"]) == (
+            "reservationAndDeparture", "5J572", 45)
     return len(original)
 
 
