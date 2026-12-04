@@ -127,8 +127,10 @@ async function enterAccount(create = false) {
   const invite = new URLSearchParams(location.hash.slice(1)).get("invite") ||
     "";
   const query = new URLSearchParams(location.search);
+  const view = query.get("vista");
   const { url } = await api("/api/auth/login", {
-    invite, create, trip: query.get("viaje") || "", view: query.get("vista"),
+    invite, create, trip: query.get("viaje") || "", view,
+    changes: view === "cambios", // Both published 0.2 releases use this flag when returning from Account.
   });
   location.assign(url);
 }
