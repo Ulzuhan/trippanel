@@ -1,11 +1,13 @@
 """Recorrido de dos cuentas con el cliente oficial. Se ejecuta aparte de unittest."""
 
 import asyncio
+import base64
 import os
 import subprocess
 import sys
 import tempfile
 from contextlib import asynccontextmanager
+from email.message import EmailMessage
 from pathlib import Path
 
 import httpx
@@ -26,6 +28,45 @@ async def assistant(base, token):
     ):
         await session.initialize()
         yield session
+
+
+async def check_email_import(author, reviewer, alex, sam, path):
+    message = EmailMessage()
+    message["From"] = "billetes@example.invalid"
+    message["Subject"] = "Bono de excursión personal"
+    message.set_content("Presente este bono en el muelle.")
+    ticket = (Path(__file__).resolve().parents[1] / "fixtures/billete-ferry.pdf").read_bytes()
+    message.add_attachment(ticket, maintype="application", subtype="pdf", filename="bono-personal.pdf")
+    encoded = base64.b64encode(message.as_bytes()).decode("ascii")
+    args = {"requestId": "correo-del-ferry", "eml": encoded}
+    assert (await reviewer.call_tool("import_email", args)).isError
+    assert (await author.call_tool("import_email", {**args, "eml": "invalido!"})).isError
+    imported = (await author.call_tool("import_email", args)).structuredContent
+    assert imported == {"id": imported["id"], "status": "received"}
+    assert (await author.call_tool("import_email", args)).structuredContent == imported
+    message["Received"] = "by reparto.example.invalid"
+    redelivery = base64.b64encode(message.as_bytes()).decode("ascii")
+    assert (await author.call_tool("import_email", {**args, "eml": redelivery})).isError
+    receipt = (await alex.post(path + "/mail/import", json={"file": redelivery})).raise_for_status().json()
+    assert receipt["id"] == imported["id"] and not receipt["verified"]
+    assert len((await alex.get(path + "/mail")).raise_for_status().json()["receipts"]) == 1
+    resource = path + "/mail/" + receipt["id"] + "/files/0"
+    assert (await alex.get(resource)).raise_for_status().content == ticket
+    assert (await sam.get(resource)).status_code == 404
+
+    notice = EmailMessage()
+    notice["From"] = message["From"]
+    notice["Subject"] = "Reprogramación confirmada"
+    notice.set_content("Localizador: FICT-A7\nFecha: 2027-02-06\nVuelo anterior: TPF204\n"
+                       "Salida anterior: 15:40\nNueva salida: 13:00\nNuevo vuelo: TPF202\nCierre de equipaje: 12:15")
+    (await alex.post(path + "/mail-rule/flight-a", json={"sender": str(notice["From"])})).raise_for_status()
+    received = (await author.call_tool("import_email", {
+        "requestId": "correo-de-cambio", "eml": base64.b64encode(notice.as_bytes()).decode("ascii")
+    })).structuredContent
+    pending = (await alex.get(path + "/mail/" + received["id"])).raise_for_status().json()
+    assert (pending["state"], pending["verified"]) == ("proposal", 0), (pending["state"], pending["verified"])
+    bookings = (await alex.get(path)).raise_for_status().json()["bookings"]
+    assert next(b for b in bookings if b["id"] == "flight-a")["depart"] == "15:40"
 
 
 async def check(base):
@@ -60,7 +101,7 @@ async def check(base):
         two = await key_for(sam, ["read", "review"])
         async with assistant(base, one) as author, assistant(base, two) as reviewer:
             tools = await author.list_tools()
-            assert "add_booking" in {t.name for t in tools.tools}
+            assert {"add_booking", "import_email"} <= {t.name for t in tools.tools}
             data = {
                 "requestId": "smoke-flight",
                 "kind": "flight",
@@ -154,6 +195,7 @@ async def check(base):
             assert [b["id"] for b in group] == result["legIds"] and len(group) == 2
             assert [b["travelers"] for b in group] == [["alex", "sam"], ["sam"]]
             assert "PRIVADO-230" not in str(group)
+            await check_email_import(author, reviewer, alex, sam, path)
     print(
         "MCP OK: dos sesiones del SDK oficial, aportación, propuesta, aprobación y lectura."
     )
