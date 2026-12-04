@@ -359,7 +359,7 @@ def ics_entries(text, zone):
             category = event.get("CATEGORIES", [])
             groups = category if isinstance(category, list) else [category]
             tags = {str(tag).strip().lower() for group in groups for tag in getattr(group, "cats", [])}
-            kinds = {KINDS.get(tag, tag) for tag in tags} & (store.TIMED_INTERVALS | {"cruise", *store.BOARDING_POINTS})
+            kinds = {KINDS.get(tag, tag) for tag in tags} & store.KINDS
             fields = capture.suggest(summary + "\n" + description, kind_hint=kinds.pop() if len(kinds) == 1 else None)
             fields["summary"] = summary
             fields["date"] = start.strftime("%Y-%m-%d")
@@ -395,6 +395,18 @@ def ics_entries(text, zone):
                     fields.setdefault("pickupInstructions", place)
                 fields.pop("checkIn", None)
                 fields.pop("checkOutDate", None)
+            elif fields.get("kind") == "stay":
+                if event.get("LOCATION"):
+                    fields["location"] = str(event["LOCATION"])
+                else:
+                    fields.setdefault("location", summary)
+                # Older TripPanel feeds also carry a checkout date without a checkout time.
+                checkout = re.fullmatch(r"Salida del alojamiento el (\d{4}-\d{2}-\d{2})", description)
+                if end is None and checkout:
+                    try:
+                        fields["checkOutDate"] = store.checkout_date({"checkOutDate": checkout[1]}, fields["date"])
+                    except store.Problem:
+                        pass  # Keep the original text for review if its optional date is invalid.
             elif event.get("LOCATION"):
                 fields.setdefault("location", str(event["LOCATION"]))
             if event.get("URL"):
@@ -456,8 +468,8 @@ def review_file(db, trip, member, data):
             item.update(id=row["id"], booking=row["booking"], state="saved" if row["booking"] else "pending")
             if row["fingerprint"] != fingerprint:
                 item["state"] = "changed"
-            elif not row["booking"] and fmt == "csv" and key.startswith("row:"):
-                # A previous parser may have prepared the same CSV row with different suggestions.
+            elif not row["booking"] and (fmt == "ics" or key.startswith("row:")):
+                # Refresh suggestions for identical evidence previously reviewed by an older parser.
                 suggestions = json.dumps(fields)
                 db.execute("UPDATE migration_fields SET fields=?,label=? WHERE source=? AND fields<>?",
                            (suggestions, item["label"], row["id"], suggestions))
