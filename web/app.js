@@ -620,7 +620,7 @@ function detail(id) {
       fields.filter(([, v]) => v).map(([k, v]) =>
         `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`
       ).join("")
-    }</dl>${b.kind === "flight" ? TripFlightStatus.render(b.trackingNumber, b.date, b.trackingDate, me().role !== "viewer") : ""}${TripTerminalMaps.render(b, trip.places?.[id])}
+    }</dl>${b.kind === "flight" ? TripFlightStatus.render(b.trackingNumber, b.date, b.trackingDate, me().role !== "viewer", b.travelers.includes(trip.me)) : ""}${TripTerminalMaps.render(b, trip.places?.[id])}
     <div class="actions">${
       ticketLink(b, "button primary") + reservationLink(b.private?.url)
     }
@@ -659,11 +659,15 @@ function boardingDetails(data) {
   ].filter(([, value]) => value);
   const match = { different: "El vuelo, la fecha o los aeropuertos difieren de tu reserva. Comprueba el pase antes de usarlo.",
     unknown: "Comprueba que el pase corresponde al tramo. Faltan datos para cotejar el vuelo y el día.",
+    reservationAndDeparture: "La referencia de la reserva y la hora de salida coinciden con tu pase.",
+    routeAndDeparture: "Los dos aeropuertos y la hora de salida coinciden con tu pase.",
     numberAndDate: "El número de vuelo y el día de salida coinciden con tu reserva." };
+  const tracker = ["numberAndDate", "reservationAndDeparture", "routeAndDeparture"].includes(data.match) && f.flightCode
+    ? TripFlightStatus.tracker(f.flightCode, "", data.originDay) : "";
   const zone = Object.keys(f).some(key => key.endsWith("Date")) ? "<p>Horas en " + esc(data.timezone) + ".</p>" : "";
   return "<p>" + esc(match[data.match]) + "</p>" + zone + "<dl>" +
     rows.map(([key, value]) => "<dt>" + esc(key) + "</dt><dd>" + esc(value) + "</dd>").join("") +
-    "</dl><p>Datos del archivo guardado. Si recibes un pase más reciente, reemplázalo en tu cartera.</p>";
+    "</dl><p>Datos del archivo guardado. Si recibes un pase más reciente, reemplázalo en tu cartera.</p>" + tracker;
 }
 
 function renderWallet(id, state) {
