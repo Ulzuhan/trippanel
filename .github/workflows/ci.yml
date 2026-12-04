@@ -95,6 +95,15 @@ jobs:
           "$RUNNER_TEMP/map-browser/node_modules/.bin/playwright" install --with-deps chromium
       - name: Verificar el cierre y el retorno de Account entre pestañas
         run: NODE_PATH="$RUNNER_TEMP/map-browser/node_modules" /usr/bin/python3 tests/with_local_account.py node tests/account_tabs.cjs
+      - name: Volver a Cambios desde una pestaña abierta antes del retorno de versión
+        run: |
+          export NODE_PATH="$RUNNER_TEMP/map-browser/node_modules"
+          for version in v0.2.0 v0.2.1; do
+            previous="$RUNNER_TEMP/account-$version"
+            mkdir "$previous"
+            git archive "$version" | tar -x -C "$previous"
+            /usr/bin/python3 "$previous/tests/with_local_account.py" node "$PWD/tests/account_rollback_browser.cjs"
+          done
       - name: Medir el viaje de aceptación en Chromium ARM64
         if: matrix.runner == 'ubuntu-24.04-arm'
         run: NODE_PATH="$RUNNER_TEMP/map-browser/node_modules" /usr/bin/python3 tests/web_browser.py acceptance_browser.cjs
