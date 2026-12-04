@@ -1027,46 +1027,6 @@ class TripPanel(unittest.TestCase):
         reordered = sam.post(route, {"format": "csv", "text": "fecha,tipo\n2027-02-10,ferry"})["entries"][0]
         self.assertEqual((reordered["state"], reordered["id"]), ("pending", implicit["id"]))
 
-    def test_shared_calendar_recovers_stay_train_and_transfer_in_another_trip(self):
-        source = "/api/trips/" + self.alex.post("/api/trips", {"title": "Origen", "name": "Alex",
-            "date": "2027-02-06", "timezone": "Asia/Manila"})["id"]
-        traveler = self.alex.get(source)["me"]
-        bookings = [
-            {"kind": "stay", "location": "Casa Sol, Bohol", "checkIn": "18:00", "checkOutDate": "2027-02-09"},
-            {"kind": "train", "from": "Estación 1", "to": "Terminal 4", "depart": "23:10", "arrive": "05:20",
-             "arriveDate": "2027-02-07", "trainNumber": "R84", "platform": "3B"},
-            {"kind": "transfer", "from": "Muelle 3", "to": "Aeropuerto", "depart": "12:00"},
-        ]
-        for booking in bookings:
-            self.alex.post(source + "/bookings", {**booking, "date": "2027-02-06", "travelers": [traveler],
-                "seat": "ASIENTO-PRIVADO", "locator": "REF-PRIVADA", "note": "NOTA-PRIVADA"})
-        share = self.alex.post(source + "/share")["share"]
-        feed = self.alex.get("/s/" + share + "/calendar.ics").decode()
-        for secret in ("ASIENTO-PRIVADO", "REF-PRIVADA", "NOTA-PRIVADA"):
-            self.assertNotIn(secret, feed)
-        upload = {"format": "ics", "text": feed}
-        own = self.alex.post(source + "/migrations", upload)["entries"]
-        self.assertEqual([row["state"] for row in own], ["existing"] * 3)
-        rows = self.alex.post(self.path + "/migrations", upload)["entries"]
-        self.assertEqual([row["state"] for row in rows], ["new"] * 3)
-        saved = {}
-        for row in rows:
-            draft = self.path + "/pastes/" + row["id"]
-            fields = self.alex.get(draft)["fields"]
-            expected = next(b for b in bookings if b["kind"] == fields["kind"])
-            self.assertEqual({key: fields.get(key) for key in expected}, expected)
-            saved[fields["kind"]] = self.alex.post(draft + "/confirm", {**fields, "travelers": ["alex"]})["id"]
-        again = self.alex.post(self.path + "/migrations", upload)["entries"]
-        self.assertEqual({row["booking"] for row in again}, set(saved.values()))
-        self.assertEqual(len(saved), 3)
-        # v0.2.1 included the public checkout date in the description alone.
-        legacy = feed.replace("CATEGORIES:STAY\r\n", "").replace("LOCATION:Casa Sol\\, Bohol\r\n", "")
-        legacy = legacy.replace("@trippanel", "-legacy@trippanel")
-        old = self.alex.post(self.path + "/migrations", {"format": "ics", "text": legacy})["entries"]
-        row = next(r for r in old if "Casa Sol" in r["label"])
-        fields = self.alex.get(self.path + "/pastes/" + row["id"])["fields"]
-        self.assertEqual((fields["location"], fields["checkOutDate"]), ("Casa Sol, Bohol", "2027-02-09"))
-
     def test_calendar_bag_drop_across_trip_zones_and_old_drafts(self):
         share = self.alex.post(self.path + "/share")["share"]
         raw = self.browser().get("/s/" + share + "/calendar.ics").decode()
@@ -1126,6 +1086,46 @@ class TripPanel(unittest.TestCase):
             fields = review("20270206T074000Z", cutoff, "Europe/Madrid")
             self.assertNotIn("bagDropCloses", fields)
             self.assertIn("bagDropReview", fields)
+
+    def test_shared_calendar_recovers_stay_train_and_transfer_in_another_trip(self):
+        source = "/api/trips/" + self.alex.post("/api/trips", {"title": "Origen", "name": "Alex",
+            "date": "2027-02-06", "timezone": "Asia/Manila"})["id"]
+        traveler = self.alex.get(source)["me"]
+        bookings = [
+            {"kind": "stay", "location": "Casa Sol, Bohol", "checkIn": "18:00", "checkOutDate": "2027-02-09"},
+            {"kind": "train", "from": "Estación 1", "to": "Terminal 4", "depart": "23:10", "arrive": "05:20",
+             "arriveDate": "2027-02-07", "trainNumber": "R84", "platform": "3B"},
+            {"kind": "transfer", "from": "Muelle 3", "to": "Aeropuerto", "depart": "12:00"},
+        ]
+        for booking in bookings:
+            self.alex.post(source + "/bookings", {**booking, "date": "2027-02-06", "travelers": [traveler],
+                "seat": "ASIENTO-PRIVADO", "locator": "REF-PRIVADA", "note": "NOTA-PRIVADA"})
+        share = self.alex.post(source + "/share")["share"]
+        feed = self.alex.get("/s/" + share + "/calendar.ics").decode()
+        for secret in ("ASIENTO-PRIVADO", "REF-PRIVADA", "NOTA-PRIVADA"):
+            self.assertNotIn(secret, feed)
+        upload = {"format": "ics", "text": feed}
+        own = self.alex.post(source + "/migrations", upload)["entries"]
+        self.assertEqual([row["state"] for row in own], ["existing"] * 3)
+        rows = self.alex.post(self.path + "/migrations", upload)["entries"]
+        self.assertEqual([row["state"] for row in rows], ["new"] * 3)
+        saved = {}
+        for row in rows:
+            draft = self.path + "/pastes/" + row["id"]
+            fields = self.alex.get(draft)["fields"]
+            expected = next(b for b in bookings if b["kind"] == fields["kind"])
+            self.assertEqual({key: fields.get(key) for key in expected}, expected)
+            saved[fields["kind"]] = self.alex.post(draft + "/confirm", {**fields, "travelers": ["alex"]})["id"]
+        again = self.alex.post(self.path + "/migrations", upload)["entries"]
+        self.assertEqual({row["booking"] for row in again}, set(saved.values()))
+        self.assertEqual(len(saved), 3)
+        # v0.2.1 included the public checkout date in the description alone.
+        legacy = feed.replace("CATEGORIES:STAY\r\n", "").replace("LOCATION:Casa Sol\\, Bohol\r\n", "")
+        legacy = legacy.replace("@trippanel", "-legacy@trippanel")
+        old = self.alex.post(self.path + "/migrations", {"format": "ics", "text": legacy})["entries"]
+        row = next(r for r in old if "Casa Sol" in r["label"])
+        fields = self.alex.get(self.path + "/pastes/" + row["id"])["fields"]
+        self.assertEqual((fields["location"], fields["checkOutDate"]), ("Casa Sol, Bohol", "2027-02-09"))
 
     def test_tripsy_itinerary_fields_privacy_and_reimport(self):
         sam, noa = self.invite("sam"), self.invite("noa")

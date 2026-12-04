@@ -281,6 +281,56 @@ def event_blocks(text):
     return events
 
 
+def calendar_bag_drop(fields, description, start, zone):
+    # Older TripPanel feeds use UTC for DTSTART but a bare trip-local clock in DESCRIPTION.
+    legacy = fields.pop("bagDropCloses", None)
+    values = [line.removeprefix(BAG_DROP_LABEL) for line in description.splitlines()
+              if line.startswith(BAG_DROP_LABEL)]
+    if not values and not legacy:
+        return
+    warning = BAG_DROP_REVIEW
+    if len(values) == 1 and isinstance(start, datetime):
+        try:
+            cutoff = datetime.fromisoformat(values[0])
+            if cutoff.tzinfo and cutoff <= start.astimezone(timezone.utc):
+                local = cutoff.astimezone(zone)
+                day, clock = local.date().isoformat(), local.strftime("%H:%M")
+                if local.date() == start.date() and store.local_instant(day, clock, zone.key) == cutoff:
+                    fields["bagDropCloses"] = clock
+                    return
+                note = f"Cierre de equipaje el {local.isoformat(sep=' ', timespec='minutes')} ({zone.key})."
+                fields["note"] = "\n".join(filter(None, (fields.get("note"), note)))
+                warning = note + " La hora completa queda en la nota privada para evitar asignarle otro día o instante."
+        except (ValueError, OverflowError):
+            pass
+    fields["bagDropReview"] = warning
+
+
+def review_draft(db, trip, row):
+    draft = capture.pasted_view(row)
+    fields = draft["fields"]
+    if draft["booking"] or draft["format"] != "ics" or fields.get("kind") != "flight" or "bagDropReview" in fields:
+        return draft
+    original = re.sub(r"\r\n[ \t]", "", draft["text"])
+    if not re.search(r"^UID:[^\r\n]+@trippanel\r?$", original, re.M):
+        return draft
+    if BAG_DROP_LABEL not in original:
+        if fields.pop("bagDropCloses", None):
+            fields["bagDropReview"] = BAG_DROP_REVIEW
+        return draft
+    if fields.get("bagDropCloses"):
+        return draft
+    # A draft received during rollback can contain a dated cutoff the old parser skipped.
+    zone = ZoneInfo(db.execute("SELECT zone FROM trips WHERE id=?", (trip,)).fetchone()[0])
+    calendar = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n" + draft["text"] + "\r\nEND:VCALENDAR"
+    _, entry, _ = next(ics_entries(calendar, zone))
+    if entry:
+        for key in ("bagDropCloses", "bagDropReview", "note"):
+            if key in entry[2]:
+                fields[key] = entry[2][key]
+    return draft
+
+
 def calendar_time(prop, zone):
     value = prop.dt
     if isinstance(value, datetime):
@@ -318,31 +368,6 @@ def duration_end(start, duration, original):
                 raise ValueError
             return end
     raise ValueError
-
-
-def calendar_bag_drop(fields, description, start, zone):
-    # Older TripPanel feeds use UTC for DTSTART but a bare trip-local clock in DESCRIPTION.
-    legacy = fields.pop("bagDropCloses", None)
-    values = [line.removeprefix(BAG_DROP_LABEL) for line in description.splitlines()
-              if line.startswith(BAG_DROP_LABEL)]
-    if not values and not legacy:
-        return
-    warning = BAG_DROP_REVIEW
-    if len(values) == 1 and isinstance(start, datetime):
-        try:
-            cutoff = datetime.fromisoformat(values[0])
-            if cutoff.tzinfo and cutoff <= start.astimezone(timezone.utc):
-                local = cutoff.astimezone(zone)
-                day, clock = local.date().isoformat(), local.strftime("%H:%M")
-                if local.date() == start.date() and store.local_instant(day, clock, zone.key) == cutoff:
-                    fields["bagDropCloses"] = clock
-                    return
-                note = f"Cierre de equipaje el {local.isoformat(sep=' ', timespec='minutes')} ({zone.key})."
-                fields["note"] = "\n".join(filter(None, (fields.get("note"), note)))
-                warning = note + " La hora completa queda en la nota privada para evitar asignarle otro día o instante."
-        except (ValueError, OverflowError):
-            pass
-    fields["bagDropReview"] = warning
 
 
 def ics_entries(text, zone):
@@ -443,29 +468,6 @@ def ics_entries(text, zone):
             yield label, (uid, original, fields, hashlib.sha256(original.encode()).hexdigest()), None
         except (AttributeError, KeyError, TypeError, ValueError, OverflowError):
             yield label, None, "Comprueba el UID, las fechas y la zona horaria IANA del evento."
-
-
-def review_draft(db, trip, row):
-    draft = capture.pasted_view(row)
-    fields = draft["fields"]
-    if draft["booking"] or draft["format"] != "ics" or fields.get("kind") != "flight" or "bagDropReview" in fields:
-        return draft
-    original = re.sub(r"\r\n[ \t]", "", draft["text"])
-    if not re.search(r"^UID:[^\r\n]+@trippanel\r?$", original, re.M):
-        return draft
-    if BAG_DROP_LABEL not in original:
-        if fields.pop("bagDropCloses", None):
-            fields["bagDropReview"] = BAG_DROP_REVIEW
-        return draft
-    if fields.get("bagDropCloses"):
-        return draft
-    # A draft received during rollback can contain a dated cutoff the old parser skipped.
-    zone = ZoneInfo(db.execute("SELECT zone FROM trips WHERE id=?", (trip,)).fetchone()[0])
-    calendar = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n" + draft["text"] + "\r\nEND:VCALENDAR"
-    _, entry, _ = next(ics_entries(calendar, zone))
-    if entry:
-        draft["fields"] = entry[2]
-    return draft
 
 
 def review_file(db, trip, member, data):
