@@ -37,6 +37,20 @@ async function check(base) {
     await dialog.locator("pre").filter({ hasText: "destino: Leyte" }).waitFor();
     await button("Cerrar").click();
 
+    const priorDay = ["BEGIN:VCALENDAR", "VERSION:2.0", "BEGIN:VEVENT", "UID:medianoche@trippanel",
+      "DTSTART:20270206T161500Z", "CATEGORIES:FLIGHT", "SUMMARY:Vuelo PR2680",
+      "DESCRIPTION:Origen: Cebú\\nDestino: Manila\\nFin de facturación: 2027-02-06 16:45+01:00",
+      "END:VEVENT", "END:VCALENDAR"].join("\r\n");
+    await upload("vuelo-medianoche.ics", priorDay);
+    await dialog.getByRole("button", { name: "Revisar" }).click();
+    await dialog.getByText(/La hora completa queda en la nota privada/).waitFor();
+    assert.equal(await dialog.getByLabel("Hora de salida", { exact: true }).inputValue(), "00:15");
+    assert.equal(await dialog.getByLabel("Cierre de equipaje", { exact: true }).inputValue(), "");
+    assert.match(await dialog.getByLabel("Nota privada").inputValue(), /2027-02-06 23:45\+08:00/);
+    await dialog.getByRole("checkbox", { name: "Alex" }).check();
+    await button("Confirmar y guardar reserva").click();
+    await dialog.waitFor({ state: "hidden" });
+
     const ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "BEGIN:VEVENT", "UID:reserva-k",
       "DTSTART:20270208T231000Z", "SUMMARY:Confirmación", "LOCATION:Muelle 3",
       "END:VEVENT", "END:VCALENDAR"].join("\r\n");

@@ -1027,6 +1027,66 @@ class TripPanel(unittest.TestCase):
         reordered = sam.post(route, {"format": "csv", "text": "fecha,tipo\n2027-02-10,ferry"})["entries"][0]
         self.assertEqual((reordered["state"], reordered["id"]), ("pending", implicit["id"]))
 
+    def test_calendar_bag_drop_across_trip_zones_and_old_drafts(self):
+        share = self.alex.post(self.path + "/share")["share"]
+        raw = self.browser().get("/s/" + share + "/calendar.ics").decode()
+        feed = raw.replace("\r\n ", "")
+        self.assertIn("Fin de facturación: 2027-02-06 14:55+08:00", feed)
+        self.assertNotIn("FICT-A7", feed)
+        madrid = "/api/trips/" + self.alex.post("/api/trips", {"title": "Horarios en Madrid", "name": "Alex",
+            "date": "2027-02-06", "timezone": "Europe/Madrid"})["id"]
+        member = self.alex.get(madrid)["me"]
+        def drafts(text):
+            return self.alex.post(madrid + "/migrations", {"format": "ics", "text": text})["entries"]
+
+        row = next(r for r in drafts(raw) if "TPF204" in r["label"])
+        draft = madrid + "/pastes/" + row["id"]
+        fields = self.alex.get(draft)["fields"]
+        self.assertEqual((fields["depart"], fields["bagDropCloses"]), ("08:40", "07:55"))
+        # An older release can read the new ICS during rollback and leave the cutoff blank.
+        with closing(store.connect(self.db_path)) as db:
+            earlier = {key: value for key, value in fields.items() if key != "bagDropCloses"}
+            db.execute("UPDATE migration_fields SET fields=? WHERE source=?", (json.dumps(earlier), row["id"]))
+            db.commit()
+        self.assertEqual(self.alex.get(draft)["fields"], fields)
+        flight = self.alex.post(draft + "/confirm", {**fields, "travelers": [member]})["id"]
+        self.assertIn(flight, [r.get("booking") for r in drafts(raw)])
+        self.assertEqual(self.alex.get(madrid)["bookings"][0]["bagDropCloses"], "07:55")
+
+        old = feed.replace("@trippanel", "-antes@trippanel").replace(
+            "Fin de facturación: 2027-02-06 14:55+08:00", "Cierre de equipaje: 14:55")
+        old_row = next(r for r in drafts(old) if "TPF204" in r["label"])
+        # A traveler can reopen yesterday's pending draft without uploading the ICS again.
+        with closing(store.connect(self.db_path)) as db:
+            db.execute("UPDATE migration_fields SET fields=? WHERE source=?",
+                       (json.dumps({**fields, "bagDropCloses": "14:55"}), old_row["id"]))
+            db.commit()
+        reopened = self.alex.get(madrid + "/pastes/" + old_row["id"])
+        self.assertIn("Cierre de equipaje: 14:55", reopened["text"].replace("\r\n ", ""))
+        self.assertNotIn("bagDropCloses", reopened["fields"])
+        self.assertIn("Comprueba la zona", reopened["fields"]["bagDropReview"])
+
+    def test_calendar_bag_drop_previous_day_and_repeated_clock(self):
+        def review(start, cutoff, zone):
+            path = "/api/trips/" + self.alex.post("/api/trips", {"title": "Cambio de zona", "name": "Alex",
+                "date": "2027-02-01", "timezone": zone})["id"]
+            text = "\r\n".join(("BEGIN:VCALENDAR", "VERSION:2.0", "BEGIN:VEVENT", "UID:vuelo@trippanel",
+                "DTSTART:" + start, "CATEGORIES:FLIGHT", "SUMMARY:Vuelo PR2680",
+                "DESCRIPTION:Fin de facturación: " + cutoff, "END:VEVENT", "END:VCALENDAR"))
+            row, = self.alex.post(path + "/migrations", {"format": "ics", "text": text})["entries"]
+            return self.alex.get(path + "/pastes/" + row["id"])["fields"]
+
+        for start, cutoff, day in (("20270206T231500Z", "2027-02-07 06:45+08:00", "2027-02-06 23:45+01:00"),
+                                   ("20271031T023000Z", "2027-10-31 08:15+08:00", "2027-10-31 02:15+02:00")):
+            fields = review(start, cutoff, "Europe/Madrid")
+            self.assertNotIn("bagDropCloses", fields)
+            self.assertIn(day, fields["note"])
+            self.assertIn(day, fields["bagDropReview"])
+        for cutoff in ("hora sin confirmar", "2027-02-06 07:55", "2027-02-06 10:55+00:00"):
+            fields = review("20270206T074000Z", cutoff, "Europe/Madrid")
+            self.assertNotIn("bagDropCloses", fields)
+            self.assertIn("bagDropReview", fields)
+
     def test_shared_calendar_recovers_stay_train_and_transfer_in_another_trip(self):
         source = "/api/trips/" + self.alex.post("/api/trips", {"title": "Origen", "name": "Alex",
             "date": "2027-02-06", "timezone": "Asia/Manila"})["id"]
