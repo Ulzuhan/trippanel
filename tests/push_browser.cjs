@@ -13,6 +13,7 @@ async function run(base) {
       PushManager.prototype.subscribe = async function(options) {
         if (!navigator.userActivation.isActive || !options.userVisibleOnly) throw new Error("Falta el gesto del viajero");
         window.subscribeCount++;
+        if (window.rejectPush) throw new DOMException("User denied push permission", "NotAllowedError");
         const b64 = bytes => btoa(String.fromCharCode(...bytes)).replaceAll("+","-").replaceAll("/","_").replaceAll("=","");
         const pair = await crypto.subtle.generateKey({ name:"ECDH", namedCurve:"P-256" }, true, ["deriveBits"]);
         const key = new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey));
@@ -24,6 +25,10 @@ async function run(base) {
       };
     });
     const page = await context.newPage();
+    let saves = 0;
+    page.on("request", req => {
+      if (req.url().endsWith("/device-push") && req.postDataJSON()?.action === "save") saves++;
+    });
     page.on("pageerror", error => console.error(error.message));
     const client = await context.newCDPSession(page);
     let registration;
@@ -45,13 +50,26 @@ async function run(base) {
     assert.equal(await page.evaluate(() => window.subscribeCount), 0);
     await page.getByLabel("Antelación").selectOption("30");
     await page.getByRole("checkbox", { name: "Tren", exact: true }).uncheck();
+    await page.evaluate(() => { window.rejectPush = true; });
+    await button("Activar en este dispositivo").click();
+    await page.getByRole("alert").filter({hasText:"El dispositivo no ha confirmado el alta."}).waitFor();
+    const {targetInfo} = await client.send("Target.getTargetInfo");
+    const permission = {permission:{name:"notifications"}, origin:base, browserContextId:targetInfo.browserContextId};
+    await client.send("Browser.setPermission", {...permission, setting:"denied"});
+    assert.equal(await page.evaluate(() => Notification.permission), "denied");
+    await button("Activar en este dispositivo").click();
+    await page.getByRole("alert").filter({hasText:"Este dispositivo bloquea los avisos de TripPanel."}).waitFor();
+    assert.equal(saves, 0);
+    await client.send("Browser.setPermission", {...permission, setting:"granted"});
+    await page.evaluate(() => { window.rejectPush = false; });
     await button("Activar en este dispositivo").click();
     await page.getByText("Preferencias guardadas para este dispositivo.").waitFor();
+    assert.equal(saves, 1);
     await button("Avisos en este dispositivo").click();
     await button("Guardar preferencias").waitFor();
     assert.equal(await page.getByLabel("Antelación").inputValue(), "30");
     assert.equal(await page.getByRole("checkbox", {name:"Tren", exact:true}).isChecked(), false);
-    assert.equal(await page.evaluate(() => window.subscribeCount), 1);
+    assert.equal(await page.evaluate(() => window.subscribeCount), 3);
     assert.ok(registration);
     const id = "c".repeat(32);
     await client.send("ServiceWorker.deliverPushMessage", {origin:base, registrationId:registration,

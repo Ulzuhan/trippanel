@@ -1,6 +1,7 @@
 "use strict";
 
 let deviceSettings;
+const pushBlocked = "Este dispositivo bloquea los avisos de TripPanel. Revisa el permiso de notificaciones en los ajustes.";
 
 function pushDeviceId() {
   let id = localStorage.getItem("trippanel.push.device");
@@ -25,8 +26,7 @@ async function pushDialog() {
   const disable = prefs.state === "off" ? "" : button("disable-push", "Desactivar en este viaje");
   deviceSettings = { url, device };
   if (!prefs.key || Notification.permission === "denied") {
-    modal(title, "<p>" + (!prefs.key ? "Web Push está desactivado en esta instalación." :
-      "Los avisos están bloqueados. Puedes permitirlos en los ajustes de este sitio.") + "</p>" + disable);
+    modal(title, "<p>" + (!prefs.key ? "Web Push está desactivado en esta instalación." : pushBlocked) + "</p>" + disable);
     return;
   }
   await navigator.serviceWorker.register("/push-worker.js");
@@ -51,7 +51,16 @@ async function pushDialog() {
 
 async function savePush(fields) {
   const { url, device, registration, subscription, key, vapid } = deviceSettings;
-  const sub = subscription || await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+  let sub = subscription;
+  if (!sub) {
+    try {
+      sub = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+    } catch (cause) {
+      const message = Notification.permission === "denied" ? pushBlocked :
+        "El dispositivo no ha confirmado el alta. Comprueba el permiso de notificaciones de TripPanel y vuelve a intentarlo.";
+      throw new Error(message, { cause });
+    }
+  }
   const { endpoint, keys } = sub.toJSON();
   await api(url, { action: "save", device, endpoint, p256dh: keys.p256dh, auth: keys.auth, vapid,
     lead: Number(fields.get("lead")), changes: fields.has("changes"), kinds: fields.getAll("kinds") });
