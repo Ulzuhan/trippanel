@@ -165,6 +165,15 @@ La muestra usa datos ficticios escritos con las columnas documentadas por Tripsy
 
 ### CSV general y calendario
 
+Para comprobar el cierre de equipaje entre zonas, comparte el calendario de
+Filipinas y cárgalo en un viaje con zona `Europe/Madrid`. Para la salida del
+6 de febrero de 2027 a las 15:40 en Manila y cierre a las 14:55, confirma
+que el borrador indica 08:40 y 07:55 en Madrid. Guarda el vuelo y repite
+la importación. Debe abrirse la misma reserva con 45 minutos de margen.
+En un calendario antiguo de TripPanel que solo indique la hora del cierre,
+el borrador conserva el texto original y pide comprobar la zona.
+[Pruebas de importación](../tests/test_trip.py) · [Recorrido móvil al cruzar medianoche](../tests/migration_browser.cjs)
+
 Exporta a ICS un viaje con una estancia en Casa Sol del 6 al 9 de febrero,
 un tren nocturno desde Estación 1 hasta Terminal 4 y un traslado desde
 Muelle 3 hasta el aeropuerto. Importa el archivo en otro viaje con la misma

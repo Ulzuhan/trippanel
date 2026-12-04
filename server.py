@@ -406,7 +406,12 @@ def calendar(view):
             if b.get("flightNumber"):
                 route.append("Vuelo: " + b["flightNumber"])
             if b.get("bagDropCloses"):
-                route.append("Cierre de equipaje: " + b["bagDropCloses"])
+                cutoff = store.local_instant(b["date"], b["bagDropCloses"], view["timezone"])
+                if cutoff:
+                    local = cutoff.astimezone(dt.tzinfo).isoformat(sep=" ", timespec="minutes")
+                else:
+                    local = f'{b["date"]} {b["bagDropCloses"]} ({view["timezone"]})'
+                route.append(migration.BAG_DROP_LABEL + local)
             if b["kind"] == "train":
                 summary = " ".join(filter(None, ("Tren", b.get("trainNumber"), title(b))))
                 if b.get("trainNumber"):
@@ -873,7 +878,7 @@ class Handler(BaseHTTPRequestHandler):
         if len(action) in (2, 3) and action[0] == "pastes":
             row = capture.pasted_draft(db, trip, member, action[1])
             if len(action) == 2 and not write:
-                return capture.pasted_view(row)
+                return migration.review_draft(db, trip, row)
             if action[2:] == ["confirm"] and write:
                 return {"id": capture.confirm_paste(db, trip, member, row, data)}
             if action[2:] == ["discard"] and write and not row["booking"]:

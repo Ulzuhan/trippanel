@@ -596,7 +596,13 @@ def check(args):
         request(base, path + template, cookie=alex, data={"name": "Básicos", "items": ["preparar-equipaje"]})
         request(base, copied + template + "/apply", cookie=alex, data={})
         before = verify(base)
-        legacy_feed = before
+        unfolded = before.replace(b"\r\n ", b"")
+        previous_clocks = unfolded
+        for clock in (b"12:15", b"14:55"):
+            dated = b"Fin de facturaci\xc3\xb3n: 2027-02-06 " + clock + b"+08:00"
+            assert previous_clocks.count(dated) == 1
+            previous_clocks = previous_clocks.replace(dated, b"Cierre de equipaje: " + clock, 1)
+        legacy_feed = previous_clocks
         for lodging in (b"Coron", b"Amapola"):
             summary = b"SUMMARY:" + lodging + b"\r\n"
             details = summary + b"CATEGORIES:STAY\r\nLOCATION:" + lodging + b"\r\n"
@@ -608,7 +614,8 @@ def check(args):
         request(base, path + "/offline.zip?doc=flight-a", cookie=noa, status=404)
         request(base, "/s/" + share + "/calendar.ics", status=404)
         base = start(previous)
-        assert verify(base) in (before, legacy_feed), "El calendario cambió fuera de los campos añadidos a las estancias."
+        assert verify(base).replace(b"\r\n ", b"") in (unfolded, previous_clocks, legacy_feed), (
+            "El retorno cambió el calendario fuera del formato de cierres de equipaje y estancias.")
         verify_receipt(base)
         previous_rail, = request(base, rail_path, cookie=alex)[1]["bookings"]
         old_car, = request(base, car_path, cookie=alex)[1]["bookings"]
