@@ -202,6 +202,15 @@ las fechas y cada byte del calendario. Al reactivar la candidata, los enlaces
 del recibo anterior volvieron a abrir la misma reserva.
 [Calendario del congreso](https://github.com/dpage/aerly/blob/5bb70f3787931b8b6cb00a2f1551402b41bdba5a/internal/importics/testdata/tripit_conf_2026.ics) · [Calendario del ferry](https://github.com/dpage/aerly/blob/5bb70f3787931b8b6cb00a2f1551402b41bdba5a/internal/importics/testdata/tripit_ferry_2025.ics)
 
+Para repetir la prueba de carga, prepara 100 hoteles ficticios con un nombre
+y una dirección distintos por hotel. Pon primero los 100 eventos de salida
+del día 9 y después las 100 entradas del día 6. Usa un UID distinto por
+evento y la misma referencia de viaje en todos. Carga dos veces el ICS y
+abre los 100 borradores. En Linux ARM64 se mantuvieron los 100 identificadores
+y las tres noches de cada estancia. El contenedor alcanzó **29,0 MiB** de los
+384 MiB asignados, con swap deshabilitada y cero procesos terminados por
+falta de memoria. La imagen pasó también los retornos a `v0.2.0` y `v0.2.1`.
+
 ### CSV de itinerario de Tripsy
 
 La muestra usa datos ficticios escritos con las columnas documentadas por Tripsy. La comparación con un archivo generado por la aplicación queda pendiente. [Archivo de prueba](../tests/fixtures/tripsy-itinerario-ficticio.csv) · [Especificación de la exportación](https://tripsy.help/article/93-exporting-your-itinerary)
