@@ -23,23 +23,29 @@ const TripFlightStatus = (() => {
       '<button type="button" data-copy-flight>Copiar enlace de este vuelo</button><span role="status"></span>';
   }
 
-  function render(number, tripDay, originDay, canImportAlerts = false) {
+  function tracker(number, tripDay, originDay, canUseWallet = false) {
     let content;
     if (commercialNumber.test(number || "")) {
       const known = validDay(originDay);
       const day = known ? originDay : validDay(tripDay) ? tripDay : "";
       const history = "https://www.flightradar24.com/data/flights/" + number.toLowerCase();
       content = '<p>Vuelo ' + number + '</p>' +
-        (known ? '' : '<p>La fecha sugerida es la del viaje. Comprueba el día de salida en tu billete.</p>') +
+        (known ? '' : day ? '<p>La fecha sugerida es la del viaje. Comprueba el día de salida en tu billete.</p>' :
+          '<p>Indica el día de salida que figura en tu billete para consultar esa operación.</p>') +
         '<label>Fecha de salida en el aeropuerto de origen<input type="date" data-flight-date="' + number +
         '" value="' + day + '"></label><div data-dated-actions>' + datedActions(number, day) + '</div><p><a href="' +
         history + '" target="_blank" rel="noopener noreferrer">Ver fechas en Flightradar24</a> · ' + search + '</p>';
     } else {
-      content = '<p>Busca en tu billete el número de vuelo comercial, como 5J584. Si solo tienes el localizador, abre tu reserva en la aerolínea para encontrarlo.</p><p>' + search + '</p>';
+      content = '<p>Busca en tu billete el número de vuelo comercial, como 5J584. Si solo tienes el localizador, abre tu reserva en la aerolínea para encontrarlo.</p>' +
+        (canUseWallet ? '<p>Si tienes un pase de embarque de Apple, abre Mi cartera para consultar el vuelo de tu pase.</p>' : '') +
+        '<p>' + search + '</p>';
     }
+    return '<details class="flight-status"><summary>Consultar puntualidad y retrasos</summary>' + content + '</details>';
+  }
+
+  function render(number, tripDay, originDay, canImportAlerts = false, canUseWallet = false) {
     const inbox = canImportAlerts ? '<button type="button" data-action="mail">Guardar un correo de alerta</button>' : '';
-    return '<details class="flight-status"><summary>Consultar puntualidad y retrasos</summary>' + content + '</details>' +
-      alerts + inbox + '</details>';
+    return tracker(number, tripDay, originDay, canUseWallet) + alerts + inbox + '</details>';
   }
 
   document.addEventListener("input", event => {
@@ -68,7 +74,7 @@ const TripFlightStatus = (() => {
       input.select();
     }
   });
-  return { render };
+  return { render, tracker };
 })();
 
 for (const node of document.querySelectorAll("[data-flight-status]")) {
