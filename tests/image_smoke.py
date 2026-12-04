@@ -555,7 +555,7 @@ def check(args):
             assert (
                 b"FICT-A7" not in calendar and b"DTSTART:20270206T050000Z" in calendar
             )
-            return hashlib.sha256(calendar).digest()
+            return calendar
 
         pasted = {"text": "Hotel: Amapola\n2027-02-12\nCheck-in: 15:30", "url": "https://hotel.example.test/v/privada"}
         paste = request(base, path + "/pastes", cookie=alex, data=pasted)[1]
@@ -596,13 +596,19 @@ def check(args):
         request(base, path + template, cookie=alex, data={"name": "Básicos", "items": ["preparar-equipaje"]})
         request(base, copied + template + "/apply", cookie=alex, data={})
         before = verify(base)
+        legacy_feed = before
+        for lodging in (b"Coron", b"Amapola"):
+            summary = b"SUMMARY:" + lodging + b"\r\n"
+            details = summary + b"CATEGORIES:STAY\r\nLOCATION:" + lodging + b"\r\n"
+            assert legacy_feed.count(details) == 1
+            legacy_feed = legacy_feed.replace(details, summary, 1)
         base = start(candidate, database="/data/restored.sqlite3")
         verify_receipt(base)
         offline_folder(base, sam, path, selected_ticket)
         request(base, path + "/offline.zip?doc=flight-a", cookie=noa, status=404)
         request(base, "/s/" + share + "/calendar.ics", status=404)
         base = start(previous)
-        assert verify(base) == before
+        assert verify(base) in (before, legacy_feed), "El calendario cambió fuera de los campos añadidos a las estancias."
         verify_receipt(base)
         previous_rail, = request(base, rail_path, cookie=alex)[1]["bookings"]
         old_car, = request(base, car_path, cookie=alex)[1]["bookings"]
@@ -615,6 +621,7 @@ def check(args):
         old_booking = next(b for b in request(base, path, cookie=alex)[1]["bookings"] if b["id"] == booking_id)
         assert old_booking["location"] == "Amapola" and old_booking["private"]["url"] == pasted["url"]
         base = start(candidate, "-e", "TRIPPANEL_REQUIRE_EXISTING_DB=1")
+        assert verify(base) == before
         verify_receipt(base)
         offline_folder(base, sam, path, selected_ticket)
         request(base, path + "/offline.zip?doc=flight-a", cookie=noa, status=404)
