@@ -1,6 +1,6 @@
 # Despliegue de TripPanel en KaiCorp Labs
 
-La ficha de TripPanel está en revisión para la portada de KaiCorp Labs. El repositorio de TripPanel incluye el generador de alta en CD v2. La referencia para el servicio es **DocDrop**, que también conserva documentos privados y ya figura entre las aplicaciones con CD v2 habilitado. La portada se publica por separado. El 3 de diciembre de 2026 se publicó `v0.2.0` desde `0fa865d`. El verificador de CD v2 comprobó la procedencia de los dos índices OCI y su lectura anónima. La web de esta versión se instaló en acceso privado con SQLite persistente. Quedan pendientes el acceso con Account, el alta en CD v2 y el anuncio en el catálogo. [Tag v0.2.0](https://github.com/Ulzuhan/trippanel/tree/v0.2.0) · [Ejecución de publicación](https://github.com/Ulzuhan/trippanel/actions/runs/47111190466)
+La [ficha de TripPanel](https://github.com/Ulzuhan/kaicorplabs-landing/pull/4) está en revisión para la imagen que sirve la portada de KaiCorp Labs. El repositorio de TripPanel incluye el generador de alta en CD v2. La referencia para el servicio es **DocDrop**, que también conserva documentos privados y ya figura entre las aplicaciones con CD v2 habilitado. La portada se publica por separado. El 3 de diciembre de 2026 se publicó `v0.2.0` desde `0fa865d`. El verificador de CD v2 comprobó la procedencia de los dos índices OCI y su lectura anónima. La web de esta versión se instaló en acceso privado con SQLite persistente. Quedan pendientes el acceso con Account, el alta en CD v2 y el anuncio en el catálogo. [Tag v0.2.0](https://github.com/Ulzuhan/trippanel/tree/v0.2.0) · [Ejecución de publicación](https://github.com/Ulzuhan/trippanel/actions/runs/47111190466)
 
 | Imagen de v0.2.0 | Índice OCI firmado | Uso previsto en KaiCorp |
 | --- | --- | --- |
@@ -94,9 +94,11 @@ La extracción local detectó los dos Dockerfiles, los dos workflows y las versi
 
 ### Cómo publica la web de KaiCorp
 
-En la web, cada PR a `main` ejecuta el ensayo ARM64. Comprueba un paquete firmado con clave de prueba, ensaya el retorno del contenido y la configuración de Nginx y construye el archivo candidato. Un tag semántico sobre una revisión de `main` emitido por el propietario activa otro workflow. Este atesta `landing-release.tar` mediante la identidad de GitHub y publica el archivo en la release de la web. En el host, infraestructura verifica el tag, commit, workflow, raíces de confianza y digest del archivo, además de la cadena OCI de Nginx. La promoción de contenido y vhosts sigue siendo manual. La ficha puede estar preparada en Git mientras se espera la fecha del anuncio. [CI de la web](https://github.com/Ulzuhan/kaicorplabs-web/blob/6851cc275b4c2f24acee602047cd3bc39f475b9a/.github/workflows/landing-arm64-ensayo.yml) · [Publicación de la web](https://github.com/Ulzuhan/kaicorplabs-web/blob/6851cc275b4c2f24acee602047cd3bc39f475b9a/.github/workflows/landing-release.yml) · [Admisión del paquete en KaiCorp](https://github.com/Ulzuhan/kaicorplabs-infra/blob/cc3581c0a47bb7dd3b5c8a360907d799c0516512/runbooks/onboarding/kaicorplabs-web.md)
+La portada se entrega desde `Ulzuhan/kaicorplabs-landing`. Sus PR prueban la imagen de Nginx en AMD64 y ARM64 con las rutas y cabeceras de `tests/rules.tsv`, el escaneo de Trivy y el retorno a la release anterior. La imagen incluye las páginas, capturas y configuración de Nginx. [CI de la portada](https://github.com/Ulzuhan/kaicorplabs-landing/blob/1016d2e639f23a7d458aba7cc793f11ab75b05bb/.github/workflows/ci.yml) · [Reglas HTTP](https://github.com/Ulzuhan/kaicorplabs-landing/blob/1016d2e639f23a7d458aba7cc793f11ab75b05bb/tests/rules.tsv)
 
-En el ensayo local, el empaquetador de la web produjo el archivo de la revisión `e84f5e5` con SHA-256 `932421b61a37a975d252466998641766900391dd3b9efb329a5af69199c1e6d8`. La atestación de GitHub y la promoción en el host corresponden a la publicación.
+Un push a `main` publica la imagen de la rama. Un tag de versión publica el índice multiarch con su atestación y la referencia de retorno. CD v2 sigue los tags de versión de la portada. Antes de emitir el tag que anuncie TripPanel, comprueba en su dominio la demo y la creación del viaje con Account. La web de TripPanel tiene su propio tag, imagen y alta en CD. [Publicación de la portada](https://github.com/Ulzuhan/kaicorplabs-landing/blob/1016d2e639f23a7d458aba7cc793f11ab75b05bb/.github/workflows/docker.yml) · [Política de promoción](https://github.com/Ulzuhan/kaicorplabs-landing/blob/1016d2e639f23a7d458aba7cc793f11ab75b05bb/release/deploy.json)
+
+En el ensayo histórico del repositorio anterior, el empaquetador produjo el archivo de la revisión `e84f5e5` con SHA-256 `932421b61a37a975d252466998641766900391dd3b9efb329a5af69199c1e6d8`.
 
 ### Comprobar el volumen antes de habilitar CD
 
@@ -167,25 +169,27 @@ En el parche siguiente, la sonda local responde 200 y la pública devuelve 503. 
 
 ### Probar las dos entradas desde la web
 
-Con la rama `trippanel-ficha` de la web en un directorio contiguo, sirve su directorio `landing` en loopback. La prueba requiere Python con PyJWT y cryptography, además del Playwright que usa el repo de la web. Desde el directorio de TripPanel ejecuta en dos terminales:
+Construye la revisión de `kaicorplabs-landing` que incluye la ficha. Desde ese repositorio, este ejemplo de laboratorio prueba las reglas HTTP de la imagen y abre después un origen para el recorrido de Account.
 
 ```sh
-python3 -m http.server 18766 --bind 127.0.0.1 --directory ../kaicorplabs-web/landing
+set -eu
+docker build -t landing-trippanel:ensayo .
+imagen=$(docker image inspect --format '{{.Id}}' landing-trippanel:ensayo)
+bash scripts/image-test.sh "$imagen" tests/rules.tsv "$PWD"
+id=$(docker run -d --read-only --cap-drop ALL --security-opt no-new-privileges \
+  --tmpfs /tmp:rw,noexec,nosuid,nodev,size=16m,mode=1777 \
+  --memory 128m --pids-limit 64 -p 127.0.0.1::8080 "$imagen")
+direccion=$(docker port "$id" 8080/tcp)
+LANDING_PORT=${direccion##*:}
 ```
 
-```sh
-python3 tests/with_local_account.py node ../kaicorplabs-web/tools/check-trippanel.mjs http://127.0.0.1:18766
-```
-
-Con la web en `b7aee2e`, la prueba empieza en el catálogo, abre la demo y descarga el PDF ficticio. Después entra con una cuenta de prueba y guarda un viaje privado. Cuando la web recibe de Account el permiso de TripPanel, **Create a trip** añade `sso=1` y abre un formulario vacío, aunque la cuenta ya tenga un viaje. La demo enlazada desde privacidad sigue abriendo exclusivamente el ejemplo. El comando anterior simula la respuesta de sesión del catálogo y verifica los enlaces en Chromium móvil. [Emisor y aplicación de prueba](../tests/with_local_account.py)
+Desde TripPanel, pasa `--landing-port "$LANDING_PORT"` al [ensayo HTTPS con el portal de Account](#ensayo-https-con-el-portal-de-account). El navegador entra desde la ficha de la imagen, abre el viaje de muestra y crea uno privado con una cuenta autorizada. Al terminar, retira el contenedor de laboratorio con `docker rm -f "$id"` en la misma sesión.
 
 El 3 de diciembre de 2026, Nginx ARM64 sirvió la ficha desde el paquete de 93 archivos de la web `b7aee2e`, con las cabeceras de esa revisión. Una viajera pidió su primera herramienta desde **Create a trip**. Mientras esperaba, pudo abrir la demo. Tras la aprobación desde `/admin`, volvió al catálogo con la misma sesión de Account, concedió el consentimiento y creó su primer viaje. Al perder la cookie de TripPanel, pudo volver desde la ficha y recuperar ese viaje. Con el permiso retirado, un nuevo acceso quedó denegado y la demo siguió disponible. [Recorrido de aceptación](../tests/account_portal_browser.cjs)
 
-Para repetirlo, sirve la ficha con el Nginx del paquete de la web en loopback. Añade `--landing-port "$LANDING_PORT"` al [ensayo HTTPS con el portal de Account](#ensayo-https-con-el-portal-de-account). Chromium resuelve los nombres de la ficha, TripPanel, Account y el emisor hacia el proxy local. Las cuentas, claves y datos del ensayo son temporales. La comprobación del dominio y del túnel de KaiCorp se realiza durante el alta.
+El 4 de diciembre se repitió el recorrido con la imagen ARM64 de la [ficha en la portada vigente](https://github.com/Ulzuhan/kaicorplabs-landing/pull/4). Pasaron las 85 reglas HTTP de esa imagen. Desde la ficha servida por Nginx, el navegador abrió la demo y completó con Account la solicitud, la aprobación de la primera herramienta y la creación de un viaje. La prueba usó cuentas y claves temporales. En la ventana de alta se comprobará el mismo recorrido a través del dominio público.
 
-Antes de anunciar la herramienta, prueba la ficha y `/assets/session.js` desde el archivo de publicación extraído por infraestructura. En laboratorio, la revisión `8705c64` de infraestructura devolvió HTTP 403 en ambas rutas. Tras corregir los permisos del contenido estático y extraer el mismo archivo, pasó el recorrido completo. Queda incorporar esa corrección al procedimiento instalado.
-
-La captura del catálogo procede de `/demo?paso=3`. Para repetirla en la web, ejecuta `TRIPPANEL_ORIGIN_PORT=8765 node tools/shots.mjs --only trippanel --version v1` contra el origen local.
+Las dos capturas del catálogo proceden del viaje ficticio en `/demo?paso=3`. Las reglas de la imagen comprueban los bytes que sirve Nginx para los dos tamaños.
 
 El 2 de diciembre de 2026 se verificó la rama local de la web `trippanel-ficha`, commits `28fe742` y `e84f5e5`, sobre una copia de `main` en `6851cc2`. Lighthouse 12.8.2 móvil auditó las trece páginas servidas en loopback con respuesta de Account simulada para visitantes. La ficha obtuvo 97 en rendimiento y 100 en accesibilidad, buenas prácticas y SEO. En el conjunto, el rendimiento quedó entre 91 y 98 y las otras tres categorías obtuvieron 100 en cada página. El comprobador de maquetación recorrió once anchuras entre 320 y 1920 px en portada, catálogo, ficha, cuenta y privacidad, sin desplazamiento horizontal. Se verificaron también los recursos enlazados, las dos tallas de imagen y las trece entradas del sitemap. La distribución del tema a las demás aplicaciones y la medición a través del dominio público corresponden al lanzamiento.
 
