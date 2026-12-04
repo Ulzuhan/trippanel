@@ -151,6 +151,8 @@ Cada lista suma los importes en su moneda original. Los personales solo son visi
 
 En **Guardar copia**, la opción **Costes que incluir** empieza en **Ninguno**. Puedes añadir tus costes personales, los compartidos o ambos al HTML y al ZIP. Las copias ya descargadas conservan la visibilidad que elegiste al crearlas. En el ZIP, el campo opcional `costs` guarda los importes y totales como cadenas decimales exactas. El enlace público y el calendario quedan reservados para el itinerario.
 
+Compartir un coste lo hace visible en el viaje de TripPanel. El reparto de gastos y la liquidación de saldos en TabUp están pendientes de una integración futura. [Estado de la integración](docs/benchmark-y-plan.md#tabup)
+
 ### Llevar la agenda y los billetes en el iPhone
 
 Para llevar el viaje en **Archivos de iPhone**, abre **Guardar copia**, marca los billetes y pulsa **Descargar carpeta con billetes (ZIP)**. Antes de salir, toca el ZIP en Archivos para descomprimirlo. Abre `viaje.html` para leer la agenda y la hora de actualización. Cada reserva indica su archivo, por ejemplo `adjuntos/0001.pdf`. Puedes abrirlo directamente en la carpeta `adjuntos` sin conexión. La carpeta puede contener billetes privados. Guárdala en un dispositivo de confianza.
