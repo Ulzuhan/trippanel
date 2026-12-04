@@ -6,6 +6,7 @@ import io
 import json
 import re
 import unicodedata
+from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
@@ -318,6 +319,32 @@ def duration_end(start, duration, original):
     raise ValueError
 
 
+def tripit_lodging(fields, summary, description, location):
+    stay = re.fullmatch(r"Check-(in|out):\s*(\S.*)", summary.strip(), re.I)
+    if not stay or not re.search(r"^[ \t]*\[Lodging\]", description, re.I | re.M):
+        return
+    hotel = stay[2].strip()
+    trip_ids = set(re.findall(r"https?://www\.tripit\.com/trip/show(?:/id/|\?id=)([0-9]+)\b", description))
+    codes = re.findall(r"\bconf\s*#\s*([A-Z0-9-]{3,24})\b", description, re.I)
+    if fields.get("locator"):
+        codes.append(fields["locator"])
+    references = {code.casefold() for code in codes}
+    if len(references) == 1:
+        fields.setdefault("locator", codes[0])
+    place = location.strip().casefold()
+    reference = fields.get("locator", "").casefold()
+    if reference in {"tbc", "tbd", "none", "pending", "unknown"}:
+        reference = ""
+    anchor = ("location", place) if place else ("locator", reference)
+    group = None
+    if len(trip_ids) == 1 and anchor[1] and len(references) <= 1:
+        group = (trip_ids.pop(), hotel.casefold(), anchor)
+    fields.update(kind="stay", location=hotel, _tripit_stay=(stay[1].lower(), group))
+    # DTEND marks the end of a single appointment, including when it crosses midnight.
+    for key in ("depart", "arrive", "arriveDate", "checkOutDate"):
+        fields.pop(key, None)
+
+
 def ics_entries(text, zone):
     try:
         from icalendar import Event
@@ -422,9 +449,60 @@ def ics_entries(text, zone):
                 fields.setdefault("location", str(event["LOCATION"]))
             if event.get("URL"):
                 fields["url"] = str(event["URL"])
+            if uid.lower().endswith("@tripit.com"):
+                tripit_lodging(fields, summary, description, str(event.get("LOCATION", "")))
             yield label, (uid, original, fields, hashlib.sha256(original.encode()).hexdigest()), None
         except (AttributeError, KeyError, TypeError, ValueError, OverflowError):
             yield label, None, "Comprueba el UID, las fechas y la zona horaria IANA del evento."
+
+
+def tripit_stays(entries):
+    groups = {}
+    departures = set()
+    uid_count = Counter(entry[0] for _, entry, _ in entries if entry)
+    for index, (_, entry, _) in enumerate(entries):
+        part = entry[2].pop("_tripit_stay", None) if entry else None
+        if part:
+            direction, group = part
+            if direction == "out":
+                departures.add(index)
+            if group:
+                groups.setdefault(group, {"in": [], "out": []})[direction].append(index)
+
+    paired = {}
+    for group in groups.values():
+        if len(group["in"]) != 1 or len(group["out"]) != 1:
+            continue
+        first, last = group["in"][0], group["out"][0]
+        label, (uid, original, fields, fingerprint), _ = entries[first]
+        _, (checkout_uid, checkout_text, checkout, checkout_hash), _ = entries[last]
+        locators = {f["locator"].casefold() for f in (fields, checkout) if f.get("locator")}
+        combined = original + "\r\n" + checkout_text
+        if (uid_count[uid] != 1 or uid_count[checkout_uid] != 1 or checkout["date"] <= fields["date"] or len(locators) > 1
+                or len(combined) > capture.MAX_TEXT):
+            continue
+        fields["checkOutDate"] = checkout["date"]
+        if checkout.get("locator"):
+            fields.setdefault("locator", checkout["locator"])
+        entries[first] = label, (uid, combined, fields, hashlib.sha256(combined.encode()).hexdigest()), None
+        entries[last] = None
+        paired[uid] = (checkout_uid, fingerprint, checkout_hash)
+    for index in departures:
+        if entries[index] is not None:
+            entries[index][1][2]["_tripit_checkout_only"] = True
+    return [entry for entry in entries if entry is not None], paired
+
+
+def migration_source(db, identity):
+    return db.execute("""SELECT p.id,p.booking,m.fingerprint FROM pasted_sources p
+                         JOIN migration_fields m ON m.source=p.id WHERE trip=? AND member=? AND sha=?""",
+                      identity).fetchone()
+
+
+def known_checkout(db, identity):
+    return db.execute("""SELECT p.id,p.booking,s.checkout_hash AS fingerprint FROM tripit_stay_sources s
+                         JOIN pasted_sources p ON p.id=s.source WHERE trip=? AND member=? AND checkout_sha=?""",
+                      identity).fetchone()
 
 
 def review_file(db, trip, member, data):
@@ -445,6 +523,9 @@ def review_file(db, trip, member, data):
         parsed.append(entry)
     if not parsed:
         raise store.Problem(400, "El archivo no contiene reservas.")
+    pairs = {}
+    if fmt == "ics":
+        parsed, pairs = tripit_stays(parsed)
     db.execute("BEGIN IMMEDIATE")
     member = store.get_member(db, trip, member["session"])
     if member["role"] == "viewer":
@@ -472,23 +553,61 @@ def review_file(db, trip, member, data):
                 continue
         digest = hashlib.sha256((fmt + "\0" + key).encode()).hexdigest()
         identity = (trip, member["id"], digest)
-        row = db.execute("""SELECT p.id,p.booking,m.fingerprint FROM pasted_sources p
-                            JOIN migration_fields m ON m.source=p.id WHERE trip=? AND member=? AND sha=?""",
-                         identity).fetchone()
+        row = migration_source(db, identity)
+        if fields.pop("_tripit_checkout_only", False):
+            known = row if row and row["booking"] else known_checkout(db, identity)
+            if known:
+                state = "saved" if known["booking"] else "pending"
+                item.update(id=known["id"], booking=known["booking"], state=state if known["fingerprint"] == fingerprint else "changed")
+            else:
+                item["error"] = "Es una salida de hotel. Revisa la fecha en la entrada de la estancia."
+            continue
+        pair = pairs.get(key)
+        previous_checkout = None
+        if pair:
+            checkout_uid, arrival_hash, checkout_hash = pair
+            checkout_sha = hashlib.sha256(("ics\0" + checkout_uid).encode()).hexdigest()
+            checkout_identity = (trip, member["id"], checkout_sha)
+            linked = known_checkout(db, checkout_identity)
+            if linked and (not row or linked["id"] != row["id"]):
+                item.update(id=linked["id"], booking=linked["booking"], state="changed")
+                continue
+            previous_checkout = migration_source(db, checkout_identity)
+            if previous_checkout and (previous_checkout["booking"] or previous_checkout["fingerprint"] != checkout_hash):
+                item.update(id=previous_checkout["id"], booking=previous_checkout["booking"], state="changed")
+                if previous_checkout["booking"]:
+                    item["error"] = "La salida ya está guardada como reserva. Revisa sus fechas en el viaje."
+                    if row and row["booking"]:
+                        receipt.append({"label": detail, "id": row["id"], "booking": row["booking"], "state": "saved"})
+                continue
+            if row and not row["booking"] and row["fingerprint"] == arrival_hash:
+                db.execute("UPDATE pasted_sources SET original=? WHERE id=?", (original, row["id"]))
+                db.execute("UPDATE migration_fields SET fingerprint=? WHERE source=?", (fingerprint, row["id"]))
+                row = migration_source(db, identity)
         if row:
             item.update(id=row["id"], booking=row["booking"], state="saved" if row["booking"] else "pending")
             if row["fingerprint"] != fingerprint:
-                item["state"] = "changed"
-            elif not row["booking"] and (fmt == "ics" or key.startswith("row:")):
+                if not db.execute("SELECT 1 FROM tripit_stay_sources WHERE source=? AND arrival_hash=?",
+                                  (row["id"], fingerprint)).fetchone():
+                    item["state"] = "changed"
+                continue
+            if not row["booking"] and (fmt == "ics" or key.startswith("row:")):
                 # Refresh suggestions for identical evidence previously reviewed by an older parser.
                 suggestions = json.dumps(fields)
                 db.execute("UPDATE migration_fields SET fields=?,label=? WHERE source=? AND fields<>?",
                            (suggestions, item["label"], row["id"], suggestions))
-            continue
-        source_id = store.key()
-        db.execute("INSERT INTO pasted_sources(id,trip,member,sha,original,url) VALUES(?,?,?,?,?,?)",
-                   (source_id, *identity, original, url))
-        db.execute("INSERT INTO migration_fields(source,format,label,fields,fingerprint) VALUES(?,?,?,?,?)",
-                   (source_id, fmt, item["label"], json.dumps(fields), fingerprint))
-        item.update(id=source_id, state="new")
+        else:
+            source_id = store.key()
+            db.execute("INSERT INTO pasted_sources(id,trip,member,sha,original,url) VALUES(?,?,?,?,?,?)",
+                       (source_id, *identity, original, url))
+            db.execute("INSERT INTO migration_fields(source,format,label,fields,fingerprint) VALUES(?,?,?,?,?)",
+                       (source_id, fmt, item["label"], json.dumps(fields), fingerprint))
+            item.update(id=source_id, state="new")
+        if pair:
+            db.execute("INSERT INTO tripit_stay_sources VALUES(?,?,?,?) ON CONFLICT(source) DO NOTHING",
+                       (item["id"], checkout_sha, arrival_hash, checkout_hash))
+            if previous_checkout:
+                old_id = previous_checkout["id"]
+                db.execute("INSERT INTO migration_draft_aliases VALUES(?,?)", (old_id, item["id"]))
+                db.execute("DELETE FROM pasted_sources WHERE id=? AND booking IS NULL", (old_id,))
     return {"entries": receipt}
