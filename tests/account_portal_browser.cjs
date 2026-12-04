@@ -1,6 +1,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const { chromium } = require("playwright");
+const { checkCalendarMail } = require("./account_calendar_mail.cjs");
 
 const config = JSON.parse(fs.readFileSync(0, "utf8"));
 const button = (page, name) => page.getByRole("button", { name, exact: true });
@@ -228,8 +229,22 @@ async function run() {
     assert.equal(new URL(second.url()).searchParams.get("viaje"), id);
     assert.equal(new URL(second.url()).searchParams.has("sso"), false);
     await button(dialog, "Cerrar").click();
+    step = "importar el vuelo y aprobar el correo desde el segundo dispositivo";
+    await checkCalendarMail({ owner, second, reader, trip: id, api });
+    step = "cerrar el detalle de la reserva en las pestañas del primer dispositivo";
+    const ticket = await owner.context().newPage();
+    await ticket.goto(owner.url());
+    await button(ticket, "Viaje").click();
+    await button(ticket, "Reservas y billetes").click();
+    const finder = ticket.getByRole("dialog");
+    await finder.getByRole("searchbox").fill("FICT-PORTAL");
+    await button(finder, "Ver reserva").click();
+    await finder.getByText("FICT-PORTAL", { exact: true }).waitFor();
     await button(owner, "Cerrar sesión").click();
     await button(owner, "Entrar con Account").waitFor();
+    await button(ticket, "Entrar con Account").waitFor();
+    assert.equal(await ticket.locator("#dialog-body").textContent(), "");
+    await ticket.close();
     assert.equal((await api(owner, "/api/session", {})).body.authenticated, false);
     assert.equal((await api(second, "/api/trips/" + id)).status, 200);
     assert.equal((await api(reader, "/api/trips/" + id)).status, 200);
@@ -250,7 +265,7 @@ async function run() {
 }
 run().catch(error => {
   // Browser errors can contain callback URLs. Report only the failed step and assertion location.
-  const location = String(error.stack).split("\n").find(s => /account_portal_browser\.cjs:\d+:\d+/.test(s));
+  const location = String(error.stack).split("\n").find(s => /account_(portal_browser|calendar_mail)\.cjs:\d+:\d+/.test(s));
   console.error("Falló " + step + " · " + navigation + (location ? " " + location.trim() : ""));
   process.exitCode = 1;
 });

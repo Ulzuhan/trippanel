@@ -1,0 +1,79 @@
+const assert = require("node:assert/strict");
+
+// Two devices signed into the same trip, plus a reader invited through Account.
+async function checkCalendarMail({ owner, second, reader, trip, api }) {
+  const path = "/api/trips/" + trip;
+  const button = (scope, name) => scope.getByRole("button", { name, exact: true });
+  const dialog = owner.getByRole("dialog");
+  const ics = [
+    "BEGIN:VCALENDAR", "VERSION:2.0", "BEGIN:VEVENT", "UID:account-flight@tripit.com",
+    "DTSTART:20270206T074000Z", "DTEND:20270206T100000Z", "SUMMARY:TP204 NRT to CEB",
+    "DESCRIPTION:[Flight] NRT to CEB\\nConfirmation code: FICT-PORTAL", "END:VEVENT", "END:VCALENDAR",
+  ].join("\r\n");
+  await button(owner, "Añadir reserva").click();
+  await button(owner, "Importar ICS o CSV").click();
+  await dialog.getByLabel("Calendario o tabla").setInputFiles({
+    name: "vuelo.ics", mimeType: "text/calendar", buffer: Buffer.from(ics),
+  });
+  const preview = owner.waitForResponse(response => new URL(response.url()).pathname === path + "/migrations");
+  await button(dialog, "Preparar importación").click();
+  assert.equal((await preview).status(), 200);
+  await button(dialog, "Revisar").click();
+  assert.equal(await dialog.getByLabel("Hora de salida", { exact: true }).inputValue(), "15:40");
+  await dialog.getByRole("checkbox", { name: "Alex" }).check();
+  await button(dialog, "Confirmar y guardar reserva").click();
+  await dialog.waitFor({ state: "hidden" });
+  const { share } = (await api(owner, path + "/share", {})).body;
+  async function publicFlight(expectedTime, expectedFlight) {
+    const response = await reader.evaluate(async share => {
+      const res = await fetch("/s/" + share + "/calendar.ics", { credentials: "omit" });
+      return { status: res.status, text: await res.text() };
+    }, share);
+    assert.equal(response.status, 200);
+    assert.equal(response.text.match(/BEGIN:VEVENT/g)?.length, 1);
+    assert.ok(response.text.includes("DTSTART:" + expectedTime));
+    assert.ok(response.text.includes("SUMMARY:" + expectedFlight + " "));
+    assert.ok(!response.text.includes("FICT-PORTAL"));
+    return response.text.match(/^UID:(.+)$/m)[1];
+  }
+  const uid = await publicFlight("20270206T074000Z", "TP204");
+  const mail = [
+    "From: vuelos@example.invalid", "Subject: Cambio de vuelo", "Content-Type: text/plain; charset=UTF-8", "",
+    "Su vuelo ha sido reprogramado.", "Localizador: FICT-PORTAL", "Fecha: 2027-02-06",
+    "Vuelo anterior: TP204", "Salida anterior: 15:40",
+    "Nueva salida: 13:00", "Nuevo vuelo: TP202", "Cierre de equipaje: 12:15",
+  ].join("\r\n");
+  const issued = await api(owner, path + "/credentials", { label: "Correo de prueba", scopes: ["contribute"] });
+  assert.equal(issued.status, 200);
+  async function importEmail() {
+    const reply = await owner.evaluate(async ({ token, eml }) => {
+      const res = await fetch("/mcp", {
+        method: "POST", credentials: "omit",
+        headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream", Authorization: "Bearer " + token },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: {
+          name: "import_email", arguments: { requestId: "cambio-account", eml },
+        } }),
+      });
+      return { status: res.status, body: await res.json() };
+    }, { token: issued.body.token, eml: Buffer.from(mail).toString("base64") });
+    assert.equal(reply.status, 200);
+    assert.ok(reply.body.result && !reply.body.result.isError);
+    return reply.body.result.structuredContent.id;
+  }
+  const receipt = await importEmail();
+  const detail = await api(owner, path + "/mail/" + receipt);
+  assert.equal(detail.body.state, "proposal");
+  const privateMail = await api(reader, path + "/mail/" + receipt);
+  assert.equal(privateMail.status, 403);
+  assert.deepEqual(Object.keys(privateMail.body), ["error"]);
+  assert.equal(await publicFlight("20270206T074000Z", "TP204"), uid);
+  await second.goto(new URL("/?viaje=" + trip + "&vista=cambios", second.url()).href);
+  await button(second, "Aprobar cambio").click();
+  await second.getByText("Cambio confirmado.", { exact: true }).waitFor();
+  assert.equal(await importEmail(), receipt);
+  assert.equal((await api(owner, path + "/mail")).body.receipts.length, 1);
+  assert.equal(await publicFlight("20270206T050000Z", "TP202"), uid);
+  console.log("Vuelo de TripIt y correo por MCP · segundo dispositivo aprueba, el calendario mantiene el mismo evento y el lector solo recibe el horario confirmado.");
+}
+
+module.exports = { checkCalendarMail };
