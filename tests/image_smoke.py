@@ -596,7 +596,13 @@ def check(args):
         request(base, path + template, cookie=alex, data={"name": "Básicos", "items": ["preparar-equipaje"]})
         request(base, copied + template + "/apply", cookie=alex, data={})
         before = verify(base)
-        legacy_feed = before
+        unfolded = before.replace(b"\r\n ", b"")
+        previous_clocks = unfolded
+        for clock in (b"12:15", b"14:55"):
+            dated = b"Fin de facturaci\xc3\xb3n: 2027-02-06 " + clock + b"+08:00"
+            assert previous_clocks.count(dated) == 1
+            previous_clocks = previous_clocks.replace(dated, b"Cierre de equipaje: " + clock, 1)
+        legacy_feed = previous_clocks
         for lodging in (b"Coron", b"Amapola"):
             summary = b"SUMMARY:" + lodging + b"\r\n"
             details = summary + b"CATEGORIES:STAY\r\nLOCATION:" + lodging + b"\r\n"
@@ -608,7 +614,14 @@ def check(args):
         request(base, path + "/offline.zip?doc=flight-a", cookie=noa, status=404)
         request(base, "/s/" + share + "/calendar.ics", status=404)
         base = start(previous)
-        assert verify(base) in (before, legacy_feed), "El calendario cambió fuera de los campos añadidos a las estancias."
+        assert verify(base).replace(b"\r\n ", b"") in (unfolded, previous_clocks, legacy_feed), (
+            "El retorno cambió el calendario fuera del formato de cierres de equipaje y estancias.")
+        madrid_path = "/api/trips/" + request(base, "/api/trips", cookie=alex, data={
+            "title": "Horarios en Madrid", "timezone": "Europe/Madrid", "name": "Alex", "date": "2027-02-06",
+        })[1]["id"]
+        calendar_import = {"format": "ics", "text": before.decode()}
+        entries = request(base, madrid_path + "/migrations", cookie=alex, data=calendar_import)[1]["entries"]
+        flight_draft = next(row["id"] for row in entries if "TPF202" in row["label"])
         verify_receipt(base)
         previous_rail, = request(base, rail_path, cookie=alex)[1]["bookings"]
         old_car, = request(base, car_path, cookie=alex)[1]["bookings"]
@@ -622,6 +635,14 @@ def check(args):
         assert old_booking["location"] == "Amapola" and old_booking["private"]["url"] == pasted["url"]
         base = start(candidate, "-e", "TRIPPANEL_REQUIRE_EXISTING_DB=1")
         assert verify(base) == before
+        draft_path = madrid_path + "/pastes/" + flight_draft
+        local_flight = request(base, draft_path, cookie=alex)[1]["fields"]
+        assert (local_flight["depart"], local_flight["bagDropCloses"]) == ("06:00", "05:15")
+        traveler = request(base, madrid_path, cookie=alex)[1]["me"]
+        saved = request(base, draft_path + "/confirm", cookie=alex, data={**local_flight, "travelers": [traveler]})[1]["id"]
+        repeated = request(base, madrid_path + "/migrations", cookie=alex, data=calendar_import)[1]["entries"]
+        assert any(row.get("booking") == saved and row["state"] == "saved" for row in repeated)
+        print(f"{args.arch} · vuelo importado durante el retorno y confirmado al actualizar · Madrid 05:15 / 06:00")
         verify_receipt(base)
         offline_folder(base, sam, path, selected_ticket)
         request(base, path + "/offline.zip?doc=flight-a", cookie=noa, status=404)

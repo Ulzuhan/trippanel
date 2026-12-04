@@ -765,6 +765,7 @@ function addBooking(draft = null, defaults = {}, plannedId = "") {
       pasted ? "Aportación original" : mail ? "Fuente del correo" : "Fuente del documento"
     }</h3>
     <p>Revisa los campos y selecciona a los viajeros que podrán consultar los datos privados.</p>
+    ${draft.format === "ics" && fields.bagDropReview ? `<p>${esc(fields.bagDropReview)}</p>` : ""}
     ${pasted && !draft.text ? "" : `<details open><summary>${draft.format === "csv" || draft.format === "ics" ? sources[draft.format] : pasted ? "Texto pegado" : "Texto extraído"}</summary><pre>${
       esc(
         draft.text ||
