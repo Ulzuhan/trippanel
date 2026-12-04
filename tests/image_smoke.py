@@ -500,8 +500,14 @@ def check(args):
         seat_pdf = pdf.replace(b"%%EOF", b"% aviso personal 14A\n%%EOF")
         assert seat_pdf != pdf
         mail.add_attachment(seat_pdf, maintype="application", subtype="pdf", filename="asiento.pdf")
-        alert = request(base, path + "/mail/import", cookie=alex,
-                        data={"file": base64.b64encode(mail.as_bytes()).decode()})[1]
+        assistant = request(base, path + "/credentials", cookie=alex,
+                            data={"label": "Ensayo de correo", "scopes": ["contribute"]})[1]
+        headers = {"Authorization": "Bearer " + assistant["token"], "Accept": "application/json, text/event-stream"}
+        arguments = {"requestId": "aviso-de-asiento", "eml": base64.b64encode(mail.as_bytes()).decode("ascii")}
+        _, envelope = request(base, "/mcp", headers=headers, data={
+            "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "import_email", "arguments": arguments},
+        })
+        alert = envelope["result"]["structuredContent"]
         receipt = path + "/mail/" + alert["id"]
         def verify_receipt(url):
             saved = request(url, receipt, cookie=alex)[1]

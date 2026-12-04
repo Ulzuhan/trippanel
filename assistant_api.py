@@ -4,6 +4,7 @@ import hashlib
 import json
 import re
 
+import inbound
 import store
 
 PROTOCOL = "2025-11-25"
@@ -149,6 +150,15 @@ TOOLS = {
             ["requestId", "kind", "date", "travelers"],
         ),
     ),
+    "import_email": (
+        "contribute",
+        tool(
+            "Importa un correo que el viajero ha elegido en su bandeja personal del viaje. "
+            "Usa el EML original para cotejar la reserva y sus adjuntos. Devuelve el identificador del recibo.",
+            {"requestId": REQUEST, "eml": string("Mensaje EML completo en base64, máximo 4 MiB antes de codificar.")},
+            ["requestId", "eml"],
+        ),
+    ),
     "propose_time": (
         "contribute",
         tool(
@@ -274,6 +284,9 @@ def call(db, member, scopes, name, args):
         result = {"id": id, "status": "created", "source": "assistant"}
         if args.get("additionalLegs"):
             result["legIds"] = store.leg_ids(db, trip, id)
+    elif name == "import_email":
+        receipt = inbound.upload(db, trip, member, args["eml"])
+        result = {"id": receipt["id"], "status": "received"}
     else:
         id = store.propose(db, trip, member, args)
         result = {"id": id, "status": "pending"}

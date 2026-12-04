@@ -18,10 +18,10 @@ Abre [TripPanel en tu equipo](http://127.0.0.1:8765). Puedes elegir otro puerto 
 
 ## Ejecutar con Podman o Docker
 
-La imagen publicada de `v0.2.0` incluye la web y SQLite para ARM64 y AMD64. Este ejemplo arranca la versión verificada con un volumen persistente, 384 MiB de RAM y el puerto 8766 en loopback. [Publicación y procedencia](https://github.com/Ulzuhan/trippanel/actions/runs/47111190466)
+La imagen de `v0.2.1` incluye la web y SQLite para ARM64 y AMD64. Este ejemplo arranca la imagen por su digest verificado, con un volumen persistente, 384 MiB de RAM y el puerto 8766 en loopback. [Publicación y procedencia](https://github.com/Ulzuhan/trippanel/actions/runs/47232607544)
 
 ```sh
-imagen=ghcr.io/ulzuhan/trippanel@sha256:7f50b552e66a132808f3a465e7a9b568af14146a1452e5e7b19e2d3e42ecb843
+imagen=ghcr.io/ulzuhan/trippanel@sha256:5ed452f356e517672a5691d2c8131e9389700768133339b4016d7eb83ecb233a
 podman volume create trippanel-data
 podman run --name trippanel --read-only --cap-drop=ALL --security-opt=no-new-privileges \
   --memory=384m --memory-swap=384m --pids-limit=120 \
@@ -336,8 +336,10 @@ En **Viaje → Conectar un asistente**, asigna un nombre y los permisos que nece
 | Permiso | Herramientas | Resultado |
 | --- | --- | --- |
 | Lectura | `get_itinerary`, `get_changes` | Horarios, viajeros y propuestas visibles para la persona. La respuesta excluye localizadores, notas privadas, documentos, enlaces compartidos y texto original de los mensajes. |
-| Aportación | `add_booking`, `propose_time` | Crea una reserva o propone un horario pendiente de revisión. El asistente proporciona un `requestId` estable para que el mismo reintento devuelva el identificador ya creado. |
+| Aportación | `add_booking`, `import_email`, `propose_time` | Crea una reserva, importa un correo o propone un horario pendiente de revisión. El asistente proporciona un `requestId` estable para que el mismo reintento devuelva el identificador ya creado. |
 | Revisión | `approve_change` | Aplica una propuesta visible al revisor, con las mismas garantías de versión y avisos que en la web. |
+
+Para aportar una confirmación por MCP, selecciona el correo en tu asistente o dale el archivo `.eml`. Si el asistente puede obtener el mensaje original, `import_email` lo envía en base64 al viaje elegido, con un máximo de 4 MiB por mensaje. Recibes el identificador del recibo. En **Cambios → Abrir bandeja** puedes revisar el texto y los adjuntos compatibles igual que con una importación desde la web. La credencial de TripPanel solo da acceso al viaje. Puedes usar este recorrido con el dominio de correo entrante desactivado.
 
 La aplicación valida la credencial, su vigencia y el rol de la persona en cada llamada. Para aportar a dos viajes se necesita una credencial de cada uno. El transporte se puede contrastar con la [especificación de MCP](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports).
 

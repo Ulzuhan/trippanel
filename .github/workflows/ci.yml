@@ -202,6 +202,14 @@ jobs:
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
             io.kaicorp.trippanel.rollback-image=${{ steps.baseline.outputs.previous }}
+      - name: Preparar Skopeo
+        timeout-minutes: 5
+        run: |
+          if ! command -v skopeo >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends skopeo
+          fi
+          skopeo --version
       - name: Cargar la imagen por sus bytes verificados
         id: runtime
         env:
@@ -209,7 +217,6 @@ jobs:
           DIGEST: ${{ steps.build.outputs.digest }}
           PREVIOUS: ${{ steps.baseline.outputs.previous }}
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends skopeo
           layout="$RUNNER_TEMP/oci"
           image_id=$(python3 scripts/verify_oci.py --layout "$layout" --digest "$DIGEST" --arch "$ARCH" --revision "$GITHUB_SHA" --previous "$PREVIOUS" --component "$COMPONENT")
           skopeo --override-os linux --override-arch "$ARCH" copy "oci:$layout" "docker-daemon:$COMPONENT:tested"

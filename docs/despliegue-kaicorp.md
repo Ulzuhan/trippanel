@@ -1,11 +1,25 @@
 # Despliegue de TripPanel en KaiCorp Labs
 
-TripPanel tiene una ficha preparada en la rama local `trippanel-ficha` de `kaicorplabs-web` y un generador de alta en CD v2. La referencia para el servicio es **DocDrop**, que también conserva documentos privados y ya figura entre las aplicaciones con CD v2 habilitado. La portada se publica por separado. El 3 de diciembre de 2026 se publicó `v0.2.0` desde `0fa865d`. El verificador de CD v2 comprobó la procedencia de los dos índices OCI y su lectura anónima. La web de esta versión se instaló en acceso privado con SQLite persistente. Quedan pendientes el acceso con Account, el alta en CD v2 y el anuncio en el catálogo. [Tag v0.2.0](https://github.com/Ulzuhan/trippanel/tree/v0.2.0) · [Ejecución de publicación](https://github.com/Ulzuhan/trippanel/actions/runs/47111190466)
+La ficha de TripPanel está en revisión para la portada de KaiCorp Labs. El repositorio de TripPanel incluye el generador de alta en CD v2. La referencia para el servicio es **DocDrop**, que también conserva documentos privados y ya figura entre las aplicaciones con CD v2 habilitado. La portada se publica por separado. El 3 de diciembre de 2026 se publicó `v0.2.0` desde `0fa865d`. El verificador de CD v2 comprobó la procedencia de los dos índices OCI y su lectura anónima. La web de esta versión se instaló en acceso privado con SQLite persistente. Quedan pendientes el acceso con Account, el alta en CD v2 y el anuncio en el catálogo. [Tag v0.2.0](https://github.com/Ulzuhan/trippanel/tree/v0.2.0) · [Ejecución de publicación](https://github.com/Ulzuhan/trippanel/actions/runs/47111190466)
 
 | Imagen de v0.2.0 | Índice OCI firmado | Uso previsto en KaiCorp |
 | --- | --- | --- |
 | `ghcr.io/ulzuhan/trippanel:0.2.0` | `sha256:7f50b552e66a132808f3a465e7a9b568af14146a1452e5e7b19e2d3e42ecb843` | Web con SQLite, 384 MiB, sin swap. |
 | `ghcr.io/ulzuhan/trippanel-routing:0.2.0` | `sha256:c4a4ff45d688fa07e85d6204daedea80a8bed999fec24ea91fdaeceefa0377f9` | Piloto de rutas opcional. |
+
+El 4 de diciembre de 2026 se publicó `v0.2.1` desde `82c168e`. El
+verificador de KaiCorp cotejó las etiquetas `0.2.1` de la web y del motor
+en GHCR con sus índices atestados y con sus manifiestos ARM64 y AMD64.
+Ambas arquitecturas de la web declaran el índice de `v0.2.0` como versión
+de retorno. Para una instalación nueva se puede usar el digest del README.
+La actualización del servicio de KaiCorp es manual. [Instalación con Podman o Docker](../README.md#ejecutar-con-podman-o-docker) · [Publicación de v0.2.1](https://github.com/Ulzuhan/trippanel/actions/runs/47232607544)
+
+Para aceptar el paso de `v0.2.0` a `v0.2.1`, abre **Cómo llegar** en
+la recogida y en la devolución del coche. Cada cita debe llevar a su oficina.
+Antes de actualizar, crea un vuelo ficticio cuyo número repita el
+localizador privado. En `v0.2.1`, guarda otro vuelo solo con localizador.
+Tras volver a `v0.2.0`, comprueba que el titular conserva las dos referencias
+y que ambas quedan fuera del calendario compartido. [Guion de aceptación de v0.2.1](https://github.com/Ulzuhan/trippanel/blob/v0.2.1/docs/prueba-de-aceptacion.md)
 
 ## Qué prepara el repositorio de la aplicación
 
@@ -19,6 +33,17 @@ El CI prueba la aplicación y el motor de rutas en runners nativos AMD64 y ARM64
 | Política por release | Declarar `release/deploy.json` en el commit etiquetado. Usar `{"deploy":"auto"}` para una versión compatible y, por ejemplo, `{"deploy":"manual","reason":"La versión anterior no puede leer el nuevo esquema"}` cuando el cambio requiere una ventana supervisada. |
 
 El patrón de publicación y sus permisos se pueden consultar en el [CI de DocDrop](https://github.com/Ulzuhan/docdrop/blob/e25eaee86cb7f04b6bbc92722f33e717f898d3ee/.github/workflows/ci.yml) y en su [workflow de publicación](https://github.com/Ulzuhan/docdrop/blob/e25eaee86cb7f04b6bbc92722f33e717f898d3ee/.github/workflows/docker.yml).
+
+En la publicación de `v0.2.1`, los runners ARM64 y AMD64 ya incluían
+Skopeo. Un trabajo de imagen agotó sus 45 minutos y hubo que reintentar
+la promoción cuando quedó detenida al preparar el paquete. Para las
+siguientes entregas, los trabajos de imagen, validación del tag, atestación
+y promoción usan el Skopeo disponible en el runner. Si falta, lo instalan
+desde Ubuntu. El paso de preparación tiene un límite de cinco minutos.
+En Ubuntu 24.04 ARM64 se comprobó la instalación desde cero y una segunda
+ejecución con Skopeo instalado y sin permisos para usar APT.
+[Trabajo que agotó su tiempo](https://github.com/Ulzuhan/trippanel/actions/runs/47232607544/job/144705531693) ·
+[Promoción completada](https://github.com/Ulzuhan/trippanel/actions/runs/47232607544/job/144761134827)
 
 ## Qué hace el CD v2
 
@@ -514,7 +539,7 @@ Para **Ordenar paradas**, el criterio de distancia se calcula en el navegador, i
 
 Un tag Git `vX.Y.Z` prepara `ghcr.io/ulzuhan/trippanel:X.Y.Z` y `ghcr.io/ulzuhan/trippanel-routing:X.Y.Z`. El publicador coteja las dos versiones que ya existan en el registro, promueve primero el motor y deja para el final la etiqueta de la aplicación que observa el CD. Si una ejecución se interrumpe entre ambos paquetes, el reintento reconoce la primera etiqueta por su digest. Si encuentra una etiqueta ocupada por otro contenido, termina antes de escribir. [Promoción de versiones](../scripts/promote_images.py)
 
-El ensayo local del 2 de diciembre usó los cuatro runtimes ya escaneados e índices que conservaban los manifiestos de ambas arquitecturas. Con Skopeo 1.13.3 y un registro de Ubuntu 24.04 en loopback se comprobaron la primera promoción, el segundo intento de la misma versión, la recuperación con solo el motor etiquetado y el rechazo de un conflicto en la aplicación. El CI ejecuta ese ensayo sobre los índices que generan sus propios runners. La firma de GitHub y la admisión del primer paquete publicado quedan para la primera release. [Ensayo del registro](../tests/registry_smoke.py)
+El ensayo local del 2 de diciembre usó los cuatro runtimes ya escaneados e índices que conservaban los manifiestos de ambas arquitecturas. Con Skopeo 1.13.3 y un registro de Ubuntu 24.04 en loopback se comprobaron la primera promoción, el segundo intento de la misma versión, la recuperación con solo el motor etiquetado y el rechazo de un conflicto en la aplicación. El CI ejecuta ese ensayo sobre los índices que generan sus propios runners. La publicación de `v0.1.0` completó la firma y la verificación de las atestaciones para ambos paquetes. [Ensayo del registro](../tests/registry_smoke.py) · [Primera publicación](https://github.com/Ulzuhan/trippanel/actions/runs/47070999460)
 
 El esquema CD v2 de KaiCorp exige que el nombre de la imagen de una ficha coincida con el repositorio de origen. La ficha `trippanel` cubre la aplicación. El motor es una dependencia privada opcional que se incorpora al lanzador de forma supervisada junto con el grafo. Para ese alta, el siguiente comando usa el paquete de CD v2 instalado, su `gh` y su raíz de confianza. Comprueba el tag, el commit en `main`, los dos workflows, la atestación del índice y las etiquetas del manifiesto ARM64. Devuelve la referencia por digest que se puede fijar en el lanzador. [Esquema de fichas](https://github.com/Ulzuhan/kaicorplabs-infra/blob/cc3581c0a47bb7dd3b5c8a360907d799c0516512/deploy/cd/ficha.py) · [Verificador de KaiCorp](https://github.com/Ulzuhan/kaicorplabs-infra/blob/cc3581c0a47bb7dd3b5c8a360907d799c0516512/deploy/cd/github.py) · [Verificación del motor](../scripts/kaicorp_routing_image.py)
 
