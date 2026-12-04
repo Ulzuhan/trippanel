@@ -361,6 +361,17 @@ def ics_entries(text, zone):
             tags = {str(tag).strip().lower() for group in groups for tag in getattr(group, "cats", [])}
             kinds = {KINDS.get(tag, tag) for tag in tags} & store.KINDS
             fields = capture.suggest(summary + "\n" + description, kind_hint=kinds.pop() if len(kinds) == 1 else None)
+            # TripIt labels the event in DESCRIPTION and puts the flight number and IATA route in SUMMARY.
+            if (uid.lower().endswith("@tripit.com") and fields.get("kind") == "flight"
+                    and re.search(r"^[ \t]*\[Flight\]", description, re.I | re.M)):
+                route = re.fullmatch(r"([A-Z0-9]{2,3} ?[0-9]{1,4}[A-Z]?) ([A-Z]{3}) to ([A-Z]{3})", summary.strip())
+                if route:
+                    number, origin, destination = route.groups()
+                    fields["flightNumber"] = number
+                    described_routes = re.findall(r"^[ \t]*\[(?i:Flight)\][ \t]+([A-Z]{3}) to ([A-Z]{3})[ \t\r]*$",
+                                                  description, re.M)
+                    if all(pair == (origin, destination) for pair in described_routes):
+                        fields["from"], fields["to"] = origin, destination
             fields["summary"] = summary
             fields["date"] = start.strftime("%Y-%m-%d")
             if isinstance(start, datetime):
