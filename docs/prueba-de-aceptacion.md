@@ -165,6 +165,23 @@ La muestra usa datos ficticios escritos con las columnas documentadas por Tripsy
 
 ### CSV general y calendario
 
+Exporta a ICS un viaje con una estancia en Casa Sol del 6 al 9 de febrero,
+un tren nocturno desde Estación 1 hasta Terminal 4 y un traslado desde
+Muelle 3 hasta el aeropuerto. Importa el archivo en otro viaje con la misma
+zona horaria. En la estancia deben aparecer el alojamiento, la hora de
+entrada y el día de salida. En el tren, comprueba ambas estaciones, el número
+de servicio, el andén y la llegada al día siguiente. En el traslado, comprueba
+los dos extremos. Asigna los viajeros, confirma las tres reservas y vuelve a
+cargar el archivo. Deben abrirse las reservas ya guardadas. El asiento, los
+localizadores y las notas privadas quedan fuera del calendario compartido.
+[Prueba de exportación y reimportación](../tests/test_trip.py)
+
+En el ensayo con `v0.2.1`, al volver a cargar el mismo ICS pendiente tras
+actualizar, el borrador de la estancia recuperó el nombre y el día de salida.
+Se confirmó desde la versión anterior y se restauró la base en otra ubicación.
+La estancia conservó las tres noches y la reimportación abrió la reserva
+existente. El enlace anterior a la restauración devolvió 404.
+
 Para probar una migración, carga el CSV de ejemplo de la guía, revisa el horario y asigna el ferry a Alex. Vuelve a cargarlo y comprueba que abre la misma reserva. Si cambias la hora conservando el identificador, el recibo debe indicar que la fuente cambió y la agenda debe mantener la hora confirmada. Con un calendario en UTC, comprueba la fecha local en Filipinas después de cruzar medianoche. Reabre el borrador desde **Cambios** y comprueba que un lector ajeno a la reserva carece de acceso a la fuente. [Guía de importación](../README.md#importar-un-calendario-ics-o-un-csv) · [Prueba móvil](../tests/migration_browser.cjs)
 
 ## Interrumpir y retomar una carga de archivos
