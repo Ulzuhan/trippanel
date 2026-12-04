@@ -617,8 +617,10 @@ class Handler(BaseHTTPRequestHandler):
                     if not re.fullmatch(r"[a-zA-Z0-9_-]+", trip):
                         raise store.Problem(400, "Identificador de viaje no válido.")
                     continuation = "/?viaje=" + trip
-                    if data.get("changes") is True:
+                    if data.get("view") == "cambios" or data.get("changes") is True:
                         continuation += "&vista=cambios"
+                    elif data.get("view") == "viaje":
+                        continuation += "&vista=viaje"
             url, browser = provider.start(db, continuation)
             db.commit()
             self.account_cookie("login", browser, 600)
@@ -761,6 +763,12 @@ class Handler(BaseHTTPRequestHandler):
             raise store.Problem(404, "Página no disponible.")
         bootstrap = write and path == "/api/session"
         sid = self.session(db, create=bootstrap)
+        session_info = {}
+        if path == "/api/session" and self.provider and sid:
+            token = self.cookie_value(self.provider.cfg.cookie("account"))
+            session_info["viewSession"] = store.digest("view-session:" + token)
+            if not write:
+                return session_info
         if bootstrap:
             trips = [
                 dict(r)
@@ -770,6 +778,7 @@ class Handler(BaseHTTPRequestHandler):
                 )
             ]
             return {
+                **session_info,
                 "trips": trips,
                 "mode": "account" if self.provider else "local",
                 "authenticated": bool(sid),

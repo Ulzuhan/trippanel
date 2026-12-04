@@ -284,6 +284,17 @@ class Account(unittest.TestCase):
             | extra
         )
 
+    def test_view_session_changes_between_logins(self):
+        first = self.login("alice")
+        first_marker = first.request("/api/session", {})["viewSession"]
+        self.assertEqual(first.request("/api/session"), {"viewSession": first_marker})
+        second = self.login("alice")
+        second_marker = second.request("/api/session")["viewSession"]
+        self.assertNotEqual(first_marker, second_marker)
+        first.request("/api/auth/logout", {})
+        first.request("/api/session", status=401)
+        self.assertEqual(second.request("/api/session"), {"viewSession": second_marker})
+
     def test_public_demo_and_closed_private_access(self):
         guest = Client(self.app)
         guest.cookies["tp_session"] = "old-browser"
@@ -293,6 +304,8 @@ class Account(unittest.TestCase):
             (bootstrap["authenticated"], bootstrap["trips"], bootstrap["mode"]),
         )
         guest.request("/api/trips", {}, status=401)
+        self.assertNotIn("viewSession", bootstrap)
+        guest.request("/api/session", status=401)
         guest.request("/api/flight-history", status=401)
         guest.request(
             "/api/auth/login",
