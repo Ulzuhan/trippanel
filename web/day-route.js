@@ -206,7 +206,18 @@ const TripDayRoute = (() => {
         });
         output.append(save);
       } catch (error) {
-        if (generation === token) output.textContent = error.message;
+        if (generation !== token || !container.isConnected) return;
+        output.textContent = error.message;
+        if (mode.value === "driving" && (error.status === 503 || error instanceof TypeError)) {
+          output.replaceChildren(element("p", "No se ha podido consultar el tiempo de conducción."));
+          const direct = element("button", "Calcular por distancia en línea recta");
+          direct.type = "button";
+          direct.addEventListener("click", () => {
+            mode.value = "direct";
+            form.requestSubmit();
+          });
+          output.append(direct);
+        }
       } finally {
         if (generation === token) submit.disabled = false;
       }
