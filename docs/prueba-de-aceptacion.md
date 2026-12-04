@@ -84,6 +84,12 @@ Para comprobar la extracción, abre un viaje vacío, añade a las personas de pr
 
 Para comprobar el canal de asistente con dos personas, crea una credencial de aportación para Alex y otra de lectura y revisión para Sam desde sus respectivas sesiones. Comprueba que Alex puede aportar un vuelo que incluye a Sam y un cambio de hora, y que Sam puede revisarlo y aprobarlo. Repite la aportación con el mismo `requestId` y verifica que la reserva y el aviso siguen siendo únicos. La prueba `tests/mcp_client_smoke.py` recorre ese flujo con dos clientes del SDK oficial y una base temporal. El aviso comprobado en esta versión es el que se guarda dentro de la aplicación. Conserva para cada versión la agenda antes y después, los dos eventos ICS y los contadores de historial y avisos.
 
+### Importar un correo desde el asistente
+
+Con el dominio de correo entrante desactivado, entrega al asistente de Alex un `.eml` con el PDF del ferry y pide que lo importe en el viaje. Repite la llamada con el mismo `requestId`. Abre **Cambios → Abrir bandeja** y comprueba que hay un solo recibo y que el PDF coincide con el del mensaje. Sam debe poder consultar su itinerario y tener denegado ese recibo personal de Alex.
+
+Importa después la reprogramación del vuelo de las 15:40 a las 13:00. Aunque Alex tenga una regla activa para el remitente, el mensaje aportado por MCP debe dejar el cambio pendiente y el horario vigente en las 15:40. El asistente recibe el identificador del recibo. [Recorrido con dos clientes MCP](../tests/mcp_client_smoke.py) · [Recuperación del adjunto tras volver a la imagen anterior](../tests/image_smoke.py)
+
 ### Votación de una idea compartida
 
 Alex comparte la visita al mercado. En **Viaje → Ideas → Todo el grupo**, Alex elige **Me apunto** y Rai elige **Paso**. Noa, con acceso de lectura, debe ver un voto en cada opción. Rai retira su respuesta con **Sin votar**. Cuando Alex cambie la fecha de la visita, ambos contadores deben volver a cero. Un voto enviado desde una pestaña que aún muestre la fecha anterior debe pedir revisar el plan. El calendario compartido conserva los mismos eventos durante todo el recorrido. [Prueba con sesiones concurrentes](../tests/test_trip.py) · [Prueba móvil con tres perfiles](../tests/idea_votes_browser.cjs)

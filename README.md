@@ -332,8 +332,10 @@ En **Viaje → Conectar un asistente**, asigna un nombre y los permisos que nece
 | Permiso | Herramientas | Resultado |
 | --- | --- | --- |
 | Lectura | `get_itinerary`, `get_changes` | Horarios, viajeros y propuestas visibles para la persona. La respuesta excluye localizadores, notas privadas, documentos, enlaces compartidos y texto original de los mensajes. |
-| Aportación | `add_booking`, `propose_time` | Crea una reserva o propone un horario pendiente de revisión. El asistente proporciona un `requestId` estable para que el mismo reintento devuelva el identificador ya creado. |
+| Aportación | `add_booking`, `import_email`, `propose_time` | Crea una reserva, importa un correo o propone un horario pendiente de revisión. El asistente proporciona un `requestId` estable para que el mismo reintento devuelva el identificador ya creado. |
 | Revisión | `approve_change` | Aplica una propuesta visible al revisor, con las mismas garantías de versión y avisos que en la web. |
+
+Para aportar una confirmación por MCP, selecciona el correo en tu asistente o dale el archivo `.eml`. Si el asistente puede obtener el mensaje original, `import_email` lo envía en base64 al viaje elegido, con un máximo de 4 MiB por mensaje. Recibes el identificador del recibo. En **Cambios → Abrir bandeja** puedes revisar el texto y los adjuntos compatibles igual que con una importación desde la web. La credencial de TripPanel solo da acceso al viaje. Puedes usar este recorrido con el dominio de correo entrante desactivado.
 
 La aplicación valida la credencial, su vigencia y el rol de la persona en cada llamada. Para aportar a dos viajes se necesita una credencial de cada uno. El transporte se puede contrastar con la [especificación de MCP](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports).
 
