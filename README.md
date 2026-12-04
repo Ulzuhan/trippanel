@@ -193,7 +193,11 @@ El proceso web gestiona la cola de SQLite y comprueba los envíos cada 30 segund
 
 ## Avisos en este dispositivo
 
-En **Viaje → Avisos en este dispositivo**, elige los cambios confirmados, los tipos de reserva y la antelación. Pulsa **Activar en este dispositivo** para dar permiso al navegador. En iPhone y iPad, añade primero TripPanel a la pantalla de inicio. Cada navegador y cada viaje se activan por separado. Una notificación de cambio abre **Cambios**. Un recordatorio abre **Hoy**. La pantalla bloqueada muestra un mensaje genérico. [Web Push en iPhone y iPad](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/)
+En iPhone y iPad, abre TripPanel en Safari y elige **Compartir → Añadir a pantalla de inicio**. Activa **Abrir como app web** si aparece esa opción. Abre el icono de TripPanel y entra en tu viaje. [Instalar una app web en iPhone](https://support.apple.com/es-es/guide/iphone/iphea86e5236/ios) · [Web Push en iPhone y iPad](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/)
+
+En **Viaje → Avisos en este dispositivo**, elige los cambios confirmados, los tipos de reserva y la antelación. Pulsa **Activar en este dispositivo** y permite los avisos. El alta termina cuando aparece «Preferencias guardadas para este dispositivo». Si el permiso está bloqueado, revísalo en los ajustes. Si el dispositivo no confirma el alta, puedes reintentar con las opciones que acabas de elegir.
+
+Cada navegador y cada viaje se activan por separado. Una notificación de cambio abre **Cambios**. Un recordatorio abre **Hoy**. La pantalla bloqueada muestra un mensaje genérico.
 
 El servicio push del navegador recibe la dirección de entrega, el momento del aviso y una carga cifrada para el dispositivo. TripPanel comprueba el viajero, la reserva, las preferencias y la vigencia de la sesión antes de entregar. Al cerrar esa sesión de Account se eliminan sus altas. Tras restaurar una copia o renovar la suscripción del navegador, abre los avisos del viaje para activarlos de nuevo. La instalación de KaiCorp puede habilitar este canal con dos variables. [Configuración y prueba en el host](docs/despliegue-kaicorp.md#avisos-web-push)
 

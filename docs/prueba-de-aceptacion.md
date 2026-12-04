@@ -344,6 +344,10 @@ Desde la raíz, `python3 -m unittest discover -s tests -p test_planning_alerts.p
 3. Simula un rechazo temporal, una suscripción caducada, una respuesta perdida y la caducidad de la sesión de ese dispositivo mientras otro sigue conectado. Restaura la base y comprueba que las suscripciones y los mensajes pendientes están vacíos.
 4. Repite el alta, los filtros y la baja en Chromium. Entrega un evento de cambio al service worker y comprueba la notificación y el destino **Cambios**. La prueba usa el servicio del navegador para mostrar el aviso y sustituye el alta ante el proveedor externo. [Pruebas de entrega](../tests/test_device_push.py) · [Recorrido web](../tests/push_browser.cjs)
 
+En un iPhone, instala TripPanel desde Safari, abre el icono y entra en un viaje privado. Activa los avisos y responde a la solicitud de iOS. Si el dispositivo no confirma la suscripción, el formulario debe explicar qué revisar y conservar tus opciones para reintentar. Comprueba también que el viaje vuelve al cerrar y reabrir la app con sesión y desaparece al repetirlo después de **Cerrar sesión**. [Instalar TripPanel y activar los avisos](../README.md#avisos-en-este-dispositivo)
+
+El 4 de diciembre de 2026, un iPhone 17 simulado con iOS 26.5 mostró la solicitud de permiso y recuperó el viaje de una cuenta OIDC de ensayo. Al pulsar **Permitir**, el simulador devolvió un error de suscripción. La candidata mostró el mensaje de alta sin confirmar en español y permitió reintentar. En Chromium, el ensayo comprobó el permiso bloqueado y el reintento con éxito, con una sola alta enviada al servidor. La recepción y la apertura de una notificación en un iPhone físico quedan para el piloto.
+
 ## Historial personal de vuelos
 
 1. Crea dos viajes reales ficticios con salidas pasadas. En el primero, asigna a Alex y Luz al vuelo de ida y solo a Luz al de vuelta. Invita a Luz como lectora. Añade un vuelo solo para Alex en el segundo viaje. Repite el alta multitrayecto con el mismo identificador de operación y duplica el primer viaje dejando sus planes pendientes.
