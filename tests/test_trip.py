@@ -1067,6 +1067,36 @@ class TripPanel(unittest.TestCase):
         fields = self.alex.get(self.path + "/pastes/" + row["id"])["fields"]
         self.assertEqual((fields["location"], fields["checkOutDate"]), ("Casa Sol, Bohol", "2027-02-09"))
 
+    def test_tripit_calendar_flight_route_and_private_source(self):
+        sam, noa = self.invite("sam"), self.invite("noa")
+        route = self.path + "/migrations"
+        def upload(uid, details):
+            return {"format": "ics", "text": "\r\n".join(("BEGIN:VCALENDAR", "VERSION:2.0", "BEGIN:VEVENT",
+                "UID:" + uid, "DTSTART:20270206T154500Z", "DTEND:20270206T203500Z", "SUMMARY:TP204 NRT to CEB",
+                "DESCRIPTION:" + details, "END:VEVENT", "END:VCALENDAR"))}
+
+        ics = upload("item-prueba@tripit.com", r"[Flight] NRT to CEB\nConfirmation code: FICT-PRIV")
+        entry, = sam.post(route, ics)["entries"]
+        draft = self.path + "/pastes/" + entry["id"]
+        fields = sam.get(draft)["fields"]
+        self.assertEqual(tuple(fields[k] for k in ("kind", "flightNumber", "from", "to", "date", "depart", "arriveDate", "arrive")),
+                         ("flight", "TP204", "NRT", "CEB", "2027-02-06", "23:45", "2027-02-07", "04:35"))
+        self.assertEqual(fields["locator"], "FICT-PRIV")
+        saved = sam.post(draft + "/confirm", {**fields, "travelers": ["sam"]})["id"]
+        retry, = sam.post(route, ics)["entries"]
+        self.assertEqual((retry["id"], retry["state"], retry["booking"]), (entry["id"], "saved", saved))
+        noa.get(self.path + "/bookings/" + saved + "/source", 404)
+        shared = "/s/" + self.alex.post(self.path + "/share")["share"] + "/calendar.ics"
+        feed = noa.get(shared).decode().replace("\r\n ", "")
+        self.assertIn("TP204 NRT → CEB", feed)
+        self.assertNotIn("FICT-PRIV", feed)
+
+        for uid, desc in (("item-otro@tripit.com", "[Flight] NRT to MNL"),
+                          ("concierto@example.invalid", "[Flight] NRT to CEB")):
+            row, = sam.post(route, upload(uid, desc))["entries"]
+            fields = sam.get(self.path + "/pastes/" + row["id"])["fields"]
+            self.assertFalse({"from", "to"} & fields.keys())
+
     def test_tripsy_itinerary_fields_privacy_and_reimport(self):
         sam, noa = self.invite("sam"), self.invite("noa")
         text = (Path(__file__).parent / "fixtures/tripsy-itinerario-ficticio.csv").read_text(encoding="utf-8")
