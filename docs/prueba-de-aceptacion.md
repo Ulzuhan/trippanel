@@ -313,6 +313,12 @@ La suite HTTP repite el guardado, comprueba permisos de lectura y escritura y re
 
 4. Simula que el motor deja de responder entre la selección de visitas y el cálculo del recorrido. Pulsa **Calcular por distancia en línea recta** en el aviso. Deben conservarse el puerto, el museo, el mercado y el aeropuerto. Comprueba que se muestran kilómetros y que el navegador hace una sola petición al motor contando el intento fallido. [Prueba en navegador](../tests/day_route_browser.cjs)
 
+## Ferry de medianoche sin cobertura
+
+1. Crea un viaje con la zona de Manila y un ferry que salga el 6 de febrero a las 23:59 y llegue a las 00:10 del día 7. Como viajero, abre **Hoy** a las 23:58 de Manila en un móvil configurado con otra zona horaria. Desconecta la red.
+2. A las 00:01, comprueba que **Hoy** muestra la llegada de las 00:10 y que la última sincronización conserva la fecha del día 6 a las 23:58. Abre la reserva. Desde otra sesión con conexión, aprueba un retraso de la llegada hasta las 00:30.
+3. A las 00:11, cierra el detalle en el móvil. La agenda debe indicar que ya pasaron todos los tramos que conocía. Al reconectar, debe mostrar la llegada confirmada de las 00:30. El ensayo comprueba también que avanzar el reloj sin cobertura conserva el foco en el botón de la reserva y que la pestaña no hace peticiones de red. [Prueba de navegador](../tests/today_offline_browser.cjs)
+
 ## Agenda y mapa sin conexión
 
 1. Abre el ejemplo con un perfil de Alex. En **Hoy**, comprueba que el primer billete corresponde al ferry y que **Cómo llegar** apunta al origen. Después de aprobar la reprogramación, verifica que el aviso aparece para Alex y Sam. Comprueba el horario de Luz desde su propia sesión.
