@@ -1027,6 +1027,66 @@ class TripPanel(unittest.TestCase):
         reordered = sam.post(route, {"format": "csv", "text": "fecha,tipo\n2027-02-10,ferry"})["entries"][0]
         self.assertEqual((reordered["state"], reordered["id"]), ("pending", implicit["id"]))
 
+    def test_calendar_bag_drop_across_trip_zones_and_old_drafts(self):
+        share = self.alex.post(self.path + "/share")["share"]
+        raw = self.browser().get("/s/" + share + "/calendar.ics").decode()
+        feed = raw.replace("\r\n ", "")
+        self.assertIn("Fin de facturación: 2027-02-06 14:55+08:00", feed)
+        self.assertNotIn("FICT-A7", feed)
+        madrid = "/api/trips/" + self.alex.post("/api/trips", {"title": "Horarios en Madrid", "name": "Alex",
+            "date": "2027-02-06", "timezone": "Europe/Madrid"})["id"]
+        member = self.alex.get(madrid)["me"]
+        def drafts(text):
+            return self.alex.post(madrid + "/migrations", {"format": "ics", "text": text})["entries"]
+
+        row = next(r for r in drafts(raw) if "TPF204" in r["label"])
+        draft = madrid + "/pastes/" + row["id"]
+        fields = self.alex.get(draft)["fields"]
+        self.assertEqual((fields["depart"], fields["bagDropCloses"]), ("08:40", "07:55"))
+        # An older release can read the new ICS during rollback and leave the cutoff blank.
+        with closing(store.connect(self.db_path)) as db:
+            earlier = {key: value for key, value in fields.items() if key != "bagDropCloses"}
+            db.execute("UPDATE migration_fields SET fields=? WHERE source=?", (json.dumps(earlier), row["id"]))
+            db.commit()
+        self.assertEqual(self.alex.get(draft)["fields"], fields)
+        flight = self.alex.post(draft + "/confirm", {**fields, "travelers": [member]})["id"]
+        self.assertIn(flight, [r.get("booking") for r in drafts(raw)])
+        self.assertEqual(self.alex.get(madrid)["bookings"][0]["bagDropCloses"], "07:55")
+
+        old = feed.replace("@trippanel", "-antes@trippanel").replace(
+            "Fin de facturación: 2027-02-06 14:55+08:00", "Cierre de equipaje: 14:55")
+        old_row = next(r for r in drafts(old) if "TPF204" in r["label"])
+        # A traveler can reopen yesterday's pending draft without uploading the ICS again.
+        with closing(store.connect(self.db_path)) as db:
+            db.execute("UPDATE migration_fields SET fields=? WHERE source=?",
+                       (json.dumps({**fields, "bagDropCloses": "14:55"}), old_row["id"]))
+            db.commit()
+        reopened = self.alex.get(madrid + "/pastes/" + old_row["id"])
+        self.assertIn("Cierre de equipaje: 14:55", reopened["text"].replace("\r\n ", ""))
+        self.assertNotIn("bagDropCloses", reopened["fields"])
+        self.assertIn("Comprueba la zona", reopened["fields"]["bagDropReview"])
+
+    def test_calendar_bag_drop_previous_day_and_repeated_clock(self):
+        def review(start, cutoff, zone):
+            path = "/api/trips/" + self.alex.post("/api/trips", {"title": "Cambio de zona", "name": "Alex",
+                "date": "2027-02-01", "timezone": zone})["id"]
+            text = "\r\n".join(("BEGIN:VCALENDAR", "VERSION:2.0", "BEGIN:VEVENT", "UID:vuelo@trippanel",
+                "DTSTART:" + start, "CATEGORIES:FLIGHT", "SUMMARY:Vuelo PR2680",
+                "DESCRIPTION:Fin de facturación: " + cutoff, "END:VEVENT", "END:VCALENDAR"))
+            row, = self.alex.post(path + "/migrations", {"format": "ics", "text": text})["entries"]
+            return self.alex.get(path + "/pastes/" + row["id"])["fields"]
+
+        for start, cutoff, day in (("20270206T231500Z", "2027-02-07 06:45+08:00", "2027-02-06 23:45+01:00"),
+                                   ("20271031T023000Z", "2027-10-31 08:15+08:00", "2027-10-31 02:15+02:00")):
+            fields = review(start, cutoff, "Europe/Madrid")
+            self.assertNotIn("bagDropCloses", fields)
+            self.assertIn(day, fields["note"])
+            self.assertIn(day, fields["bagDropReview"])
+        for cutoff in ("hora sin confirmar", "2027-02-06 07:55", "2027-02-06 10:55+00:00"):
+            fields = review("20270206T074000Z", cutoff, "Europe/Madrid")
+            self.assertNotIn("bagDropCloses", fields)
+            self.assertIn("bagDropReview", fields)
+
     def test_shared_calendar_recovers_stay_train_and_transfer_in_another_trip(self):
         source = "/api/trips/" + self.alex.post("/api/trips", {"title": "Origen", "name": "Alex",
             "date": "2027-02-06", "timezone": "Asia/Manila"})["id"]
@@ -1066,6 +1126,114 @@ class TripPanel(unittest.TestCase):
         row = next(r for r in old if "Casa Sol" in r["label"])
         fields = self.alex.get(self.path + "/pastes/" + row["id"])["fields"]
         self.assertEqual((fields["location"], fields["checkOutDate"]), ("Casa Sol, Bohol", "2027-02-09"))
+
+    def test_tripit_calendar_flight_route_and_private_source(self):
+        sam, noa = self.invite("sam"), self.invite("noa")
+        route = self.path + "/migrations"
+        def upload(uid, details):
+            return {"format": "ics", "text": "\r\n".join(("BEGIN:VCALENDAR", "VERSION:2.0", "BEGIN:VEVENT",
+                "UID:" + uid, "DTSTART:20270206T154500Z", "DTEND:20270206T203500Z", "SUMMARY:TP204 NRT to CEB",
+                "DESCRIPTION:" + details, "END:VEVENT", "END:VCALENDAR"))}
+
+        ics = upload("item-prueba@tripit.com", r"[Flight] NRT to CEB\nConfirmation code: FICT-PRIV")
+        entry, = sam.post(route, ics)["entries"]
+        draft = self.path + "/pastes/" + entry["id"]
+        fields = sam.get(draft)["fields"]
+        self.assertEqual(tuple(fields[k] for k in ("kind", "flightNumber", "from", "to", "date", "depart", "arriveDate", "arrive")),
+                         ("flight", "TP204", "NRT", "CEB", "2027-02-06", "23:45", "2027-02-07", "04:35"))
+        self.assertEqual(fields["locator"], "FICT-PRIV")
+        saved = sam.post(draft + "/confirm", {**fields, "travelers": ["sam"]})["id"]
+        retry, = sam.post(route, ics)["entries"]
+        self.assertEqual((retry["id"], retry["state"], retry["booking"]), (entry["id"], "saved", saved))
+        noa.get(self.path + "/bookings/" + saved + "/source", 404)
+        shared = "/s/" + self.alex.post(self.path + "/share")["share"] + "/calendar.ics"
+        feed = noa.get(shared).decode().replace("\r\n ", "")
+        self.assertIn("TP204 NRT → CEB", feed)
+        self.assertNotIn("FICT-PRIV", feed)
+
+        for uid, desc in (("item-otro@tripit.com", "[Flight] NRT to MNL"),
+                          ("concierto@example.invalid", "[Flight] NRT to CEB")):
+            row, = sam.post(route, upload(uid, desc))["entries"]
+            fields = sam.get(self.path + "/pastes/" + row["id"])["fields"]
+            self.assertFalse({"from", "to"} & fields.keys())
+
+    def test_tripit_hotel_uses_checkout_appointment_once(self):
+        sam, noa = self.invite("sam"), self.invite("noa")
+        route = self.path + "/migrations"
+        def appointment(phase, uid, date):
+            return "\r\n".join(("BEGIN:VEVENT", "UID:" + uid + "@tripit.com", "DTSTART:" + date + "T100000Z",
+                "DTEND:" + date + "T110000Z", "SUMMARY:Check-" + phase + ": Casa Sol", "LOCATION:Muelle 3",
+                r"DESCRIPTION:https://www.tripit.com/trip/show/id/12345\n[Lodging] Casa Sol\nConf #FICT-STAY", "END:VEVENT"))
+
+        def upload(*events):
+            text = "\r\n".join(("BEGIN:VCALENDAR", "VERSION:2.0", *events, "END:VCALENDAR"))
+            return sam.post(route, {"format":"ics", "text":text})["entries"]
+
+        arrival = appointment("in", "item-10", "20270206")
+        checkout = appointment("out", "item-11", "20270209")
+        self.assertIn("salida de hotel", upload(checkout)[0]["error"])
+        # An unmatched arrival stays available for review. Completing the pair upgrades that same draft.
+        lone, = upload(arrival)
+        row, = upload(checkout, arrival)
+        self.assertEqual((row["id"], row["state"]), (lone["id"], "pending"))
+        draft = self.path + "/pastes/" + row["id"]
+        fields = sam.get(draft)["fields"]
+        self.assertEqual((fields["kind"], fields["location"], fields["date"], fields["checkIn"], fields["checkOutDate"], fields["locator"]),
+                         ("stay", "Casa Sol", "2027-02-06", "18:00", "2027-02-09", "FICT-STAY"))
+        self.assertEqual(sam.get(draft)["text"].count("BEGIN:VEVENT"), 2)
+        for events in ((arrival,), (checkout,), (arrival, checkout)):
+            self.assertEqual(upload(*events)[0]["id"], row["id"])
+            self.assertEqual(sam.get(draft)["fields"], fields)
+        saved = sam.post(draft + "/confirm", {**fields, "travelers": ["sam"]})["id"]
+        self.assertEqual(upload(checkout)[0]["booking"], saved)
+        late = appointment("out", "item-11", "20270211")
+        changed, = upload(late, arrival)
+        self.assertEqual((changed["state"], changed["booking"]), ("changed", saved))
+        source = self.path + "/bookings/" + saved + "/source"
+        self.assertIn("UID:item-11", sam.get(source)["text"])
+        noa.get(source, 404)
+        shared = "/s/" + self.alex.post(self.path + "/share")["share"] + "/calendar.ics"
+        calendar = noa.get(shared)
+        self.assertIn(b"2027-02-09", calendar)
+        self.assertNotIn(b"FICT-STAY", calendar)
+        self.assertNotIn(b"Muelle 3", calendar)
+        other = appointment("in", "item-12", "20270205")
+        self.assertEqual(upload(other, checkout)[0]["state"], "changed")
+        # Two check-ins at the same address or a different confirmation do not identify a unique reservation.
+        for events in ((arrival, other, late), (other, late.replace("FICT-STAY", "DIFFERENT"))):
+            rows = upload(*events)
+            self.assertEqual(len(rows), len(events))
+            self.assertEqual(sam.get(draft)["booking"], saved)
+
+    def test_tripit_checkout_link_in_an_older_batch(self):
+        from unittest.mock import patch
+        sam, noa = self.invite("sam"), self.invite("noa")
+        lines = ["BEGIN:VCALENDAR", "VERSION:2.0"]
+        for phase, day in (("in", "06"), ("out", "09")):
+            lines.extend(("BEGIN:VEVENT", "UID:" + phase + "@tripit.com",
+                "SUMMARY:Check-" + phase + ": Casa Sol", "DTSTART:202702" + day + "T100000Z",
+                r"DESCRIPTION:http://www.tripit.com/trip/show?id=42\n[Lodging] Conf #Prueba-123", "END:VEVENT"))
+        text = "\r\n".join([*lines, "END:VCALENDAR"])
+        raw = text.encode()
+        path = self.path + "/import-batches"
+        batch = sam.post(path, {"files": [{"name": "viaje.ics", "size": len(raw), "sha": hashlib.sha256(raw).hexdigest()}]})["id"]
+        file = path + "/" + batch + "/0"
+        # Earlier releases stored both original VEVENTs separately, keyed by their individual UIDs.
+        with patch("migration.tripit_lodging"):
+            sam.post(file, {"file": base64.b64encode(raw).decode()})
+        old = sam.get(file)["items"]
+        self.assertEqual(len(old), 2)
+        upload = {"format":"ics", "text":text}
+        row, = sam.post(self.path + "/migrations", upload)["entries"]
+        arrival, departure = [self.path + "/pastes/" + item["id"] for item in old]
+        self.assertEqual(row["id"], old[0]["id"])
+        self.assertEqual(sam.get(arrival), sam.get(departure))
+        self.alex.get(departure, 404)
+        noa.get(departure, 403)
+        fields = sam.get(departure)["fields"]
+        saved = sam.post(departure + "/confirm", {**fields, "travelers":["sam"]})["id"]
+        self.assertEqual(sam.post(arrival + "/confirm", {**fields, "travelers":["sam"]})["id"], saved)
+        self.assertEqual([(r["state"], r["booking"]) for r in sam.get(file)["items"]], [("saved", saved)] * 2)
 
     def test_tripsy_itinerary_fields_privacy_and_reimport(self):
         sam, noa = self.invite("sam"), self.invite("noa")

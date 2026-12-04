@@ -84,6 +84,14 @@ Para comprobar la extracción, abre un viaje vacío, añade a las personas de pr
 
 Para comprobar el canal de asistente con dos personas, crea una credencial de aportación para Alex y otra de lectura y revisión para Sam desde sus respectivas sesiones. Comprueba que Alex puede aportar un vuelo que incluye a Sam y un cambio de hora, y que Sam puede revisarlo y aprobarlo. Repite la aportación con el mismo `requestId` y verifica que la reserva y el aviso siguen siendo únicos. La prueba `tests/mcp_client_smoke.py` recorre ese flujo con dos clientes del SDK oficial y una base temporal. El aviso comprobado en esta versión es el que se guarda dentro de la aplicación. Conserva para cada versión la agenda antes y después, los dos eventos ICS y los contadores de historial y avisos.
 
+### Importar un correo desde el asistente
+
+Con el dominio de correo entrante desactivado, entrega al asistente de Alex un `.eml` con el PDF del ferry y pide que lo importe en el viaje. Repite la llamada con el mismo `requestId`. Abre **Cambios → Abrir bandeja** y comprueba que hay un solo recibo y que el PDF coincide con el del mensaje. Sam debe poder consultar su itinerario y tener denegado ese recibo personal de Alex.
+
+Importa después la reprogramación del vuelo de las 15:40 a las 13:00. Aunque Alex tenga una regla activa para el remitente, el mensaje aportado por MCP debe dejar el cambio pendiente y el horario vigente en las 15:40. El asistente recibe el identificador del recibo. [Recorrido con dos clientes MCP](../tests/mcp_client_smoke.py) · [Recuperación del adjunto tras volver a la imagen anterior](../tests/image_smoke.py)
+
+En el ensayo ARM64 del 4 de diciembre, dos llamadas simultáneas importaron el mismo EML de 4 MiB con identificadores de operación distintos. Se recuperó un solo recibo y el PDF original. Un mensaje de 4 MiB más un byte se rechazó. El pico del contenedor fue de 101,2 MiB con un límite de 384 MiB, cero swap y cero eventos OOM. En el ensayo de retorno, `v0.2.1` pudo leer el recibo y servir el mismo adjunto al titular. La restauración independiente conservó esos permisos.
+
 ### Votación de una idea compartida
 
 Alex comparte la visita al mercado. En **Viaje → Ideas → Todo el grupo**, Alex elige **Me apunto** y Rai elige **Paso**. Noa, con acceso de lectura, debe ver un voto en cada opción. Rai retira su respuesta con **Sin votar**. Cuando Alex cambie la fecha de la visita, ambos contadores deben volver a cero. Un voto enviado desde una pestaña que aún muestre la fecha anterior debe pedir revisar el plan. El calendario compartido conserva los mismos eventos durante todo el recorrido. [Prueba con sesiones concurrentes](../tests/test_trip.py) · [Prueba móvil con tres perfiles](../tests/idea_votes_browser.cjs)
@@ -113,6 +121,10 @@ Cada planta indica los servicios que tienen un nivel y una posición cartografia
 5. En una reserva sin zona de salida, cambia **Fecha de salida en el aeropuerto de origen** al día que figura en el billete. Abre FlightStats y copia el enlace. Ambos usan el día elegido. Al reabrir la reserva se recupera la sugerencia de la agenda. [Recorrido de la consulta en línea y sin conexión](../tests/flight_status_browser.cjs)
 6. Guarda un vuelo con su origen, destino, salida y localizador privado, dejando en blanco el número comercial. Un lector ve el trayecto en la agenda. Cuando la aerolínea facilite el número, propón incorporarlo y aprueba el cambio. Comprueba que puedes abrir el seguimiento desde la misma reserva. El calendario debe incluir el número confirmado y omitir el localizador. Repite con un billete de varios tramos que comparta un localizador. [Prueba de reservas nuevas y anteriores](../tests/test_trip.py) · [Recorrido en Chromium](../tests/flight_status_browser.cjs)
 7. En `v0.2.0`, crea un vuelo ficticio que repita su localizador privado en el número de vuelo. Actualiza, guarda otro vuelo solo con localizador y vuelve a `v0.2.0` sobre el mismo volumen. Alex conserva ambas referencias en el detalle privado. Abre el calendario compartido y comprueba que ambas se omiten. Las copias descargadas antes de la actualización conservan su contenido original. [Ensayo de retorno por digest](../tests/image_smoke.py)
+
+8. Guarda el vuelo de Cebú a Manila con su localizador y sin número comercial. Desde **Mi cartera**, añade el pase de prueba que lleva esa referencia y la misma salida. Abre **Consultar datos de embarque** y después **Consultar puntualidad y retrasos**. El enlace fechado debe usar el vuelo 5J572 del pase. Si la reserva carece de zona de origen, introduce el día de salida. La consulta externa debe comenzar al abrir el enlace y la agenda del grupo debe conservar la reserva original. Repite con un pase de otra hora y con un número que coincida con el propio localizador. Ninguno debe generar un enlace personalizado. [Prueba con un pase firmado](../tests/wallet_browser.cjs) · [Casos de identificación del vuelo](../tests/test_wallet.py)
+
+El 4 de diciembre de 2026, Chromium y WebKit comprobaron que al abrir el enlace del pase de prueba salía una sola petición con el vuelo y la fecha, sin cabecera de procedencia ni localizador. En la VM ARM64, tres viajeros guardaron el mismo pase en sus carteras y SQLite conservó una sola copia del archivo. Con la imagen de la revisión `8bfdcada`, la prueba de las tres carteras alcanzó 34,9 MiB en el ensayo con `v0.2.1` y 33,9 MiB en el ensayo con `v0.2.0`. Ambos retornos recuperaron permisos y billetes con un límite de 384 MiB y swap desactivada. [Prueba en navegador](../tests/wallet_browser.cjs) · [Prueba de la imagen](../tests/image_smoke.py)
 
 ### Alertas personales de precio y asiento
 
@@ -155,6 +167,62 @@ El 3 de diciembre de 2026 abrimos una copia local del conversor público de Trip
 2. El exportador incluyó una fila para el viaje vacío y otra para un vuelo con datos parciales. Comprueba que el recibo explica la primera y que la segunda se puede completar a mano. El campo de hora debe seguir vacío cuando la fuente solo contiene una fecha.
 3. Desde la cuenta de Sam, confirma el primer vuelo y selecciona únicamente a Sam. Solo Sam debe poder leer el localizador y la fila de origen, aunque Alex también figure en esa fila. Al volver a importar el mismo CSV desde la cuenta de Sam, la fila debe abrir la reserva guardada. El conversor identifica el viaje, y TripPanel reconoce cada reserva por los valores de su fila. Si esos valores cambian, revisa el nuevo borrador antes de confirmar. [Pruebas HTTP](../tests/test_trip.py) · [Recorrido móvil](../tests/migration_browser.cjs)
 
+### Vuelos de un calendario de TripIt
+
+Importa el ICS en un viaje de prueba. En un evento marcado `[Flight]` cuyo
+título tiene la forma `TP204 NRT to CEB`, abre **Revisar**. Trabaja con los
+dos aeropuertos y el número de vuelo que figuran en el título. Comprueba que
+los horarios se muestran en la zona del viaje y elige los viajeros antes de
+confirmar. Vuelve a cargar el archivo y abre la misma reserva desde **Ya
+guardada**. El enlace compartido muestra el recorrido y el número de vuelo.
+El localizador queda en el detalle de los viajeros autorizados.
+[Prueba HTTP](../tests/test_trip.py) · [Exportar un viaje desde TripIt](https://help.tripit.com/en/support/solutions/articles/103000063293-export-an-individual-trip-to-your-calendar)
+
+El 4 de diciembre de 2026 se importaron en una base temporal los 47 eventos
+de la muestra histórica de `ical.js` y los siete del congreso ficticio de
+Aerly. Se actualizaron los borradores creados por `795bdfb` volviendo a
+cargar los archivos. Los 14 vuelos de la primera muestra y los dos de la
+segunda recuperaron su número y sus dos aeropuertos con el mismo identificador
+de borrador. Tras confirmar uno de los vuelos ficticios y volver a `795bdfb`,
+la reserva conservó el recorrido y el calendario coincidió byte por byte.
+Las muestras proceden de proyectos de terceros. Queda contrastar una
+descarga de la versión actual de TripIt.
+[Calendario histórico de ical.js](https://github.com/peterbraden/ical.js/blob/4ea191cf65207cfcddc7d451d2ff0f818a787558/test/test4.ics) · [Muestra y procedencia de Aerly](https://github.com/dpage/aerly/blob/5bb70f3787931b8b6cb00a2f1551402b41bdba5a/internal/importics/tripit_fixtures_test.go)
+
+### Estancias de un calendario de TripIt
+
+1. Importa un ICS que contenga `Check-in` y `Check-out` para un mismo hotel.
+   Cuando el viaje de origen, el hotel y la dirección coinciden, abre la
+   estancia y comprueba la hora de entrada y el día en que empieza la cita de
+   salida. Si falta la dirección, ambas citas deben tener la misma referencia
+   de reserva. La fuente privada permite revisar los dos eventos.
+2. Repite la carga con los eventos en orden inverso y, después, con la salida
+   sola. Ambos recibos deben abrir la misma estancia. Prueba también dos
+   entradas posibles para una salida o dos referencias de reserva distintas.
+   Revisa la fecha manualmente cuando el archivo sea ambiguo.
+3. Confirma la estancia, modifica el día de salida en el archivo y vuelve a
+   cargarlo. El recibo debe señalar el cambio y el calendario debe conservar el
+   día confirmado. Un lector ajeno a la estancia recibe 404 al pedir la fuente.
+   [Pruebas de la reserva y del recibo anterior](../tests/test_trip.py)
+
+El ensayo del 4 de diciembre de 2026 cubrió seis estancias de la muestra
+histórica y dos de los viajes ficticios de Aerly. Al actualizar desde `795bdfb`,
+los 16 enlaces de borrador abrieron las ocho estancias correspondientes.
+En el congreso ficticio se abrió la estancia en Chromium móvil. Tras confirmar
+una sola reserva, volver a `795bdfb` y reactivar la candidata, se conservaron
+las fechas y cada byte del calendario. Al reactivar la candidata, los enlaces
+del recibo anterior volvieron a abrir la misma reserva.
+[Calendario del congreso](https://github.com/dpage/aerly/blob/5bb70f3787931b8b6cb00a2f1551402b41bdba5a/internal/importics/testdata/tripit_conf_2026.ics) · [Calendario del ferry](https://github.com/dpage/aerly/blob/5bb70f3787931b8b6cb00a2f1551402b41bdba5a/internal/importics/testdata/tripit_ferry_2025.ics)
+
+Para repetir la prueba de carga, prepara 100 hoteles ficticios con un nombre
+y una dirección distintos por hotel. Pon primero los 100 eventos de salida
+del día 9 y después las 100 entradas del día 6. Usa un UID distinto por
+evento y la misma referencia de viaje en todos. Carga dos veces el ICS y
+abre los 100 borradores. En Linux ARM64 se mantuvieron los 100 identificadores
+y las tres noches de cada estancia. El contenedor alcanzó **29,0 MiB** de los
+384 MiB asignados, con swap deshabilitada y cero procesos terminados por
+falta de memoria. La imagen pasó también los retornos a `v0.2.0` y `v0.2.1`.
+
 ### CSV de itinerario de Tripsy
 
 La muestra usa datos ficticios escritos con las columnas documentadas por Tripsy. La comparación con un archivo generado por la aplicación queda pendiente. [Archivo de prueba](../tests/fixtures/tripsy-itinerario-ficticio.csv) · [Especificación de la exportación](https://tripsy.help/article/93-exporting-your-itinerary)
@@ -164,6 +232,15 @@ La muestra usa datos ficticios escritos con las columnas documentadas por Tripsy
 3. Confirma el vuelo para Sam, vuelve a cargar el mismo CSV y abre la reserva desde **Ya guardada**. El lector ajeno al vuelo debe carecer de acceso al localizador y la fuente. [Pruebas HTTP](../tests/test_trip.py) · [Recorrido móvil](../tests/migration_browser.cjs)
 
 ### CSV general y calendario
+
+Para comprobar el cierre de equipaje entre zonas, comparte el calendario de
+Filipinas y cárgalo en un viaje con zona `Europe/Madrid`. Para la salida del
+6 de febrero de 2027 a las 15:40 en Manila y cierre a las 14:55, confirma
+que el borrador indica 08:40 y 07:55 en Madrid. Guarda el vuelo y repite
+la importación. Debe abrirse la misma reserva con 45 minutos de margen.
+En un calendario antiguo de TripPanel que solo indique la hora del cierre,
+el borrador conserva el texto original y pide comprobar la zona.
+[Pruebas de importación](../tests/test_trip.py) · [Recorrido móvil al cruzar medianoche](../tests/migration_browser.cjs)
 
 Exporta a ICS un viaje con una estancia en Casa Sol del 6 al 9 de febrero,
 un tren nocturno desde Estación 1 hasta Terminal 4 y un traslado desde
@@ -233,6 +310,14 @@ La suite HTTP repite el guardado, comprueba permisos de lectura y escritura y re
 1. En el viaje de ejemplo, crea dos ideas para el 6 de febrero. En la red ficticia de la CI, coloca «Mercado oriental» en 10,30 / 123,95 y «Museo occidental» en 10,30 / 123,92. Abre **Viaje → Ordenar paradas**. Elige como partida la llegada del ferry a Cebú y como destino la salida del vuelo de Alex. Con ambas visitas seleccionadas, el orden debe ser puerto, museo, mercado y aeropuerto, aunque hayas creado primero el mercado.
 2. Guarda el recorrido en texto. La distancia en línea recta debe aparecer en kilómetros y el margen de la conexión debe ser de 185 minutos antes de la reprogramación. Descarga el HTML con el mapa y las ideas personales, abre el archivo en modo avión y repite el cálculo. Comprueba que el archivo funciona sin peticiones de red. Los horarios confirmados y el calendario se conservan.
 3. Con el motor de ensayo disponible, elige **Tiempo de conducción**. Debe haber una sola petición de tabla para las cuatro paradas. Comprueba el orden, los tiempos por tramo, la edición del mapa y los minutos que quedarían para visitas y esperas. Prueba con otro perfil que carezca de acceso a la idea o a uno de los extremos. El servidor debe rechazar la consulta antes de enviarla a OSRM. Si el punto cambia mientras el formulario está abierto, debe pedir actualizar el viaje. [Recorrido móvil](../tests/day_route_browser.cjs) · [Prueba con OSRM real](../tests/osrm_smoke.py) · [Comprobación del orden óptimo](../tests/day_route.test.cjs)
+
+4. Simula que el motor deja de responder entre la selección de visitas y el cálculo del recorrido. Pulsa **Calcular por distancia en línea recta** en el aviso. Deben conservarse el puerto, el museo, el mercado y el aeropuerto. Comprueba que se muestran kilómetros y que el navegador hace una sola petición al motor contando el intento fallido. [Prueba en navegador](../tests/day_route_browser.cjs)
+
+## Ferry de medianoche sin cobertura
+
+1. Crea un viaje con la zona de Manila y un ferry que salga el 6 de febrero a las 23:59 y llegue a las 00:10 del día 7. Como viajero, abre **Hoy** a las 23:58 de Manila en un móvil configurado con otra zona horaria. Desconecta la red.
+2. A las 00:01, comprueba que **Hoy** muestra la llegada de las 00:10 y que la última sincronización conserva la fecha del día 6 a las 23:58. Abre la reserva. Desde otra sesión con conexión, aprueba un retraso de la llegada hasta las 00:30.
+3. A las 00:11, cierra el detalle en el móvil. La agenda debe indicar que ya pasaron todos los tramos que conocía. Al reconectar, debe mostrar la llegada confirmada de las 00:30. El ensayo comprueba también que avanzar el reloj sin cobertura conserva el foco en el botón de la reserva y que la pestaña no hace peticiones de red. [Prueba de navegador](../tests/today_offline_browser.cjs)
 
 ## Agenda y mapa sin conexión
 
@@ -324,8 +409,17 @@ La suite HTTP también verifica monedas con cero, tres y cuatro decimales, impor
 2. Crea un viaje con una cuenta autorizada. Invita a un lector, abre la invitación en un segundo perfil y acepta el acceso con Account. El lector debe poder consultar ese viaje. Comprueba que una cuenta ajena sigue sin verlo y que la invitación usada se ha consumido.
 3. Entra desde otro dispositivo con la cuenta creadora y comprueba que recupera su viaje. Cierra la sesión del primer dispositivo y verifica de nuevo ambos. En la prueba de expiración, la API debe solicitar un acceso nuevo y el itinerario debe seguir disponible al volver con el mismo sujeto.
 4. Repite el consentimiento con una cuenta sin el grupo de TripPanel. Debe recibir una denegación. Verifica por separado que un aviso firmado de cierre puede invalidar una sesión y que, al caducar la última, MCP deniega el acceso y el MTA aplaza la entrega.
+5. Abre un billete privado en una segunda pestaña del mismo navegador. Cierra sesión en la primera. Ambas deben volver a la portada y el detalle del billete debe desaparecer. Comprueba que el otro dispositivo conserva su sesión.
+6. En **Viaje**, deja una búsqueda a medias en **Reservas y billetes**. Si se corta la red, se conserva lo escrito. Con la sesión invalidada y la red disponible, la siguiente comprobación de la pestaña visible debe cerrar el diálogo y pedir acceso. Entra de nuevo y comprueba que recuperas **Viaje** en el mismo itinerario. Selecciona **Cambios** y recarga la página para verificar que también se conserva esa vista. [Prueba en dos perfiles de navegador](../tests/account_tabs.cjs)
+7. Abre el enlace de un aviso en una pestaña que aún ejecuta la web candidata. Si el servidor vuelve a `v0.2.1` o `v0.2.0` antes de que entres con Account, el acceso debe llevarte a **Cambios** en el viaje del aviso. El ensayo usa el servidor y la página de retorno de cada versión publicada. [Comprueba el retorno en Chromium](../tests/account_rollback_browser.cjs)
 
 La suite de identidad ensaya cookies, permisos, reintentos y rotación de claves con un emisor de pruebas. El ensayo de GoTrue recorre el consentimiento del emisor. El recorrido en Chromium entra además por el portal real de KaiCorp Account. Alex crea el viaje, una cuenta sin grupo intenta canjear la invitación y Noa todavía puede usarla como lectora. En otro perfil, Alex entra en el panel de Account y abre TripPanel mediante **Open**. El viaje debe abrirse directamente. Después de crear otro viaje, abre desde un perfil sin sesión el enlace de un aviso al primer viaje. Al entrar, comprueba que se abre **Cambios** en el viaje del aviso. Alex cierra la primera sesión y comprueba que la segunda sigue activa. Después de retirar su grupo, Alex recibe una denegación al intentar iniciar una sesión nueva. [Recorrido del navegador](../tests/account_portal_browser.cjs) [Pruebas HTTP](../tests/test_account.py) · [Cómo repetir el ensayo](despliegue-kaicorp.md#identidad-y-demo-pública)
+
+### Aprobar desde otro dispositivo un correo sobre un vuelo importado
+
+Con Alex identificado en dos dispositivos y Noa invitada como lectora, importa el vuelo ficticio TP204 desde el calendario de TripIt. Confirma la reserva para Alex y abre el calendario compartido. En Manila, el vuelo sale a las 15:40. Entrega por MCP el correo que lo cambia al TP202 de las 13:00. Comprueba que Noa puede consultar el horario confirmado y que solo Alex puede abrir el correo original.
+
+Aprueba el cambio desde **Cambios** en el segundo dispositivo de Alex. El calendario debe conservar el identificador del evento y mostrar las 05:00 UTC, equivalentes a las 13:00 de Manila. Al reenviar el mismo mensaje por MCP debe permanecer un solo recibo. Con el billete abierto en otra pestaña del primer dispositivo, cierra sesión y comprueba que desaparece de ambas. Alex debe seguir teniendo acceso desde el segundo dispositivo y Noa desde su cuenta. [Recorrido de correo y calendario](../tests/account_calendar_mail.cjs) · [Recorrido con Account](../tests/account_portal_browser.cjs)
 
 ## Huecos y avisos personales
 
@@ -343,6 +437,10 @@ Desde la raíz, `python3 -m unittest discover -s tests -p test_planning_alerts.p
 2. Selecciona los vuelos con una hora de antelación. Quita esa categoría mientras se establece la conexión con el proveedor y comprueba que el mensaje pendiente se cancela. Repite con la categoría activa y comprueba que el recordatorio abre **Hoy**.
 3. Simula un rechazo temporal, una suscripción caducada, una respuesta perdida y la caducidad de la sesión de ese dispositivo mientras otro sigue conectado. Restaura la base y comprueba que las suscripciones y los mensajes pendientes están vacíos.
 4. Repite el alta, los filtros y la baja en Chromium. Entrega un evento de cambio al service worker y comprueba la notificación y el destino **Cambios**. La prueba usa el servicio del navegador para mostrar el aviso y sustituye el alta ante el proveedor externo. [Pruebas de entrega](../tests/test_device_push.py) · [Recorrido web](../tests/push_browser.cjs)
+
+En un iPhone, instala TripPanel desde Safari, abre el icono y entra en un viaje privado. Activa los avisos y responde a la solicitud de iOS. Si el dispositivo no confirma la suscripción, el formulario debe explicar qué revisar y conservar tus opciones para reintentar. Comprueba también que el viaje vuelve al cerrar y reabrir la app con sesión y desaparece al repetirlo después de **Cerrar sesión**. [Instalar TripPanel y activar los avisos](../README.md#avisos-en-este-dispositivo)
+
+El 4 de diciembre de 2026, un iPhone 17 simulado con iOS 26.5 mostró la solicitud de permiso y recuperó el viaje de una cuenta OIDC de ensayo. Al pulsar **Permitir**, el simulador devolvió un error de suscripción. La candidata mostró el mensaje de alta sin confirmar en español y permitió reintentar. En Chromium, el ensayo comprobó el permiso bloqueado y el reintento con éxito, con una sola alta enviada al servidor. La recepción y la apertura de una notificación en un iPhone físico quedan para el piloto.
 
 ## Historial personal de vuelos
 

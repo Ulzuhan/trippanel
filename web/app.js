@@ -53,6 +53,8 @@ const mailStates = {
 };
 let trips = [], trip = null, tab = "Hoy", mine = true, feedbackTimer;
 let accountMode = false, signedIn = false, accountUrl = "";
+let viewSession = null;
+const accountChannel = typeof BroadcastChannel === "function" ? new BroadcastChannel("trippanel-account") : null;
 let lastSync, syncFailed = false, loadGeneration = 0;
 
 const esc = (value) =>
@@ -86,6 +88,7 @@ const button = (action, label, css = "", id = "") =>
   }">${esc(label)}</button>`;
 
 async function api(path, data) {
+  const sessionAtStart = viewSession;
   const options = data === undefined ? {} : {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -93,6 +96,7 @@ async function api(path, data) {
   };
   const response = await fetch(path, options);
   const body = await response.json();
+  if (sessionAtStart !== viewSession) throw new Error("La sesión ha cambiado.");
   if (!response.ok) {
     if (response.status === 401 && accountMode && signedIn) forgetAccount();
     throw Object.assign(new Error(body.error || "No se pudo completar la operación."), { status: response.status });
@@ -101,6 +105,7 @@ async function api(path, data) {
 }
 function forgetAccount() {
   ++loadGeneration;
+  viewSession = null;
   trip = null;
   trips = [];
   signedIn = false;
@@ -111,12 +116,21 @@ function forgetAccount() {
   document.title = "TripPanel";
   render();
 }
+function leaveAccount() {
+  history.replaceState(null, "", "/");
+  forgetAccount();
+}
+accountChannel?.addEventListener("message", ({ data }) => {
+  if (viewSession && data?.logout === viewSession) leaveAccount();
+});
 async function enterAccount(create = false) {
   const invite = new URLSearchParams(location.hash.slice(1)).get("invite") ||
     "";
   const query = new URLSearchParams(location.search);
+  const view = query.get("vista");
   const { url } = await api("/api/auth/login", {
-    invite, create, trip: query.get("viaje") || "", changes: query.get("vista") === "cambios",
+    invite, create, trip: query.get("viaje") || "", view,
+    changes: view === "cambios", // Both published 0.2 releases use this flag when returning from Account.
   });
   location.assign(url);
 }
@@ -158,8 +172,10 @@ function form(id, content, submit) {
     esc(submit)
   }</button></div></form>`;
 }
-function tripUrl(id) {
-  return id ? `/?viaje=${encodeURIComponent(id)}` : "/";
+function tripUrl(id, view) {
+  const query = new URLSearchParams({ viaje: id });
+  if (view === "Viaje" || view === "Cambios") query.set("vista", view.toLowerCase());
+  return "/?" + query;
 }
 async function loadTrip(id, newTab = "Hoy") {
   const generation = ++loadGeneration;
@@ -174,7 +190,6 @@ async function loadTrip(id, newTab = "Hoy") {
   trip = nextTrip;
   if (!trips.some((t) => t.id === id)) trips.unshift({ id, title: trip.title });
   tab = newTab;
-  history.replaceState(null, "", tripUrl(id));
   render();
 }
 async function refresh() {
@@ -309,6 +324,15 @@ function peopleCard() {
     trip.owner ? button("invite", "Invitar a una persona") : ""
   }</section>`;
 }
+function todayStatus(stamp) {
+  const sync = lastSync.toLocaleString("es-ES", {
+    timeZone: trip.timezone, day: "numeric", month: "numeric", year: "numeric",
+    hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  });
+  const clock = trip.demo ? "Reloj del ejemplo" : "Hora local";
+  const offline = !navigator.onLine || syncFailed ? "Sin conexión · " : "";
+  return `${clock} ${stamp.slice(11)} · ${trip.timezone} · ${offline}Última sincronización ${sync}`;
+}
 function today() {
   const personal = trip.bookings.filter((b) => b.travelers.includes(trip.me));
   const stamp = localStamp();
@@ -333,11 +357,6 @@ function today() {
       }).join("")
     }${button("tab", "Revisar historial", "text-btn", "Cambios")}</section>`
     : "";
-  const sync = lastSync.toLocaleTimeString("es", {
-    timeZone: trip.timezone,
-    hour: "2-digit",
-    minute: "2-digit",
-  });
   const stop = next && TripAtlas.bookingStops([next.b], trip.places)
     .find(point => point.slot === next.slot);
   const ticket = next
@@ -355,13 +374,7 @@ function today() {
         : ""
     }${stop ? directions(stop) : ""}</div></article>`
     : `<div class="panel"><h2>Sin tramos próximos</h2><p class="empty">Consulta el itinerario completo en Viaje.</p></div>`;
-  return `<div class="layout"><div class="stack"><p class="metadata">${
-    trip.demo ? "Reloj del ejemplo" : "Hora local"
-  } ${esc(stamp.slice(11))} · ${esc(trip.timezone)} · ${
-    !navigator.onLine || syncFailed ? "Sin conexión · " : ""
-  }Última sincronización ${
-    esc(sync)
-  }</p>${ticket}${notice}<section class="panel"><div class="section-head"><h2>Mi itinerario</h2>${
+  return `<div class="layout"><div class="stack"><p class="metadata" data-today-clock="${esc(stamp)}" data-next="${esc(next?.stamp || "")}">${esc(todayStatus(stamp))}</p>${ticket}${notice}<section class="panel"><div class="section-head"><h2>Mi itinerario</h2>${
     button("tab", "Ver viaje", "text-btn", "Viaje")
   }</div>${agenda(personal, agendaDay)}</section></div>
     <aside class="stack">${
@@ -534,6 +547,8 @@ function render() {
     return;
   }
   document.title = `${trip.title} · TripPanel`;
+  const url = tripUrl(trip.id, tab);
+  if (location.pathname + location.search + location.hash !== url) history.replaceState(null, "", url);
   const prefix = trip.demo ? "Viaje de ejemplo" : "Viaje compartido";
   app.innerHTML = `<div class="intro"><div><p class="kicker">${prefix}</p><h1>${
     esc(trip.title)
@@ -603,7 +618,7 @@ function detail(id) {
       fields.filter(([, v]) => v).map(([k, v]) =>
         `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`
       ).join("")
-    }</dl>${b.kind === "flight" ? TripFlightStatus.render(b.trackingNumber, b.date, b.trackingDate, me().role !== "viewer") : ""}${TripTerminalMaps.render(b, trip.places?.[id])}
+    }</dl>${b.kind === "flight" ? TripFlightStatus.render(b.trackingNumber, b.date, b.trackingDate, me().role !== "viewer", b.travelers.includes(trip.me)) : ""}${TripTerminalMaps.render(b, trip.places?.[id])}
     <div class="actions">${
       ticketLink(b, "button primary") + reservationLink(b.private?.url)
     }
@@ -642,11 +657,15 @@ function boardingDetails(data) {
   ].filter(([, value]) => value);
   const match = { different: "El vuelo, la fecha o los aeropuertos difieren de tu reserva. Comprueba el pase antes de usarlo.",
     unknown: "Comprueba que el pase corresponde al tramo. Faltan datos para cotejar el vuelo y el día.",
+    reservationAndDeparture: "La referencia de la reserva y la hora de salida coinciden con tu pase.",
+    routeAndDeparture: "Los dos aeropuertos y la hora de salida coinciden con tu pase.",
     numberAndDate: "El número de vuelo y el día de salida coinciden con tu reserva." };
+  const tracker = ["numberAndDate", "reservationAndDeparture", "routeAndDeparture"].includes(data.match) && f.flightCode
+    ? TripFlightStatus.tracker(f.flightCode, "", data.originDay) : "";
   const zone = Object.keys(f).some(key => key.endsWith("Date")) ? "<p>Horas en " + esc(data.timezone) + ".</p>" : "";
   return "<p>" + esc(match[data.match]) + "</p>" + zone + "<dl>" +
     rows.map(([key, value]) => "<dt>" + esc(key) + "</dt><dd>" + esc(value) + "</dd>").join("") +
-    "</dl><p>Datos del archivo guardado. Si recibes un pase más reciente, reemplázalo en tu cartera.</p>";
+    "</dl><p>Datos del archivo guardado. Si recibes un pase más reciente, reemplázalo en tu cartera.</p>" + tracker;
 }
 
 function renderWallet(id, state) {
@@ -765,6 +784,7 @@ function addBooking(draft = null, defaults = {}, plannedId = "") {
       pasted ? "Aportación original" : mail ? "Fuente del correo" : "Fuente del documento"
     }</h3>
     <p>Revisa los campos y selecciona a los viajeros que podrán consultar los datos privados.</p>
+    ${draft.format === "ics" && fields.bagDropReview ? `<p>${esc(fields.bagDropReview)}</p>` : ""}
     ${pasted && !draft.text ? "" : `<details open><summary>${draft.format === "csv" || draft.format === "ics" ? sources[draft.format] : pasted ? "Texto pegado" : "Texto extraído"}</summary><pre>${
       esc(
         draft.text ||
@@ -1006,7 +1026,7 @@ async function assistantDialog() {
   const { credentials } = await api(route("/credentials"));
   const choices = [["read", "Consultar horarios y cambios"]];
   if (me().role !== "viewer") {
-    choices.push(["contribute", "Aportar reservas y proponer horarios"]);
+    choices.push(["contribute", "Añadir reservas, importar correos y proponer horarios"]);
   }
   if (me().role === "reviewer") choices.push(["review", "Aprobar cambios"]);
   const active = credentials.map((k) => {
@@ -1226,8 +1246,8 @@ async function runAction(action, id) {
       break;
     case "logout":
       await api("/api/auth/logout", {});
-      history.replaceState(null, "", "/");
-      forgetAccount();
+      if (viewSession) accountChannel?.postMessage({ logout: viewSession });
+      leaveAccount();
       break;
     case "demo":
       if (accountMode && !signedIn) {
@@ -2005,6 +2025,7 @@ async function start() {
   trips = bootstrap.trips;
   accountMode = bootstrap.mode === "account";
   signedIn = bootstrap.authenticated;
+  viewSession = bootstrap.viewSession || null;
   accountUrl = bootstrap.accountUrl;
   const landing = new URL(location.href);
   const create = landing.searchParams.get("crear") === "1";
@@ -2043,7 +2064,8 @@ async function start() {
   }
   if (id && /^[\w-]+$/.test(id)) {
     try {
-      await loadTrip(id, !invite && requested.get("vista") === "cambios" ? "Cambios" : "Hoy");
+      const view = invite ? null : requested.get("vista");
+      await loadTrip(id, view === "cambios" ? "Cambios" : view === "viaje" ? "Viaje" : "Hoy");
       return;
     } catch (error) {
       feedback(error.message);
@@ -2051,8 +2073,44 @@ async function start() {
   }
   render();
 }
-async function syncVisibleTrip() {
-  if (!trip || document.hidden || dialog.open || !navigator.onLine) return;
+function refreshCachedToday() {
+  if (!trip || tab !== "Hoy" || document.hidden || dialog.open) return;
+  const clock = app.querySelector("[data-today-clock]");
+  if (!clock) return;
+  const stamp = localStamp();
+  const previous = clock.dataset.todayClock;
+  if (stamp < previous || stamp.slice(0, 10) !== previous.slice(0, 10) ||
+      (clock.dataset.next && clock.dataset.next < stamp)) {
+    render();
+    return;
+  }
+  clock.dataset.todayClock = stamp;
+  clock.textContent = todayStatus(stamp);
+}
+async function syncVisibleTrip(checkSession = false) {
+  if (document.hidden) return;
+  if (!navigator.onLine) {
+    refreshCachedToday();
+    return;
+  }
+  if (viewSession && (checkSession || dialog.open || !trip)) {
+    const generation = loadGeneration;
+    try {
+      const session = await api("/api/session");
+      if (session.viewSession !== viewSession) {
+        leaveAccount();
+        location.replace("/");
+        return;
+      }
+    } catch {
+      if (trip && generation === loadGeneration) {
+        syncFailed = true;
+        refreshCachedToday();
+      }
+      return;
+    }
+  }
+  if (!trip || dialog.open) return;
   const id = trip.id, generation = loadGeneration;
   try {
     const current = await api(`/api/trips/${id}?drafts=first`);
@@ -2064,16 +2122,18 @@ async function syncVisibleTrip() {
   } catch {
     if (generation === loadGeneration && trip?.id === id) {
       syncFailed = true;
-      if (tab === "Hoy") render();
+      refreshCachedToday();
     }
   }
 }
 window.setInterval(syncVisibleTrip, 60000);
 window.addEventListener("online", syncVisibleTrip);
-window.addEventListener("offline", () => {
-  if (trip && tab === "Hoy") render();
+window.addEventListener("offline", refreshCachedToday);
+dialog.addEventListener("close", refreshCachedToday);
+document.addEventListener("visibilitychange", () => syncVisibleTrip(true));
+window.addEventListener("pageshow", (event) => {
+  if (event.persisted) syncVisibleTrip(true);
 });
-document.addEventListener("visibilitychange", syncVisibleTrip);
 start().catch((error) => {
   app.textContent = error.message;
 });

@@ -90,6 +90,10 @@ def read_entries(db, trip, member, file, receipt):
     placeholders = ",".join("?" for _ in ids)
     rows = dict(db.execute(f"""SELECT id,booking FROM {source} WHERE trip=? AND member=? AND id IN ({placeholders})
                                 AND (booking IS NOT NULL OR created>=unixepoch()-86400)""", (trip, member["id"], *ids)))
+    if ext == "ics" and len(rows) < len(ids):
+        rows.update(db.execute(f"""SELECT a.id,p.booking FROM migration_draft_aliases a JOIN pasted_sources p ON p.id=a.source
+            WHERE p.trip=? AND p.member=? AND a.id IN ({placeholders}) AND (p.booking IS NOT NULL OR p.created>=unixepoch()-86400)""",
+            (trip, member["id"], *ids)))
     for item in entries:
         if item.get("id"):
             if item["id"] not in rows:

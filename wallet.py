@@ -13,7 +13,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 import zipfile
 import zlib
-from zoneinfo import ZoneInfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from capture import MAX_FILE
 import store
@@ -132,11 +132,15 @@ def boarding_tags(info, boarding):
         fields = boarding.get(name)
         if isinstance(fields, list):
             groups.extend(field.get("semantics") for field in fields if isinstance(field, dict))
-    tags, conflicts = {}, set()
+    tags, conflicts, references = {}, set(), set()
     for group in groups:
         if not isinstance(group, dict):
             continue
         for key, value in group.items():
+            if key == "confirmationNumber" and isinstance(value, str) and 0 < len(value) <= 160:
+                if value.strip():
+                    references.add(value.strip().upper())
+                continue
             if key == "flightNumber" and type(value) is int and 0 < value <= 9999:
                 value = str(value)
             elif key not in PASS_TEXT and key not in PASS_TIMES:
@@ -148,7 +152,49 @@ def boarding_tags(info, boarding):
                 if key in tags and value != tags[key]:
                     conflicts.add(key)
                 tags[key] = value
-    return {key: value for key, value in tags.items() if key not in conflicts}
+    if conflicts & {"flightCode", "airlineCode", "flightNumber"}:
+        conflicts.update(("flightCode", "airlineCode", "flightNumber"))
+    return {key: value for key, value in tags.items() if key not in conflicts}, references
+
+
+def airport_code(place):
+    place = place.strip().upper()
+    if re.fullmatch("[A-Z]{3}", place):
+        return place
+    match = re.search(r"\(([A-Z]{3})\)$|\[([A-Z]{3})\]$", place)
+    return (match[1] or match[2]) if match else None
+
+
+def flight_identity(code):
+    return code[:2], int(code[2:])
+
+
+def boarding_match(booking, fields, original, zone, pass_refs, booking_refs):
+    code = fields.get("flightCode")
+    number = store.public_flight_number(booking)
+    airports = [(airport_code(booking.get(place, "")), fields.get(tag)) for place, tag in
+                (("from", "departureAirportCode"), ("to", "destinationAirportCode"))]
+    if any(expected and actual and expected != actual for expected, actual in airports):
+        return "different"
+    if original and fields["originalDepartureDate"][:10] != booking["date"]:
+        return "different"
+    if number and code and flight_identity(number) != flight_identity(code):
+        return "different"
+    if not code or not original:
+        return "unknown"
+    if number:
+        return "numberAndDate"
+    private = booking.get("private", {})
+    supplied_number = store.itinerary_flight_number(booking.get("flightNumber"), private.get("locator"), private.get("groupLocator"))
+    if supplied_number or not booking.get("depart"):
+        return "unknown"
+    if original.replace(second=0, microsecond=0) != store.local_instant(booking["date"], booking["depart"], zone.key):
+        return "unknown"
+    if pass_refs and booking_refs:
+        return "reservationAndDeparture" if pass_refs <= booking_refs else "unknown"
+    if all(expected and expected == actual for expected, actual in airports):
+        return "routeAndDeparture"
+    return "unknown"
 
 
 def boarding_details(info, booking, zone):
@@ -157,15 +203,24 @@ def boarding_details(info, booking, zone):
     boarding = info.get("boardingPass")
     if not isinstance(boarding, dict) or boarding.get("transitType") != "PKTransitTypeAir":
         return {"state": "unavailable"}
-    values = boarding_tags(info, boarding)
+    values, pass_refs = boarding_tags(info, boarding)
     code = store.public_flight_number({"flightNumber": values.pop("flightCode", "")})
     airline = values.pop("airlineCode", "")
     number = values.pop("flightNumber", "")
     split_code = store.public_flight_number({"flightNumber": airline + number}) if airline and number else None
-    if code and split_code and (code[:2], int(code[2:])) != (split_code[:2], int(split_code[2:])):
+    if code and split_code and flight_identity(code) != flight_identity(split_code):
         code = None
     else:
         code = code or split_code
+    private = booking.get("private", {})
+    booking_refs = {s.strip().upper() for s in (private.get("locator"), private.get("groupLocator")) if s and s.strip()}
+    if code:
+        for ref in pass_refs | booking_refs:
+            compact = re.sub(r"[\s-]", "", ref)
+            private_number = store.public_flight_number({"flightNumber": compact})
+            if private_number and flight_identity(private_number) == flight_identity(code):
+                code = None
+                break
     if code:
         values["flightCode"] = code
     for key in ("departureAirportCode", "destinationAirportCode"):
@@ -186,19 +241,14 @@ def boarding_details(info, booking, zone):
                 continue
     if not values:
         return {"state": "unavailable"}
-    match = "unknown"
-    number = store.public_flight_number(booking)
-    day = values.get("originalDepartureDate", "")[:10]
-    same_number = number and code and (number[:2], int(number[2:])) == (code[:2], int(code[2:]))
-    if (number and code and not same_number) or (day and day != booking["date"]):
-        match = "different"
-    elif number and code and day:
-        match = "numberAndDate"
-    for place, tag in (("from", "departureAirportCode"), ("to", "destinationAirportCode")):
-        airport = booking.get(place, "").strip().upper()
-        if re.fullmatch("[A-Z]{3}", airport) and tag in values and values[tag].upper() != airport:
-            match = "different"
+    match = boarding_match(booking, values, instants.get("originalDepartureDate"), zone, pass_refs, booking_refs)
     result = {"state": "available", "match": match, "timezone": zone.key, "fields": values}
+    if match in ("numberAndDate", "reservationAndDeparture", "routeAndDeparture") and booking.get("departureTimezone"):
+        try:
+            origin = ZoneInfo(booking["departureTimezone"])
+            result["originDay"] = instants["originalDepartureDate"].astimezone(origin).date().isoformat()
+        except (ValueError, OverflowError, ZoneInfoNotFoundError):
+            pass
     if "currentDepartureDate" in instants and "originalDepartureDate" in instants:
         diff = instants["currentDepartureDate"] - instants["originalDepartureDate"]
         result["departureChangeMinutes"] = int(diff.total_seconds() / 60)

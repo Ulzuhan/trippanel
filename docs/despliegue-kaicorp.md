@@ -1,11 +1,25 @@
 # Despliegue de TripPanel en KaiCorp Labs
 
-TripPanel tiene una ficha preparada en la rama local `trippanel-ficha` de `kaicorplabs-web` y un generador de alta en CD v2. La referencia para el servicio es **DocDrop**, que también conserva documentos privados y ya figura entre las aplicaciones con CD v2 habilitado. La portada se publica por separado. El 3 de diciembre de 2026 se publicó `v0.2.0` desde `0fa865d`. El verificador de CD v2 comprobó la procedencia de los dos índices OCI y su lectura anónima. La web de esta versión se instaló en acceso privado con SQLite persistente. Quedan pendientes el acceso con Account, el alta en CD v2 y el anuncio en el catálogo. [Tag v0.2.0](https://github.com/Ulzuhan/trippanel/tree/v0.2.0) · [Ejecución de publicación](https://github.com/Ulzuhan/trippanel/actions/runs/47111190466)
+La ficha de TripPanel está en revisión para la portada de KaiCorp Labs. El repositorio de TripPanel incluye el generador de alta en CD v2. La referencia para el servicio es **DocDrop**, que también conserva documentos privados y ya figura entre las aplicaciones con CD v2 habilitado. La portada se publica por separado. El 3 de diciembre de 2026 se publicó `v0.2.0` desde `0fa865d`. El verificador de CD v2 comprobó la procedencia de los dos índices OCI y su lectura anónima. La web de esta versión se instaló en acceso privado con SQLite persistente. Quedan pendientes el acceso con Account, el alta en CD v2 y el anuncio en el catálogo. [Tag v0.2.0](https://github.com/Ulzuhan/trippanel/tree/v0.2.0) · [Ejecución de publicación](https://github.com/Ulzuhan/trippanel/actions/runs/47111190466)
 
 | Imagen de v0.2.0 | Índice OCI firmado | Uso previsto en KaiCorp |
 | --- | --- | --- |
 | `ghcr.io/ulzuhan/trippanel:0.2.0` | `sha256:7f50b552e66a132808f3a465e7a9b568af14146a1452e5e7b19e2d3e42ecb843` | Web con SQLite, 384 MiB, sin swap. |
 | `ghcr.io/ulzuhan/trippanel-routing:0.2.0` | `sha256:c4a4ff45d688fa07e85d6204daedea80a8bed999fec24ea91fdaeceefa0377f9` | Piloto de rutas opcional. |
+
+El 4 de diciembre de 2026 se publicó `v0.2.1` desde `82c168e`. El
+verificador de KaiCorp cotejó las etiquetas `0.2.1` de la web y del motor
+en GHCR con sus índices atestados y con sus manifiestos ARM64 y AMD64.
+Ambas arquitecturas de la web declaran el índice de `v0.2.0` como versión
+de retorno. Para una instalación nueva se puede usar el digest del README.
+La actualización del servicio de KaiCorp es manual. [Instalación con Podman o Docker](../README.md#ejecutar-con-podman-o-docker) · [Publicación de v0.2.1](https://github.com/Ulzuhan/trippanel/actions/runs/47232607544)
+
+Para aceptar el paso de `v0.2.0` a `v0.2.1`, abre **Cómo llegar** en
+la recogida y en la devolución del coche. Cada cita debe llevar a su oficina.
+Antes de actualizar, crea un vuelo ficticio cuyo número repita el
+localizador privado. En `v0.2.1`, guarda otro vuelo solo con localizador.
+Tras volver a `v0.2.0`, comprueba que el titular conserva las dos referencias
+y que ambas quedan fuera del calendario compartido. [Guion de aceptación de v0.2.1](https://github.com/Ulzuhan/trippanel/blob/v0.2.1/docs/prueba-de-aceptacion.md)
 
 ## Qué prepara el repositorio de la aplicación
 
@@ -19,6 +33,17 @@ El CI prueba la aplicación y el motor de rutas en runners nativos AMD64 y ARM64
 | Política por release | Declarar `release/deploy.json` en el commit etiquetado. Usar `{"deploy":"auto"}` para una versión compatible y, por ejemplo, `{"deploy":"manual","reason":"La versión anterior no puede leer el nuevo esquema"}` cuando el cambio requiere una ventana supervisada. |
 
 El patrón de publicación y sus permisos se pueden consultar en el [CI de DocDrop](https://github.com/Ulzuhan/docdrop/blob/e25eaee86cb7f04b6bbc92722f33e717f898d3ee/.github/workflows/ci.yml) y en su [workflow de publicación](https://github.com/Ulzuhan/docdrop/blob/e25eaee86cb7f04b6bbc92722f33e717f898d3ee/.github/workflows/docker.yml).
+
+En la publicación de `v0.2.1`, los runners ARM64 y AMD64 ya incluían
+Skopeo. Un trabajo de imagen agotó sus 45 minutos y hubo que reintentar
+la promoción cuando quedó detenida al preparar el paquete. Para las
+siguientes entregas, los trabajos de imagen, validación del tag, atestación
+y promoción usan el Skopeo disponible en el runner. Si falta, lo instalan
+desde Ubuntu. El paso de preparación tiene un límite de cinco minutos.
+En Ubuntu 24.04 ARM64 se comprobó la instalación desde cero y una segunda
+ejecución con Skopeo instalado y sin permisos para usar APT.
+[Trabajo que agotó su tiempo](https://github.com/Ulzuhan/trippanel/actions/runs/47232607544/job/144705531693) ·
+[Promoción completada](https://github.com/Ulzuhan/trippanel/actions/runs/47232607544/job/144761134827)
 
 ## Qué hace el CD v2
 
@@ -514,7 +539,7 @@ Para **Ordenar paradas**, el criterio de distancia se calcula en el navegador, i
 
 Un tag Git `vX.Y.Z` prepara `ghcr.io/ulzuhan/trippanel:X.Y.Z` y `ghcr.io/ulzuhan/trippanel-routing:X.Y.Z`. El publicador coteja las dos versiones que ya existan en el registro, promueve primero el motor y deja para el final la etiqueta de la aplicación que observa el CD. Si una ejecución se interrumpe entre ambos paquetes, el reintento reconoce la primera etiqueta por su digest. Si encuentra una etiqueta ocupada por otro contenido, termina antes de escribir. [Promoción de versiones](../scripts/promote_images.py)
 
-El ensayo local del 2 de diciembre usó los cuatro runtimes ya escaneados e índices que conservaban los manifiestos de ambas arquitecturas. Con Skopeo 1.13.3 y un registro de Ubuntu 24.04 en loopback se comprobaron la primera promoción, el segundo intento de la misma versión, la recuperación con solo el motor etiquetado y el rechazo de un conflicto en la aplicación. El CI ejecuta ese ensayo sobre los índices que generan sus propios runners. La firma de GitHub y la admisión del primer paquete publicado quedan para la primera release. [Ensayo del registro](../tests/registry_smoke.py)
+El ensayo local del 2 de diciembre usó los cuatro runtimes ya escaneados e índices que conservaban los manifiestos de ambas arquitecturas. Con Skopeo 1.13.3 y un registro de Ubuntu 24.04 en loopback se comprobaron la primera promoción, el segundo intento de la misma versión, la recuperación con solo el motor etiquetado y el rechazo de un conflicto en la aplicación. El CI ejecuta ese ensayo sobre los índices que generan sus propios runners. La publicación de `v0.1.0` completó la firma y la verificación de las atestaciones para ambos paquetes. [Ensayo del registro](../tests/registry_smoke.py) · [Primera publicación](https://github.com/Ulzuhan/trippanel/actions/runs/47070999460)
 
 El esquema CD v2 de KaiCorp exige que el nombre de la imagen de una ficha coincida con el repositorio de origen. La ficha `trippanel` cubre la aplicación. El motor es una dependencia privada opcional que se incorpora al lanzador de forma supervisada junto con el grafo. Para ese alta, el siguiente comando usa el paquete de CD v2 instalado, su `gh` y su raíz de confianza. Comprueba el tag, el commit en `main`, los dos workflows, la atestación del índice y las etiquetas del manifiesto ARM64. Devuelve la referencia por digest que se puede fijar en el lanzador. [Esquema de fichas](https://github.com/Ulzuhan/kaicorplabs-infra/blob/cc3581c0a47bb7dd3b5c8a360907d799c0516512/deploy/cd/ficha.py) · [Verificador de KaiCorp](https://github.com/Ulzuhan/kaicorplabs-infra/blob/cc3581c0a47bb7dd3b5c8a360907d799c0516512/deploy/cd/github.py) · [Verificación del motor](../scripts/kaicorp_routing_image.py)
 
@@ -588,6 +613,26 @@ La candidata `5acd45b` pasó la actualización y el retorno con el mismo volumen
 
 Si se autoriza un piloto en el host, el candidato es **128 MiB para OSRM y 384 MiB para TripPanel**. Los 512 MiB son la suma de sus límites. Para el ensayo, observar `MemAvailable`, PSI, actividad de swap y latencia de ambos servicios durante arranque en frío, descargas PDF y copias. Conservar el suelo de 1.536 MiB de KaiCorp. Si el host pierde margen, detener el motor y vaciar las dos variables de OSRM al reiniciar TripPanel. El mapa de calles y las estimaciones ya guardadas siguen disponibles.
 
+### Retirar el motor durante un viaje
+
+En una VM Linux ARM64 con Podman sin root, verifica la pareja de imágenes y el volumen de Filipinas antes de proponer el piloto. El ensayo crea su propia red y un volumen temporal para los viajes. Comprueba los 26 archivos del grafo con la identidad del motor y monta los datos del mapa en solo lectura.
+
+```sh
+python3 tests/routing_withdrawal.py \
+  --web "$IMAGEN_WEB" --motor "$IMAGEN_MOTOR" --graph "$VOLUMEN_GRAFO"
+```
+
+El ensayo guarda la ruta de Cebú y detiene OSRM mientras la web sigue atendiendo peticiones. Comprueba la sonda de salud, la consulta de la estimación guardada en el HTML y la edición manual. Después arranca la web con el motor deshabilitado sobre el mismo volumen, crea una instantánea y restaura la base en un archivo nuevo. Desde la web restaurada verifica la duración corregida, el billete del propietario, el permiso de la lectora y el calendario compartido mediante un enlace nuevo. [Ensayo de retirada y recuperación](../tests/routing_withdrawal.py)
+
+El 4 de diciembre de 2026 se repitió el ensayo en una VM ARM64 de 2 GiB con las imágenes de GHCR por digest. En ambas versiones, la ruta guardada entre el ferry y el aeropuerto era de 33 minutos para una conexión con 25 minutos disponibles. Después de retirar el motor, Alex cambió la estimación a 40–55 minutos. El HTML y la base restaurada mostraron un margen de −30 a −15 minutos. La lectora conservó su rol y el calendario publicado de nuevo coincidió con el anterior byte a byte. [Imágenes de v0.2.0](https://github.com/Ulzuhan/trippanel/actions/runs/47111190466) · [Imágenes de v0.2.1](https://github.com/Ulzuhan/trippanel/actions/runs/47232607544)
+
+| Versión | Pico de OSRM | Pico de la web durante la retirada | Pico de la web al hacer y restaurar la copia | Pico de la web arrancada sobre la restauración |
+| --- | ---: | ---: | ---: | ---: |
+| `v0.2.0` | 128 MiB | 33,4 MiB | 31,4 MiB | 22,1 MiB |
+| `v0.2.1` | 128 MiB | 45,1 MiB | 31,2 MiB | 22,2 MiB |
+
+Cada columna recoge el pico del cgroup durante esa fase. Los límites fueron 128 MiB para el motor y 384 MiB para la web, con cero swap y cero eventos OOM. La carga de este ensayo fue una conexión del viaje de aceptación. Las cargas de OCR y exportación tienen sus propias medidas en el presupuesto de memoria.
+
 ### Preparación del alta en KaiCorp
 
 1. Para el piloto de rutas, preparar el grafo **fuera del Mac mini**, en una máquina de construcción con espacio para el extracto, los archivos intermedios y la salida. En el ejemplo, `RUTA_PBF` es el archivo verificado de esta edición, `NUEVO_GRAFO` un directorio de salida que aún no existe e `IMAGEN_MOTOR` la referencia inmutable de la imagen ensayada en el almacén del constructor. Cada actualización usa un directorio distinto. [Preparación y medidas](../scripts/build_routing_graph.py)
@@ -598,7 +643,22 @@ python3 scripts/build_routing_graph.py --engine podman --image "$IMAGEN_MOTOR" \
   --output "$NUEVO_GRAFO" --threads 2 --memory 11g
 ```
 
-2. Transferir la salida al host junto con `build.json` y `graph.sha256`. Comparar el digest de la lista con el del constructor y ejecutar `sha256sum -c graph.sha256` desde la copia. El ensayo verificó los 26 componentes. La lista de esta construcción tuvo SHA-256 `606536dd9a72f1adb2b36f33579986f07dea6ffd9087e08511af9a2ef2ac25fc`. Conservar el grafo y la imagen anteriores hasta comprobar el relevo.
+2. Transferir la salida junto con `build.json` y `graph.sha256` e importarla en un volumen nuevo. Asignar los archivos del volumen al UID/GID 1001 que ejecuta OSRM. En el grafo de Filipinas, `region.osrm.fileIndex` tenía modo 0700 y pertenecía al usuario del constructor. Al conservar ese propietario durante la primera importación, el motor carecía de permiso para leer el índice. Este ejemplo de Bash con GNU tar asigna el propietario al escribir el archivo de transferencia. Conserva el grafo original y la edición anterior.
+
+   ```bash
+   set -euo pipefail
+   # GRAFO es el directorio transferido. PODMAN es el binario de Podman del entorno de destino.
+   volumen=$("$PODMAN" volume create)
+   tar --numeric-owner --owner=1001 --group=1001 -C "$GRAFO" -cf - . |
+     "$PODMAN" volume import "$volumen" -
+   # Para otra edición, usa la huella de graph.sha256 entregada por su constructor.
+   lista=606536dd9a72f1adb2b36f33579986f07dea6ffd9087e08511af9a2ef2ac25fc
+   "$PODMAN" run --rm --pull=never --network=none --read-only --cap-drop=all \
+     --security-opt=no-new-privileges --memory=128m --memory-swap=128m \
+     -v "$volumen:/data:ro" --entrypoint=sh "$IMAGEN_MOTOR" -ec \
+     'test "$(id -u)" = 1001; cd /data; echo "$1  graph.sha256" | sha256sum -c -; sha256sum -c graph.sha256' sh "$lista"
+   printf 'Volumen verificado: %s\n' "$volumen"
+   ```
 3. Con el piloto autorizado, incorporar el contenedor al lanzador con la imagen verificada, nombre `kaicorp-trippanel-routing`, red privada, raíz y grafo de solo lectura. Usar las opciones de Podman `--cpus 1 --memory 128m --memory-swap 128m --pids-limit 64`. El comando del motor es `osrm-routed /data/region.osrm --algorithm mld --mmap=1 -t 1 --disable-feature-dataset ROUTE_STEPS --disable-feature-dataset ROUTE_GEOMETRY --verbosity WARNING`. El puerto 5000 solo necesita ser accesible desde la red del servicio. Aplicar la comprobación de memoria y latencia anterior antes de promover.
 4. Incorporar al entorno de TripPanel el origen privado y la edición del mapa. Probar las paradas corregidas con un viajero autorizado y comprobar el rechazo para el lector. Para repetir la aceptación en laboratorio, publicar el puerto del motor en loopback y ejecutar `python3 tests/philippines_routes.py --port "$PUERTO_LOCAL" --dataset "Filipinas · Geofabrik 2026-12-01"`. La aplicación y los datos del ensayo se crean de forma temporal. Quedan por fijar la frecuencia de actualización y el espacio disponible en el host. [Variables del servicio](../deploy/kaicorp-routing.env.example) · [Créditos de OpenStreetMap](https://www.openstreetmap.org/copyright)
 

@@ -129,6 +129,38 @@ class Wallet(unittest.TestCase):
                        (self.trip.split("/")[-1], flight["id"]))
         self.noa.get(path + "/boarding", 404)
 
+    def test_tracking_from_pass_without_booking_flight_number(self):
+        zone = ZoneInfo("Asia/Manila")
+        booking = {"date": "2027-02-06", "depart": "23:40", "from": "Tokio (NRT)", "to": "CEB",
+                   "departureTimezone": "Asia/Tokyo", "private": {"groupLocator": "AB1234"}}
+        fields = {"flightCode": "5J572", "originalDepartureDate": "2027-02-06T15:40:00Z",
+                  "departureAirportCode": "NRT", "destinationAirportCode": "CEB"}
+        info = {"boardingPass": {"transitType": "PKTransitTypeAir"}, "semantics": fields}
+
+        def check(**changes):
+            return wallet.boarding_details(info, {**booking, **changes}, zone)
+
+        self.assertEqual(check()["match"], "routeAndDeparture")
+        self.assertEqual(check()["originDay"], "2027-02-07")
+        self.assertEqual(check(depart="22:40")["match"], "unknown")
+        self.assertEqual(check(to="Manila [MNL]")["match"], "different")
+        self.assertEqual(check(**{"from": "Tokio"})["match"], "unknown")
+        self.assertEqual(check(flightNumber="TPF204")["match"], "unknown")
+        fields["confirmationNumber"] = "OTRO"
+        self.assertEqual(check()["match"], "unknown")
+        fields["confirmationNumber"] = "ab1234"
+        details = check(**{"from": "Tokio"})
+        self.assertEqual(details["match"], "reservationAndDeparture")
+        self.assertNotIn("AB1234", str(details).upper())
+        self.assertNotIn("originDay", check(departureTimezone=""))
+        self.assertEqual(check(**{"from": "Tokio (HND)"})["match"], "different")
+        for private in ({"locator": "5j-572"}, {"groupLocator": "5J 572"}, {"locator": "5-J0572"}):
+            details = check(private=private)
+            self.assertNotIn("flightCode", details["fields"])
+            self.assertNotIn("originDay", details)
+        fields["confirmationNumber"] = "5J572"
+        self.assertNotIn("flightCode", check()["fields"])
+
     def test_boarding_dates_conflicts_and_voided_pass(self):
         zone = ZoneInfo("America/New_York")
         booking = {"date": "2027-11-07", "flightNumber": "AA92", "from": "JFK", "to": "ORD"}

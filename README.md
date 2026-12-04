@@ -18,10 +18,10 @@ Abre [TripPanel en tu equipo](http://127.0.0.1:8765). Puedes elegir otro puerto 
 
 ## Ejecutar con Podman o Docker
 
-La imagen publicada de `v0.2.0` incluye la web y SQLite para ARM64 y AMD64. Este ejemplo arranca la versión verificada con un volumen persistente, 384 MiB de RAM y el puerto 8766 en loopback. [Publicación y procedencia](https://github.com/Ulzuhan/trippanel/actions/runs/47111190466)
+La imagen de `v0.2.1` incluye la web y SQLite para ARM64 y AMD64. Este ejemplo arranca la imagen por su digest verificado, con un volumen persistente, 384 MiB de RAM y el puerto 8766 en loopback. [Publicación y procedencia](https://github.com/Ulzuhan/trippanel/actions/runs/47232607544)
 
 ```sh
-imagen=ghcr.io/ulzuhan/trippanel@sha256:7f50b552e66a132808f3a465e7a9b568af14146a1452e5e7b19e2d3e42ecb843
+imagen=ghcr.io/ulzuhan/trippanel@sha256:5ed452f356e517672a5691d2c8131e9389700768133339b4016d7eb83ecb233a
 podman volume create trippanel-data
 podman run --name trippanel --read-only --cap-drop=ALL --security-opt=no-new-privileges \
   --memory=384m --memory-swap=384m --pids-limit=120 \
@@ -65,6 +65,8 @@ En el detalle de un vuelo, abre **Plano de salida** o **Plano de llegada** para 
 
 Si tienes el localizador y los datos del trayecto, puedes guardar el vuelo dejando vacío **Número de vuelo**. Escribe la referencia en **Localizador privado**. Recupera el número comercial en tu billete o en la web de la aerolínea. En la reserva, elige **Completar vuelo o proponer horario** y envía el número a revisión. Al aprobarlo, el grupo lo verá en la agenda y los viajeros podrán abrir el seguimiento por número y fecha. [Gestión de reservas en Philippine Airlines](https://www.philippineairlines.com/us/en/faq/manage-booking-faqs.html) · [Consultar la reserva en Cebu Pacific](https://help.cebupacificair.com/article/how-to-add-or-link-a-booking-to-120798)
 
+Si la reserva solo tiene localizador y has recibido un pase `.pkpass`, abre **Mi cartera → Consultar datos de embarque**. TripPanel coteja en privado la referencia y la salida prevista, o los dos aeropuertos y la salida cuando falta una de las referencias. Si coinciden, puedes abrir el rastreador con el número comercial del pase. Indica el día de salida que figura en el billete si falta la zona horaria del aeropuerto. El número del pase sigue en tu cartera personal.
+
 En **Consultar puntualidad y retrasos**, usa la fecha de salida que aparece en el billete. Si la reserva incluye la zona horaria del aeropuerto de origen, TripPanel calcula ese día a partir del horario confirmado. Si falta la zona, sugiere el día de la agenda. Puedes ajustar la fecha de consulta en la web y en la copia sin conexión. FlightStats abre el vuelo de ese día. **Copiar enlace de este vuelo** comparte únicamente el número comercial y la fecha elegida. Flightradar24 permite comparar fechas y Skyscanner ofrece una búsqueda por número de vuelo. Si solo tienes el localizador, abre la confirmación de la aerolínea o impórtala para obtener el número de cada tramo. [Prueba con un vuelo nocturno](docs/prueba-de-aceptacion.md#consultar-el-estado-de-un-vuelo-sin-coste)
 
 En **Alertas de precio y asiento**, puedes seguir el precio de una ruta y fecha en Google Vuelos o crear una alerta de asiento en ExpertFlyer si cubre tu vuelo. Las dos cuentas son personales. ExpertFlyer incluye una alerta activa en el plan gratuito. El proveedor avisa al correo que configures. [Seguimiento de precios en Google Vuelos](https://support.google.com/travel/answer/6235879?hl=es) · [Plan gratuito de ExpertFlyer](https://www.expertflyer.com/free-program)
@@ -81,7 +83,9 @@ Abre **Viaje → Mostrar calles** (en móvil, abre primero **Mostrar mapa**). Al
 
 El perfil inicial de KaiCorp usa la aplicación con un límite de 384 MiB, el mapa incrustado y los intervalos de traslado manuales. OSRM queda apagado. La construcción del grafo nacional corresponde a una máquina de preparación separada. [Perfil del Mac mini](deploy/kaicorp-routing.env.example) · [Presupuesto de memoria](docs/despliegue-kaicorp.md#presupuesto-de-memoria-del-mac-mini)
 
-**Hoy** muestra la siguiente hora relevante en la zona del viaje, la última sincronización y los cambios que afectan a tus reservas. **Cómo llegar** abre Google Maps con el destino cuando pulsas el enlace. Mientras la pestaña está visible, la agenda se actualiza cada minuto. Para reabrir un viaje sin red, usa **Guardar copia** y marca **Incluir mapa**. El HTML lleva el fondo y los puntos autorizados dentro del archivo. [Formato del enlace de indicaciones](https://developers.google.com/maps/documentation/urls/get-started#directions_action)
+**Hoy** muestra el próximo tramo y la hora en la zona del viaje. Si pierdes cobertura con la pestaña abierta, el reloj y la agenda siguen avanzando, incluso al pasar la medianoche. La fecha y la hora de la última sincronización te dicen hasta cuándo están actualizadas las reservas. Cuando vuelve la conexión, aparecen los cambios que el grupo haya aprobado. [Ensayo con un ferry nocturno](docs/prueba-de-aceptacion.md#ferry-de-medianoche-sin-cobertura)
+
+**Cómo llegar** abre Google Maps con el destino cuando pulsas el enlace. Para reabrir un viaje sin red, usa antes **Guardar copia** y marca **Incluir mapa**. El HTML lleva el fondo y los puntos autorizados dentro del archivo. [Formato del enlace de indicaciones](https://developers.google.com/maps/documentation/urls/get-started#directions_action)
 
 El fondo regional se distribuye con TripPanel. Usa los polígonos terrestres de Natural Earth a escala 1:50 millones. Las calles, los tiempos de conducción y los cambios de tráfico requieren otro nivel de detalle. Para reproducir el archivo, descarga la fuente versionada y ejecuta `python3 scripts/build_land.py ne_50m_land.geojson web/land.json`. El script comprueba el SHA-256 de entrada. [Datos originales](https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_50m_land.geojson) · [Condiciones de Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/)
 
@@ -96,6 +100,8 @@ Al volver a tener red, entra con el mismo perfil en **Viaje → Ideas → Import
 En **Viaje → Herramientas del viaje → Ordenar paradas**, elige el día, el punto de partida y el destino. Puedes salir del puerto al bajar del ferry, visitar hasta ocho ideas con coordenadas y terminar en el aeropuerto. Para hacer un circuito, elige el mismo punto como partida y destino. Los filtros **Para mí** y **Todo el grupo** determinan qué reservas e ideas puedes elegir. El recorrido conserva los extremos y las reservas confirmadas mantienen sus horarios.
 
 **Distancia en línea recta** busca el orden de menor distancia geográfica en tu navegador. Si el operador habilita el motor de rutas, quienes tengan permiso de aportación también pueden elegir **Tiempo de conducción**. TripPanel muestra el orden de menor tiempo estimado en coche, los minutos de cada tramo y el mapa utilizado. Si las dos reservas forman una conexión tuya, contrasta el recorrido con el margen hasta el cierre de equipaje o la siguiente salida. **Guardar recorrido en texto** descarga el resultado en tu dispositivo.
+
+Si el motor deja de responder durante el cálculo, pulsa **Calcular por distancia en línea recta**. TripPanel conserva el origen, las visitas y el destino y calcula los kilómetros en tu navegador. Comprueba los cruces por carretera o ferry antes de usar ese orden.
 
 Para usarlo en modo avión, descarga la copia HTML con **Incluir coordenadas y el mapa de la copia HTML** y selecciona las ideas que quieras llevar. En el archivo, abre **Ordenar paradas** para hacer el cálculo por distancia. [Ensayo con el ferry y el vuelo de Cebú](docs/prueba-de-aceptacion.md#recorrido-entre-el-ferry-y-el-vuelo-de-cebú)
 
@@ -145,6 +151,8 @@ Cada lista suma los importes en su moneda original. Los personales solo son visi
 
 En **Guardar copia**, la opción **Costes que incluir** empieza en **Ninguno**. Puedes añadir tus costes personales, los compartidos o ambos al HTML y al ZIP. Las copias ya descargadas conservan la visibilidad que elegiste al crearlas. En el ZIP, el campo opcional `costs` guarda los importes y totales como cadenas decimales exactas. El enlace público y el calendario quedan reservados para el itinerario.
 
+Compartir un coste lo hace visible en el viaje de TripPanel. El reparto de gastos y la liquidación de saldos en TabUp están pendientes de una integración futura. [Estado de la integración](docs/benchmark-y-plan.md#tabup)
+
 ### Llevar la agenda y los billetes en el iPhone
 
 Para llevar el viaje en **Archivos de iPhone**, abre **Guardar copia**, marca los billetes y pulsa **Descargar carpeta con billetes (ZIP)**. Antes de salir, toca el ZIP en Archivos para descomprimirlo. Abre `viaje.html` para leer la agenda y la hora de actualización. Cada reserva indica su archivo, por ejemplo `adjuntos/0001.pdf`. Puedes abrirlo directamente en la carpeta `adjuntos` sin conexión. La carpeta puede contener billetes privados. Guárdala en un dispositivo de confianza.
@@ -193,7 +201,11 @@ El proceso web gestiona la cola de SQLite y comprueba los envíos cada 30 segund
 
 ## Avisos en este dispositivo
 
-En **Viaje → Avisos en este dispositivo**, elige los cambios confirmados, los tipos de reserva y la antelación. Pulsa **Activar en este dispositivo** para dar permiso al navegador. En iPhone y iPad, añade primero TripPanel a la pantalla de inicio. Cada navegador y cada viaje se activan por separado. Una notificación de cambio abre **Cambios**. Un recordatorio abre **Hoy**. La pantalla bloqueada muestra un mensaje genérico. [Web Push en iPhone y iPad](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/)
+En iPhone y iPad, abre TripPanel en Safari y elige **Compartir → Añadir a pantalla de inicio**. Activa **Abrir como app web** si aparece esa opción. Abre el icono de TripPanel y entra en tu viaje. [Instalar una app web en iPhone](https://support.apple.com/es-es/guide/iphone/iphea86e5236/ios) · [Web Push en iPhone y iPad](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/)
+
+En **Viaje → Avisos en este dispositivo**, elige los cambios confirmados, los tipos de reserva y la antelación. Pulsa **Activar en este dispositivo** y permite los avisos. El alta termina cuando aparece «Preferencias guardadas para este dispositivo». Si el permiso está bloqueado, revísalo en los ajustes. Si el dispositivo no confirma el alta, puedes reintentar con las opciones que acabas de elegir.
+
+Cada navegador y cada viaje se activan por separado. Una notificación de cambio abre **Cambios**. Un recordatorio abre **Hoy**. La pantalla bloqueada muestra un mensaje genérico.
 
 El servicio push del navegador recibe la dirección de entrega, el momento del aviso y una carga cifrada para el dispositivo. TripPanel comprueba el viajero, la reserva, las preferencias y la vigencia de la sesión antes de entregar. Al cerrar esa sesión de Account se eliminan sus altas. Tras restaurar una copia o renovar la suscripción del navegador, abre los avisos del viaje para activarlos de nuevo. La instalación de KaiCorp puede habilitar este canal con dos variables. [Configuración y prueba en el host](docs/despliegue-kaicorp.md#avisos-web-push)
 
@@ -269,9 +281,13 @@ En **Ver entradas** puedes revisar cada reserva, corregir sus datos y elegir a l
 
 Abre **Añadir reserva → Importar ICS o CSV** y selecciona un archivo UTF-8 de hasta 512 KiB y 200 entradas. El resultado identifica cada fila o evento y permite abrir su borrador. En **Cambios** puedes retomar los borradores durante 24 horas. Corrige los campos y marca a quienes viajan antes de confirmar. El original de la entrada queda disponible en el detalle para el aportante y los viajeros asignados.
 
+Si compartes un vuelo entre dos viajes de TripPanel con zonas horarias distintas, el calendario lleva la fecha y el desfase UTC del cierre de equipaje. El borrador convierte el plazo a la hora del viaje de destino. Si el cierre cae el día anterior o en una hora que se repite por el cambio de reloj, encontrarás la fecha, la hora y el desfase en la nota privada. En ese caso, los avisos automáticos de la reserva toman como referencia la salida. Con un calendario antiguo que solo indique una hora de cierre, revisa el billete antes de completarla.
+
 En Tripsy, abre el itinerario, pulsa los tres puntos y elige **Export CSV**. Carga ese archivo en TripPanel. En un vuelo, el borrador toma los aeropuertos de `Departure` y `Arrival`, el número de vuelo de `Transport Number` y los horarios de `Starts` y `Ends`. Convierte las horas a la zona del viaje. Si una fecha admite dos interpretaciones, puedes leer el valor original antes de completarla. El localizador y las notas son privados. Los nombres de invitados del CSV se conservan en la fuente para que elijas a los viajeros de TripPanel al confirmar. [Formato publicado por Tripsy](https://tripsy.help/article/93-exporting-your-itinerary) · [Prueba con un itinerario ficticio](docs/prueba-de-aceptacion.md#csv-de-itinerario-de-tripsy)
 
 Si tienes `tripit-trips.csv` del conversor público de TripWaffle para datos de TripIt, carga el archivo en ese mismo formulario. El recibo muestra el viaje de origen en cada fila. Al confirmar una fila, la reserva se guarda en el viaje que tienes abierto. TripPanel convierte la salida y la llegada desde sus respectivas zonas horarias a la zona del viaje. Las fechas sin hora conservan su día. Cuando falta la zona de una hora local o coincide con un cambio de hora ambiguo, el valor original queda en la fuente para que lo revises. Selecciona los viajeros que podrán leer el localizador y las notas antes de confirmar. [Conversor de TripWaffle](https://tripwaffle.com/tripit-exporter/) · [Prueba con un CSV descargado del conversor](docs/prueba-de-aceptacion.md#csv-de-tripwaffle-para-datos-de-tripit)
+
+Si tienes un calendario de TripIt, carga el archivo `.ics`. Para un vuelo con título como `TP204 NRT to CEB`, el borrador recupera el número, el origen y el destino. Con las citas de entrada y salida de un mismo hotel, revisa las fechas en el borrador de estancia. Si hay varias parejas posibles, completa la salida manualmente. Asigna los viajeros antes de confirmar. [Prueba de estancias](docs/prueba-de-aceptacion.md#estancias-de-un-calendario-de-tripit) · [Prueba con calendarios de TripIt](docs/prueba-de-aceptacion.md#vuelos-de-un-calendario-de-tripit)
 
 El calendario admite eventos individuales con hora UTC, zona IANA o una hora local sin zona, que se interpreta en la del viaje. Una cita de día completo conserva la fecha y pide completar la hora. Para una estancia de varios días, la fecha final del calendario corresponde a la salida. El recibo señala los eventos cancelados, las series recurrentes y las zonas desconocidas. Los avisos y asistentes del calendario se omiten al preparar los campos de la reserva. [Formato iCalendar](https://www.rfc-editor.org/rfc/rfc5545.html)
 
@@ -332,8 +348,10 @@ En **Viaje → Conectar un asistente**, asigna un nombre y los permisos que nece
 | Permiso | Herramientas | Resultado |
 | --- | --- | --- |
 | Lectura | `get_itinerary`, `get_changes` | Horarios, viajeros y propuestas visibles para la persona. La respuesta excluye localizadores, notas privadas, documentos, enlaces compartidos y texto original de los mensajes. |
-| Aportación | `add_booking`, `propose_time` | Crea una reserva o propone un horario pendiente de revisión. El asistente proporciona un `requestId` estable para que el mismo reintento devuelva el identificador ya creado. |
+| Aportación | `add_booking`, `import_email`, `propose_time` | Crea una reserva, importa un correo o propone un horario pendiente de revisión. El asistente proporciona un `requestId` estable para que el mismo reintento devuelva el identificador ya creado. |
 | Revisión | `approve_change` | Aplica una propuesta visible al revisor, con las mismas garantías de versión y avisos que en la web. |
+
+Para aportar una confirmación por MCP, selecciona el correo en tu asistente o dale el archivo `.eml`. Si el asistente puede obtener el mensaje original, `import_email` lo envía en base64 al viaje elegido, con un máximo de 4 MiB por mensaje. Recibes el identificador del recibo. En **Cambios → Abrir bandeja** puedes revisar el texto y los adjuntos compatibles igual que con una importación desde la web. La credencial de TripPanel solo da acceso al viaje. Puedes usar este recorrido con el dominio de correo entrante desactivado.
 
 La aplicación valida la credencial, su vigencia y el rol de la persona en cada llamada. Para aportar a dos viajes se necesita una credencial de cada uno. El transporte se puede contrastar con la [especificación de MCP](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports).
 
