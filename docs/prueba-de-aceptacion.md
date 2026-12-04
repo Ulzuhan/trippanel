@@ -182,6 +182,15 @@ Se confirmó desde la versión anterior y se restauró la base en otra ubicació
 La estancia conservó las tres noches y la reimportación abrió la reserva
 existente. El enlace anterior a la restauración devolvió 404.
 
+El 4 de diciembre de 2026, la candidata pasó el ensayo de actualización y
+retorno en Linux ARM64 con las imágenes publicadas `v0.2.0` y `v0.2.1`.
+Al volver a cada versión, el calendario conservó sus UID, horarios y contenido
+público con el formato de esa versión. Al reactivar la candidata, el archivo
+volvió a coincidir byte por byte. Con un límite de 384 MiB y sin swap, importar
+dos veces un ICS de 200 eventos recuperó los mismos 200 borradores. Los picos
+del contenedor en esa prueba fueron 27,4 MiB y 27,6 MiB, respectivamente.
+[Ensayo con las imágenes](../tests/image_smoke.py)
+
 Para probar una migración, carga el CSV de ejemplo de la guía, revisa el horario y asigna el ferry a Alex. Vuelve a cargarlo y comprueba que abre la misma reserva. Si cambias la hora conservando el identificador, el recibo debe indicar que la fuente cambió y la agenda debe mantener la hora confirmada. Con un calendario en UTC, comprueba la fecha local en Filipinas después de cruzar medianoche. Reabre el borrador desde **Cambios** y comprueba que un lector ajeno a la reserva carece de acceso a la fuente. [Guía de importación](../README.md#importar-un-calendario-ics-o-un-csv) · [Prueba móvil](../tests/migration_browser.cjs)
 
 ## Interrumpir y retomar una carga de archivos
