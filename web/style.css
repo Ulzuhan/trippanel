@@ -1,14 +1,50 @@
+@font-face {
+  font-family: "Sofia Sans";
+  font-style: normal;
+  font-weight: 1 1000;
+  font-display: swap;
+  src: url("/fonts/sofia-sans-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Sofia Sans";
+  font-style: normal;
+  font-weight: 1 1000;
+  font-display: swap;
+  src: url("/fonts/sofia-sans-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Sofia Sans Extra Condensed";
+  font-style: normal;
+  font-weight: 1 1000;
+  font-display: swap;
+  src: url("/fonts/sofia-sans-extra-condensed-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Sofia Sans Extra Condensed";
+  font-style: normal;
+  font-weight: 1 1000;
+  font-display: swap;
+  src: url("/fonts/sofia-sans-extra-condensed-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
 :root {
   color-scheme: light;
-  --paper: #f7f6f1;
-  --ink: #182f29;
-  --green: #174b3c;
-  --soft: #dfebde;
-  --line: #d6dacf;
-  --sub: #52645b;
-  --gold: #e2b65c;
-  --white: #fffefa;
-  font-family: "Inter",system-ui,sans-serif;
+  --paper: #f1f3f6;
+  --white: #fff;
+  --ink: #12233f;
+  --sub: #56667b;
+  --line: #b7c2cf;
+  --soft: #e2e8ef;
+  --field: #8492a6;
+  --signal: #ffcc00;
+  --link: #1657c7;
+  --alert: #c0301c;
+  --text: "Sofia Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --figures: "Sofia Sans Extra Condensed","Sofia Sans","Arial Narrow",system-ui,sans-serif;
+  font-family: var(--text);
   color: var(--ink);
   background: var(--paper);
 }
@@ -36,19 +72,19 @@ select {
 button,
 a.button,
 .chip {
-  border: 1px solid var(--line);
-  background: var(--white);
+  border: 1.5px solid var(--field);
+  background: transparent;
   color: var(--ink);
-  border-radius: 7px;
-  padding: .64rem .9rem;
-  font-weight: 650;
-  font-size: .9rem;
+  border-radius: 4px;
+  padding: .6rem .9rem;
+  font-weight: 700;
+  font-size: .95rem;
   text-decoration: none;
 }
 button:hover,
 a.button:hover {
-  border-color: #72917c;
-  background: #edf2e8;
+  border-color: var(--ink);
+  background: var(--soft);
 }
 button:focus-visible,
 a:focus-visible,
@@ -56,8 +92,8 @@ input:focus-visible,
 select:focus-visible,
 textarea:focus-visible,
 summary:focus-visible {
-  outline: 3px solid #be811e;
-  outline-offset: 3px;
+  outline: 3px solid var(--link);
+  outline-offset: 2px;
 }
 button:disabled {
   opacity: .55;
@@ -65,16 +101,21 @@ button:disabled {
 }
 button.primary,
 a.primary {
-  background: var(--green);
-  border-color: var(--green);
+  background: var(--ink);
+  border-color: var(--ink);
   color: #fff;
 }
 button.primary:hover,
 a.primary:hover {
-  background: #236149;
+  background: #24406e;
+  border-color: #24406e;
+}
+a {
+  color: var(--link);
+  text-underline-offset: 3px;
 }
 .top {
-  background: #fffefa;
+  background: var(--white);
   border-bottom: 1px solid var(--line);
 }
 .bar,
@@ -83,18 +124,16 @@ main {
   margin: auto;
 }
 .bar {
-  min-height: 72px;
+  min-height: 64px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
 }
 .brand {
-  font-family: "Bricolage Grotesque",system-ui,sans-serif;
-  letter-spacing: -.055em;
-  font-size: 1.55rem;
-  font-weight: 760;
-  color: var(--green);
+  font-size: 1.3rem;
+  font-weight: 800;
+  color: var(--ink);
   text-decoration: none;
   display: flex;
   align-items: center;
@@ -103,14 +142,12 @@ main {
 .mark {
   display: grid;
   place-items: center;
-  background: var(--green);
-  color: #eef5dc;
-  font: bold italic 1.3rem Georgia;
-  border-radius: 8px;
-  width: 35px;
-  height: 35px;
-  letter-spacing: -.12em;
-  padding-right: 3px;
+  background: var(--signal);
+  color: var(--ink);
+  font: 800 1.45rem/1 var(--figures);
+  border-radius: 4px;
+  width: 32px;
+  height: 32px;
 }
 #tools,
 .actions,
@@ -148,22 +185,20 @@ p {
 }
 h1,
 .display {
-  font: normal clamp(3rem,7vw,5.3rem)/1.04 "Instrument Serif",Georgia,serif;
-  letter-spacing: -.055em;
+  font: 800 clamp(2.1rem,5vw,3.2rem)/1.04 var(--text);
+  letter-spacing: -.01em;
 }
 h2 {
-  font-size: 1.27rem;
-  letter-spacing: -.035em;
+  font-size: 1.25rem;
+  font-weight: 800;
 }
 h3 {
-  font-size: 1.04rem;
-  letter-spacing: -.02em;
+  font-size: 1.05rem;
+  font-weight: 700;
 }
 .kicker {
-  font-size: .73rem;
-  font-weight: 750;
-  letter-spacing: .1em;
-  text-transform: uppercase;
+  font-size: .92rem;
+  font-weight: 500;
   color: var(--sub);
 }
 .muted,
@@ -179,7 +214,7 @@ small,
   margin-bottom: 1.65rem;
 }
 .intro h1 {
-  margin: .45rem 0;
+  margin: .15rem 0 .35rem;
 }
 .meta {
   display: flex;
@@ -187,12 +222,12 @@ small,
   gap: .7rem;
   flex-wrap: wrap;
   color: var(--sub);
-  font-size: .9rem;
+  font-size: .95rem;
 }
 .tabs {
   display: flex;
   border-bottom: 1px solid var(--line);
-  gap: 1.45rem;
+  gap: 1.6rem;
   margin: 1.4rem 0 1.6rem;
 }
 .tabs button {
@@ -202,10 +237,17 @@ small,
   background: none;
   padding: .8rem .05rem;
   color: var(--sub);
+  font-size: 1rem;
+  font-weight: 500;
 }
 .tabs button.active {
-  border-color: var(--green);
-  color: var(--green);
+  border-color: var(--ink);
+  color: var(--ink);
+  font-weight: 800;
+}
+.tabs button:hover {
+  background: none;
+  color: var(--ink);
 }
 .layout {
   display: grid;
@@ -220,9 +262,8 @@ small,
 .panel,
 .ticket,
 .welcome {
-  border: 1px solid var(--line);
   background: var(--white);
-  border-radius: 14px;
+  border-radius: 6px;
   overflow: hidden;
 }
 .panel {
@@ -232,32 +273,37 @@ small,
   margin-bottom: .65rem;
 }
 .ticket {
-  padding: 1.45rem;
-  background: var(--green);
-  color: #fff;
-  border-color: var(--green);
+  padding: 1.1rem 1.25rem 1.25rem;
+  background: var(--signal);
+  color: var(--ink);
 }
 .ticket .kicker,
 .ticket small {
-  color: #c1d9c7;
+  color: var(--ink);
 }
 .ticket h2 {
-  font: normal clamp(1.7rem,4vw,2.8rem)/1.12 "Instrument Serif",Georgia,serif;
-  letter-spacing: -.035em;
-  margin: .5rem 0;
+  font: 800 1.4rem/1.15 var(--text);
+  margin: .3rem 0 0;
 }
 .ticket .time {
-  font-size: 2.3rem;
-  font-weight: 450;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -.05em;
+  font: 800 clamp(4.6rem,17vw,6.6rem)/.82 var(--figures);
+  font-variant-numeric: tabular-nums lining-nums;
   display: block;
+  margin-top: .55rem;
 }
 .ticket .actions {
-  border-top: 1px dashed #79a08a;
-  margin: 1.15rem 0 0;
-  padding-top: 1rem;
+  border-top: 1px solid rgb(18 35 63 / .35);
+  margin: 1rem 0 0;
+  padding-top: .9rem;
   justify-content: space-between;
+}
+.ticket button,
+.ticket a.button {
+  border-color: var(--ink);
+}
+.ticket button:hover,
+.ticket a.button:hover {
+  background: rgb(255 255 255 / .45);
 }
 .ticket .actions small {
   max-width: 65%;
@@ -297,47 +343,54 @@ small,
 }
 .row time {
   width: 3.4rem;
-  font-weight: 710;
-  color: var(--green);
+  font: 700 1.6rem/1 var(--figures);
+  color: var(--ink);
 }
 .text-btn {
   border: 0;
   background: transparent;
   padding: .4rem;
-  color: var(--green);
-  font-weight: 680;
+  color: var(--link);
+  font-weight: 700;
   text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.text-btn:hover {
+  background: transparent;
+  text-decoration-thickness: 2px;
 }
 .pill {
-  padding: .25rem .55rem;
-  border-radius: 4px;
+  padding: .15rem .5rem;
+  border-radius: 3px;
   background: var(--soft);
-  color: #234d32;
-  font-size: .72rem;
+  color: var(--ink);
+  font-size: .8rem;
   font-weight: 700;
 }
 .pill.amber {
-  background: #f9ebca;
-  color: #71511c;
+  background: #ffe680;
+  color: var(--ink);
+  font-weight: 800;
 }
 .pill.gray {
-  background: #eaede7;
-  color: #48564b;
+  background: var(--paper);
+  color: var(--sub);
 }
 .group {
   gap: .4rem;
   margin-top: 1rem;
 }
 .initial {
-  width: 29px;
-  height: 29px;
+  width: 30px;
+  height: 30px;
   display: inline-grid;
   place-items: center;
-  background: var(--soft);
-  border: 1px solid #b9c9b9;
+  background: var(--white);
+  border: 1.5px solid var(--ink);
   border-radius: 50%;
-  color: var(--green);
-  font-size: .77rem;
+  color: var(--ink);
+  font-size: .8rem;
   font-weight: 700;
 }
 .group small {
@@ -345,24 +398,24 @@ small,
 }
 .notice {
   padding: .9rem 1rem;
-  border-left: 3px solid var(--gold);
-  background: #f8efd9;
-  border-radius: 4px;
+  border-left: 5px solid var(--ink);
+  background: var(--white);
+  border-radius: 0 6px 6px 0;
 }
 .notice strong {
   display: block;
   margin-bottom: .2rem;
 }
 .subtle {
-  background: #edf2e8;
+  background: var(--soft);
 }
 .section-head {
   margin-bottom: 1rem;
 }
 .toggle button.active {
-  background: #e0ecdf;
-  color: var(--green);
-  border-color: #9bb39d;
+  background: var(--ink);
+  color: #fff;
+  border-color: var(--ink);
 }
 .change {
   border-top: 1px solid var(--line);
@@ -379,16 +432,16 @@ small,
 }
 .change summary {
   cursor: pointer;
-  color: var(--green);
-  font-size: .88rem;
+  color: var(--link);
+  font-size: .92rem;
 }
 .change details p {
   margin: .5rem 0;
   font-size: .94rem;
 }
 .change .diff {
-  font-size: 1.04rem;
-  font-weight: 650;
+  font-size: 1.08rem;
+  font-weight: 700;
   margin: .55rem 0;
 }
 .welcome {
@@ -400,9 +453,9 @@ small,
   padding: clamp(1.5rem,5vw,3.8rem);
 }
 .welcome h1 {
-  font-size: clamp(3.3rem,7vw,5.7rem);
-  max-width: 11ch;
-  margin: .7rem 0 1rem;
+  font: 800 clamp(3.6rem,10vw,6.4rem)/.9 var(--figures);
+  letter-spacing: 0;
+  margin: .6rem 0 1rem;
 }
 .welcome p {
   max-width: 39ch;
@@ -411,25 +464,25 @@ small,
   margin-top: 1.6rem;
 }
 .sample {
-  background: var(--green);
-  color: #f7f8e9;
+  background: var(--ink);
+  color: #fff;
   display: flex;
   flex-direction: column;
   justify-content: center;
 }
 .sample .kicker,
 .sample small {
-  color: #c0dac9;
+  color: #c5cfdd;
 }
 .sample h2 {
-  font: 2.8rem Georgia;
-  margin: .5rem 0 1.3rem;
+  font: 800 2.2rem/1.1 var(--text);
+  margin: .4rem 0 1.2rem;
 }
 .sample .row {
-  border-color: #6c8b7d;
+  border-color: rgb(255 255 255 / .25);
 }
 .sample time {
-  color: #eff4d8;
+  color: var(--signal);
 }
 .sample h3 {
   font-size: .96rem;
@@ -468,8 +521,8 @@ small,
   font-size: .85rem;
 }
 dialog {
-  border: 1px solid var(--line);
-  border-radius: 14px;
+  border: 0;
+  border-radius: 6px;
   color: var(--ink);
   padding: 1.4rem;
   background: var(--white);
@@ -478,7 +531,7 @@ dialog {
   overflow: auto;
 }
 dialog::backdrop {
-  background: #102d25a6;
+  background: rgb(18 35 63 / .6);
 }
 dialog h2 {
   margin: 0;
@@ -510,9 +563,9 @@ label {
 input,
 select,
 textarea {
-  border: 1px solid #b9c6bc;
-  padding: .58rem;
-  border-radius: 6px;
+  border: 1.5px solid var(--field);
+  padding: .55rem;
+  border-radius: 4px;
   color: var(--ink);
   background: #fff;
   width: 100%;
@@ -533,7 +586,7 @@ label.check {
 }
 fieldset {
   border: 1px solid var(--line);
-  border-radius: 7px;
+  border-radius: 4px;
   padding: .6rem;
 }
 dl {
@@ -550,13 +603,13 @@ dd {
 }
 .mono,
 input[readonly] {
-  font-family: "IBM Plex Mono",ui-monospace,monospace;
+  font-family: ui-monospace,"SF Mono",Menlo,Consolas,monospace;
 }
 #feedback:not(:empty) {
   position: fixed;
-  background: #1a3930;
-  color: white;
-  border-radius: 8px;
+  background: var(--ink);
+  color: #fff;
+  border-radius: 4px;
   padding: .75rem 1rem;
   bottom: 1rem;
   left: 50%;
@@ -565,14 +618,14 @@ input[readonly] {
   max-width: 90vw;
 }
 .error {
-  color: #933220;
+  color: var(--alert);
   padding: .5rem 0;
 }
 .linkline {
   margin: .7rem 0;
 }
 .linkline a {
-  color: var(--green);
+  color: var(--link);
 }
 [hidden] {
   display: none!important;
@@ -588,9 +641,9 @@ summary {
 .flight-status summary,
 .flight-alerts summary,
 .terminal-plan summary {
-  color: var(--green);
+  color: var(--link);
   padding: .35rem 0;
-  font-weight: 600;
+  font-weight: 700;
 }
 .terminal-plan label {
   display: block;
@@ -598,7 +651,7 @@ summary {
 }
 .flight-status a,
 .flight-alerts a {
-  color: var(--green);
+  color: var(--link);
 }
 .tall {
   margin: 1rem 0;
@@ -665,7 +718,7 @@ summary {
   margin: 1rem 0;
   padding: 1rem;
   background: var(--paper);
-  border-radius: .5rem;
+  border-radius: 4px;
 }
 .evidence p,
 .evidence details {
@@ -687,14 +740,14 @@ summary {
   overflow-wrap: anywhere;
 }
 .evidence a {
-  color: var(--green);
+  color: var(--link);
 }
 #dialog-body > button[data-action="upload"] {
   margin: 0 0 1rem;
 }
 .checklist-items { list-style:none; padding:0; }
 .cost-totals { display:flex; flex-wrap:wrap; gap:1rem 2rem; }
-.cost-totals dd { margin:0; font-size:1.25rem; font-weight:700; }
+.cost-totals dd { margin:0; font:700 1.8rem/1.1 var(--figures); }
 .cost-list { list-style:none; padding:0; }
 .cost-list li { display:flex; align-items:center; flex-wrap:wrap; gap:.5rem 1rem; padding:.7rem 0; border-top:1px solid var(--line); }
 .cost-list li > div { flex:1; min-width:9rem; overflow-wrap:anywhere; }
@@ -717,9 +770,8 @@ summary {
   display: block;
   width: 100%;
   height: 240px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: #dcebea;
+  border-radius: 6px;
+  background: #dce5ee;
   margin: .8rem 0 .4rem;
 }
 .map-tools {
@@ -739,12 +791,12 @@ summary {
 .street-pin {
   display: grid;
   place-items: center;
-  border: 2px solid white;
+  border: 2px solid var(--ink);
   border-radius: 50%;
-  background: #194838;
-  color: white;
+  background: var(--signal);
+  color: var(--ink);
   font: bold 12px/1 system-ui;
-  box-shadow: 0 1px 3px #102c2a80;
+  box-shadow: 0 1px 3px rgb(18 35 63 / .5);
 }
 .map-tools button {
   font-size: .78rem;

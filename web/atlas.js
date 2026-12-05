@@ -115,7 +115,7 @@ const TripAtlas = (() => {
     canvas.height = Math.round(h * ratio);
     const ctx = canvas.getContext("2d");
     ctx.scale(ratio, ratio);
-    ctx.fillStyle = "#dcebea";
+    ctx.fillStyle = "#dce5ee";
     ctx.fillRect(0, 0, w, h);
     const { lat, lon, scale, aspect } = viewport(points, w, h, focus, zoom);
     const x = (v) => w / 2 + (v - lon) * scale * aspect;
@@ -123,8 +123,8 @@ const TripAtlas = (() => {
     const north = lat + h / (2 * scale), south = lat - h / (2 * scale);
     const west = lon - w / (2 * scale * aspect),
       east = lon + w / (2 * scale * aspect);
-    ctx.fillStyle = "#eeeeda";
-    ctx.strokeStyle = "#a1b6a4";
+    ctx.fillStyle = "#ffffff";
+    ctx.strokeStyle = "#9fb0c2";
     ctx.lineWidth = .65;
     for (
       let copy = Math.floor((west + 180) / 360);
@@ -155,7 +155,7 @@ const TripAtlas = (() => {
     const origins = new Map(
       points.filter((s) => s.slot === "from").map((s) => [s.booking, s]),
     );
-    ctx.strokeStyle = "#586e66";
+    ctx.strokeStyle = "#12233f";
     ctx.lineWidth = 1.6;
     ctx.setLineDash([4, 4]);
     for (const stop of points) {
@@ -196,25 +196,25 @@ const TripAtlas = (() => {
       ) || positions[0];
       labels.push({ cx, cy, number: point.number });
       if (cx !== x || cy !== anchorY) {
-        ctx.strokeStyle = "#375d51";
+        ctx.strokeStyle = "#12233f";
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.moveTo(x, anchorY);
         ctx.lineTo(cx, cy);
         ctx.stroke();
-        ctx.fillStyle = "#375d51";
+        ctx.fillStyle = "#12233f";
         ctx.fillRect(x - 1.5, anchorY - 1.5, 3, 3);
       }
     }
     for (const { cx, cy, number } of labels) {
-      ctx.fillStyle = "#194838";
-      ctx.strokeStyle = "#ffffff";
-      ctx.lineWidth = 2;
+      ctx.fillStyle = "#ffcc00";
+      ctx.strokeStyle = "#12233f";
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.arc(cx, cy, 11, 0, 2 * Math.PI);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = "white";
+      ctx.fillStyle = "#12233f";
       ctx.font = "bold 11px system-ui";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
