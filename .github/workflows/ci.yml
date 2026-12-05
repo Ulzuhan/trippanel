@@ -85,6 +85,11 @@ jobs:
           mkdir "$RUNNER_TEMP/before-imap"
           git archive 5d0a8d9b6c4df3ff0a7775acc2b6aece94452204 | tar -x -C "$RUNNER_TEMP/before-imap"
           /usr/bin/python3 tests/imap_rollback.py --previous "$RUNNER_TEMP/before-imap"
+      - name: Volver a v0.3.0 con credenciales de asistente de cuenta y de un viaje
+        run: |
+          mkdir "$RUNNER_TEMP/before-assistants"
+          git archive b197fdcf50d7b38a72a3b606bea13f34d2b40537 | tar -x -C "$RUNNER_TEMP/before-assistants"
+          /usr/bin/python3 tests/assistant_rollback.py --previous "$RUNNER_TEMP/before-assistants"
       - name: Comprobar los scripts de la interfaz y el mapa sin conexión
         run: |
           for script in web/*.js; do node --check "$script"; done
@@ -98,7 +103,7 @@ jobs:
       - name: Volver a Cambios desde una pestaña abierta antes del retorno de versión
         run: |
           export NODE_PATH="$RUNNER_TEMP/map-browser/node_modules"
-          for version in v0.2.0 v0.2.1; do
+          for version in v0.2.0 v0.2.1 v0.3.0; do
             previous="$RUNNER_TEMP/account-$version"
             mkdir "$previous"
             git archive "$version" | tar -x -C "$previous"
