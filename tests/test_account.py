@@ -107,6 +107,25 @@ class Issuer(BaseHTTPRequestHandler):
                 self.rfile.read(int(self.headers["Content-Length"])).decode()
             ).items()
         }
+        path = urlsplit(self.path).path
+        if path == "/auth/v1/logout":
+            session = lab.sessions.get(self.headers.get("Authorization"))
+            if not session:
+                return self.respond({}, 401)
+            lab.logouts.append((query(self.path).get("scope"), *session))
+            self.send_response(204)
+            self.end_headers()
+            return
+        if path == "/auth/v1/oauth/token" and params.get("grant_type") == "refresh_token":
+            if (params.get("client_id"), params.get("client_secret")) != (lab.client, lab.secret):
+                return self.respond({"error": "invalid_client"}, 401)
+            lab.renewals.append(params.get("refresh_token"))
+            if lab.renewal_status:
+                return self.respond({"error": "renewal"}, lab.renewal_status)
+            grant = lab.refresh.pop(params.get("refresh_token"), None)
+            if not grant:
+                return self.respond({"error": "invalid_grant"}, 400)
+            return self.respond(self.tokens(*grant))
         txn = lab.codes.pop(params.get("code"), None)
         verifier = params.get("code_verifier", "")
         challenge = (
@@ -115,7 +134,7 @@ class Issuer(BaseHTTPRequestHandler):
             .decode()
         )
         if (
-            self.path != "/auth/v1/oauth/token"
+            path != "/auth/v1/oauth/token"
             or not txn
             or (
                 challenge,
@@ -133,34 +152,38 @@ class Issuer(BaseHTTPRequestHandler):
             )
         ):
             return self.respond({}, 400)
+        self.respond(self.tokens(lab.person, lab.sid, txn["nonce"]))
+
+    def tokens(self, person, sid, nonce=None):
+        lab = self.server
         now = int(time.time())
-        common = {"iss": lab.issuer, "sub": lab.person, "exp": now + 3600, "iat": now}
+        common = {"iss": lab.issuer, "sub": person, "exp": now + 3600, "iat": now}
         access = lab.sign(
             dict(
                 common,
                 aud="authenticated",
                 client_id=lab.client,
                 groups=["trippanel"],
-                session_id=lab.sid,
+                session_id=sid,
             )
             | lab.access
         )
-        fingerprint = (
-            base64.urlsafe_b64encode(hashlib.sha256(access.encode()).digest()[:16])
-            .rstrip(b"=")
-            .decode()
-        )
-        id_token = lab.sign(
-            dict(common, aud=[lab.client], nonce=txn["nonce"], at_hash=fingerprint)
-            | lab.id_claims
-        )
-        lab.bearers["Bearer " + access] = {
-            "sub": lab.person,
-            "email": lab.email,
-        } | lab.info
-        self.respond(
-            {"id_token": id_token, "access_token": access, "token_type": "Bearer"}
-        )
+        refresh = secrets.token_urlsafe(12)
+        lab.refresh[refresh] = (person, sid)
+        lab.sessions["Bearer " + access] = (person, sid)
+        lab.bearers["Bearer " + access] = {"sub": person, "email": lab.email} | lab.info
+        result = {"access_token": access, "token_type": "Bearer", "refresh_token": refresh}
+        if nonce is not None:
+            fingerprint = (
+                base64.urlsafe_b64encode(hashlib.sha256(access.encode()).digest()[:16])
+                .rstrip(b"=")
+                .decode()
+            )
+            result["id_token"] = lab.sign(
+                dict(common, aud=[lab.client], nonce=nonce, at_hash=fingerprint)
+                | lab.id_claims
+            )
+        return result
 
 
 class Client:
@@ -231,6 +254,8 @@ class Account(unittest.TestCase):
             "https://trip.example/api/auth/callback",
         )
         lab.codes, lab.bearers, lab.access, lab.id_claims, lab.info = {}, {}, {}, {}, {}
+        lab.refresh, lab.sessions, lab.logouts, lab.renewals = {}, {}, [], []
+        lab.renewal_status = None
         lab.email = "correo@example.invalid"
         lab.kid = "lab"
         lab.key = ec.generate_private_key(ec.SECP256R1())
@@ -251,10 +276,13 @@ class Account(unittest.TestCase):
 
     def authorize(self, browser, data=None):
         url = browser.request("/api/auth/login", data or {})["url"]
-        assert url.startswith(self.idp.issuer + "/oauth/authorize?")
-        assert self.idp.secret not in url
         if data and data.get("invite"):
             assert data["invite"] not in url
+        return self.consent(url)
+
+    def consent(self, url):
+        assert url.startswith(self.idp.issuer + "/oauth/authorize?")
+        assert self.idp.secret not in url
         with closing(
             HTTPConnection("127.0.0.1", self.idp.server_port, timeout=5)
         ) as conn:
@@ -269,6 +297,30 @@ class Account(unittest.TestCase):
         self.idp.person, self.idp.sid = person, sid
         b.request(self.authorize(b, data), status=status)
         return b
+
+    def delegate(self, browser, trip, grant=None, *, person="alice", sid="assistant", status=303):
+        """Crea una credencial pasando por Account y la recoge como haría la web."""
+        path = "/api/trips/" + trip
+        grant = grant or {"label": "agenda", "scopes": ["read"]}
+        url = browser.request(path + "/credentials", grant)["url"]
+        self.idp.person, self.idp.sid = person, sid
+        browser.request(self.consent(url), status=status)
+        if status != 303:
+            return None
+        target = query(browser.headers["Location"])
+        self.assertEqual(trip, target["viaje"])
+        return browser.request(path + "/credentials/" + target["asistente"] + "/token", {})
+
+    def mcp(self, token, status=200):
+        return Client(self.app).request(
+            "/mcp",
+            {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}},
+            status=status,
+            headers={
+                "Authorization": "Bearer " + token,
+                "Accept": "application/json, text/event-stream",
+            },
+        )
 
     def logout_token(self, **extra):
         now = int(time.time())
@@ -395,12 +447,13 @@ class Account(unittest.TestCase):
     @patch.dict("os.environ", {"TRIPPANEL_MAIL_DOMAIN": "example.invalid"})
     def test_restore_requires_reissuing_delegated_access(self):
         owner = self.login("alice")
-        path = "/api/trips/" + owner.request("/api/demo", {})["id"]
+        trip = owner.request("/api/demo", {})["id"]
+        path = "/api/trips/" + trip
         guest = Client(self.app)
         invite = owner.request(path + "/invite", {"member": "noa"})["token"]
         public = "/s/" + owner.request(path + "/share", {})["share"]
         grant = {"label": "agenda", "scopes": ["read"]}
-        key = owner.request(path + "/credentials", grant)
+        key = self.delegate(owner, trip, grant)
         alias = owner.request(path + "/mail/address", {"enabled": True})["address"]
         sender = {"sender": "vuelos@example.invalid"}
         self.assertEqual(owner.request(path + "/mail-rule/flight-a", sender), sender)
@@ -440,7 +493,7 @@ class Account(unittest.TestCase):
         self.assertEqual(viewer.request(path)["me"], "noa")
         share = owner.request(path + "/share", {})["share"]
         self.assertEqual(guest.request("/s/" + share + "/calendar.ics"), calendar)
-        list_tools(owner.request(path + "/credentials", grant)["token"], 200)
+        list_tools(self.delegate(owner, trip, grant)["token"], 200)
         self.assertNotEqual(owner.request(path + "/mail/address", {"enabled": True})["address"], alias)
 
     def test_state_one_use_and_browser_binding(self):
@@ -492,25 +545,14 @@ class Account(unittest.TestCase):
         second = self.login("alice", "second")
         other = self.login("bob", "third")
         trip = first.request("/api/demo", {})["id"]
-        token = first.request(
-            "/api/trips/" + trip + "/credentials",
-            {"label": "agenda", "scopes": ["read"]},
-        )["token"]
+        token = self.delegate(first, trip)["token"]
         with patch.dict("os.environ", {"TRIPPANEL_MAIL_DOMAIN": "example.invalid"}):
             alias = first.request(
                 "/api/trips/" + trip + "/mail/address", {"enabled": True}
             )["address"]
 
         def rpc(status):
-            Client(self.app).request(
-                "/mcp",
-                {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}},
-                status=status,
-                headers={
-                    "Authorization": "Bearer " + token,
-                    "Accept": "application/json, text/event-stream",
-                },
-            )
+            self.mcp(token, status)
 
         def revoke(signed, status=200):
             Client(self.app).request(
@@ -538,6 +580,124 @@ class Account(unittest.TestCase):
             with self.assertRaises(store.Problem) as denied:
                 inbound.deliver(db, alias, b"Subject: Example\r\n\r\nExample")
             self.assertEqual(503, denied.exception.status)
+
+    def test_delegated_access_is_collected_once_by_the_same_account(self):
+        owner = self.login("alice")
+        self.login("bob")
+        trip = owner.request("/api/demo", {})["id"]
+        path = "/api/trips/" + trip
+        web = owner.cookies[self.cfg.cookie("account")]
+        url = owner.request(path + "/credentials", {"label": "agenda", "scopes": ["read"]})["url"]
+        self.idp.person, self.idp.sid = "alice", "assistant"
+        callback = self.consent(url)
+        Client(self.app).request(callback, status=400)
+        owner.request(callback, status=303)
+        # The callback stores the grant and leaves the web session as it was.
+        self.assertEqual(web, owner.cookies[self.cfg.cookie("account")])
+        pickup = path + "/credentials/" + query(owner.headers["Location"])["asistente"] + "/token"
+        noa = self.login("bob")
+        invite = owner.request(path + "/invite", {"member": "noa"})["token"]
+        noa.request("/api/join", {"token": invite})
+        noa.request(pickup, {}, status=404)
+        key = owner.request(pickup, {})
+        owner.request(pickup, {}, status=404)
+        self.mcp(key["token"])
+        listed = owner.request(path + "/credentials")["credentials"]
+        self.assertEqual([(key["id"], "active")], [(c["id"], c["status"]) for c in listed])
+        self.assertEqual([], noa.request(path + "/credentials")["credentials"])
+        with closing(store.connect(self.app.db_path)) as db:
+            stored = db.execute("SELECT * FROM assistant_credentials").fetchone()
+        self.assertNotIn(key["token"], json.dumps(dict(stored, sealed=None)))
+        self.assertEqual(("alice", "assistant"), (stored["subject"], stored["sid"]))
+        self.assertNotIn(b"trippanel", stored["sealed"])
+        # Ending the web session leaves the assistant connected.
+        owner.request("/api/auth/logout", {})
+        self.mcp(key["token"])
+        owner = self.login("alice")
+        # Another account at Account gets nothing, and an uncollected grant expires.
+        self.delegate(owner, trip, person="bob", status=403)
+        url = owner.request(path + "/credentials", {"label": "tarde", "scopes": ["read"]})["url"]
+        self.idp.person, self.idp.sid = "alice", "late"
+        owner.request(self.consent(url), status=303)
+        late = path + "/credentials/" + query(owner.headers["Location"])["asistente"] + "/token"
+        with closing(store.connect(self.app.db_path)) as db:
+            db.execute("UPDATE assistant_credentials SET created=unixepoch()-601 WHERE secret IS NULL")
+        owner.request(late, {}, status=404)
+        with closing(store.connect(self.app.db_path)) as db:
+            self.assertEqual(1, db.execute("SELECT count(*) FROM assistant_credentials").fetchone()[0])
+        noa.request(path + "/credentials", {"label": "x", "scopes": ["review"]}, status=403)
+
+    def test_delegated_access_renews_and_suspends(self):
+        owner = self.login("alice")
+        trip = owner.request("/api/demo", {})["id"]
+        path = "/api/trips/" + trip
+
+        def stale():
+            with closing(store.connect(self.app.db_path)) as db:
+                db.execute("UPDATE assistant_credentials SET renewed=unixepoch()-901")
+
+        def status():
+            return [c["status"] for c in owner.request(path + "/credentials")["credentials"]]
+
+        token = self.delegate(owner, trip)["token"]
+        self.mcp(token)
+        self.assertEqual([], self.idp.renewals)
+        stale()
+        self.mcp(token)
+        self.mcp(token)
+        self.assertEqual(1, len(self.idp.renewals))
+        # Account does not answer: that call fails and the credential stays.
+        stale()
+        self.idp.renewal_status = 500
+        self.mcp(token, 503)
+        self.idp.renewal_status = None
+        self.assertEqual(["active"], status())
+        self.mcp(token)
+        first, failed, retried = self.idp.renewals
+        self.assertEqual(failed, retried)
+        self.assertNotEqual(first, failed)
+        self.assertEqual([], self.idp.logouts)
+        # Leaving the group suspends it and closes only that Account session.
+        stale()
+        self.idp.access = {"groups": []}
+        self.mcp(token, 401)
+        self.idp.access = {}
+        self.assertEqual([("local", "alice", "assistant")], self.idp.logouts)
+        self.mcp(token, 401)
+        self.assertEqual(4, len(self.idp.renewals))
+        self.assertEqual(["suspended"], status())
+        # Account rejecting the grant suspends it too.
+        token = self.delegate(owner, trip, sid="second")["token"]
+        stale()
+        self.idp.renewal_status = 400
+        self.mcp(token, 401)
+        self.idp.renewal_status = None
+        self.assertEqual(["suspended", "suspended"], status())
+        self.assertEqual(1, len(self.idp.logouts))
+        self.assertTrue(owner.request("/api/session", {})["authenticated"])
+
+    def test_revoking_closes_only_that_account_session(self):
+        owner = self.login("alice")
+        trip = owner.request("/api/demo", {})["id"]
+        path = "/api/trips/" + trip
+        kept = self.delegate(owner, trip, sid="kept")
+        key = self.delegate(owner, trip, sid="revoked")
+        owner.request(path + "/credentials/" + key["id"] + "/revoke", {})
+        self.assertEqual([("local", "alice", "revoked")], self.idp.logouts)
+        self.mcp(key["token"], 401)
+        self.mcp(kept["token"])
+        self.assertTrue(owner.request("/api/session", {})["authenticated"])
+        # A credential from before Account accredited assistants cannot be used.
+        with closing(store.connect(self.app.db_path)) as db:
+            db.execute("UPDATE assistant_credentials SET binding='local'")
+        self.mcp(kept["token"], 401)
+        self.assertEqual(["suspended"], [c["status"] for c in owner.request(path + "/credentials")["credentials"]])
+        # Deleting a trip closes the Account sessions of its credentials.
+        self.delegate(owner, trip, sid="deleted")
+        title = owner.request(path)["title"]
+        owner.request(path + "/delete", {"title": title})
+        self.assertEqual(("local", "alice", "deleted"), self.idp.logouts[-1])
+        self.assertEqual(2, len(self.idp.logouts))
 
     def test_logout_during_exchange_and_session_expiry(self):
         browser = Client(self.app)
