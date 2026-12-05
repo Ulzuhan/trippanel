@@ -8,7 +8,8 @@
 }
 .passenger-page a,
 [data-passenger-guide] a {
-  color: #174b3c;
+  color: #1657c7;
+  text-underline-offset: 3px;
 }
 [data-passenger-guide] .guide-field,
 [data-passenger-guide] label:not([for]):not([hidden]) {
@@ -27,6 +28,29 @@
 [data-passenger-guide] [data-result]:not(:empty) {
   margin: 1rem 0;
   padding: .8rem 1rem;
-  border-left: 3px solid #174b3c;
-  background: #dfebde;
+  border-left: 5px solid #12233f;
+  border-radius: 0 6px 6px 0;
+  background: #fff;
+}
+.passenger-page > p:first-child a {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  color: #12233f;
+  font-weight: 800;
+  text-decoration: none;
+}
+.passenger-page > p:first-child a::before {
+  content: "tp";
+  content: "tp" / "";
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 4px;
+  background: #fc0;
+  font: 800 1.3rem/1 "Sofia Sans Extra Condensed","Sofia Sans","Arial Narrow",system-ui,sans-serif;
+}
+.passenger-page h1 {
+  margin: .6rem 0 1rem;
 }
