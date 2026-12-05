@@ -143,6 +143,12 @@ En **Viaje → Herramientas del viaje → Duplicar viaje**, elige un nombre y la
 
 Los tramos aparecen en **Por confirmar**. Abre uno, revisa el horario, selecciona a quienes viajan y añade el nuevo localizador o billete si lo tienes. Al confirmar se incorpora a la agenda y al calendario compartido. Los billetes, localizadores, costes, enlaces de acceso y datos del grupo anterior quedan en el viaje original. Las ideas copiadas empiezan con cero votos y los preparativos vuelven a estar por hacer.
 
+### Cambiar o borrar un viaje
+
+Quien creó el viaje lo gestiona en **Ajustes**: el nombre, la fecha de inicio y la zona horaria. La zona solo se puede cambiar mientras el viaje no tiene reservas, ideas, propuestas ni tramos por confirmar, porque cambiarla movería sus horas. El viaje de ejemplo no se puede editar.
+
+Para borrarlo, escribe su nombre exacto y pulsa **Borrar viaje**. Desaparece para todo el grupo con sus reservas, documentos, ideas, notas, costes y avisos, y no se puede deshacer desde la aplicación. Las copias de seguridad lo conservan hasta que rotan. Restaurar una lo recupera, pero devuelve toda la instalación al momento de esa copia.
+
 ### Costes por moneda
 
 En **Viaje → Costes del viaje**, abre **Personales** o **Compartidos** y añade un coste. Introduce el concepto, la fecha, la moneda y el importe. Puedes vincularlo a una reserva. Para anotar un reembolso, usa un importe negativo. Por ejemplo, un billete de 1.250,25 PHP se introduce como `1250,25`. Un reembolso de `-50,25` deja un total de 1.200,00 PHP.
@@ -341,19 +347,30 @@ Desde **Cambios → Abrir bandeja**, importa el aviso del operador. TripPanel re
 
 Usa la zona horaria del viaje. Las fechas pueden escribirse como `2027-02-07`, `7 de febrero de 2027` o `February 7, 2027`. Cuando cambia el día de salida y la reserva ya tiene una llegada o un cierre de equipaje, el aviso debe confirmar también esos datos. Una fecha ambigua, dos horas contradictorias o una cancelación dejan el horario vigente para que una persona lo contraste. Las ofertas quedan en su propia categoría. [Dos avisos equivalentes para probar](fixtures/reprogramaciones-es-en.json)
 
-## Aportar desde un asistente
+## Conectar un asistente
 
-En **Viaje → Conectar un asistente**, asigna un nombre y los permisos que necesite en ese viaje. Copia la URL y la cabecera `Authorization` en un cliente MCP con transporte Streamable HTTP y cabeceras personalizadas. En la instalación local el endpoint es `http://127.0.0.1:8765/mcp` y el cliente debe poder llegar a ese equipo. La credencial se muestra una vez, caduca en 30 días y se puede revocar desde la misma pantalla.
+Un asistente con cliente MCP puede consultar tus viajes y aportar en tu nombre. Su credencial vale para **todos tus viajes** o para **uno solo**:
+
+- **Todos tus viajes:** en la pantalla de inicio, pulsa **Asistentes**. Llegas a ella eligiendo **Mis viajes** sin seleccionar ninguno, o desde **Asistentes de todos tus viajes** en el diálogo de un viaje. Solo esta credencial puede crear, editar y borrar viajes.
+- **Este viaje:** dentro del viaje, en **Añadir reserva → Conectar por MCP**. Cualquier otro viaje le responde que no está disponible.
+
+Asigna un nombre y los permisos. Copia la URL y la cabecera `Authorization` en un cliente MCP con transporte Streamable HTTP y cabeceras personalizadas. En la instalación local el endpoint es `http://127.0.0.1:8765/mcp` y el cliente debe poder llegar a ese equipo. La credencial se muestra una vez y caduca en 30 días. **Asistentes** lista todas tus credenciales con el viaje al que llegan y su último uso, y permite revocarlas.
 
 | Permiso | Herramientas | Resultado |
 | --- | --- | --- |
-| Lectura | `get_itinerary`, `get_changes` | Horarios, viajeros y propuestas visibles para la persona. La respuesta excluye localizadores, notas privadas, documentos, enlaces compartidos y texto original de los mensajes. |
+| Lectura | `list_trips`, `get_itinerary`, `get_changes` | Tus viajes con tu papel en cada uno, y los horarios, viajeros y propuestas visibles para ti. La respuesta excluye localizadores, notas privadas, documentos, enlaces compartidos y texto original de los mensajes. |
 | Aportación | `add_booking`, `import_email`, `propose_time` | Crea una reserva, importa un correo o propone un horario pendiente de revisión. El asistente proporciona un `requestId` estable para que el mismo reintento devuelva el identificador ya creado. |
 | Revisión | `approve_change` | Aplica una propuesta visible al revisor, con las mismas garantías de versión y avisos que en la web. |
+| Gestión, solo para todos los viajes | `create_trip`, `update_trip` | Crea un viaje en tu nombre, con un `requestId` estable para que el reintento no lo duplique. Cambia el nombre, la fecha o la zona de los viajes que creaste, con las mismas reglas que **Ajustes**. |
+| Borrado, solo para todos los viajes | `delete_trip` | Borra un viaje que creaste en dos pasos. La primera llamada devuelve el nombre, el número de reservas, quién pierde el acceso y un código que caduca a los 10 minutos. La segunda, con ese código, lo borra. Viene desmarcado. |
 
-Para aportar una confirmación por MCP, selecciona el correo en tu asistente o dale el archivo `.eml`. Si el asistente puede obtener el mensaje original, `import_email` lo envía en base64 al viaje elegido, con un máximo de 4 MiB por mensaje. Recibes el identificador del recibo. En **Cambios → Abrir bandeja** puedes revisar el texto y los adjuntos compatibles igual que con una importación desde la web. La credencial de TripPanel solo da acceso al viaje. Puedes usar este recorrido con el dominio de correo entrante desactivado.
+Con una credencial de todos tus viajes, las herramientas de un viaje piden su identificador, que el asistente obtiene con `list_trips`. Cada llamada se limita al papel que tienes en ese viaje: si en uno solo puedes consultar, el asistente tampoco puede cambiar nada allí. El borrado por MCP tiene el mismo alcance que en **Ajustes**, y las copias de seguridad también conservan el viaje hasta que rotan.
 
-La aplicación valida la credencial, su vigencia y el rol de la persona en cada llamada. Para aportar a dos viajes se necesita una credencial de cada uno. El transporte se puede contrastar con la [especificación de MCP](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports).
+Para aportar una confirmación por MCP, selecciona el correo en tu asistente o dale el archivo `.eml`. Si el asistente puede obtener el mensaje original, `import_email` lo envía en base64 al viaje elegido, con un máximo de 4 MiB por mensaje. Recibes el identificador del recibo. En **Cambios → Abrir bandeja** puedes revisar el texto y los adjuntos compatibles igual que con una importación desde la web. La credencial de TripPanel no da acceso a tu correo. Puedes usar este recorrido con el dominio de correo entrante desactivado.
+
+Con Account, al crear la credencial Account te pide que confirmes el acceso. TripPanel guarda esa autorización cifrada y la renueva al usarla, como mucho cada 15 minutos. La credencial queda suspendida si sales del grupo de TripPanel, si Account rechaza la renovación o si se cierra esa sesión en Account; entonces hay que crear otra. Revocarla, o borrar el viaje al que pertenece, cierra esa sesión. Cerrar la sesión web no desconecta a los asistentes.
+
+La aplicación valida la credencial, su vigencia y el rol de la persona en cada llamada. Las credenciales creadas antes de la v0.4.0 siguen valiendo en modo local; con Account hay que crearlas de nuevo. Si vuelves a la v0.3.0, ninguna credencial funciona en esa versión; al regresar a la v0.4.0 vuelven a valer, y las que crees mientras tanto se trasladan. El transporte se puede contrastar con la [especificación de MCP](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports). [Ensayo del retorno a v0.3.0](tests/assistant_rollback.py)
 
 ## Copiar y recuperar una instalación
 
