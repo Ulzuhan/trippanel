@@ -93,7 +93,7 @@ jobs:
       - name: Comprobar los scripts de la interfaz y el mapa sin conexión
         run: |
           for script in web/*.js; do node --check "$script"; done
-          node --test tests/atlas.test.cjs tests/day_route.test.cjs
+          node --test tests/atlas.test.cjs tests/day_route.test.cjs tests/i18n.test.cjs
       - name: Instalar Chromium para el viaje de aceptación
         run: |
           npm install --prefix "$RUNNER_TEMP/map-browser" --ignore-scripts --no-audit --no-fund playwright@1.62.1

@@ -2,6 +2,7 @@
 !Dockerfile
 !LICENSE
 !server.py
+!i18n.py
 !itinerary.py
 !document_work.py
 !identity.py
