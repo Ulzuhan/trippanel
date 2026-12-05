@@ -171,10 +171,13 @@ class AccountAssistant(unittest.TestCase):
         )
         self.assertTrue(summary["expires"] > time.time())
         alex.get(path)
-        for wrong in ("", "123.abc", summary["confirmation"][:-1] + "0", str(int(time.time()) - 1) + ".x"):
-            if wrong:
-                self.assertIn("confirmación", self.tool(alex, token, "delete_trip",
-                                                        {"trip": trip, "confirmation": wrong})["error"])
+        code = summary["confirmation"]
+        # The code ends in a hex digit: swap it for one that is always different.
+        tampered = code[:-1] + ("1" if code[-1] == "0" else "0")
+        expired = str(int(time.time()) - 1) + code[code.index("."):]
+        for wrong in ("123.abc", tampered, expired):
+            self.assertIn("confirmación", self.tool(alex, token, "delete_trip",
+                                                    {"trip": trip, "confirmation": wrong})["error"])
         other = alex.post("/api/credentials", {"label": "Otra", "scopes": ["read", "delete"]})["token"]
         self.assertIn("error", self.tool(alex, other, "delete_trip",
                                          {"trip": trip, "confirmation": summary["confirmation"]}))
