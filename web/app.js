@@ -575,7 +575,10 @@ function changeCard(c, allowApproval = true) {
   const open = c.kind === "proposal" && !applied && !stale;
   const canApprove = allowApproval && open && me().role === "reviewer";
   const heads = applied ? ["Antes", "Ahora"] : [stale ? "Al proponerlo" : "Vigente", "Propuesto"];
-  // En la ficha de la reserva los viajeros ya están a la vista.
+  // En la ficha de la reserva el cambio va en una línea: la ficha ya enseña los valores
+  // vigentes y los viajeros.
+  const line = allowApproval ? "" : changeDiff(c, booking);
+  const table = allowApproval ? changeTable(c, booking, heads, applied) : line && `<p class="diff">${line}</p>`;
   const reach = allowApproval ? changeReach(c, booking, applied, open) : "";
   const stamp = new Date(c.received).toLocaleString("es", {
     timeZone: trip.timezone,
@@ -597,7 +600,7 @@ function changeCard(c, allowApproval = true) {
     <h3>${esc(c.subject)}</h3><small>${
     esc(booking ? titleOf(booking) : "Reserva por identificar")
   } · ${esc(c.source)}</small>
-    ${changeTable(c, booking, heads, applied)}${reach ? `<p class="reach">${esc(reach)}</p>` : ""}${
+    ${table}${reach ? `<p class="reach">${esc(reach)}</p>` : ""}${
     open ? marginLines(c, booking) : ""
   }<details><summary>Ver fuente</summary><p>${esc(c.body)}</p></details>
     ${

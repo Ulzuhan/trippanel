@@ -446,6 +446,9 @@ small,
   max-width: 31rem;
   margin: .8rem 0 .7rem;
 }
+.change p.diff {
+  font-weight: 700;
+}
 .diff > div {
   padding: .35rem 0;
   border-bottom: 1px solid var(--soft);
