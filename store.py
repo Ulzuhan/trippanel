@@ -196,6 +196,9 @@ def initialize(db):
             binding TEXT NOT NULL, subject TEXT, sid TEXT, sealed BLOB, renewed INTEGER, suspended TEXT,
             used INTEGER, created INTEGER NOT NULL DEFAULT (unixepoch()));
         CREATE INDEX IF NOT EXISTS assistant_credentials_principal ON assistant_credentials(principal,trip);
+        CREATE TABLE IF NOT EXISTS assistant_account_requests (
+            credential TEXT REFERENCES assistant_credentials ON DELETE CASCADE, tool TEXT, request TEXT,
+            sha TEXT NOT NULL, result TEXT NOT NULL, PRIMARY KEY(credential,tool,request));
         CREATE TABLE IF NOT EXISTS assistant_authorizations (
             state TEXT PRIMARY KEY REFERENCES login_attempts ON DELETE CASCADE,
             principal TEXT NOT NULL REFERENCES sessions, trip TEXT REFERENCES trips,
