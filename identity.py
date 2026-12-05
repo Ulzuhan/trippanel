@@ -9,7 +9,7 @@ import secrets
 import threading
 import time
 from dataclasses import dataclass, field
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlsplit, urlunsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
@@ -18,6 +18,7 @@ import store
 CALLBACK = "/api/auth/callback"
 LOGOUT_EVENT = "http://schemas.openid.net/event/backchannel-logout"
 LOOPBACK = {"localhost", "127.0.0.1", "::1"}
+GRANT_INFO = b"trippanel/assistant-grant/v1"
 
 
 def valid_url(value, *, internal=False):
@@ -135,6 +136,60 @@ def fetch_json(url, *, form=None, bearer=None):
         raise store.Problem(
             503, "Account no pudo completar la verificación. Vuelve a iniciar sesión."
         ) from exc
+
+
+def post_form(url, form, *, bearer=None):
+    """POST que distingue un rechazo de Account (4xx) de su ausencia. Estado 0 si no hubo respuesta."""
+    headers = {
+        "Accept": "application/json",
+        "Content-Type": "application/x-www-form-urlencoded",
+    }
+    if bearer:
+        headers["Authorization"] = "Bearer " + bearer
+    try:
+        with build_opener(NoRedirect()).open(
+            Request(url, data=urlencode(form).encode(), headers=headers), timeout=6
+        ) as response:
+            status, raw = response.status, response.read(512 * 1024 + 1)
+    except HTTPError as exc:
+        exc.close()
+        return exc.code, None
+    except (URLError, OSError, ValueError):
+        return 0, None
+    try:
+        if len(raw) > 512 * 1024:
+            raise ValueError()
+        result = json.loads(raw) if raw else {}
+    except ValueError:
+        return status, None
+    return status, result if isinstance(result, dict) else None
+
+
+def grant_cipher(cfg):
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+
+    key = HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=GRANT_INFO)
+    return AESGCM(key.derive(cfg.secret.encode()))
+
+
+def seal_grant(cfg, credential, refresh):
+    """Sella el refresh token de una credencial con una clave derivada del secreto del cliente."""
+    nonce = os.urandom(12)
+    context = json.dumps([credential, cfg.binding]).encode()
+    return nonce + grant_cipher(cfg).encrypt(nonce, refresh.encode(), context)
+
+
+def unseal_grant(cfg, credential, sealed):
+    """Devuelve None si el sello no corresponde a esta credencial o a este cliente."""
+    from cryptography.exceptions import InvalidTag
+
+    context = json.dumps([credential, cfg.binding]).encode()
+    try:
+        return grant_cipher(cfg).decrypt(bytes(sealed[:12]), bytes(sealed[12:]), context).decode()
+    except (InvalidTag, ValueError, TypeError, UnicodeError):
+        return None
 
 
 def bounded(value, limit=512):
@@ -294,18 +349,11 @@ class Provider:
                 403, "La respuesta de identidad no corresponde a este acceso."
             )
         access = tokens.get("access_token")
-        claims = self.claims(
-            access,
-            endpoints["jwks_uri"],
-            audience="authenticated",
-            algorithms=("ES256",),
-            required=["iss", "aud", "sub", "exp", "iat", "client_id", "groups"],
-        )
+        claims = self.access_claims(access, endpoints)
         if (
             claims["sub"] != sub
             or claims["client_id"] != cfg.client
-            or not isinstance(claims["groups"], list)
-            or cfg.group not in claims["groups"]
+            or not self.in_group(claims)
         ):
             raise store.Problem(
                 403, "Esta cuenta necesita acceso al grupo de TripPanel."
@@ -324,14 +372,84 @@ class Provider:
         if info.get("sub") != sub:
             raise store.Problem(403, "No se pudo confirmar la identidad con Account.")
         sid = identity.get("sid") or claims.get("session_id") or ""
+        refresh = tokens.get("refresh_token")
         return (
             sub,
             sid if bounded(sid) else "",
             min(identity["iat"], claims["iat"]),
             min(identity["exp"], claims["exp"], int(time.time()) + cfg.ttl),
+            refresh if bounded(refresh, 4096) else "",
         )
 
-    def start(self, db, continuation):
+    def access_claims(self, access, endpoints):
+        return self.claims(
+            access,
+            endpoints["jwks_uri"],
+            audience="authenticated",
+            algorithms=("ES256",),
+            required=["iss", "aud", "sub", "exp", "iat", "client_id", "groups"],
+        )
+
+    def in_group(self, claims):
+        return isinstance(claims["groups"], list) and self.cfg.group in claims["groups"]
+
+    def renew(self, subject, refresh):
+        """Renueva una concesión delegada.
+
+        Devuelve (veredicto, refresh nuevo o None, access o None). El veredicto es
+        "ok", "denied" (Account rechaza la concesión: se suspende) o "unavailable"
+        (Account no responde o la respuesta es dudosa: se conserva). El refresh nuevo
+        hay que guardarlo siempre, porque GoTrue ya ha rotado el anterior. El access
+        solo se devuelve cuando es de este cliente, para poder cerrar su sesión.
+        """
+        cfg = self.cfg
+        try:
+            endpoints = self.endpoints()
+        except store.Problem:
+            return "unavailable", None, None
+        status, tokens = post_form(
+            endpoints["token_endpoint"],
+            {
+                "grant_type": "refresh_token",
+                "client_id": cfg.client,
+                "client_secret": cfg.secret,
+                "refresh_token": refresh,
+            },
+        )
+        # 400 and 403 are about the grant; 401, 404 and 429 are about the client or the service.
+        if status in (400, 403):
+            return "denied", None, None
+        if status != 200 or tokens is None:
+            return "unavailable", None, None
+        renewed = tokens.get("refresh_token")
+        if not bounded(renewed, 4096):
+            return "unavailable", None, None
+        access = tokens.get("access_token")
+        try:
+            claims = self.access_claims(access, endpoints)
+        except store.Problem:
+            return "unavailable", renewed, None
+        if claims["client_id"] != cfg.client:
+            return "denied", renewed, None
+        if claims["sub"] != subject or not self.in_group(claims):
+            return "denied", renewed, access
+        return "ok", renewed, access
+
+    def logout(self, access):
+        """Cierra solo la sesión de ese access token. Sin scope=local, GoTrue cerraría todas."""
+        status, _ = post_form(
+            self.cfg.internal + urlsplit(self.cfg.issuer).path + "/logout?scope=local",
+            {},
+            bearer=access,
+        )
+        return 200 <= status < 300
+
+    def close_grant(self, subject, refresh):
+        """Intento sin garantía de cerrar en Account la sesión de una credencial revocada."""
+        _, _, access = self.renew(subject, refresh)
+        return bool(access) and self.logout(access)
+
+    def start(self, db, continuation, assistant=None):
         cfg = self.cfg
         url = self.endpoints()["authorization_endpoint"]
         state, nonce, verifier, browser = [secrets.token_urlsafe(32) for _ in range(4)]
@@ -349,6 +467,12 @@ class Provider:
                 continuation,
             ),
         )
+        if assistant:
+            principal, trip, label, scopes = assistant
+            db.execute(
+                "INSERT INTO assistant_authorizations VALUES(?,?,?,?,?)",
+                (store.digest(state), principal, trip, label, json.dumps(scopes)),
+            )
         challenge = (
             base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest())
             .rstrip(b"=")
@@ -383,8 +507,11 @@ class Provider:
         db.commit()
         if not bounded(code, 4096):
             raise store.Problem(403, "Account no ha autorizado el acceso.")
-        sub, sid, issued, expires = self.exchange(code, row)
+        sub, sid, issued, expires, refresh = self.exchange(code, row)
         db.execute("BEGIN IMMEDIATE")
+        assistant = db.execute(
+            "SELECT * FROM assistant_authorizations WHERE state=?", (row["state"],)
+        ).fetchone()
         completed = db.execute(
             "DELETE FROM login_attempts WHERE state=? AND claimed=1 AND expires>unixepoch()",
             (row["state"],),
@@ -404,6 +531,22 @@ class Provider:
             "SELECT principal FROM account_identities WHERE issuer=? AND subject=?",
             (issuer, sub),
         ).fetchone()
+        if assistant:
+            if not identity or identity[0] != assistant["principal"]:
+                raise store.Problem(
+                    403,
+                    "Account ha acreditado otra cuenta. Entra con la misma cuenta que usas en TripPanel.",
+                )
+            if not refresh:
+                raise store.Problem(
+                    503, "Account no ha entregado un acceso renovable. Inténtalo de nuevo."
+                )
+            return {
+                "assistant": dict(assistant),
+                "subject": sub,
+                "sid": sid,
+                "refresh": refresh,
+            }
         principal = identity[0] if identity else "account:" + store.key()
         if not identity:
             db.execute("INSERT INTO sessions VALUES(?)", (principal,))
@@ -416,7 +559,11 @@ class Provider:
             "INSERT INTO account_sessions VALUES(?,?,?,?,?,?)",
             (store.digest(token), principal, self.cfg.binding, sid, issued, expires),
         )
-        return token, max(0, expires - int(time.time())), row["continuation"]
+        return {
+            "token": token,
+            "ttl": max(0, expires - int(time.time())),
+            "continuation": row["continuation"],
+        }
 
     def backchannel(self, db, token):
         endpoints = self.endpoints()
@@ -451,6 +598,11 @@ class Provider:
                 """DELETE FROM account_sessions WHERE binding=? AND issued<=? AND (?='' OR sid=?)
                 AND principal IN (SELECT principal FROM account_identities WHERE issuer=? AND (?='' OR subject=?))""",
                 (self.cfg.binding, claims["iat"], sid, sid, self.cfg.issuer, sub, sub),
+            )
+            db.execute(
+                """UPDATE assistant_credentials SET suspended='cierre',sealed=NULL
+                   WHERE binding=? AND suspended IS NULL AND created<=? AND (?='' OR sid=?) AND (?='' OR subject=?)""",
+                (self.cfg.binding, claims["iat"], sid, sid, sub, sub),
             )
 
 
