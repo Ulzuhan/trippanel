@@ -87,6 +87,12 @@ for name, mime in (
 ):
     path = "vendor/leaflet/" + name
     ASSETS["/" + path] = (path, mime)
+for name in (
+    "sofia-sans-latin.woff2", "sofia-sans-latin-ext.woff2",
+    "sofia-sans-extra-condensed-latin.woff2", "sofia-sans-extra-condensed-latin-ext.woff2",
+):
+    ASSETS["/fonts/" + name] = ("fonts/" + name, "font/woff2")
+ASSETS["/fonts/OFL.txt"] = ("fonts/OFL.txt", "text/plain")
 ESC = html.escape
 
 
@@ -551,7 +557,7 @@ class Handler(BaseHTTPRequestHandler):
         image_origins = " " + street_map["origin"] if street_map and urlsplit(self.path).path == "/" else ""
         self.send_header(
             "Content-Security-Policy",
-            f"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; img-src 'self' data:{image_origins}; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+            f"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; font-src 'self'; worker-src 'self'; manifest-src 'self'; img-src 'self' data:{image_origins}; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
         )
         if filename:
             self.send_header(
@@ -747,7 +753,7 @@ class Handler(BaseHTTPRequestHandler):
                 file, mime = ASSETS[path]
                 return (
                     (ROOT / "web" / file).read_bytes(),
-                    mime if mime.startswith("image/") else mime + "; charset=utf-8",
+                    mime if mime.startswith(("image/", "font/")) else mime + "; charset=utf-8",
                     None,
                 )
             if (
