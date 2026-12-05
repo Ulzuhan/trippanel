@@ -439,10 +439,93 @@ small,
   margin: .5rem 0;
   font-size: .94rem;
 }
+.change.pending {
+  border-top: 4px solid var(--signal);
+}
 .change .diff {
-  font-size: 1.08rem;
+  max-width: 31rem;
+  margin: .8rem 0 .7rem;
+}
+.diff > div {
+  padding: .35rem 0;
+  border-bottom: 1px solid var(--soft);
+  line-height: 1.15;
+}
+.diff span,
+.diff i {
+  display: inline-block;
+  vertical-align: baseline;
+}
+.diff .k {
+  width: 9.5rem;
+  font-weight: 600;
+}
+.diff .v {
+  width: 7.2rem;
+  overflow-wrap: anywhere;
+}
+.diff .tight {
+  white-space: nowrap;
+}
+.diff i {
+  width: 1.5rem;
+  color: var(--field);
+  font-style: normal;
+}
+.diff .was,
+.diff .now {
+  font-family: var(--figures);
+  font-size: 1.6rem;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.diff .was {
+  color: var(--sub);
+  font-weight: 500;
+}
+.diff .now {
   font-weight: 700;
-  margin: .55rem 0;
+}
+.diff.done .was {
+  text-decoration: line-through;
+  text-decoration-thickness: 2px;
+}
+.diff-head .v {
+  color: var(--sub);
+  font-size: .85rem;
+}
+.change .reach,
+.impact {
+  margin: .35rem 0 0;
+}
+.impact {
+  font-weight: 700;
+}
+.impact.worse {
+  color: var(--alert);
+}
+.pill.line {
+  background: var(--white);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+.pill.red {
+  background: var(--white);
+  color: var(--alert);
+  box-shadow: inset 0 0 0 1px var(--alert);
+}
+@media (max-width: 560px) {
+  .diff .k {
+    width: 6rem;
+  }
+  .diff .v {
+    width: 5.8rem;
+  }
+  .diff i {
+    width: 1.2rem;
+  }
+  .diff .was,
+  .diff .now {
+    font-size: 1.3rem;
+  }
 }
 .welcome {
   margin: clamp(1rem,6vh,5rem) auto;
