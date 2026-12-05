@@ -521,6 +521,7 @@ function render() {
       : ""
   }${trip ? button("new-trip", "Crear viaje") : ""}`;
   if (trips.length && !trip) toolsBar.insertAdjacentHTML("beforeend", button("flight-history", "Mis vuelos"));
+  if (!trip && (!accountMode || signedIn)) toolsBar.insertAdjacentHTML("beforeend", button("assistants", "Asistentes"));
   if (accountMode) {
     toolsBar.insertAdjacentHTML(
       "beforeend",
@@ -1048,6 +1049,35 @@ function uploadDialog() {
     ),
   );
 }
+function credentialRows(credentials, action, withScope) {
+  const day = (stamp) => new Date(stamp * 1000).toLocaleDateString("es");
+  return credentials.map((k) => {
+    const suspended = k.status === "suspended";
+    const scope = withScope ? " · " + (k.trip ? k.tripTitle || "Viaje borrado" : "Todos tus viajes") : "";
+    const used = k.used ? " · Último uso el " + day(k.used) : "";
+    return `<div class="row"><div><strong>${esc(k.label)}</strong> ${
+      suspended ? '<span class="pill amber">Suspendida</span>' : ""
+    }<small>${esc(scope)} · Caduca el ${esc(day(k.expires))}${esc(used)}</small></div>${
+      button(action, suspended ? "Quitar" : "Revocar", "", k.id)
+    }</div>`;
+  }).join("");
+}
+function credentialForm(name, choices) {
+  return form(
+    name,
+    control("label", "Nombre del asistente", "text", "", true, 'maxlength="80"') +
+      `<fieldset class="full"><legend>Permisos</legend>${
+        choices.map(([scope, label]) =>
+          `<label class="check"><input type="checkbox" name="scopes" value="${scope}" ${
+            scope === "read" ? "checked" : ""
+          }>${esc(label)}</label>`
+        ).join("")
+      }</fieldset>`,
+    "Crear credencial",
+  );
+}
+const accountNotice =
+  "<p>Al crearla, Account te pedirá que confirmes el acceso. Se suspende si sales del grupo de TripPanel o si Account cierra esa sesión; entonces hay que crear otra.</p>";
 async function assistantDialog() {
   const { credentials } = await api(route("/credentials"));
   const choices = [["read", "Consultar horarios y cambios"]];
@@ -1055,42 +1085,29 @@ async function assistantDialog() {
     choices.push(["contribute", "Añadir reservas, importar correos y proponer horarios"]);
   }
   if (me().role === "reviewer") choices.push(["review", "Aprobar cambios"]);
-  const day = (stamp) => new Date(stamp * 1000).toLocaleDateString("es");
-  const active = credentials.map((k) => {
-    const suspended = k.status === "suspended";
-    const used = k.used ? " · Último uso el " + day(k.used) : "";
-    return `<div class="row"><div><strong>${esc(k.label)}</strong> ${
-      suspended ? '<span class="pill amber">Suspendida</span>' : ""
-    }<small> · Caduca el ${esc(day(k.expires))}${esc(used)}</small></div>${
-      button("revoke-assistant", suspended ? "Quitar" : "Revocar", "", k.id)
-    }</div>`;
-  }).join("");
-  const account = accountMode
-    ? "<p>Al crearla, Account te pedirá que confirmes el acceso. Se suspende si sales del grupo de TripPanel o si Account cierra esa sesión; entonces hay que crear otra.</p>"
-    : "";
   modal(
     "Asistentes de este viaje",
-    `<p>La credencial representa tu cuenta en este viaje y caduca a los 30 días.</p>${account}${active}
-    ` +
-      form(
-        "credential",
-        control(
-          "label",
-          "Nombre del asistente",
-          "text",
-          "",
-          true,
-          'maxlength="80"',
-        ) +
-          `<fieldset class="full"><legend>Permisos</legend>${
-            choices.map(([scope, label]) =>
-              `<label class="check"><input type="checkbox" name="scopes" value="${scope}" ${
-                scope === "read" ? "checked" : ""
-              }>${esc(label)}</label>`
-            ).join("")
-          }</fieldset>`,
-        "Crear credencial",
-      ),
+    `<p>La credencial representa tu cuenta en este viaje y caduca a los 30 días. Para que un asistente vea todos tus viajes, o cree y borre viajes, crea la credencial desde «Asistentes».</p>${
+      button("assistants", "Asistentes de todos tus viajes")
+    }${accountMode ? accountNotice : ""}${credentialRows(credentials, "revoke-assistant", false)}` +
+      credentialForm("credential", choices),
+  );
+}
+async function accountAssistantsDialog() {
+  const { credentials } = await api("/api/credentials");
+  const choices = [
+    ["read", "Consultar tus viajes, horarios y cambios"],
+    ["contribute", "Añadir reservas, importar correos y proponer horarios"],
+    ["review", "Aprobar cambios"],
+    ["manage", "Crear viajes y editar los tuyos"],
+    ["delete", "Borrar tus viajes, siempre con confirmación"],
+  ];
+  modal(
+    "Asistentes",
+    `<p>Una credencial para todos tus viajes actúa con el papel que tienes en cada uno: si en un viaje solo puedes consultar, el asistente tampoco podrá cambiar nada. Caduca a los 30 días.</p>${
+      accountMode ? accountNotice : ""
+    }${credentialRows(credentials, "revoke-account-assistant", true)}` +
+      credentialForm("account-credential", choices),
   );
 }
 function connectDialog(token) {
@@ -1105,9 +1122,9 @@ function connectDialog(token) {
     }"></label>`,
   );
 }
-async function collectAssistant(id) {
+async function collectAssistant(path) {
   try {
-    const { token } = await api(route("/credentials/" + id + "/token"), {});
+    const { token } = await api(path, {});
     connectDialog(token);
   } catch (error) {
     feedback(error.message);
@@ -1641,6 +1658,13 @@ async function runAction(action, id) {
       await api(route("/credentials/" + id + "/revoke"), {});
       await assistantDialog();
       break;
+    case "assistants":
+      await accountAssistantsDialog();
+      break;
+    case "revoke-account-assistant":
+      await api("/api/credentials/" + id + "/revoke", {});
+      await accountAssistantsDialog();
+      break;
     case "share":
       shareDialog();
       break;
@@ -1817,8 +1841,9 @@ async function submitForm(formElement) {
       detail(data.id);
       feedback("Regla guardada.");
       return;
-    case "credential": {
-      const issued = await api(route("/credentials"), {
+    case "credential":
+    case "account-credential": {
+      const issued = await api(formElement.dataset.form === "credential" ? route("/credentials") : "/api/credentials", {
         label: data.label,
         scopes: fields.getAll("scopes"),
       });
@@ -2120,6 +2145,13 @@ async function start() {
   const invite = new URLSearchParams(location.hash.slice(1)).get("invite");
   const requested = new URLSearchParams(location.search);
   const assistant = requested.get("asistente");
+  if (assistant && !requested.has("viaje") && !invite) {
+    // A credential for every trip returns to the start screen, where it was created.
+    history.replaceState(null, "", "/");
+    render();
+    if (/^[\w-]+$/.test(assistant)) await collectAssistant("/api/credentials/" + assistant + "/token");
+    return;
+  }
   let id = requested.get("viaje") || trips[0]?.id;
   if (invite) {
     try {
@@ -2133,7 +2165,9 @@ async function start() {
     try {
       const view = invite ? null : requested.get("vista");
       await loadTrip(id, view === "cambios" ? "Cambios" : view === "viaje" ? "Viaje" : "Hoy");
-      if (assistant && /^[\w-]+$/.test(assistant)) await collectAssistant(assistant);
+      if (assistant && /^[\w-]+$/.test(assistant)) {
+        await collectAssistant(route("/credentials/" + assistant + "/token"));
+      }
       return;
     } catch (error) {
       feedback(error.message);

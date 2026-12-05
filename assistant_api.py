@@ -1,6 +1,7 @@
-"""Herramientas MCP de TripPanel. Un token representa a una persona en un único viaje."""
+"""Herramientas MCP de TripPanel. Un token representa a una persona en todos sus viajes o en uno."""
 
 import hashlib
+import hmac
 import json
 import re
 import time
@@ -19,35 +20,45 @@ GRANTS = {
 }
 
 
+# Account scopes exist only for credentials that reach all of the person's trips.
+ACCOUNT_SCOPES = {"manage", "delete"}
+SCOPES = GRANTS["reviewer"] | ACCOUNT_SCOPES
 LIFETIME = 30 * 86400
 PICKUP = 600
+CONFIRMATION = 600
 RENEWAL = 900
 REVOKED = "La credencial ha caducado o se ha revocado."
 SUSPENDED = "Credencial suspendida. Vuelve a crearla desde TripPanel con Account."
 
 
-def requested(member, data):
+def requested(data, allowed):
+    """Valida nombre y permisos de una credencial nueva frente a los que se pueden conceder."""
     label = store.field(data, "label", required=True, limit=80)
     scopes = data.get("scopes")
     if (
         not isinstance(scopes, list)
         or not scopes
-        or not all(isinstance(s, str) and s in GRANTS[member["role"]] for s in scopes)
+        or not all(isinstance(s, str) and s in allowed for s in scopes)
     ):
         raise store.Problem(403, "Los permisos solicitados exceden los de tu cuenta.")
     return label, sorted(set(scopes))
 
 
+def describe(row, binding):
+    return {
+        "id": row["id"],
+        "label": row["label"],
+        "scopes": json.loads(row["scopes"]),
+        "expires": row["expires"],
+        "used": row["used"],
+        "status": "suspended" if row["suspended"] or row["binding"] != binding else "active",
+    }
+
+
 def credentials(db, trip, member, binding="local"):
+    """Credenciales de este viaje. Las de todos los viajes se gestionan desde el inicio."""
     return [
-        {
-            "id": r["id"],
-            "label": r["label"],
-            "scopes": json.loads(r["scopes"]),
-            "expires": r["expires"],
-            "used": r["used"],
-            "status": "suspended" if r["suspended"] or r["binding"] != binding else "active",
-        }
+        describe(r, binding)
         for r in db.execute(
             """SELECT * FROM assistant_credentials WHERE trip=? AND principal=? AND secret IS NOT NULL
                AND expires>unixepoch() ORDER BY created DESC, rowid DESC""",
@@ -56,15 +67,27 @@ def credentials(db, trip, member, binding="local"):
     ]
 
 
-def issue(db, trip, member, data):
+def account_credentials(db, principal, binding="local"):
+    """Todas las credenciales de la persona, con el viaje al que se limitan, si es uno."""
+    return [
+        {**describe(r, binding), "trip": r["trip"], "tripTitle": r["title"]}
+        for r in db.execute(
+            """SELECT c.*,t.title FROM assistant_credentials c LEFT JOIN trips t ON t.id=c.trip
+               WHERE c.principal=? AND c.secret IS NOT NULL AND c.expires>unixepoch()
+               ORDER BY c.trip IS NOT NULL, c.created DESC, c.rowid DESC""",
+            (principal,),
+        )
+    ]
+
+
+def issue(db, principal, trip, label, scopes):
     """Modo local: la credencial se crea y se entrega en el acto."""
-    label, scopes = requested(member, data)
     token = "tp_" + store.key()
     id = store.key()
     db.execute(
         """INSERT INTO assistant_credentials(id,principal,trip,label,secret,scopes,expires,binding)
            VALUES(?,?,?,?,?,?,unixepoch()+?,'local')""",
-        (id, member["session"], trip, label, store.digest(token), json.dumps(scopes), LIFETIME),
+        (id, principal, trip, label, store.digest(token), json.dumps(scopes), LIFETIME),
     )
     return {"id": id, "token": token}
 
@@ -72,13 +95,16 @@ def issue(db, trip, member, data):
 def authorized(db, cfg, grant):
     """Modo Account: Account ha acreditado a la misma cuenta. Devuelve adónde ir a recogerla."""
     request = grant["assistant"]
-    member = db.execute(
-        "SELECT * FROM members WHERE trip=? AND session=?",
-        (request["trip"], request["principal"]),
-    ).fetchone()
-    if not member:
-        raise store.Problem(404, "Viaje no disponible.")
-    if not set(json.loads(request["scopes"])) <= GRANTS[member["role"]]:
+    allowed = SCOPES
+    if request["trip"]:
+        member = db.execute(
+            "SELECT * FROM members WHERE trip=? AND session=?",
+            (request["trip"], request["principal"]),
+        ).fetchone()
+        if not member:
+            raise store.Problem(404, "Viaje no disponible.")
+        allowed = GRANTS[member["role"]]
+    if not set(json.loads(request["scopes"])) <= allowed:
         raise store.Problem(403, "Los permisos solicitados exceden los de tu cuenta.")
     db.execute(
         "DELETE FROM assistant_credentials WHERE secret IS NULL AND created<=unixepoch()-?",
@@ -101,33 +127,42 @@ def authorized(db, cfg, grant):
             identity.seal_grant(cfg, id, grant["refresh"]),
         ),
     )
-    return "/?" + urlencode({"viaje": request["trip"], "asistente": id})
+    if request["trip"]:
+        return "/?" + urlencode({"viaje": request["trip"], "asistente": id})
+    return "/?" + urlencode({"asistente": id})
 
 
-def collect(db, trip, member, id):
+def owned(trip):
+    """Filtro de una credencial de la persona: de ese viaje, o de cualquier alcance."""
+    return (" AND trip=?", (trip,)) if trip else ("", ())
+
+
+def collect(db, principal, id, trip=None):
     """Entrega el token de una credencial acreditada por Account una sola vez."""
     db.execute(
         "DELETE FROM assistant_credentials WHERE secret IS NULL AND created<=unixepoch()-?",
         (PICKUP,),
     )
     token = "tp_" + store.key()
+    clause, values = owned(trip)
     if not db.execute(
-        """UPDATE assistant_credentials SET secret=? WHERE id=? AND trip=? AND principal=?
-           AND secret IS NULL AND suspended IS NULL""",
-        (store.digest(token), id, trip, member["session"]),
+        "UPDATE assistant_credentials SET secret=? WHERE id=? AND principal=? AND secret IS NULL AND suspended IS NULL"
+        + clause,
+        (store.digest(token), id, principal, *values),
     ).rowcount:
         db.commit()  # The purge stands even though nothing is delivered.
         raise store.Problem(404, "La credencial ya se ha entregado o ha caducado. Crea otra.")
     return {"id": id, "token": token}
 
 
-def revoke(db, trip, member, id):
+def revoke(db, principal, id, trip=None):
     """Borra la credencial y devuelve la fila para cerrar después su sesión en Account."""
-    where = (id, trip, member["session"])
+    clause, values = owned(trip)
+    where = (id, principal, *values)
     row = db.execute(
-        "SELECT * FROM assistant_credentials WHERE id=? AND trip=? AND principal=?", where
+        "SELECT * FROM assistant_credentials WHERE id=? AND principal=?" + clause, where
     ).fetchone()
-    db.execute("DELETE FROM assistant_credentials WHERE id=? AND trip=? AND principal=?", where)
+    db.execute("DELETE FROM assistant_credentials WHERE id=? AND principal=?" + clause, where)
     return row
 
 
@@ -196,6 +231,36 @@ def renew(db, provider, row):
     raise store.Problem(503, "Account no responde. Vuelve a intentarlo en unos minutos.")
 
 
+class Grant:
+    """Lo que una credencial permite en una llamada. Con alcance de cuenta, trip es None."""
+
+    def __init__(self, row, member):
+        self.row, self.member = row, member
+        self.id, self.principal, self.trip = row["id"], row["principal"], row["trip"]
+        self.scopes = set(json.loads(row["scopes"]))
+        self.closing = []  # Credentials whose Account session closes after the commit.
+
+    @property
+    def visible(self):
+        if self.trip:
+            return self.scopes & GRANTS[self.member["role"]]
+        return self.scopes
+
+    def member_for(self, db, trip):
+        if self.trip:
+            if trip not in (None, self.trip):
+                raise store.Problem(404, "Viaje no disponible.")
+            return self.member
+        if trip is None:
+            raise store.Problem(400, "Indica el viaje. Consulta list_trips.")
+        member = db.execute(
+            "SELECT * FROM members WHERE trip=? AND session=?", (trip, self.principal)
+        ).fetchone()
+        if not member:
+            raise store.Problem(404, "Viaje no disponible.")
+        return member
+
+
 def authenticate(db, authorization, provider=None, *, write=False):
     prefix, _, secret = authorization.partition(" ")
     if prefix.lower() != "bearer" or not secret.startswith("tp_") or len(secret) > 100:
@@ -210,16 +275,18 @@ def authenticate(db, authorization, provider=None, *, write=False):
         raise store.Problem(401, SUSPENDED)
     if provider and write and (row["renewed"] or 0) <= int(time.time()) - RENEWAL:
         row = renew(db, provider, row)
-    member = db.execute(
-        "SELECT * FROM members WHERE trip=? AND session=?", (row["trip"], row["principal"])
-    ).fetchone()
-    if not member:
-        raise store.Problem(401, REVOKED)
+    member = None
+    if row["trip"]:
+        member = db.execute(
+            "SELECT * FROM members WHERE trip=? AND session=?", (row["trip"], row["principal"])
+        ).fetchone()
+        if not member:
+            raise store.Problem(401, REVOKED)
     if write:
         db.execute(
             "UPDATE assistant_credentials SET used=unixepoch() WHERE id=?", (row["id"],)
         )
-    return member, set(json.loads(row["scopes"])) & GRANTS[member["role"]]
+    return Grant(row, member)
 
 
 def string(description):
@@ -280,7 +347,18 @@ MORE_LEGS = {"type": "array", "maxItems": 199, "description": "Tramos adicionale
              "Todos los viajeros seleccionados podrán abrir el mismo billete y ver el localizador.",
              "items": {"type": "object", "properties": LEG_FIELDS, "required": ["kind", "date", "travelers"],
                        "additionalProperties": False}}
+TRIP = string("Identificador del viaje, como lo devuelve list_trips.")
+DAY = string("Fecha de inicio del viaje YYYY-MM-DD")
+ZONE = string("Zona horaria IANA del viaje, por ejemplo Europe/Madrid")
 TOOLS = {
+    "list_trips": (
+        "read",
+        tool(
+            "Lista tus viajes con su identificador, fechas, zona, tu papel y si eres quien lo creó.",
+            {},
+            [],
+        ),
+    ),
     "get_itinerary": (
         "read",
         tool("Consulta horarios y viajeros del viaje autorizado.", {}, []),
@@ -337,11 +415,73 @@ TOOLS = {
             ["change"],
         ),
     ),
+    "create_trip": (
+        "manage",
+        tool(
+            "Crea un viaje del que serás dueño y revisor. Si no indicas name, usa tu nombre en tu último viaje.",
+            {
+                "requestId": REQUEST,
+                "title": string("Nombre del viaje"),
+                "date": DAY,
+                "timezone": ZONE,
+                "name": string("Tu nombre dentro del viaje"),
+            },
+            ["requestId", "title", "date", "timezone"],
+        ),
+    ),
+    "update_trip": (
+        "manage",
+        tool(
+            "Cambia el nombre, la fecha de inicio o la zona de un viaje que creaste. "
+            "La zona solo cambia mientras el viaje no tenga reservas, ideas ni importaciones.",
+            {"title": string("Nuevo nombre"), "date": DAY, "timezone": ZONE},
+            [],
+        ),
+    ),
+    "delete_trip": (
+        "delete",
+        tool(
+            "Borra un viaje que creaste, en dos pasos. Sin confirmation devuelve qué se borrará y un código; "
+            "enséñaselo a la persona y repite la llamada con ese código solo si lo confirma. No se puede deshacer.",
+            {"confirmation": string("Código devuelto por la primera llamada, válido 10 minutos")},
+            [],
+        ),
+    ),
+}
+# Every tool except these acts on one trip and receives it as an argument.
+ACCOUNT_TOOLS = {"list_trips", "create_trip"}
+ANNOTATIONS = {
+    "list_trips": {"readOnlyHint": True},
+    "get_itinerary": {"readOnlyHint": True},
+    "get_changes": {"readOnlyHint": True},
+    "add_booking": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": True},
+    "import_email": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": True},
+    "propose_time": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": True},
+    "approve_change": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False},
+    "create_trip": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": True},
+    "update_trip": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": True},
+    "delete_trip": {"readOnlyHint": False, "destructiveHint": True, "idempotentHint": False},
 }
 
 
-def arguments_for(name, args):
-    schema = TOOLS[name][1]["inputSchema"]
+def spec(name, account):
+    """Esquema de la herramienta según el alcance: con el de cuenta, el viaje es obligatorio."""
+    base = TOOLS[name][1]
+    schema = base["inputSchema"]
+    if name not in ACCOUNT_TOOLS:
+        schema = {
+            **schema,
+            "properties": {"trip": TRIP, **schema["properties"]},
+            "required": (["trip"] if account else []) + schema["required"],
+        }
+    return {**base, "inputSchema": schema, "annotations": {**ANNOTATIONS[name], "openWorldHint": False}}
+
+
+def available(grant):
+    return [name for name, (scope, _) in TOOLS.items() if scope in grant.visible]
+
+
+def arguments_for(schema, args):
     check_arguments(schema, args)
     if "requestId" in args and not re.fullmatch(r"[a-zA-Z0-9_.:-]{1,120}", args["requestId"]):
         raise store.Problem(400, "Indica un requestId estable de hasta 120 caracteres.")
@@ -379,13 +519,129 @@ def check_arguments(schema, args):
             raise store.Problem(400, "Argumento no válido.")
 
 
-def call(db, member, scopes, name, args):
-    if name not in TOOLS or TOOLS[name][0] not in scopes:
+def fingerprint(args):
+    return hashlib.sha256(
+        json.dumps(args, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+
+
+def list_trips(db, grant):
+    return [
+        {
+            "id": r["id"],
+            "title": r["title"],
+            "date": r["day"],
+            "timezone": r["zone"],
+            "role": r["role"],
+            "owner": r["owner"] == r["me"],
+            "demo": bool(r["demo"]),
+        }
+        for r in db.execute(
+            """SELECT t.*,m.id AS me,m.role FROM trips t JOIN members m ON m.trip=t.id
+               WHERE m.session=? AND (? IS NULL OR t.id=?) ORDER BY t.rowid DESC""",
+            (grant.principal, grant.trip, grant.trip),
+        )
+    ]
+
+
+def create_trip(db, grant, args):
+    key = (grant.id, "create_trip", args["requestId"])
+    sha = fingerprint(args)
+    old = db.execute(
+        "SELECT sha,result FROM assistant_account_requests WHERE credential=? AND tool=? AND request=?",
+        key,
+    ).fetchone()
+    if old:
+        if old["sha"] != sha:
+            raise store.Problem(409, "El requestId ya corresponde a otros datos.")
+        return json.loads(old["result"])
+    name = args.get("name") or (
+        db.execute(
+            """SELECT m.name FROM members m JOIN trips t ON t.id=m.trip
+               WHERE m.session=? AND t.demo=0 ORDER BY t.rowid DESC LIMIT 1""",
+            (grant.principal,),
+        ).fetchone()
+        or [""]
+    )[0]
+    if not name:
+        raise store.Problem(400, "Indica tu nombre dentro del viaje en name.")
+    trip = store.create_trip(db, grant.principal, {**args, "name": name})
+    result = {"id": trip, "status": "created"}
+    db.execute(
+        "INSERT INTO assistant_account_requests VALUES(?,?,?,?,?)",
+        (*key, sha, json.dumps(result)),
+    )
+    return result
+
+
+def confirmation_code(grant, trip, expires):
+    mac = hmac.new(
+        grant.row["secret"].encode(), f"delete_trip:{trip}:{expires}".encode(), hashlib.sha256
+    ).hexdigest()
+    return f"{expires}.{mac[:32]}"
+
+
+def delete_trip(db, grant, member, confirmation):
+    trip = member["trip"]
+    store.owner_only(db, trip, member, "borrarlo")
+    title = db.execute("SELECT title FROM trips WHERE id=?", (trip,)).fetchone()[0]
+    now = int(time.time())
+    if not confirmation:
+        expires = now + CONFIRMATION
+        return {
+            "id": trip,
+            "status": "confirmation_required",
+            "title": title,
+            "bookings": db.execute(
+                "SELECT count(*) FROM bookings WHERE trip=?", (trip,)
+            ).fetchone()[0],
+            "losesAccess": [
+                r["name"]
+                for r in db.execute(
+                    "SELECT name FROM members WHERE trip=? AND id<>? AND session IS NOT NULL ORDER BY rowid",
+                    (trip, member["id"]),
+                )
+            ],
+            "confirmation": confirmation_code(grant, trip, expires),
+            "expires": expires,
+        }
+    expires = confirmation.partition(".")[0]
+    if (
+        not expires.isdigit()
+        or not now <= int(expires) <= now + CONFIRMATION
+        or not hmac.compare_digest(confirmation, confirmation_code(grant, trip, int(expires)))
+    ):
+        raise store.Problem(409, "El código de confirmación no es válido o ha caducado. Pide uno nuevo.")
+    grants = db.execute(
+        "SELECT * FROM assistant_credentials WHERE trip=? AND sealed IS NOT NULL", (trip,)
+    ).fetchall()
+    store.delete_trip(db, trip, member, title)
+    grant.closing.extend(grants)
+    return {"id": trip, "status": "deleted"}
+
+
+def call(db, grant, name, args):
+    if name not in TOOLS or TOOLS[name][0] not in grant.visible:
         raise store.Problem(
             403, "La credencial carece de permiso para esta herramienta."
         )
-    arguments_for(name, args)
+    scope = TOOLS[name][0]
+    arguments_for(spec(name, grant.trip is None)["inputSchema"], args)
+    # The trip only selects the member; it is not part of the request fingerprint.
+    chosen = args.get("trip")
+    args = {k: v for k, v in args.items() if k != "trip"}
+    if name == "list_trips":
+        return {"trips": list_trips(db, grant)}
+    if name == "create_trip":
+        return create_trip(db, grant, args)
+    member = grant.member_for(db, chosen)
     trip = member["trip"]
+    if scope not in ACCOUNT_SCOPES and scope not in GRANTS[member["role"]]:
+        raise store.Problem(403, "Tu papel en este viaje no permite esta herramienta.")
+    if name == "update_trip":
+        return {"id": trip, **store.update_trip(db, trip, member, args)}
+    if name == "delete_trip":
+        return delete_trip(db, grant, member, args.get("confirmation"))
     if name == "get_itinerary":
         # Use the restricted projection even if the member owns the trip.
         view = store.trip_view(db, trip, include_travelers=True)
@@ -419,16 +675,14 @@ def call(db, member, scopes, name, args):
     if name == "approve_change":
         return store.approve(db, trip, member, args["change"]) or {"id": args["change"], "status": "applied"}
     request_id = args["requestId"]
-    fingerprint = hashlib.sha256(
-        json.dumps(args, sort_keys=True, separators=(",", ":")).encode()
-    ).hexdigest()
+    sha = fingerprint(args)
     identity = (trip, member["id"], name, request_id)
     old = db.execute(
         "SELECT sha,result FROM assistant_requests WHERE trip=? AND member=? AND tool=? AND request=?",
         identity,
     ).fetchone()
     if old:
-        if old["sha"] != fingerprint:
+        if old["sha"] != sha:
             raise store.Problem(409, "El requestId ya corresponde a otros datos.")
         return json.loads(old["result"])
     if name == "add_booking":
@@ -444,12 +698,12 @@ def call(db, member, scopes, name, args):
         result = {"id": id, "status": "pending"}
     db.execute(
         "INSERT INTO assistant_requests VALUES(?,?,?,?,?,?)",
-        (*identity, fingerprint, json.dumps(result)),
+        (*identity, sha, json.dumps(result)),
     )
     return result
 
 
-def rpc(db, member, scopes, body):
+def rpc(db, grant, body):
     """Un intercambio Streamable HTTP sin estado de sesión ni flujo SSE persistente."""
     id = body.get("id")
 
@@ -479,16 +733,18 @@ def rpc(db, member, scopes, body):
             if isinstance(version, str) and version in VERSIONS
             else PROTOCOL,
             "capabilities": {"tools": {}},
-            "serverInfo": {"name": "TripPanel", "version": "0.1.0"},
+            "serverInfo": {"name": "TripPanel", "version": "0.2.0"},
+            "instructions": (
+                "Usa list_trips para conocer tus viajes y su identificador. "
+                "Antes de borrar un viaje, enseña a la persona el resumen de delete_trip."
+            ),
         }
     elif method == "ping":
         result = {}
     elif method == "tools/list":
         result = {
             "tools": [
-                {"name": name, **spec}
-                for name, (scope, spec) in TOOLS.items()
-                if scope in scopes
+                {"name": name, **spec(name, grant.trip is None)} for name in available(grant)
             ]
         }
     elif method == "tools/call":
@@ -497,7 +753,7 @@ def rpc(db, member, scopes, body):
             return error(-32602, "Herramienta desconocida.")
         db.execute("SAVEPOINT mcp_call")
         try:
-            item = call(db, member, scopes, name, params.get("arguments", {}))
+            item = call(db, grant, name, params.get("arguments", {}))
             result = {
                 "content": [
                     {"type": "text", "text": json.dumps(item, ensure_ascii=False)}

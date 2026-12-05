@@ -69,6 +69,42 @@ async def check_email_import(author, reviewer, alex, sam, path):
     assert next(b for b in bookings if b["id"] == "flight-a")["depart"] == "15:40"
 
 
+async def check_account(base, alex, sam, trip):
+    """Credencial de todos los viajes: listar, crear, editar y borrar en dos pasos."""
+    scopes = ["read", "contribute", "manage", "delete"]
+    token = (await alex.post("/api/credentials", json={"label": "SDK cuenta", "scopes": scopes})).raise_for_status().json()["token"]
+    theirs = (await sam.post("/api/trips", json={
+        "title": "Viaje de Sam", "name": "Sam", "date": "2027-03-01", "timezone": "UTC"})).raise_for_status().json()["id"]
+    async with assistant(base, token) as agent:
+        tools = {t.name: t for t in (await agent.list_tools()).tools}
+        assert {"list_trips", "create_trip", "update_trip", "delete_trip", "add_booking"} <= set(tools)
+        assert "approve_change" not in tools
+        assert tools["list_trips"].annotations.readOnlyHint and tools["delete_trip"].annotations.destructiveHint
+        assert "trip" in tools["get_itinerary"].inputSchema["required"]
+        assert [t["id"] for t in (await agent.call_tool("list_trips", {})).structuredContent["trips"]] == [trip]
+        # Without a trip of its own to copy the name from, create_trip asks for it.
+        trip_data = {"requestId": "sdk-viaje", "title": "Oporto", "date": "2027-07-01", "timezone": "Europe/Lisbon"}
+        assert (await agent.call_tool("create_trip", trip_data)).isError
+        created = (await agent.call_tool("create_trip", {**trip_data, "name": "Alex"})).structuredContent
+        assert created == (await agent.call_tool("create_trip", {**trip_data, "name": "Alex"})).structuredContent
+        edited = (await agent.call_tool("update_trip", {"trip": created["id"], "title": "Oporto y Braga"})).structuredContent
+        assert (edited["id"], edited["title"]) == (created["id"], "Oporto y Braga")
+        listed = (await agent.call_tool("list_trips", {})).structuredContent["trips"]
+        assert {t["id"] for t in listed} == {trip, created["id"]}
+        # Not enough permission, and a trip that is not one of yours.
+        assert (await agent.call_tool("approve_change", {"trip": trip, "change": "x"})).isError
+        assert (await agent.call_tool("get_itinerary", {})).isError
+        foreign = await agent.call_tool("get_itinerary", {"trip": theirs})
+        assert foreign.isError and "Viaje no disponible" in foreign.content[0].text
+        summary = (await agent.call_tool("delete_trip", {"trip": created["id"]})).structuredContent
+        assert (summary["status"], summary["title"]) == ("confirmation_required", "Oporto y Braga")
+        assert (await agent.call_tool("delete_trip", {"trip": created["id"], "confirmation": "0.x"})).isError
+        deleted = (await agent.call_tool("delete_trip", {"trip": created["id"], "confirmation": summary["confirmation"]}))
+        assert deleted.structuredContent == {"id": created["id"], "status": "deleted"}
+        assert [t["id"] for t in (await agent.call_tool("list_trips", {})).structuredContent["trips"]] == [trip]
+    assert (await sam.get("/api/trips/" + theirs)).status_code == 200
+
+
 async def check(base):
     async with (
         httpx.AsyncClient(base_url=base) as alex,
@@ -196,8 +232,10 @@ async def check(base):
             assert [b["travelers"] for b in group] == [["alex", "sam"], ["sam"]]
             assert "PRIVADO-230" not in str(group)
             await check_email_import(author, reviewer, alex, sam, path)
+        await check_account(base, alex, sam, trip)
     print(
-        "MCP OK: dos sesiones del SDK oficial, aportación, propuesta, aprobación y lectura."
+        "MCP OK: dos sesiones del SDK oficial, aportación, propuesta, aprobación y lectura; "
+        "una credencial de todos los viajes lista, crea, edita y borra en dos pasos."
     )
 
 
