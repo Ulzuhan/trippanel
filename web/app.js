@@ -557,7 +557,7 @@ function render() {
   }</span><span>·</span><span>${esc(trip.timezone)}</span></div></div>
     <div class="actions">${
     me().role !== "viewer" ? button("add", "Añadir reserva", "primary") : ""
-  }${trip.owner ? button("share", "Compartir") : ""}</div></div>
+  }${trip.owner ? button("share", "Compartir") + button("trip-settings", "Ajustes") : ""}</div></div>
     <nav class="tabs" aria-label="Vistas del viaje">${
     ["Hoy", "Viaje", "Cambios"].map((name) =>
       `<button type="button" data-action="tab" data-id="${name}" ${
@@ -706,6 +706,32 @@ function newTrip() {
         ) + control("timezone", "Zona horaria", "text", zone, true),
       "Crear viaje",
     ),
+  );
+}
+function tripSettings() {
+  // La zona solo cambia en un viaje sin contenido con horas: cambiarla las movería.
+  const zoned = trip.bookings.length || trip.planned.length || trip.ideas.length || trip.changes.length;
+  const edit = trip.demo
+    ? '<p class="tall">El viaje de ejemplo no se puede editar.</p>'
+    : form(
+      "trip-settings",
+      control("title", "Nombre del viaje", "text", trip.title, true, 'maxlength="160"') +
+        control("date", "Fecha de inicio", "date", trip.date, true) +
+        control("timezone", "Zona horaria", "text", trip.timezone, true, zoned ? "readonly" : "") +
+        (zoned
+          ? '<p class="full muted">La zona horaria ya no se puede cambiar: movería las horas de lo que tiene el viaje.</p>'
+          : ""),
+      "Guardar cambios",
+    );
+  modal(
+    "Ajustes del viaje",
+    edit + `<section><h3>Borrar el viaje</h3><p>Se borra para todas las personas del viaje, con sus reservas, documentos, ideas, notas, costes y avisos. No se puede deshacer.</p>${
+      form(
+        "trip-delete",
+        control("title", `Escribe «${trip.title}» para confirmar`, "text", "", true, 'autocomplete="off"'),
+        "Borrar viaje",
+      )
+    }</section>`,
   );
 }
 function bookingFields(kind) {
@@ -1593,6 +1619,9 @@ async function runAction(action, id) {
     case "share":
       shareDialog();
       break;
+    case "trip-settings":
+      tripSettings();
+      break;
     case "share-create":
     case "share-revoke":
       await api(route("/share"), { revoke: action === "share-revoke" });
@@ -1783,6 +1812,25 @@ async function submitForm(formElement) {
     case "trip":
       await loadTrip((await api("/api/trips", data)).id);
       break;
+    case "trip-settings": {
+      const saved = await api(route("/settings"), data);
+      trips = trips.map((t) => t.id === trip.id ? { ...t, title: saved.title } : t);
+      await refresh();
+      break;
+    }
+    case "trip-delete": {
+      const gone = trip.id;
+      await api(route("/delete"), data);
+      ++loadGeneration;
+      trips = trips.filter((t) => t.id !== gone);
+      trip = null;
+      resetPlanner();
+      history.replaceState(null, "", "/");
+      document.title = "TripPanel";
+      render();
+      feedback("Viaje borrado.");
+      break;
+    }
     case "duplicate-trip": {
       const result = await api(route("/duplicate/" + data.request), {...data, sections: fields.getAll("sections")});
       await loadTrip(result.id, "Viaje");
