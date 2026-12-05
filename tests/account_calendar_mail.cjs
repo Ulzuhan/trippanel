@@ -92,7 +92,33 @@ async function checkCalendarMail({ owner, second, reader, trip, api }) {
   assert.equal(await importEmail(), receipt);
   assert.equal((await api(owner, path + "/mail")).body.receipts.length, 1);
   assert.equal(await publicFlight("20270206T050000Z", "TP202"), uid);
-  console.log("Vuelo de TripIt y correo por MCP · segundo dispositivo aprueba, el calendario mantiene el mismo evento y el lector solo recibe el horario confirmado.");
+  // A credential for every trip starts on the start screen and is collected there on return.
+  await owner.getByLabel("Mis viajes").selectOption("");
+  await button(owner, "Asistentes").click();
+  await dialog.getByLabel("Nombre del asistente").fill("Todos mis viajes");
+  const accountPickup = owner.waitForResponse(response =>
+    /^\/api\/credentials\/[\w-]+\/token$/.test(new URL(response.url()).pathname));
+  await button(dialog, "Crear credencial").click();
+  await Promise.race([consent.waitFor().then(() => consent.click()), accountPickup]);
+  assert.equal((await accountPickup).status(), 200);
+  await owner.getByRole("heading", { name: "Conectar por MCP" }).waitFor();
+  assert.equal(new URL(owner.url()).search, "");
+  const everywhere = (await dialog.getByLabel("Cabecera Authorization").inputValue()).slice("Bearer ".length);
+  await button(dialog, "Cerrar").click();
+  const visible = await owner.evaluate(async token => {
+    const res = await fetch("/mcp", {
+      method: "POST", credentials: "omit",
+      headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream", Authorization: "Bearer " + token },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "list_trips", arguments: {} } }),
+    });
+    return (await res.json()).result.structuredContent.trips.map(t => t.id);
+  }, everywhere);
+  assert.deepEqual(visible, [trip]);
+  const all = (await api(owner, "/api/credentials")).body.credentials;
+  assert.deepEqual(all.map(c => [c.label, c.trip]), [["Todos mis viajes", null], ["Correo de prueba", trip]]);
+  await owner.getByLabel("Mis viajes").selectOption(trip);
+  await owner.waitForURL(url => url.searchParams.get("viaje") === trip);
+  console.log("Vuelo de TripIt y correo por MCP · segundo dispositivo aprueba, el calendario mantiene el mismo evento, el lector solo recibe el horario confirmado y una credencial de todos los viajes se recoge en el inicio.");
 }
 
 module.exports = { checkCalendarMail };

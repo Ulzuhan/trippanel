@@ -1628,7 +1628,7 @@ class TripPanel(unittest.TestCase):
             "2025-11-25",
         )
         visible = {t["name"] for t in rpc(reader, "tools/list")["result"]["tools"]}
-        self.assertEqual(visible, {"get_itinerary", "get_changes"})
+        self.assertEqual(visible, {"list_trips", "get_itinerary", "get_changes"})
         itinerary = call(contributor, "get_itinerary", {})["structuredContent"]
         self.assertEqual(itinerary["me"], "alex")
         for value in ["FICT-A7", "NOTA-LILA-42", "allowedMembers", reader["token"]]:

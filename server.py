@@ -806,6 +806,8 @@ class Handler(BaseHTTPRequestHandler):
             return {
                 "id": store.join(db, sid, store.field(data, "token", required=True))
             }
+        if parts[:2] == ["api", "credentials"]:
+            return self.credential_route(db, sid, parts[2:], data)
         if len(parts) < 3 or parts[:2] != ["api", "trips"]:
             raise store.Problem(404, "Ruta desconocida.")
         trip = parts[2]
@@ -1076,20 +1078,12 @@ class Handler(BaseHTTPRequestHandler):
             first = store.new_booking(db, trip, member, data)
             return {"id": first, "legIds": store.leg_ids(db, trip, first)} if data.get("additionalLegs") else {"id": first}
         elif action == ["credentials"]:
-            if not self.provider:
-                return assistant_api.issue(db, trip, member, data)
-            label, scopes = assistant_api.requested(member, data)
-            # Account accredits the delegated access again; the callback stores the credential.
-            db.commit()
-            url, browser = self.provider.start(
-                db, "/?viaje=" + trip, assistant=(member["session"], trip, label, scopes)
-            )
-            self.account_cookie("login", browser, 600)
-            return {"url": url}
+            label, scopes = assistant_api.requested(data, assistant_api.GRANTS[member["role"]])
+            return self.issue_credential(db, member["session"], trip, label, scopes)
         elif len(action) == 3 and action[0] == "credentials" and action[2] == "token":
-            return assistant_api.collect(db, trip, member, action[1])
+            return assistant_api.collect(db, member["session"], action[1], trip)
         elif len(action) == 3 and action[0] == "credentials" and action[2] == "revoke":
-            row = assistant_api.revoke(db, trip, member, action[1])
+            row = assistant_api.revoke(db, member["session"], action[1], trip)
             db.commit()
             assistant_api.close(self.provider, row)
             return {}
@@ -1132,6 +1126,34 @@ class Handler(BaseHTTPRequestHandler):
             return store.approve(db, trip, member, action[1]) or {}
         raise store.Problem(404, "Ruta desconocida.")
 
+    def issue_credential(self, db, principal, trip, label, scopes):
+        if not self.provider:
+            return assistant_api.issue(db, principal, trip, label, scopes)
+        # Account accredits the delegated access again; the callback stores the credential.
+        db.commit()
+        url, browser = self.provider.start(
+            db, "/?viaje=" + trip if trip else "/", assistant=(principal, trip, label, scopes)
+        )
+        self.account_cookie("login", browser, 600)
+        return {"url": url}
+
+    def credential_route(self, db, principal, action, data):
+        """Credenciales de la persona: las de todos sus viajes y las de cada viaje."""
+        if data is None and not action:
+            binding = self.provider.cfg.binding if self.provider else "local"
+            return {"credentials": assistant_api.account_credentials(db, principal, binding)}
+        if data is not None and not action:
+            label, scopes = assistant_api.requested(data, assistant_api.SCOPES)
+            return self.issue_credential(db, principal, None, label, scopes)
+        if data is not None and len(action) == 2 and action[1] == "token":
+            return assistant_api.collect(db, principal, action[0])
+        if data is not None and len(action) == 2 and action[1] == "revoke":
+            row = assistant_api.revoke(db, principal, action[0])
+            db.commit()
+            assistant_api.close(self.provider, row)
+            return {}
+        raise store.Problem(404, "Ruta desconocida.")
+
     def handle_request(self, write):
         try:
             self.response_headers = []
@@ -1171,7 +1193,7 @@ class Handler(BaseHTTPRequestHandler):
                 db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
                 if path == "/mcp":
                     self.check_origin()
-                    member, scopes = assistant_api.authenticate(
+                    grant = assistant_api.authenticate(
                         db,
                         self.headers.get("Authorization", ""),
                         self.provider,
@@ -1192,8 +1214,10 @@ class Handler(BaseHTTPRequestHandler):
                         raise store.Problem(
                             406, "El cliente debe aceptar JSON y eventos de servidor."
                         )
-                    status, result = assistant_api.rpc(db, member, scopes, data)
+                    status, result = assistant_api.rpc(db, grant, data)
                     db.commit()
+                    for row in grant.closing:
+                        assistant_api.close(self.provider, row)
                     self.send(
                         status,
                         "" if result is None else json.dumps(result),
