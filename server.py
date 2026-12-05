@@ -32,6 +32,7 @@ import checklist
 import costs
 import device_push
 import flight_history
+import i18n
 import identity
 import idea_changes
 import inbound
@@ -77,6 +78,8 @@ ASSETS = {
     "/passenger-guide.css": ("passenger-guide.css", "text/css"),
     "/land.json": ("land.json", "application/json"),
     "/app.js": ("app.js", "text/javascript"),
+    "/i18n.js": ("i18n.js", "text/javascript"),
+    "/i18n-en.js": ("i18n-en.js", "text/javascript"),
     "/style.css": ("style.css", "text/css"),
 }
 for name, mime in (
@@ -541,6 +544,8 @@ def database_ready(path):
 
 
 class Handler(BaseHTTPRequestHandler):
+    lang = i18n.DEFAULT
+
     def log_message(self, fmt, *args):
         # Shared links are bearer credentials and must stay out of access logs.
         pass
@@ -764,6 +769,9 @@ class Handler(BaseHTTPRequestHandler):
                     "application/pdf",
                     "ejemplo-ferry.pdf",
                 )
+            if path == "/":
+                page = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+                return i18n.index(page, self.lang), "text/html; charset=utf-8", None
             if path in ASSETS:
                 file, mime = ASSETS[path]
                 return (
@@ -1173,6 +1181,12 @@ class Handler(BaseHTTPRequestHandler):
         try:
             self.response_headers = []
             path = urlsplit(self.path).path
+            self.lang = i18n.pick(self.cookie_value(i18n.COOKIE))
+            chosen = i18n.requested(urlsplit(self.path).query) if not write and path == "/" else None
+            if chosen:
+                self.lang = chosen
+                secure = bool(self.provider) and self.provider.cfg.origin.startswith("https://")
+                self.response_headers.append(("Set-Cookie", i18n.cookie(chosen, secure)))
             host = self.headers.get("Host", "")
             loopback = re.fullmatch(
                 r"(localhost|127\.0\.0\.1|\[::1\])(:[0-9]{1,5})?", host, re.IGNORECASE
@@ -1250,13 +1264,15 @@ class Handler(BaseHTTPRequestHandler):
                 self.send(
                     exc.status,
                     '<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Acceso a TripPanel</title><main><h1>Acceso a TripPanel</h1><p>'
-                    + ESC(str(exc))
+                    + ESC(i18n.problem(self.lang, exc))
                     + '</p><a href="/">Volver a TripPanel</a></main></html>',
                     "text/html; charset=utf-8",
                 )
             else:
                 self.send(
-                    exc.status, json.dumps({"error": str(exc)}), "application/json"
+                    exc.status,
+                    json.dumps({"error": i18n.problem(self.lang, exc)}),
+                    "application/json",
                 )
         except (BrokenPipeError, ConnectionResetError):
             return
@@ -1264,7 +1280,7 @@ class Handler(BaseHTTPRequestHandler):
             LOG.exception("Error al procesar una petición")
             self.send(
                 500,
-                json.dumps({"error": "No se pudo completar la operación."}),
+                json.dumps({"error": i18n.tr(self.lang, "No se pudo completar la operación.")}),
                 "application/json",
             )
 

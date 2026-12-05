@@ -399,7 +399,7 @@ async function previewDriving() {
       route(`/connections/${arriving.value}/${departing.value}/driving`),
     );
     if (!result.isConnected) return;
-    const km = (estimate.metres / 1000).toLocaleString("es", {
+    const km = (estimate.metres / 1000).toLocaleString(TripI18n.locale(), {
       maximumFractionDigits: 1,
     });
     result.innerHTML =
