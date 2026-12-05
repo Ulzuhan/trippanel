@@ -52,6 +52,7 @@ def copy_database(source, destination, *, restore=False):
                 for table in (
                     "assistant_keys",
                     "assistant_credentials",
+                    "assistant_account_requests",
                     "assistant_authorizations",
                     "mail_aliases",
                     "mail_rules",

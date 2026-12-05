@@ -61,8 +61,8 @@ class Migration(unittest.TestCase):
                 [(r["id"], r["principal"], r["trip"], r["binding"], r["secret"]) for r in moved],
             )
             db.execute("BEGIN")
-            found, scopes = assistant_api.authenticate(db, "Bearer tp_vigente", write=True)
-            self.assertEqual((member["id"], {"read"}), (found["id"], scopes))
+            grant = assistant_api.authenticate(db, "Bearer tp_vigente", write=True)
+            self.assertEqual((member["id"], {"read"}), (grant.member["id"], grant.visible))
             db.execute("COMMIT")
             listed = assistant_api.credentials(db, trip, member)
             self.assertEqual([("vigente", "active")], [(c["id"], c["status"]) for c in listed])

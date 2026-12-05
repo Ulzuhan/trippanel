@@ -699,6 +699,50 @@ class Account(unittest.TestCase):
         self.assertEqual(("local", "alice", "deleted"), self.idp.logouts[-1])
         self.assertEqual(2, len(self.idp.logouts))
 
+    def test_account_credential_reaches_every_trip_and_deleting_closes_sessions(self):
+        owner = self.login("alice")
+        first = owner.request(
+            "/api/trips",
+            {"title": "Lisboa", "name": "Alice", "date": "2027-05-01", "timezone": "Europe/Lisbon"},
+        )["id"]
+        url = owner.request("/api/credentials", {"label": "todo", "scopes": ["read", "manage", "delete"]})["url"]
+        self.idp.person, self.idp.sid = "alice", "account"
+        owner.request(self.consent(url), status=303)
+        target = query(owner.headers["Location"])
+        self.assertNotIn("viaje", target)
+        pickup = "/api/credentials/" + target["asistente"] + "/token"
+        self.login("bob").request(pickup, {}, status=404)
+        key = owner.request(pickup, {})
+        owner.request(pickup, {}, status=404)
+        listed = owner.request("/api/credentials")["credentials"]
+        self.assertEqual([(key["id"], None, "active")], [(c["id"], c["trip"], c["status"]) for c in listed])
+
+        def call(token, name, args=None):
+            result = Client(self.app).request(
+                "/mcp",
+                {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": args or {}}},
+                headers={"Authorization": "Bearer " + token, "Accept": "application/json, text/event-stream"},
+            )["result"]
+            self.assertFalse(result.get("isError"), result)
+            return result["structuredContent"]
+
+        created = call(key["token"], "create_trip", {
+            "requestId": "oporto", "title": "Oporto", "date": "2027-07-01", "timezone": "Europe/Lisbon"})
+        self.assertEqual({first, created["id"]}, {t["id"] for t in call(key["token"], "list_trips")["trips"]})
+        self.assertEqual("Alice", owner.request("/api/trips/" + created["id"])["members"][0]["name"])
+        # Deleting a trip through MCP closes the Account sessions of that trip's credentials.
+        trip_key = self.delegate(owner, first, sid="trip")
+        summary = call(key["token"], "delete_trip", {"trip": first})
+        self.assertEqual([], self.idp.logouts)
+        call(key["token"], "delete_trip", {"trip": first, "confirmation": summary["confirmation"]})
+        self.assertEqual([("local", "alice", "trip")], self.idp.logouts)
+        self.mcp(trip_key["token"], 401)
+        self.assertEqual([created["id"]], [t["id"] for t in call(key["token"], "list_trips")["trips"]])
+        # Revoking the account credential closes its own session.
+        owner.request("/api/credentials/" + key["id"] + "/revoke", {})
+        self.assertEqual(("local", "alice", "account"), self.idp.logouts[-1])
+        self.mcp(key["token"], 401)
+
     def test_logout_during_exchange_and_session_expiry(self):
         browser = Client(self.app)
         callback = self.authorize(browser)
