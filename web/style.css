@@ -556,22 +556,22 @@ small,
   flex-direction: column;
   justify-content: center;
 }
-.sample .kicker,
-.sample small {
+.sample {
+  gap: .7rem;
+}
+.sample .kicker {
   color: #c5cfdd;
+  margin: 0 0 .2rem;
 }
-.sample h2 {
-  font: 800 2.2rem/1.1 var(--text);
-  margin: .4rem 0 1.2rem;
+.sample .ticket small {
+  display: block;
+  margin-top: .25rem;
 }
-.sample .row {
-  border-color: rgb(255 255 255 / .25);
+.sample .notice {
+  color: var(--ink);
 }
-.sample time {
-  color: var(--signal);
-}
-.sample h3 {
-  font-size: .96rem;
+.sample .notice p {
+  margin: 0;
 }
 .empty {
   padding: .6rem 0;
@@ -1159,4 +1159,111 @@ summary {
 }
 .todo .text-btn {
   padding: .2rem 0;
+}
+
+/* Pestañas: el aviso de cambios va junto al botón, no dentro. */
+.tabs .count {
+  align-self: center;
+  margin-left: -1.25rem;
+  padding: 0 .4rem;
+  border-radius: 9px;
+  background: var(--signal);
+  color: var(--ink);
+  font-size: .8rem;
+  font-weight: 800;
+  line-height: 1.4;
+}
+
+/* Diálogos: la cabecera se queda arriba mientras se desplaza el contenido. */
+dialog {
+  padding: 0;
+  scroll-padding-top: 4.6rem;
+}
+#dialog-body {
+  padding: 0 1.4rem 1.4rem;
+}
+dialog header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  gap: 1rem;
+  margin: 0 -1.4rem 1.1rem;
+  padding: 1rem 1.4rem .85rem;
+  background: var(--white);
+  border-bottom: 1px solid var(--line);
+}
+dialog header button {
+  flex: none;
+}
+#dialog-body > .actions + form {
+  margin-top: 1.1rem;
+  padding-top: 1.1rem;
+  border-top: 1px solid var(--line);
+}
+
+@media (max-width:740px) {
+  /* Las vistas del viaje bajan al pie, al alcance del pulgar. */
+  html:has(nav.tabs) {
+    scroll-padding-bottom: 4.6rem;
+  }
+  main:has(> nav.tabs) {
+    padding-bottom: calc(5rem + env(safe-area-inset-bottom));
+  }
+  .intro {
+    margin-bottom: 1.1rem;
+  }
+  .tabs {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 1100;
+    display: grid;
+    grid-template-columns: repeat(3,1fr);
+    gap: 0;
+    margin: 0;
+    padding-bottom: env(safe-area-inset-bottom);
+    background: var(--white);
+    border-top: 1px solid var(--line);
+    border-bottom: 0;
+  }
+  .tabs button {
+    margin-top: -1px;
+    padding: .75rem 0 .9rem;
+    border-top: 3px solid transparent;
+    border-bottom: 0;
+  }
+  .tabs button.active {
+    border-top-color: var(--ink);
+  }
+  .tabs button[title] {
+    padding-right: 1.4rem;
+  }
+  .tabs .count {
+    position: absolute;
+    top: .85rem;
+    right: calc(100% / 6 - 3.1rem);
+    margin: 0;
+  }
+  body:has(nav.tabs) #feedback:not(:empty) {
+    bottom: calc(4.4rem + env(safe-area-inset-bottom));
+    z-index: 1200;
+  }
+
+  /* Los diálogos suben desde abajo y ocupan el ancho. */
+  dialog {
+    width: 100%;
+    max-width: 100%;
+    max-height: 92dvh;
+    margin: auto 0 0;
+    border-radius: 12px 12px 0 0;
+  }
+  #dialog-body {
+    padding: 0 1rem calc(1.2rem + env(safe-area-inset-bottom));
+  }
+  dialog header {
+    margin-inline: -1rem;
+    padding-inline: 1rem;
+  }
+  dialog .actions-end .primary {
+    flex: 1;
+  }
 }
