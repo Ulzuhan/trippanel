@@ -220,15 +220,14 @@ async function refresh() {
 }
 
 function welcome() {
-  return `<section class="welcome"><div><p class="kicker">Agenda de viaje compartida</p><h1>Un viaje, un solo plan.</h1>
-    <p>Reúne las reservas del grupo y consulta qué cambia para cada persona cuando llega otro billete.</p>
+  return `<section class="welcome"><div><h1>Un viaje, un solo plan.</h1>
+    <p>TripPanel reúne las reservas del grupo en una agenda y avisa a cada persona de lo que cambia para ella cuando llega otro billete.</p>
     <div class="actions">${
     button("demo", "Abrir viaje de ejemplo", "primary")
   }${button("new-trip", "Crear viaje")}</div></div>
-    <div class="sample"><p class="kicker">Viaje de ejemplo · Filipinas</p><h2>6 de febrero</h2>
-    <div class="row"><time>09:50</time><div class="row-body"><h3>Ferry a Cebú</h3><small>Desde Tagbilaran</small></div></div>
-    <div class="row"><time>15:40</time><div class="row-body"><h3>Vuelo a Coron</h3><small>Desde Cebú</small></div></div>
-    <div class="row"><time>16:00</time><div class="row-body"><h3>Entrada al alojamiento</h3><small>Coron</small></div></div></div></section>`;
+    <div class="sample"><p class="kicker">Así lo ve Alex en el viaje de ejemplo</p>
+    <div class="ticket"><p class="countdown">Llegas en 1 h 45</p><span class="time">11:50</span><h2>Muelle de Cebú</h2><small>Ferry desde Tagbilaran</small></div>
+    <div class="notice alert"><strong>El vuelo a Coron se adelanta a las 13:00</strong><p>Tu margen en Cebú baja de 3 h 05 a 25 min.</p></div></div></section>`;
 }
 function inPort(b, day, visibleIds) {
   return b.portCall && !b.portCall.overlap && visibleIds?.has(b.portCall.next) &&
@@ -735,6 +734,9 @@ function render() {
     return;
   }
   document.title = `${trip.title} · TripPanel`;
+  // El aviso va fuera del botón: las pruebas buscan la pestaña por su nombre exacto.
+  const waiting = trip.changes.filter((c) => c.kind === "proposal" && c.status === "pending").length;
+  const waitingText = waiting === 1 ? "1 cambio por revisar" : waiting + " cambios por revisar";
   const url = tripUrl(trip.id, tab);
   if (location.pathname + location.search + location.hash !== url) history.replaceState(null, "", url);
   app.innerHTML = `<div class="intro"><div><h1>${
@@ -751,9 +753,9 @@ function render() {
     ["Hoy", "Viaje", "Cambios"].map((name) =>
       `<button type="button" data-action="tab" data-id="${name}" ${
         name === tab ? 'class="active" aria-current="page"' : ""
-      }>${name}</button>`
+      }${name === "Cambios" && waiting ? ` title="${waitingText}"` : ""}>${name}</button>`
     ).join("")
-  }</nav>${tab === "Hoy" ? today() : tab === "Viaje" ? journey() : changes()}`;
+  }${waiting ? `<span class="count" aria-hidden="true">${waiting}</span>` : ""}</nav>${tab === "Hoy" ? today() : tab === "Viaje" ? journey() : changes()}`;
   if (tab === "Viaje") void drawMap();
 }
 function ticketLink(b, css = "button") {
