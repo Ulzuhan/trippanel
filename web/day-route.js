@@ -160,7 +160,8 @@ const TripDayRoute = (() => {
         const best = shortest(matrix);
         if (!best) throw new Error("Ningún recorrido en coche conecta todas las visitas con estos extremos.");
         const unit = n => road ? Math.ceil(n / 60) + " min" :
-          (n / 1000).toLocaleString("es", { maximumFractionDigits: 2 }) + " km";
+          // La página autónoma incluye este archivo sin i18n.js: allí sigue en español.
+          (n / 1000).toLocaleString(typeof TripI18n === "object" ? TripI18n.locale() : "es", { maximumFractionDigits: 2 }) + " km";
         const caption = road ? "Conducción estimada · " + unit(best.total) : "Distancia en línea recta · " + unit(best.total);
         output.replaceChildren(element("h3", "Recorrido propuesto"), element("p", caption));
         const note = road ? "Mapa · " + response.dataset + ". Añade tiempo para las visitas y las esperas."

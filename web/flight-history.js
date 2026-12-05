@@ -28,10 +28,10 @@ async function openFlightHistory(filters = { year: "", state: "", page: 1 }) {
     const s = data.stats;
     filters.page = data.page;
     records = data.rows;
-    const counts = (n, one, many) => n.toLocaleString("es") + " " + (n === 1 ? one : many);
+    const counts = (n, one, many) => n.toLocaleString(TripI18n.locale()) + " " + (n === 1 ? one : many);
     results.innerHTML = `<h3>${filters.year ? "Estadísticas de " + esc(filters.year) : "Estadísticas de todos los años"}</h3>
       <p>${counts(s.flown, "tramo volado", "tramos volados")} · ${counts(s.trips, "viaje", "viajes")} · ${counts(s.destinations, "destino", "destinos")}</p>
-      ${s.flown ? "<p>" + (s.mapped ? s.km.toLocaleString("es") + " km en línea recta · " + s.mapped + " de " + s.flown + " tramos con ambas coordenadas." :
+      ${s.flown ? "<p>" + (s.mapped ? s.km.toLocaleString(TripI18n.locale()) + " km en línea recta · " + s.mapped + " de " + s.flown + " tramos con ambas coordenadas." :
         "Añade las coordenadas de salida y llegada a un tramo volado para calcular su distancia en línea recta.") + "</p>" : ""}
       <h3>Historial</h3>${data.matched ? '<ul class="directory-results">' + records.map((r, i) =>
         `<li><strong>${esc(r.origin)} → ${esc(r.destination)}</strong>

@@ -62,7 +62,7 @@ async function costEditor(item, shared) {
   const codes = new Set(Object.keys(costCurrencies));
   if (item) codes.add(item.currency);
   const names = typeof Intl.DisplayNames === "function"
-    ? new Intl.DisplayNames(["es"], { type: "currency" })
+    ? new Intl.DisplayNames([TripI18n.locale()], { type: "currency" })
     : null;
   const options = [...codes].sort().map((code) => {
     const name = names?.of(code);
