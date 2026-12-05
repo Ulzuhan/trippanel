@@ -458,7 +458,7 @@ function today() {
     }</strong>${
       waiting.slice(0, 3).map((c) => {
         const b = trip.bookings.find((b) => b.id === c.booking);
-        return `<p>${esc(titleOf(b))}: ${changeDiff(c, b)}</p>`;
+        return `<p>${esc(titleOf(b))}: ${changeDiff(c, b)}</p>${b && c.base === b.revision ? marginLines(c, b) : ""}`;
       }).join("")
     }${button("tab", "Ver cambios por revisar", "text-btn", "Cambios")}</section>`
     : "";
@@ -486,27 +486,108 @@ function today() {
     button("offline", "Guardar copia")
   }</div></aside></div>`;
 }
-function changeDiff(c, booking) {
-  const intervalLabels = { date: "Fecha", checkIn: "Entrada", checkOutDate: "Salida del alojamiento",
+const listText = (items) => new Intl.ListFormat("es", { type: "conjunction" }).format(items);
+function changeFields(c, booking) {
+  const fieldLabels = { date: "Fecha", checkIn: "Entrada", checkOutDate: "Salida del alojamiento",
     flightNumber: "Vuelo", bagDropCloses: "Cierre de equipaje", ...TripAtlas.timeLabels(booking?.kind) };
-  return Object.keys(c.patch).map((k) =>
-    `${intervalLabels[k] ? intervalLabels[k] + " " : ""}${esc(c.previous[k] || "—")} → ${esc(c.patch[k] || "—")}`
+  return Object.keys(c.patch).map((k) => ({
+    label: fieldLabels[k] || "", before: c.previous[k] || "—", after: c.patch[k] || "—",
+  }));
+}
+function changeDiff(c, booking) {
+  return changeFields(c, booking).map((f) =>
+    `${f.label ? f.label + " " : ""}${esc(f.before)} → ${esc(f.after)}`
   ).join(" · ");
 }
+// Cada fila se lee de corrido («Salida 15:40 → 23:30»): las columnas se alinean con anchos fijos.
+function changeTable(c, booking, heads, done) {
+  const fields = changeFields(c, booking);
+  if (!fields.length) return "";
+  const tight = (value) => /\s/.test(value) ? "" : " tight";
+  return `<div class="diff${done ? " done" : ""}" role="table" aria-label="Qué cambia"><div class="diff-head" role="row"><span class="k" role="cell"></span> <span class="v" role="columnheader">${
+    heads[0]
+  }</span> <i aria-hidden="true"></i> <span class="v" role="columnheader">${heads[1]}</span></div>${
+    fields.map((f) =>
+      `<div role="row"><span class="k" role="rowheader">${esc(f.label)}</span> <span class="v was${tight(f.before)}" role="cell">${
+        esc(f.before)
+      }</span> <i aria-hidden="true">→</i> <span class="v now${tight(f.after)}" role="cell">${esc(f.after)}</span></div>`
+    ).join("")
+  }</div>`;
+}
+function changeReach(c, booking, applied, open) {
+  if (!booking || c.kind === "duplicate") return "";
+  const group = booking.travelers.length > 1 && booking.travelers.length === trip.members.length;
+  const who = group ? "todo el grupo" : listText(booking.travelers.map(nameOf));
+  if (!Object.keys(c.patch).length) return `Reserva de ${who}.`;
+  let text = `${applied ? "Cambió" : "Cambia"} para ${who}.`;
+  const moved = "depart" in c.patch ? "de las " + booking.depart
+    : "date" in c.patch ? "del " + shortDate(booking.date) : "";
+  if (open && moved && booking.depart) {
+    const others = [...new Set(
+      trip.bookings.filter((b) =>
+        b.id !== booking.id && b.kind === booking.kind && b.from === booking.from &&
+        b.to === booking.to && b.date === booking.date && b.depart === booking.depart
+      ).flatMap((b) => b.travelers).filter((id) => !booking.travelers.includes(id)),
+    )].map(nameOf);
+    if (others.length) {
+      text += ` ${listText(others)} ${others.length > 1 ? "siguen" : "sigue"} en la salida ${moved} con otra reserva.`;
+    }
+  }
+  return text;
+}
+// Margen de las conexiones de quien mira si se aprobara el cambio. Sin cambio de día
+// basta desplazar el margen vigente; con cambio de día lo recalcula el servidor.
+function changeMargins(c, booking) {
+  const clock = (from, to) => minutesBetween("2000-01-01T" + from, "2000-01-01T" + to);
+  const after = { ...booking, ...c.patch };
+  return (trip.connections || []).flatMap((link) => {
+    const leaves = link.departing === booking.id;
+    if (!leaves && link.arriving !== booking.id) return [];
+    const place = trip.bookings.find((b) => b.id === link.departing).from;
+    if ("date" in c.patch || "arriveDate" in c.patch) {
+      return [{ text: `Cambia de día: tu conexión en ${place} se recalcula al aprobar.` }];
+    }
+    const was = leaves ? booking.bagDropCloses || booking.depart : booking.arrive;
+    const now = leaves ? after.bagDropCloses || after.depart : after.arrive;
+    if (!was || !now || was === now) return [];
+    const gross = link.gross + (leaves ? clock(was, now) : clock(now, was));
+    if (gross > 1440) return [];
+    const short = link.maximum !== null && gross >= 0 && gross < link.maximum
+      ? ` No cubre el traslado estimado de ${link.maximum} min.` : "";
+    if (gross < 0) {
+      return [{ worse: true, text: `Con este cambio no llegas a tu conexión en ${place}: faltarían ${spanText(-gross)}.` }];
+    }
+    if (link.gross < 0) {
+      return [{ text: `Con este cambio llegas a tu conexión en ${place}, con ${spanText(gross)} de margen.${short}` }];
+    }
+    return [{
+      worse: gross < link.gross,
+      text: `Tu margen en ${place} ${gross < link.gross ? "baja" : "sube"} de ${spanText(link.gross)} a ${spanText(gross)}.${short}`,
+    }];
+  });
+}
+const marginLines = (c, booking) =>
+  changeMargins(c, booking).map((m) => `<p class="impact${m.worse ? " worse" : ""}">${esc(m.text)}</p>`).join("");
 function changeCard(c, allowApproval = true) {
   const booking = trip.bookings.find((b) => b.id === c.booking);
   const applied = c.status === "applied";
   const stale = booking && c.base !== booking.revision && !applied;
-  const canApprove = allowApproval && c.kind === "proposal" && !applied && !stale &&
-    me().role === "reviewer";
-  const diff = changeDiff(c, booking);
+  const open = c.kind === "proposal" && !applied && !stale;
+  const canApprove = allowApproval && open && me().role === "reviewer";
+  const heads = applied ? ["Antes", "Ahora"] : [stale ? "Al proponerlo" : "Vigente", "Propuesto"];
+  // En la ficha de la reserva el cambio va en una línea: la ficha ya enseña los valores
+  // vigentes y los viajeros.
+  const line = allowApproval ? "" : changeDiff(c, booking);
+  const table = allowApproval ? changeTable(c, booking, heads, applied) : line && `<p class="diff">${line}</p>`;
+  const reach = allowApproval ? changeReach(c, booking, applied, open) : "";
   const stamp = new Date(c.received).toLocaleString("es", {
     timeZone: trip.timezone,
     dateStyle: "short",
     timeStyle: "short",
   });
-  return `<article class="change"><div class="card-top"><span class="pill ${
-    applied ? "" : c.kind === "duplicate" ? "gray" : "amber"
+  return `<article class="change${open ? " pending" : ""}"><div class="card-top"><span class="pill ${
+    applied ? "" : c.kind === "duplicate" ? "gray" : c.kind === "offer" ? "line"
+      : c.kind === "conflict" || stale ? "red" : "amber"
   }">${
     esc(
       applied
@@ -519,8 +600,8 @@ function changeCard(c, allowApproval = true) {
     <h3>${esc(c.subject)}</h3><small>${
     esc(booking ? titleOf(booking) : "Reserva por identificar")
   } · ${esc(c.source)}</small>
-    ${
-    diff ? `<p class="diff">${diff}</p>` : ""
+    ${table}${reach ? `<p class="reach">${esc(reach)}</p>` : ""}${
+    open ? marginLines(c, booking) : ""
   }<details><summary>Ver fuente</summary><p>${esc(c.body)}</p></details>
     ${
     applied
