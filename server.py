@@ -153,15 +153,29 @@ def offline_map(bookings, places, connections=()):
         <script>{(web / "atlas.js").read_text()}</script><script>{(web / "offline-map.js").read_text()}</script></section>"""
 
 
+# La página autónoma lleva los colores de la app. Guardada como archivo no pide nada a la
+# red: las tipografías solo se enlazan en las páginas que sirve TripPanel.
+PAGE_FONTS = "".join(re.findall(r"@font-face \{.*?\n\}\n", (ROOT / "web" / "style.css").read_text(encoding="utf-8"), re.S))
+PAGE_STYLE = """
+body{font:16px/1.5 "Sofia Sans",system-ui,-apple-system,"Segoe UI",sans-serif;color:#12233f;background:#f1f3f6;max-width:46rem;margin:2.5rem auto;padding:0 1.2rem}
+main>strong{display:flex;align-items:center;gap:.5rem;font-weight:800}
+main>strong::before{content:"tp";content:"tp" / "";display:grid;place-items:center;width:1.75rem;height:1.75rem;border-radius:4px;background:#fc0;font:800 1.3rem/1 "Sofia Sans Extra Condensed","Sofia Sans","Arial Narrow",system-ui,sans-serif}
+h1{font-size:2.6rem;line-height:1.05;font-weight:800;margin:.5em 0 .15em}h1+p,small{color:#56667b}
+h2{font-size:1.12rem;margin:.3em 0}h2 .t{font:700 1.7rem/1 "Sofia Sans Extra Condensed","Sofia Sans","Arial Narrow",system-ui,sans-serif;font-variant-numeric:tabular-nums lining-nums}
+li{border-top:1px solid #b7c2cf;padding:1rem 0;list-style:none}ul{padding:0}p{margin:.3em 0}a{color:#1657c7;text-underline-offset:3px}
+section{margin-top:1.4rem}nav{margin:.5rem 0}nav strong{border-bottom:3px solid #fc0}
+button,input,select,textarea{font:inherit;color:inherit;max-width:100%;box-sizing:border-box}
+button{border:1.5px solid #12233f;border-radius:4px;background:#fff;padding:.3rem .7rem;font-weight:700}button:disabled{border-color:#b7c2cf;color:#56667b}
+input:not([type=checkbox]):not([type=radio]),select,textarea{border:1.5px solid #8492a6;border-radius:4px;background:#fff;padding:.3rem .45rem}
+#offline-route form,#offline-route label:not([hidden]){display:grid;gap:.35rem}#offline-route select{max-width:100%}#offline-route label.check:not([hidden]){display:block}#offline-route ol li{list-style:decimal}"""
+
+
 def iter_itinerary_html(view, *, places=None, connections=(), extra_sections="", sections=(), selected=(),
-                        load_document=None, edit_schedule=False, document_paths=None):
+                        load_document=None, edit_schedule=False, document_paths=None, fonts=False):
     """Produce fragmentos de una página autónoma, en el orden de la agenda."""
     updated = datetime.now(ZoneInfo(view["timezone"])).strftime("%d/%m/%Y %H:%M")
     yield f"""<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{ESC(view["title"])} · TripPanel</title><style>
-body{{font:16px/1.5 system-ui;color:#193d34;background:#f7f6f0;max-width:46rem;margin:3rem auto;padding:0 1.2rem}}
-h1{{font:3rem Georgia;margin:.4em 0}}h2{{font-size:1.12rem;margin:.3em 0}}li{{border-top:1px solid #ccd2c5;padding:1rem 0;list-style:none}}ul{{padding:0}}p{{margin:.3em 0}}a{{color:#185943}}
-#offline-route form,#offline-route label:not([hidden]){{display:grid;gap:.35rem}}#offline-route select{{max-width:100%}}#offline-route label.check:not([hidden]){{display:block}}#offline-route ol li{{list-style:decimal}}</style>
+<title>{ESC(view["title"])} · TripPanel</title><style>{PAGE_FONTS if fonts else ""}{PAGE_STYLE}</style>
 <main><strong>TripPanel</strong><h1>{ESC(view["title"])}</h1><p>Actualizado el {updated} · {ESC(view["timezone"])}</p>
 <ul>"""
     edit_schedule = edit_schedule and any(b.get("canPropose") for b in view["bookings"])
@@ -198,8 +212,9 @@ h1{{font:3rem Georgia;margin:.4em 0}}h2{{font-size:1.12rem;margin:.3em 0}}li{{bo
                 ),
             )
         )
+        clock = f'<span class="t">{ESC(hour(b))}</span>' if hour(b) else "Hora pendiente"
         yield (
-            f"<li><small>{ESC(b['date'])}</small><h2>{ESC(hour(b) or 'Hora pendiente')} · {ESC(title(b))}</h2>"
+            f"<li><small>{ESC(b['date'])}</small><h2>{clock} · {ESC(title(b))}</h2>"
             f"<p>{ESC(detail)}</p>"
         )
         if view.get("me") and b.get("trackingNumber"):
@@ -262,7 +277,7 @@ h1{{font:3rem Georgia;margin:.4em 0}}h2{{font-size:1.12rem;margin:.3em 0}}li{{bo
 
 def shared_summary(db, trip):
     view = store.trip_view(db, trip)
-    return "".join(iter_itinerary_html(view)), "text/html; charset=utf-8", None
+    return "".join(iter_itinerary_html(view, fonts=True)), "text/html; charset=utf-8", None
 
 
 def attachment_html(original, revision):
@@ -511,7 +526,7 @@ def public_example(step):
     if step >= 3:
         intro += "<p>El grupo de Alex tiene 25 minutos entre el ferry y el cierre de equipaje. El vuelo de Luz sigue a las 15:40.</p>"
     intro += '<p><a href="/demo/billete-ferry.pdf">Abrir el billete de ferry de ejemplo</a> · <a href="/">Volver a TripPanel</a></p></section>'
-    return "".join(iter_itinerary_html(view)).replace("<ul>", intro + "<ul>", 1)
+    return "".join(iter_itinerary_html(view, fonts=True)).replace("<ul>", intro + "<ul>", 1)
 
 
 def database_ready(path):
