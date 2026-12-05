@@ -30,9 +30,14 @@ BOARDING_POINTS = {
 
 
 class Problem(Exception):
-    def __init__(self, status, message):
-        super().__init__(message)
+    """Error para quien usa la app. Con {variables}, `message` es la plantilla y los
+    valores van aparte, para que i18n.py pueda traducir la plantilla."""
+
+    def __init__(self, status, message, **values):
+        super().__init__(message.format(**values) if values else message)
         self.status = status
+        self.template = message
+        self.values = values
 
 
 def local_instant(day, clock, zone):
@@ -447,7 +452,7 @@ def get_member(db, trip, session):
 def owner_only(db, trip, member, action="gestionar el acceso"):
     owner = db.execute("SELECT owner FROM trips WHERE id=?", (trip,)).fetchone()[0]
     if member["id"] != owner:
-        raise Problem(403, f"Solo quien creó el viaje puede {action}.")
+        raise Problem(403, "Solo quien creó el viaje puede {action}.", action=action)
 
 
 def checked_day(day, zone):

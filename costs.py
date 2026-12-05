@@ -19,7 +19,7 @@ def parse_amount(value, digits):
     text = value.strip().replace(",", ".")
     whole, _, fraction = text.lstrip("-").partition(".")
     if fraction[digits:].strip("0"):
-        raise store.Problem(400, f"La moneda seleccionada admite {digits} decimales.")
+        raise store.Problem(400, "La moneda seleccionada admite {digits} decimales.", digits=digits)
     units = int(whole) * SCALE + int(fraction.ljust(4, "0"))
     return -units if text.startswith("-") else units
 

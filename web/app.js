@@ -75,7 +75,7 @@ const nameOf = (id) =>
 const titleOf = (b) => b.location || `${b.from} → ${b.to}`;
 const hourOf = (b) => b.depart || b.checkIn || "";
 const longDate = (day) =>
-  new Date(`${day}T12:00:00Z`).toLocaleDateString("es", {
+  new Date(`${day}T12:00:00Z`).toLocaleDateString(TripI18n.locale(), {
     weekday: "long",
     day: "numeric",
     month: "long",
@@ -84,7 +84,7 @@ const longDate = (day) =>
   });
 const shortDate = (day, year = false) => {
   const parts = Object.fromEntries(
-    new Intl.DateTimeFormat("es", {
+    new Intl.DateTimeFormat(TripI18n.locale(), {
       weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC",
     }).formatToParts(new Date(`${day}T12:00:00Z`)).map((p) => [p.type, p.value.replace(".", "")]),
   );
@@ -122,7 +122,7 @@ async function api(path, data) {
   if (sessionAtStart !== viewSession) throw new Error("La sesión ha cambiado.");
   if (!response.ok) {
     if (response.status === 401 && accountMode && signedIn) forgetAccount();
-    throw Object.assign(new Error(body.error || "No se pudo completar la operación."), { status: response.status });
+    throw Object.assign(new Error(body.error || tr("No se pudo completar la operación.")), { status: response.status });
   }
   return body;
 }
@@ -414,7 +414,7 @@ function peopleCard() {
   }</section>`;
 }
 function todayStatus(stamp) {
-  const sync = lastSync.toLocaleString("es-ES", {
+  const sync = lastSync.toLocaleString(TripI18n.locale("es-ES"), {
     timeZone: trip.timezone, day: "numeric", month: "numeric", year: "numeric",
     hour: "2-digit", minute: "2-digit", hourCycle: "h23",
   });
@@ -485,7 +485,7 @@ function today() {
     button("offline", "Guardar copia")
   }</div></aside></div>`;
 }
-const listText = (items) => new Intl.ListFormat("es", { type: "conjunction" }).format(items);
+const listText = (items) => new Intl.ListFormat(TripI18n.locale(), { type: "conjunction" }).format(items);
 function changeFields(c, booking) {
   const fieldLabels = { date: "Fecha", checkIn: "Entrada", checkOutDate: "Salida del alojamiento",
     flightNumber: "Vuelo", bagDropCloses: "Cierre de equipaje", ...TripAtlas.timeLabels(booking?.kind) };
@@ -579,7 +579,7 @@ function changeCard(c, allowApproval = true) {
   const line = allowApproval ? "" : changeDiff(c, booking);
   const table = allowApproval ? changeTable(c, booking, heads, applied) : line && `<p class="diff">${line}</p>`;
   const reach = allowApproval ? changeReach(c, booking, applied, open) : "";
-  const stamp = new Date(c.received).toLocaleString("es", {
+  const stamp = new Date(c.received).toLocaleString(TripI18n.locale(), {
     timeZone: trip.timezone,
     dateStyle: "short",
     timeStyle: "short",
@@ -642,7 +642,7 @@ async function reviewSchedule(patch) {
 }
 function pendingRows(entries) {
   return entries.map((d) => {
-    const received = new Date(d.created * 1000).toLocaleString("es", {
+    const received = new Date(d.created * 1000).toLocaleString(TripI18n.locale(), {
       timeZone: trip.timezone,
     });
     const pasted = ["paste", "csv", "ics"].includes(d.ext);
@@ -832,7 +832,7 @@ function boardingDetails(data) {
   if (data.state === "voided") return "<p>Este pase está anulado. Comprueba tu reserva con la aerolínea.</p>";
   if (data.state !== "available") return "<p>Este archivo no contiene datos de vuelo estructurados. Puedes abrir el pase original en tu cartera.</p>";
   const f = data.fields;
-  const format = new Intl.DateTimeFormat("es", { timeZone: data.timezone, day: "numeric", month: "short",
+  const format = new Intl.DateTimeFormat(TripI18n.locale(), { timeZone: data.timezone, day: "numeric", month: "short",
     year: "numeric", hour: "2-digit", minute: "2-digit", timeZoneName: "shortOffset" });
   const local = value => value && format.format(new Date(value));
   const minutes = data.departureChangeMinutes;
@@ -980,7 +980,7 @@ function updateBookingReview(formElement) {
   formElement.querySelectorAll("[data-leg]").forEach((leg, i) => {
     if (!leg.querySelector("[data-leg-person]:checked")) missing.push("Viajeros del tramo " + (i + 2));
   });
-  const message = missing.length ? "Falta completar " + new Intl.ListFormat("es").format(missing) + "." : "";
+  const message = missing.length ? "Falta completar " + new Intl.ListFormat(TripI18n.locale()).format(missing) + "." : "";
   if (status.textContent !== message) status.textContent = message;
   status.hidden = !message;
 }
@@ -1146,7 +1146,7 @@ function renderImap(settings) {
     return;
   }
   const status = { "": "Lista para la primera lectura.", ok: "Lectura al día.", more: "Quedan correos por leer." };
-  const stamp = source.checked ? new Date(source.checked * 1000).toLocaleString("es") : "";
+  const stamp = source.checked ? new Date(source.checked * 1000).toLocaleString(TripI18n.locale()) : "";
   modal("Carpeta de correo", '<p><strong>' + esc(source.folder) + '</strong> · ' + esc(source.username) + '</p><p>' +
     esc(source.available ? (status[source.status] ?? source.status) : "El proveedor de esta conexión ya no está disponible.") +
     '</p>' + (stamp ? '<p>Última lectura: ' + esc(stamp) + ' · Procesados: ' + source.processed + ' · Omitidos: ' + source.skipped + '</p>' : "") +
@@ -1240,7 +1240,7 @@ function uploadDialog() {
   );
 }
 function credentialRows(credentials, action, withScope) {
-  const day = (stamp) => new Date(stamp * 1000).toLocaleDateString("es");
+  const day = (stamp) => new Date(stamp * 1000).toLocaleDateString(TripI18n.locale());
   return credentials.map((k) => {
     const suspended = k.status === "suspended";
     const scope = withScope ? " · " + (k.trip ? k.tripTitle || "Viaje borrado" : "Todos tus viajes") : "";
