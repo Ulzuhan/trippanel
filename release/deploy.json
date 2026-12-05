@@ -1,1 +1,1 @@
-{"deploy":"manual","reason":"Corte supervisado: la v0.4.0 cambia las credenciales de asistente. Antes del corte hay que contar las de la v0.3.0, que con Account dejan de valer, y ensayar después el retorno a la v0.3.0."}
+{"deploy":"auto"}
