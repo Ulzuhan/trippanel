@@ -31,11 +31,11 @@ async function check(base) {
       return new URL(await link.getAttribute("href")).searchParams.get("destination");
     }
     await button("Hoy").click();
-    await ticket.getByText(/Recogida · 2027-02-08/).waitFor();
+    await ticket.getByText(/Recogida · lun 8 feb/).waitFor();
     assert.equal(await destination(), "Terminal Norte");
     await page.clock.setFixedTime(new Date("2027-02-11T10:00:00+08:00"));
     await button("Hoy").click();
-    await ticket.getByText(/Devolución · 2027-02-11/).waitFor();
+    await ticket.getByText(/Devolución · jue 11 feb/).waitFor();
     assert.equal(await destination(), "Puerto Sur");
     await button("Viaje").click();
     const date = page.getByLabel("Día del viaje", { exact: true });

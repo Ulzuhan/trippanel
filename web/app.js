@@ -82,6 +82,29 @@ const longDate = (day) =>
     year: "numeric",
     timeZone: "UTC",
   });
+const shortDate = (day, year = false) => {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("es", {
+      weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC",
+    }).formatToParts(new Date(`${day}T12:00:00Z`)).map((p) => [p.type, p.value.replace(".", "")]),
+  );
+  return `${parts.weekday} ${parts.day} ${parts.month}${year ? " " + parts.year : ""}`;
+};
+const spanText = (minutes) =>
+  minutes < 60
+    ? `${minutes} min`
+    : `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")}`;
+const minutesBetween = (from, to) =>
+  Math.round((Date.parse(to + ":00Z") - Date.parse(from + ":00Z")) / 60000);
+const zoneCity = (zone) =>
+  zone.includes("/") ? "hora de " + zone.split("/").pop().replaceAll("_", " ") : "hora " + zone;
+const countdown = (label, from, to) => {
+  const minutes = minutesBetween(from, to);
+  if (minutes <= 0) return `${label} ahora`;
+  return minutes < 1440
+    ? `${label} en ${spanText(minutes)}`
+    : `${label} el ${shortDate(to.slice(0, 10))}`;
+};
 const button = (action, label, css = "", id = "") =>
   `<button type="button" class="${css}" data-action="${action}" data-id="${
     esc(id)
@@ -216,7 +239,7 @@ function inProgress(b, day, visibleIds) {
     ((TripAtlas.visits[b.kind] || b.kind === "car" || b.kind === "cruise") && day < b.arriveDate) ||
     inPort(b, day, visibleIds)));
 }
-function agenda(bookings, selectedDay = "") {
+function agenda(bookings, selectedDay = "", shape = null) {
   const visibleIds = new Set(bookings.map(b => b.id));
   const schedule = bookings.filter((b) =>
     !selectedDay || b.date === selectedDay || b.arriveDate === selectedDay ||
@@ -237,14 +260,9 @@ function agenda(bookings, selectedDay = "") {
     dayOf(a).localeCompare(dayOf(b)) ||
     (timeOf(a) || "99").localeCompare(timeOf(b) || "99")
   );
-  let last = "";
-  return sorted.map((b) => {
-    const day = last !== dayOf(b)
-      ? `<p class="days">${esc(longDate(dayOf(b)))}</p>`
-      : "";
-    last = dayOf(b);
+  const rows = sorted.map((b) => {
     const point = boardingPoints[b.kind]?.[isArrival(b) ? 1 : 0];
-    const meta = [
+    const before = [
       isArrival(b)
         ? TripAtlas.timeLabels(b.kind).arrive
         : (ongoing(b) && b.checkOutDate === selectedDay
@@ -256,18 +274,90 @@ function agenda(bookings, selectedDay = "") {
       legLabel(b),
       b.platform && "Andén " + b.platform,
       point && b[point[0]] && point[1] + " " + b[point[0]],
-      b.arrive && !inPort(b, selectedDay, visibleIds) &&
+    ];
+    const arriveNote = b.arrive && !inPort(b, selectedDay, visibleIds) &&
       `${b.kind === "car" ? "Devolución" : TripAtlas.visits[b.kind] ? "Termina" : "Llega"} ${
         b.arriveDate && b.arriveDate !== b.date ? b.arriveDate + " " : ""
-      }a las ${b.arrive}`,
-      b.travelers.map(nameOf).join(", "),
-    ].filter(Boolean);
+      }a las ${b.arrive}`;
+    return {
+      b, day: dayOf(b), time: timeOf(b), arrival: isArrival(b), ongoing: ongoing(b),
+      title: inPort(b, selectedDay, visibleIds) ? "Escala en " + b.to : titleOf(b),
+      before: before.filter(Boolean), arriveNote, travelers: b.travelers.map(nameOf).join(", "),
+    };
+  });
+  if (shape) return shape(rows);
+  let last = "";
+  return rows.map((r) => {
+    const day = last !== r.day ? `<p class="days">${esc(longDate(r.day))}</p>` : "";
+    last = r.day;
     return `${day}<div class="row"><time>${
-      esc(timeOf(b) || "—")
-    }</time><div class="row-body"><h3>${esc(inPort(b, selectedDay, visibleIds) ? "Escala en " + b.to : titleOf(b))}</h3><small>${
-      esc(meta.join(" · "))
-    }</small></div>${button("detail", "Ver", "text-btn", b.id)}</div>`;
+      esc(r.time || "—")
+    }</time><div class="row-body"><h3>${esc(r.title)}</h3><small>${
+      esc([...r.before, r.arriveNote, r.travelers].filter(Boolean).join(" · "))
+    }</small></div>${button("detail", "Ver", "text-btn", r.b.id)}</div>`;
   }).join("");
+}
+function dayRail(rows, day, stamp) {
+  // Una línea por hora del día: gruesa mientras se viaja, punteada mientras se espera.
+  const isToday = stamp.slice(0, 10) === day, now = stamp.slice(11);
+  const timed = [], untimed = [], moving = new Set();
+  for (const r of rows) {
+    const { b } = r;
+    if (!r.time) {
+      untimed.push({ type: "booking", r, b });
+      continue;
+    }
+    const arrivesToday = !r.arrival && b.kind !== "stay" && b.arrive && b.arrive !== r.time &&
+      (b.arriveDate || b.date) === day;
+    timed.push({ type: "booking", rank: 3, time: r.time, r, b, opens: arrivesToday, closes: r.arrival });
+    if (r.arrival) moving.add(b.id);
+    if (!r.arrival && b.date === day && b.bagDropCloses && b.bagDropCloses !== r.time) {
+      timed.push({ type: "event", rank: 2, time: b.bagDropCloses, b, title: "Cierre de equipaje", place: b.from });
+    }
+    if (arrivesToday) {
+      timed.push({
+        type: "event", rank: 1, time: b.arrive, b, closes: true,
+        title: TripAtlas.timeLabels(b.kind).arrive, place: b.to || b.location,
+      });
+    }
+  }
+  if (isToday && timed.length) timed.push({ type: "now", rank: 0, time: now });
+  timed.sort((a, b) => a.time.localeCompare(b.time) || a.rank - b.rank);
+  for (const c of trip.connections.filter((item) => item.day === day)) {
+    const index = timed.findIndex((item) => item.b?.id === c.departing);
+    if (index >= 0) timed.splice(index, 0, { type: "gap", c });
+  }
+  const last = timed.length - 1;
+  const lines = timed.map((item, index) => {
+    if (item.closes) moving.delete(item.b.id);
+    if (item.opens) moving.add(item.b.id);
+    const css = [
+      index === last ? "end" : moving.size ? "move" : "wait",
+      isToday && item.time && item.type !== "now" && item.time < now ? "past" : "",
+    ].join(" ");
+    const mark = '<i aria-hidden="true"></i>';
+    if (item.type === "now") {
+      return `<div class="rail-item now ${css}"><time data-now>${esc(item.time)}</time>${mark}<div class="row-body"><strong>Ahora</strong></div></div>`;
+    }
+    if (item.type === "gap") {
+      return `<div class="rail-item gap ${css}"><span></span>${mark}<div class="row-body rail-gap">${connectionGap(item.c)}</div></div>`;
+    }
+    if (item.type === "event") {
+      return `<div class="rail-item minor ${css}"><time>${esc(item.time)}</time>${mark}<div class="row-body"><strong>${esc(item.title)}</strong><small>${esc(item.place || "")}</small></div></div>`;
+    }
+    const { r } = item;
+    return `<div class="row rail-item ${css}"><time>${esc(r.time)}</time>${mark}<div class="row-body"><h3>${esc(r.title)}</h3><small>${
+      esc([...r.before, item.opens || r.arrival ? "" : r.arriveNote, r.travelers].filter(Boolean).join(" · "))
+    }</small></div>${button("detail", "Ver", "text-btn", r.b.id)}</div>`;
+  });
+  const loose = untimed.map(({ r }) =>
+    `<div class="row"><time>—</time><div class="row-body"><h3>${esc(r.title)}</h3><small>${
+      esc([...r.before, r.arriveNote, r.travelers].filter(Boolean).join(" · "))
+    }</small></div>${button("detail", "Ver", "text-btn", r.b.id)}</div>`
+  );
+  return `<p class="days">${esc(longDate(day))}</p>${
+    lines.length ? `<div class="rail">${lines.join("")}</div>` : ""
+  }${loose.join("")}`;
 }
 function localStamp() {
   // The replay advances on its own clock so the same trip can be tried on any date.
@@ -359,13 +449,28 @@ function today() {
     : "";
   const stop = next && TripAtlas.bookingStops([next.b], trip.places)
     .find(point => point.slot === next.slot);
+  const waiting = trip.changes.filter((c) =>
+    c.kind === "proposal" && c.status === "pending" && assigned.has(c.booking)
+  );
+  const review = waiting.length
+    ? `<section class="notice alert"><strong>${
+      waiting.length === 1 ? "1 cambio por revisar" : waiting.length + " cambios por revisar"
+    }</strong>${
+      waiting.slice(0, 3).map((c) => {
+        const b = trip.bookings.find((b) => b.id === c.booking);
+        return `<p>${esc(titleOf(b))}: ${changeDiff(c, b)}</p>`;
+      }).join("")
+    }${button("tab", "Ver cambios por revisar", "text-btn", "Cambios")}</section>`
+    : "";
   const ticket = next
     ? `<article class="ticket"><p class="kicker">Lo siguiente para ${
       esc(nameOf(trip.me))
-    }</p><h2>${esc(titleOf(next.b))}</h2><span class="time">${
+    }</p><p class="countdown" data-countdown="${esc(next.stamp)}" data-label="${esc(next.label)}">${
+      esc(countdown(next.label, stamp, next.stamp))
+    }</p><span class="time">${
       esc(next.when)
-    }</span><div class="actions"><small>${
-      esc([types[next.b.kind], next.label, next.day].join(" · "))
+    }</span><h2>${esc(titleOf(next.b))}</h2><div class="actions"><small>${
+      esc([types[next.b.kind], next.label, shortDate(next.day)].join(" · "))
     }</small>${button("detail", "Ver reserva", "", next.b.id)}${
       next.b.private?.attachment
         ? `<a class="button" href="${route("/documents/" + next.b.id)}">${
@@ -374,14 +479,19 @@ function today() {
         : ""
     }${stop ? directions(stop) : ""}</div></article>`
     : `<div class="panel"><h2>Sin tramos próximos</h2><p class="empty">Consulta el itinerario completo en Viaje.</p></div>`;
-  return `<div class="layout"><div class="stack"><p class="metadata" data-today-clock="${esc(stamp)}" data-next="${esc(next?.stamp || "")}">${esc(todayStatus(stamp))}</p>${ticket}${notice}<section class="panel"><div class="section-head"><h2>Mi itinerario</h2>${
+  return `<div class="layout"><div class="stack"><p class="metadata" data-today-clock="${esc(stamp)}" data-next="${esc(next?.stamp || "")}">${esc(todayStatus(stamp))}</p>${ticket}${review}${notice}<section class="panel"><div class="section-head"><h2>Mi itinerario</h2>${
     button("tab", "Ver viaje", "text-btn", "Viaje")
-  }</div>${agenda(personal, agendaDay)}</section></div>
-    <aside class="stack">${
-    connectionCards(agendaDay)
-  }${peopleCard()}<div class="panel"><h2>Sin conexión</h2><p class="muted tall">Lleva una copia de la agenda y los billetes que elijas.</p>${
+  }</div>${agenda(personal, agendaDay, (rows) => dayRail(rows, agendaDay, stamp))}</section></div>
+    <aside class="stack">${peopleCard()}<div class="panel"><h2>Sin conexión</h2><p class="muted tall">Lleva una copia de la agenda y los billetes que elijas.</p>${
     button("offline", "Guardar copia")
   }</div></aside></div>`;
+}
+function changeDiff(c, booking) {
+  const intervalLabels = { date: "Fecha", checkIn: "Entrada", checkOutDate: "Salida del alojamiento",
+    flightNumber: "Vuelo", bagDropCloses: "Cierre de equipaje", ...TripAtlas.timeLabels(booking?.kind) };
+  return Object.keys(c.patch).map((k) =>
+    `${intervalLabels[k] ? intervalLabels[k] + " " : ""}${esc(c.previous[k] || "—")} → ${esc(c.patch[k] || "—")}`
+  ).join(" · ");
 }
 function changeCard(c, allowApproval = true) {
   const booking = trip.bookings.find((b) => b.id === c.booking);
@@ -389,11 +499,7 @@ function changeCard(c, allowApproval = true) {
   const stale = booking && c.base !== booking.revision && !applied;
   const canApprove = allowApproval && c.kind === "proposal" && !applied && !stale &&
     me().role === "reviewer";
-  const intervalLabels = { date: "Fecha", checkIn: "Entrada", checkOutDate: "Salida del alojamiento",
-    flightNumber: "Vuelo", bagDropCloses: "Cierre de equipaje", ...TripAtlas.timeLabels(booking?.kind) };
-  const diff = Object.keys(c.patch).map((k) =>
-    `${intervalLabels[k] ? intervalLabels[k] + " " : ""}${esc(c.previous[k] || "—")} → ${esc(c.patch[k] || "—")}`
-  ).join(" · ");
+  const diff = changeDiff(c, booking);
   const stamp = new Date(c.received).toLocaleString("es", {
     timeZone: trip.timezone,
     dateStyle: "short",
@@ -549,12 +655,13 @@ function render() {
   document.title = `${trip.title} · TripPanel`;
   const url = tripUrl(trip.id, tab);
   if (location.pathname + location.search + location.hash !== url) history.replaceState(null, "", url);
-  const prefix = trip.demo ? "Viaje de ejemplo" : "Viaje compartido";
-  app.innerHTML = `<div class="intro"><div><p class="kicker">${prefix}</p><h1>${
+  app.innerHTML = `<div class="intro"><div><h1>${
     esc(trip.title)
-  }</h1><div class="meta"><span>${
-    esc(longDate(trip.date))
-  }</span><span>·</span><span>${esc(trip.timezone)}</span></div></div>
+  }</h1><div class="meta">${
+    trip.demo ? '<span class="pill gray">Viaje de ejemplo</span>' : ""
+  }<span>${
+    esc(shortDate(trip.date, true))
+  }</span><span title="${esc(trip.timezone)}">${esc(zoneCity(trip.timezone))}</span></div></div>
     <div class="actions">${
     me().role !== "viewer" ? button("add", "Añadir reserva", "primary") : ""
   }${trip.owner ? button("share", "Compartir") + button("trip-settings", "Ajustes") : ""}</div></div>
@@ -2154,6 +2261,10 @@ function refreshCachedToday() {
   }
   clock.dataset.todayClock = stamp;
   clock.textContent = todayStatus(stamp);
+  const count = app.querySelector("[data-countdown]");
+  if (count) count.textContent = countdown(count.dataset.label, stamp, count.dataset.countdown);
+  const mark = app.querySelector("[data-now]");
+  if (mark) mark.textContent = stamp.slice(11);
 }
 async function syncVisibleTrip(checkSession = false) {
   if (document.hidden) return;
