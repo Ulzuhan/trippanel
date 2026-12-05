@@ -291,16 +291,35 @@ const estimateSources = {
   map: "Consulta de un mapa",
   personal: "Estimación de un viajero",
 };
+function connectionDetail(c) {
+  return c.minimum === null
+    ? "Duración del traslado pendiente."
+    : `Traslado de ${
+      c.minimum === c.maximum ? c.minimum : c.minimum + "–" + c.maximum
+    } min · ${estimateSources[c.source]}.`;
+}
+function connectionGap(c) {
+  const b = trip.bookings.find((item) => item.id === c.departing);
+  const until = b.bagDropCloses ? "el cierre de equipaje" : "la salida";
+  return `<strong>${
+    c.gross < 0
+      ? "Faltan " + esc(spanText(-c.gross)) + " para llegar a " + until
+      : esc(spanText(c.gross)) + " de margen hasta " + until
+  }</strong><small>${esc(connectionDetail(c))}${c.margin ? " " + esc(c.margin) + "." : ""}</small>${
+    me().role === "viewer" ? "" : button(
+      "estimate",
+      c.minimum === null ? "Estimar traslado" : "Editar estimación",
+      "text-btn",
+      b.id,
+    )
+  }`;
+}
 function connectionCards(day = "") {
   return trip.connections.filter((c) => !day || c.day === day).map((c) => {
     const a = trip.bookings.find((b) => b.id === c.arriving);
     const b = trip.bookings.find((b) => b.id === c.departing);
     const cutoff = b.bagDropCloses ? "Cierre de equipaje" : "Salida";
-    const detail = c.minimum === null
-      ? "Duración del traslado pendiente."
-      : `Traslado de ${
-        c.minimum === c.maximum ? c.minimum : c.minimum + "–" + c.maximum
-      } min · ${estimateSources[c.source]}.`;
+    const detail = connectionDetail(c);
     return `<section class="notice"><h3>Mi conexión · ${esc(b.from)}</h3>
       <p>Llegada a ${esc(a.to)} el ${esc(a.arriveDate || a.date)} a las ${
       esc(a.arrive)
