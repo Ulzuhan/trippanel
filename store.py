@@ -190,6 +190,16 @@ def initialize(db):
         CREATE TABLE IF NOT EXISTS assistant_requests (
             trip TEXT, member TEXT, tool TEXT, request TEXT, sha TEXT NOT NULL, result TEXT NOT NULL,
             PRIMARY KEY(trip,member,tool,request), FOREIGN KEY(trip,member) REFERENCES members);
+        CREATE TABLE IF NOT EXISTS assistant_credentials (
+            id TEXT PRIMARY KEY, principal TEXT NOT NULL REFERENCES sessions, trip TEXT REFERENCES trips,
+            label TEXT NOT NULL, secret TEXT UNIQUE, scopes TEXT NOT NULL, expires INTEGER NOT NULL,
+            binding TEXT NOT NULL, subject TEXT, sid TEXT, sealed BLOB, renewed INTEGER, suspended TEXT,
+            used INTEGER, created INTEGER NOT NULL DEFAULT (unixepoch()));
+        CREATE INDEX IF NOT EXISTS assistant_credentials_principal ON assistant_credentials(principal,trip);
+        CREATE TABLE IF NOT EXISTS assistant_authorizations (
+            state TEXT PRIMARY KEY REFERENCES login_attempts ON DELETE CASCADE,
+            principal TEXT NOT NULL REFERENCES sessions, trip TEXT REFERENCES trips,
+            label TEXT NOT NULL, scopes TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS mail_aliases (
             trip TEXT, member TEXT, address TEXT NOT NULL UNIQUE, PRIMARY KEY(trip,member),
             FOREIGN KEY(trip,member) REFERENCES members);
@@ -345,6 +355,17 @@ def initialize(db):
                 AND NOT EXISTS (SELECT 1 FROM json_each(NEW.kinds) WHERE value=json_extract(bookings.data,'$.visitKind')));
         END;
     """)
+    # v0.3 kept one credential per member in assistant_keys. Move them once: after a
+    # rollback, an older release finds that table empty and grants nothing.
+    db.execute("BEGIN IMMEDIATE")
+    db.execute("""
+        INSERT OR IGNORE INTO assistant_credentials(id,principal,trip,label,secret,scopes,expires,binding)
+        SELECT k.id,m.session,k.trip,k.label,k.secret,k.scopes,k.expires,'local'
+        FROM assistant_keys k JOIN members m ON m.trip=k.trip AND m.id=k.member
+        WHERE m.session IS NOT NULL AND k.expires>unixepoch()
+    """)
+    db.execute("DELETE FROM assistant_keys")
+    db.execute("COMMIT")
     # An older release reads flightNumber directly when sharing the itinerary.
     # Repeat on startup in case a rollback allowed new duplicates to be stored.
     db.create_function("itinerary_flight_number", 3, itinerary_flight_number, deterministic=True)
@@ -537,7 +558,7 @@ def update_trip(db, trip, member, data):
 # cascada: salidas de avisos, ficheros de lotes, adjuntos de correo y borradores pegados.
 # La prueba de guarda falla si aparece una tabla con viaje que no esté aquí.
 TRIP_TABLES = (
-    "assistant_requests", "assistant_keys", "booking_places", "booking_submissions", "booking_wallets",
+    "assistant_requests", "assistant_keys", "assistant_credentials", "assistant_authorizations", "booking_places", "booking_submissions", "booking_wallets",
     "flight_outcomes", "connection_estimates", "documents", "notices", "changes", "checklist_template_uses",
     "checklist", "costs", "idea_votes", "ideas", "email_subscriptions", "push_subscriptions", "imap_sources",
     "import_batches", "imports", "mail_receipts", "mail_aliases", "mail_rules", "pasted_sources",

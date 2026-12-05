@@ -43,8 +43,27 @@ async function checkCalendarMail({ owner, second, reader, trip, api }) {
     "Vuelo anterior: TP204", "Salida anterior: 15:40",
     "Nueva salida: 13:00", "Nuevo vuelo: TP202", "Cierre de equipaje: 12:15",
   ].join("\r\n");
-  const issued = await api(owner, path + "/credentials", { label: "Correo de prueba", scopes: ["contribute"] });
-  assert.equal(issued.status, 200);
+  // The credential is accredited again at Account and collected once on return.
+  await button(owner, "Añadir reserva").click();
+  await button(dialog, "Conectar por MCP").click();
+  await dialog.getByLabel("Nombre del asistente").fill("Correo de prueba");
+  await dialog.getByRole("checkbox", { name: /Añadir reservas/ }).check();
+  const pickup = owner.waitForResponse(response =>
+    /^\/api\/trips\/[\w-]+\/credentials\/[\w-]+\/token$/.test(new URL(response.url()).pathname));
+  await button(dialog, "Crear credencial").click();
+  // Account asks for consent only when it has none on record for TripPanel.
+  const consent = owner.getByRole("button", { name: /Continue to TripPanel/ });
+  await Promise.race([consent.waitFor().then(() => consent.click()), pickup]);
+  assert.equal((await pickup).status(), 200);
+  assert.equal(new URL(owner.url()).searchParams.get("viaje"), trip);
+  await owner.getByRole("heading", { name: "Conectar por MCP" }).waitFor();
+  const header = await dialog.getByLabel("Cabecera Authorization").inputValue();
+  assert.match(header, /^Bearer tp_/);
+  assert.equal(new URL(owner.url()).searchParams.has("asistente"), false);
+  const issued = { body: { token: header.slice("Bearer ".length) } };
+  await button(dialog, "Cerrar").click();
+  const listed = (await api(owner, path + "/credentials")).body.credentials;
+  assert.deepEqual(listed.map(c => [c.label, c.status]), [["Correo de prueba", "active"]]);
   async function importEmail() {
     const reply = await owner.evaluate(async ({ token, eml }) => {
       const res = await fetch("/mcp", {
