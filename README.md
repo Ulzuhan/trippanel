@@ -18,10 +18,10 @@ Abre [TripPanel en tu equipo](http://127.0.0.1:8765). Puedes elegir otro puerto 
 
 ## Ejecutar con Podman o Docker
 
-La imagen de `v0.2.1` incluye la web y SQLite para ARM64 y AMD64. Este ejemplo arranca la imagen por su digest verificado, con un volumen persistente, 384 MiB de RAM y el puerto 8766 en loopback. [Publicación y procedencia](https://github.com/Ulzuhan/trippanel/actions/runs/47232607544)
+La imagen de `v0.4.0` incluye la web y SQLite para ARM64 y AMD64. Este ejemplo arranca la imagen por su digest verificado, con un volumen persistente, 384 MiB de RAM y el puerto 8766 en loopback. [Publicación y procedencia](https://github.com/Ulzuhan/trippanel/actions/runs/47501392098)
 
 ```sh
-imagen=ghcr.io/ulzuhan/trippanel@sha256:5ed452f356e517672a5691d2c8131e9389700768133339b4016d7eb83ecb233a
+imagen=ghcr.io/ulzuhan/trippanel@sha256:dcbcbce45773e21158a2cc969c02252aee8151eeec5881171be3a4129f1da1f0
 podman volume create trippanel-data
 podman run --name trippanel --read-only --cap-drop=ALL --security-opt=no-new-privileges \
   --memory=384m --memory-swap=384m --pids-limit=120 \
@@ -55,7 +55,7 @@ La imagen de rutas se publica como paquete opcional en el flujo de release. Para
 
 En **Viaje → Confirmado → Reservas y billetes**, busca por destino, viajero, proveedor, número de vuelo o tren, andén o localizador. Puedes combinar la búsqueda con un tipo de reserva, un viajero y **Solo con billete disponible**. La lista cubre todo el viaje. El navegador filtra la información autorizada y conserva la búsqueda al volver del detalle. Desde cada reserva puedes descargar el original permitido y consultar sus cambios. Si el horario ya cambió, el enlace identifica el billete anterior.
 
-En **Viaje** selecciona un día y alterna **Para mí** y **Todo el grupo**. Las llegadas nocturnas aparecen en el día de destino. En el móvil, **Mostrar mapa** abre las paradas del mismo filtro. Los puntos numerados indican lugares y las líneas unen los extremos conocidos de una reserva. Puedes centrar un punto y acercar la vista. Para situar una parada, abre **Ubicar** e introduce latitud y longitud. Las coordenadas precisas están limitadas a las personas con acceso a esa reserva.
+En **Viaje** selecciona un día y alterna **Para mí** y **Todo el grupo**. En **Todo el grupo**, cada persona tiene una columna y un punto marca las reservas en las que viaja. En pantallas estrechas los nombres van bajo cada reserva. Las llegadas nocturnas aparecen en el día de destino. En el móvil, **Mostrar mapa** abre las paradas del mismo filtro. Los puntos numerados indican lugares y las líneas unen los extremos conocidos de una reserva. Puedes centrar un punto y acercar la vista. Para situar una parada, abre **Ubicar** e introduce latitud y longitud. Las coordenadas precisas están limitadas a las personas con acceso a esa reserva.
 
 **Ideas → Nueva idea** guarda un lugar, un día y una nota. Las coordenadas son opcionales. La idea es privada hasta que su autor marca **Compartir con todo el grupo**. Los enlaces públicos, los calendarios y los avisos solo usan reservas confirmadas.
 
@@ -83,7 +83,7 @@ Abre **Viaje → Mostrar calles** (en móvil, abre primero **Mostrar mapa**). Al
 
 El perfil inicial de KaiCorp usa la aplicación con un límite de 384 MiB, el mapa incrustado y los intervalos de traslado manuales. OSRM queda apagado. La construcción del grafo nacional corresponde a una máquina de preparación separada. [Perfil del Mac mini](deploy/kaicorp-routing.env.example) · [Presupuesto de memoria](docs/despliegue-kaicorp.md#presupuesto-de-memoria-del-mac-mini)
 
-**Hoy** muestra el próximo tramo y la hora en la zona del viaje. Si pierdes cobertura con la pestaña abierta, el reloj y la agenda siguen avanzando, incluso al pasar la medianoche. La fecha y la hora de la última sincronización te dicen hasta cuándo están actualizadas las reservas. Cuando vuelve la conexión, aparecen los cambios que el grupo haya aprobado. [Ensayo con un ferry nocturno](docs/prueba-de-aceptacion.md#ferry-de-medianoche-sin-cobertura)
+**Hoy** muestra el próximo tramo y la hora en la zona del viaje, y debajo una línea de tiempo del día con el margen entre tramos. En el móvil, **Hoy**, **Viaje** y **Cambios** quedan al pie de la pantalla, y **Cambios** indica cuántas propuestas esperan revisión. Si pierdes cobertura con la pestaña abierta, el reloj y la agenda siguen avanzando, incluso al pasar la medianoche. La fecha y la hora de la última sincronización te dicen hasta cuándo están actualizadas las reservas. Cuando vuelve la conexión, aparecen los cambios que el grupo haya aprobado. [Ensayo con un ferry nocturno](docs/prueba-de-aceptacion.md#ferry-de-medianoche-sin-cobertura)
 
 **Cómo llegar** abre Google Maps con el destino cuando pulsas el enlace. Para reabrir un viaje sin red, usa antes **Guardar copia** y marca **Incluir mapa**. El HTML lleva el fondo y los puntos autorizados dentro del archivo. [Formato del enlace de indicaciones](https://developers.google.com/maps/documentation/urls/get-started#directions_action)
 
@@ -171,9 +171,9 @@ Cada elemento de `attachments` identifica su reserva mediante `bookingId` y cont
 
 El campo opcional `checklist` de `viaje.json` contiene las tareas y los artículos de equipaje visibles para quien descarga la copia. Cada entrada conserva el responsable, la fecha, el estado y la versión. Las exportaciones anteriores a esta función carecen del campo.
 
-### Noches y traslados por completar
+### Noches y traslados por resolver
 
-En **Viaje → Confirmado**, **Por completar** compara las reservas asignadas a cada viajero. Busca las noches entre su primera y última reserva fechada. Un alojamiento cubre hasta la fecha de salida y un trayecto nocturno cubre las noches a bordo. Para una estancia antigua que solo tiene entrada cuenta la primera noche. Puedes completar la fecha desde **Ver → Proponer horario** y aprobar el cambio en **Cambios**.
+En **Viaje → Confirmado**, **Por resolver** reúne los cambios que esperan revisión y lo que falta en el itinerario. Para esto último compara las reservas asignadas a cada viajero. Busca las noches entre su primera y última reserva fechada. Un alojamiento cubre hasta la fecha de salida y un trayecto nocturno cubre las noches a bordo. Para una estancia antigua que solo tiene entrada cuenta la primera noche. Puedes completar la fecha desde **Ver → Proponer horario** y aprobar el cambio en **Cambios**.
 
 Entre dos reservas con lugares distintos, TripPanel busca traslados de esa persona que enlacen origen y destino. Admite varias etapas y comprueba las horas registradas, incluido el cierre de equipaje. Un traslado sin hora puede acreditar el recorrido, aunque su margen sigue pendiente. La comparación usa los nombres compartidos de los lugares. Si dos nombres designan el mismo lugar o pensáis ir andando, corresponde al grupo interpretar la sugerencia. **Añadir estancia** y **Añadir traslado** abren el formulario con las fechas y los viajeros del filtro. El viajero revisa los campos antes de guardar.
 
