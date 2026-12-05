@@ -826,3 +826,149 @@ summary {
 .map-links button {
   font-size: .78rem;
 }
+.intro {
+  align-items: center;
+  margin-bottom: 1.1rem;
+}
+.intro h1 {
+  margin: 0 0 .3rem;
+}
+.ticket .countdown {
+  font-size: 1.1rem;
+  font-weight: 800;
+  margin-top: .15rem;
+}
+.ticket .time {
+  margin-top: .4rem;
+}
+.ticket h2 {
+  margin: .5rem 0 0;
+}
+.notice.alert {
+  border-left-color: var(--alert);
+  display: grid;
+  gap: .2rem;
+  justify-items: start;
+}
+.notice.alert strong {
+  margin: 0;
+}
+.notice.alert p {
+  overflow-wrap: anywhere;
+}
+.rail {
+  margin-top: .7rem;
+}
+.rail-item {
+  display: grid;
+  grid-template-columns: 3.2rem 18px minmax(0,1fr) auto;
+  column-gap: .65rem;
+  align-items: start;
+  padding: 0 0 1.15rem;
+  border-top: 0;
+}
+.rail-item > time {
+  width: auto;
+  text-align: right;
+  font: 700 1.6rem/1 var(--figures);
+  font-variant-numeric: tabular-nums lining-nums;
+  color: var(--ink);
+  padding-top: 1px;
+}
+.rail-item > i {
+  position: relative;
+  align-self: stretch;
+}
+.rail-item > i::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 10px;
+  bottom: calc(-1.15rem - 10px);
+  transform: translateX(-50%);
+  border-left: 2px dotted var(--sub);
+}
+.rail-item.move > i::before {
+  border-left: 0;
+  width: 6px;
+  background: var(--ink);
+}
+.rail-item.end > i::before {
+  display: none;
+}
+.rail-item > i::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 4px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--ink);
+  transform: translateX(-50%);
+  box-shadow: 0 0 0 3px var(--white);
+}
+.rail-item.minor > i::after {
+  width: 8px;
+  height: 8px;
+  top: 6px;
+  background: var(--white);
+  border: 2px solid var(--ink);
+}
+.rail-item.gap > i::after {
+  display: none;
+}
+.rail-item.now > i::after {
+  width: 16px;
+  height: 16px;
+  top: 2px;
+  background: var(--signal);
+  border: 3px solid var(--ink);
+}
+.rail-item.now > time,
+.rail-item.now strong {
+  color: var(--link);
+}
+.rail-item.past > time,
+.rail-item.past .row-body {
+  color: var(--sub);
+}
+.rail-item .row-body small {
+  margin-top: .15rem;
+}
+.rail-item > .text-btn {
+  padding-top: 0;
+}
+.rail-gap {
+  background: var(--paper);
+  border-radius: 4px;
+  padding: .6rem .75rem;
+  margin-top: -.3rem;
+  display: grid;
+  gap: .15rem;
+  justify-items: start;
+}
+.rail-gap .text-btn {
+  padding: .2rem 0;
+}
+.rail + .row {
+  border-top: 1px solid var(--line);
+}
+@media (max-width:740px) {
+  .intro {
+    margin-bottom: .6rem;
+  }
+  .intro h1 {
+    font-size: 1.75rem;
+  }
+  .intro .actions button {
+    padding: .45rem .7rem;
+    font-size: .9rem;
+  }
+  .tabs {
+    margin: .9rem 0 1.1rem;
+  }
+}
+.meta .pill.gray {
+  background: var(--soft);
+}
