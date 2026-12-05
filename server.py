@@ -630,15 +630,19 @@ class Handler(BaseHTTPRequestHandler):
             params = parse_qs(urlsplit(self.path).query, max_num_fields=16)
             if len(params.get("state", [])) != 1 or len(params.get("code", [])) > 1:
                 raise store.Problem(400, "Respuesta de acceso no válida.")
-            token, ttl, destination = provider.finish(
+            result = provider.finish(
                 db,
                 params["state"][0],
                 self.cookie_value(cfg.cookie("login")),
                 params.get("code", [""])[0] if "error" not in params else "",
             )
+            if "assistant" in result:
+                destination = assistant_api.authorized(db, cfg, result)
+            else:
+                destination = result["continuation"]
+                self.account_cookie("account", result["token"], result["ttl"])
             db.commit()
             self.account_cookie("login", "", 0)
-            self.account_cookie("account", token, ttl)
             self.response_headers.append(("Location", destination))
             self.send(303, "", "text/plain")
             return
@@ -981,7 +985,8 @@ class Handler(BaseHTTPRequestHandler):
                 store.owner_only(db, trip, member)
                 return shared_summary(db, trip)
             if action == ["credentials"]:
-                return {"credentials": assistant_api.credentials(db, trip, member)}
+                binding = self.provider.cfg.binding if self.provider else "local"
+                return {"credentials": assistant_api.credentials(db, trip, member, binding)}
             if len(action) == 2 and action[0] == "imports":
                 return capture.draft_view(
                     capture.get_draft(db, trip, member, action[1])
@@ -1065,12 +1070,22 @@ class Handler(BaseHTTPRequestHandler):
             first = store.new_booking(db, trip, member, data)
             return {"id": first, "legIds": store.leg_ids(db, trip, first)} if data.get("additionalLegs") else {"id": first}
         elif action == ["credentials"]:
-            return assistant_api.issue(db, trip, member, data)
-        elif len(action) == 3 and action[0] == "credentials" and action[2] == "revoke":
-            db.execute(
-                "DELETE FROM assistant_keys WHERE trip=? AND member=? AND id=?",
-                (trip, member["id"], action[1]),
+            if not self.provider:
+                return assistant_api.issue(db, trip, member, data)
+            label, scopes = assistant_api.requested(member, data)
+            # Account accredits the delegated access again; the callback stores the credential.
+            db.commit()
+            url, browser = self.provider.start(
+                db, "/?viaje=" + trip, assistant=(member["session"], trip, label, scopes)
             )
+            self.account_cookie("login", browser, 600)
+            return {"url": url}
+        elif len(action) == 3 and action[0] == "credentials" and action[2] == "token":
+            return assistant_api.collect(db, trip, member, action[1])
+        elif len(action) == 3 and action[0] == "credentials" and action[2] == "revoke":
+            row = assistant_api.revoke(db, trip, member, action[1])
+            db.commit()
+            assistant_api.close(self.provider, row)
             return {}
         elif action == ["imports"]:
             return capture.preview(db, trip, member, data.get("file"))
@@ -1096,7 +1111,13 @@ class Handler(BaseHTTPRequestHandler):
         elif action == ["settings"]:
             return store.update_trip(db, trip, member, data)
         elif action == ["delete"]:
+            grants = db.execute(
+                "SELECT * FROM assistant_credentials WHERE trip=? AND sealed IS NOT NULL", (trip,)
+            ).fetchall()
             store.delete_trip(db, trip, member, data.get("title"))
+            db.commit()
+            for row in grants:
+                assistant_api.close(self.provider, row)
             return {}
         elif len(action) == 2 and action[0] == "replay":
             store.import_demo_message(db, trip, member, action[1])
@@ -1145,14 +1166,11 @@ class Handler(BaseHTTPRequestHandler):
                 if path == "/mcp":
                     self.check_origin()
                     member, scopes = assistant_api.authenticate(
-                        db, self.headers.get("Authorization", "")
+                        db,
+                        self.headers.get("Authorization", ""),
+                        self.provider,
+                        write=write,
                     )
-                    if self.provider and not identity.active_grant(
-                        db, member, self.provider.cfg
-                    ):
-                        raise store.Problem(
-                            401, "Vuelve a acreditar el acceso con Account."
-                        )
                     if not write:
                         raise store.Problem(
                             405, "Este servicio MCP recibe solicitudes por POST."

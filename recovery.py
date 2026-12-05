@@ -51,6 +51,8 @@ def copy_database(source, destination, *, restore=False):
                 copy.execute("UPDATE members SET invite=NULL WHERE invite IS NOT NULL")
                 for table in (
                     "assistant_keys",
+                    "assistant_credentials",
+                    "assistant_authorizations",
                     "mail_aliases",
                     "mail_rules",
                     "imap_sources",

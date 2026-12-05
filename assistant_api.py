@@ -3,7 +3,10 @@
 import hashlib
 import json
 import re
+import time
+from urllib.parse import urlencode
 
+import identity
 import inbound
 import store
 
@@ -16,18 +19,14 @@ GRANTS = {
 }
 
 
-def credentials(db, trip, member):
-    return [
-        dict(r, scopes=json.loads(r["scopes"]))
-        for r in db.execute(
-            """SELECT id,label,scopes,expires FROM assistant_keys
-           WHERE trip=? AND member=? AND expires>unixepoch() ORDER BY rowid DESC""",
-            (trip, member["id"]),
-        )
-    ]
+LIFETIME = 30 * 86400
+PICKUP = 600
+RENEWAL = 900
+REVOKED = "La credencial ha caducado o se ha revocado."
+SUSPENDED = "Credencial suspendida. Vuelve a crearla desde TripPanel con Account."
 
 
-def issue(db, trip, member, data):
+def requested(member, data):
     label = store.field(data, "label", required=True, limit=80)
     scopes = data.get("scopes")
     if (
@@ -36,38 +35,191 @@ def issue(db, trip, member, data):
         or not all(isinstance(s, str) and s in GRANTS[member["role"]] for s in scopes)
     ):
         raise store.Problem(403, "Los permisos solicitados exceden los de tu cuenta.")
+    return label, sorted(set(scopes))
+
+
+def credentials(db, trip, member, binding="local"):
+    return [
+        {
+            "id": r["id"],
+            "label": r["label"],
+            "scopes": json.loads(r["scopes"]),
+            "expires": r["expires"],
+            "used": r["used"],
+            "status": "suspended" if r["suspended"] or r["binding"] != binding else "active",
+        }
+        for r in db.execute(
+            """SELECT * FROM assistant_credentials WHERE trip=? AND principal=? AND secret IS NOT NULL
+               AND expires>unixepoch() ORDER BY created DESC, rowid DESC""",
+            (trip, member["session"]),
+        )
+    ]
+
+
+def issue(db, trip, member, data):
+    """Modo local: la credencial se crea y se entrega en el acto."""
+    label, scopes = requested(member, data)
     token = "tp_" + store.key()
     id = store.key()
     db.execute(
-        """INSERT INTO assistant_keys(id,trip,member,label,secret,scopes,expires)
-                  VALUES(?,?,?,?,?,?,unixepoch()+2592000)""",
-        (
-            id,
-            trip,
-            member["id"],
-            label,
-            store.digest(token),
-            json.dumps(sorted(set(scopes))),
-        ),
+        """INSERT INTO assistant_credentials(id,principal,trip,label,secret,scopes,expires,binding)
+           VALUES(?,?,?,?,?,?,unixepoch()+?,'local')""",
+        (id, member["session"], trip, label, store.digest(token), json.dumps(scopes), LIFETIME),
     )
     return {"id": id, "token": token}
 
 
-def authenticate(db, authorization):
+def authorized(db, cfg, grant):
+    """Modo Account: Account ha acreditado a la misma cuenta. Devuelve adónde ir a recogerla."""
+    request = grant["assistant"]
+    member = db.execute(
+        "SELECT * FROM members WHERE trip=? AND session=?",
+        (request["trip"], request["principal"]),
+    ).fetchone()
+    if not member:
+        raise store.Problem(404, "Viaje no disponible.")
+    if not set(json.loads(request["scopes"])) <= GRANTS[member["role"]]:
+        raise store.Problem(403, "Los permisos solicitados exceden los de tu cuenta.")
+    db.execute(
+        "DELETE FROM assistant_credentials WHERE secret IS NULL AND created<=unixepoch()-?",
+        (PICKUP,),
+    )
+    id = store.key()
+    db.execute(
+        """INSERT INTO assistant_credentials(id,principal,trip,label,scopes,expires,binding,subject,sid,sealed,renewed)
+           VALUES(?,?,?,?,?,unixepoch()+?,?,?,?,?,unixepoch())""",
+        (
+            id,
+            request["principal"],
+            request["trip"],
+            request["label"],
+            request["scopes"],
+            LIFETIME,
+            cfg.binding,
+            grant["subject"],
+            grant["sid"],
+            identity.seal_grant(cfg, id, grant["refresh"]),
+        ),
+    )
+    return "/?" + urlencode({"viaje": request["trip"], "asistente": id})
+
+
+def collect(db, trip, member, id):
+    """Entrega el token de una credencial acreditada por Account una sola vez."""
+    db.execute(
+        "DELETE FROM assistant_credentials WHERE secret IS NULL AND created<=unixepoch()-?",
+        (PICKUP,),
+    )
+    token = "tp_" + store.key()
+    if not db.execute(
+        """UPDATE assistant_credentials SET secret=? WHERE id=? AND trip=? AND principal=?
+           AND secret IS NULL AND suspended IS NULL""",
+        (store.digest(token), id, trip, member["session"]),
+    ).rowcount:
+        db.commit()  # The purge stands even though nothing is delivered.
+        raise store.Problem(404, "La credencial ya se ha entregado o ha caducado. Crea otra.")
+    return {"id": id, "token": token}
+
+
+def revoke(db, trip, member, id):
+    """Borra la credencial y devuelve la fila para cerrar después su sesión en Account."""
+    where = (id, trip, member["session"])
+    row = db.execute(
+        "SELECT * FROM assistant_credentials WHERE id=? AND trip=? AND principal=?", where
+    ).fetchone()
+    db.execute("DELETE FROM assistant_credentials WHERE id=? AND trip=? AND principal=?", where)
+    return row
+
+
+def close(provider, row):
+    """Intento sin garantía, fuera de la transacción, de cerrar la sesión de una credencial revocada."""
+    if not provider or not row or not row["sealed"] or row["binding"] != provider.cfg.binding:
+        return False
+    refresh = identity.unseal_grant(provider.cfg, row["id"], row["sealed"])
+    return bool(refresh) and provider.close_grant(row["subject"], refresh)
+
+
+def renew(db, provider, row):
+    """Renueva la concesión con la base liberada. Devuelve la fila vigente o lanza 401 o 503."""
+    cfg = provider.cfg
+    refresh = identity.unseal_grant(cfg, row["id"], row["sealed"]) if row["sealed"] else None
+    if not refresh:
+        db.execute(
+            "UPDATE assistant_credentials SET suspended='sello',sealed=NULL WHERE id=?",
+            (row["id"],),
+        )
+        db.commit()
+        raise store.Problem(401, SUSPENDED)
+    db.commit()
+    verdict, renewed, access = provider.renew(row["subject"], refresh)
+    db.execute("BEGIN IMMEDIATE")
+    current = db.execute(
+        "SELECT * FROM assistant_credentials WHERE id=?", (row["id"],)
+    ).fetchone()
+    if not current:
+        db.commit()
+        if access:
+            provider.logout(access)
+        raise store.Problem(401, REVOKED)
+    if current["sealed"] != row["sealed"]:
+        # Another call renewed or suspended it meanwhile; its outcome stands.
+        if current["suspended"]:
+            raise store.Problem(401, SUSPENDED)
+        if current["renewed"] and current["renewed"] > int(time.time()) - RENEWAL:
+            return current
+        raise store.Problem(503, "Account no responde. Vuelve a intentarlo en unos minutos.")
+    if verdict == "ok":
+        db.execute(
+            "UPDATE assistant_credentials SET sealed=?,renewed=unixepoch() WHERE id=?",
+            (identity.seal_grant(cfg, row["id"], renewed), row["id"]),
+        )
+        db.commit()
+        db.execute("BEGIN IMMEDIATE")
+        return db.execute(
+            "SELECT * FROM assistant_credentials WHERE id=?", (row["id"],)
+        ).fetchone()
+    if verdict == "denied":
+        db.execute(
+            "UPDATE assistant_credentials SET suspended='account',sealed=NULL WHERE id=?",
+            (row["id"],),
+        )
+        db.commit()
+        if access:
+            provider.logout(access)
+        raise store.Problem(401, SUSPENDED)
+    if renewed:
+        db.execute(
+            "UPDATE assistant_credentials SET sealed=? WHERE id=?",
+            (identity.seal_grant(cfg, row["id"], renewed), row["id"]),
+        )
+    db.commit()
+    raise store.Problem(503, "Account no responde. Vuelve a intentarlo en unos minutos.")
+
+
+def authenticate(db, authorization, provider=None, *, write=False):
     prefix, _, secret = authorization.partition(" ")
     if prefix.lower() != "bearer" or not secret.startswith("tp_") or len(secret) > 100:
         raise store.Problem(401, "Se requiere una credencial de asistente vigente.")
-    credential = db.execute(
-        "SELECT * FROM assistant_keys WHERE secret=? AND expires>unixepoch()",
+    row = db.execute(
+        "SELECT * FROM assistant_credentials WHERE secret=? AND expires>unixepoch()",
         (store.digest(secret),),
     ).fetchone()
-    if not credential:
-        raise store.Problem(401, "La credencial ha caducado o se ha revocado.")
+    if not row:
+        raise store.Problem(401, REVOKED)
+    if row["suspended"] or row["binding"] != (provider.cfg.binding if provider else "local"):
+        raise store.Problem(401, SUSPENDED)
+    if provider and write and (row["renewed"] or 0) <= int(time.time()) - RENEWAL:
+        row = renew(db, provider, row)
     member = db.execute(
-        "SELECT * FROM members WHERE trip=? AND id=?",
-        (credential["trip"], credential["member"]),
+        "SELECT * FROM members WHERE trip=? AND session=?", (row["trip"], row["principal"])
     ).fetchone()
-    return member, set(json.loads(credential["scopes"])) & GRANTS[member["role"]]
+    if not member:
+        raise store.Problem(401, REVOKED)
+    if write:
+        db.execute(
+            "UPDATE assistant_credentials SET used=unixepoch() WHERE id=?", (row["id"],)
+        )
+    return member, set(json.loads(row["scopes"])) & GRANTS[member["role"]]
 
 
 def string(description):

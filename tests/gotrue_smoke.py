@@ -45,6 +45,23 @@ def call(port, path, data=None, bearer=None, expected=200):
         return json.loads(raw)
 
 
+def psql(folder, sql):
+    subprocess.run(
+        ["psql", "-X", "-v", "ON_ERROR_STOP=1", "-h", str(folder), "-U", "postgres", "-d", "postgres"],
+        input=sql,
+        text=True,
+        check=True,
+        stdout=subprocess.DEVNULL,
+    )
+
+
+GROUP_HOOK = """
+    CREATE OR REPLACE FUNCTION public.group_hook(event jsonb) RETURNS jsonb LANGUAGE sql AS
+    $$ SELECT jsonb_set(event, '{claims,groups}', CASE WHEN event #>> '{claims,email}' = '%s'
+        THEN '["trippanel"]'::jsonb ELSE '[]'::jsonb END) $$;
+"""
+
+
 def setup_auth(stack, folder, binary, *, issuer=None, portal=None):
     pg = folder / "pg"
     subprocess.run(
@@ -91,28 +108,8 @@ def setup_auth(stack, folder, binary, *, issuer=None, portal=None):
         CREATE SCHEMA auth AUTHORIZATION supabase_auth_admin;
         GRANT CREATE ON DATABASE postgres TO supabase_auth_admin;
         ALTER ROLE supabase_auth_admin SET search_path TO auth;
-        CREATE FUNCTION public.group_hook(event jsonb) RETURNS jsonb LANGUAGE sql AS
-        $$ SELECT jsonb_set(event, '{claims,groups}', CASE WHEN event #>> '{claims,email}' = 'miembro@example.com'
-            THEN '["trippanel"]'::jsonb ELSE '[]'::jsonb END) $$;
-    """
-    subprocess.run(
-        [
-            "psql",
-            "-X",
-            "-v",
-            "ON_ERROR_STOP=1",
-            "-h",
-            str(folder),
-            "-U",
-            "postgres",
-            "-d",
-            "postgres",
-        ],
-        input=sql,
-        text=True,
-        check=True,
-        stdout=subprocess.DEVNULL,
-    )
+    """ + GROUP_HOOK % "miembro@example.com"
+    psql(folder, sql)
     with closing(socket.socket()) as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
@@ -228,27 +225,93 @@ def run(binary):
         threading.Thread(target=app.serve_forever, daemon=True).start()
         stack.callback(app.shutdown)
 
+        def approve(url, user):
+            url = urlsplit(url)
+            consent = call(port, url.path + "?" + url.query, expected=302)
+            if not consent.startswith(callback + "?"):
+                authorization = parse_qs(urlsplit(consent).query)["authorization_id"][0]
+                endpoint = "/oauth/authorizations/" + authorization
+                detail = call(port, endpoint, bearer=user)
+                if "redirect_url" in detail:
+                    consent = detail["redirect_url"]
+                else:
+                    assert detail["client"]["id"] == cfg.client
+                    consent = call(port, endpoint + "/consent", {"action": "approve"}, user)[
+                        "redirect_url"
+                    ]
+            assert consent.startswith(callback + "?")
+            return consent.removeprefix(cfg.origin)
+
         def signin(email, status):
             browser = Client(app)
-            user = call(
+            browser.user = call(
                 port, "/signup", {"email": email, "password": secrets.token_urlsafe(24)}
             )["access_token"]
-            url = urlsplit(browser.request("/api/auth/login", {})["url"])
-            consent = call(port, url.path + "?" + url.query, expected=302)
-            authorization = parse_qs(urlsplit(consent).query)["authorization_id"][0]
-            endpoint = "/oauth/authorizations/" + authorization
-            detail = call(port, endpoint, bearer=user)
-            assert detail["client"]["id"] == cfg.client
-            redirect = call(port, endpoint + "/consent", {"action": "approve"}, user)[
-                "redirect_url"
-            ]
-            assert redirect.startswith(callback + "?")
-            browser.request(redirect.removeprefix(cfg.origin), status=status)
+            browser.request(approve(browser.request("/api/auth/login", {})["url"], browser.user), status=status)
             return browser
 
         member = signin("miembro@example.com", 303)
-        member.request("/api/demo", {})
+        trip = member.request("/api/demo", {})["id"]
+        path = "/api/trips/" + trip
         assert len(member.request("/api/session", {})["trips"]) == 1
+
+        def delegate():
+            url = member.request(path + "/credentials", {"label": "agenda", "scopes": ["read"]})["url"]
+            web = member.cookies[cfg.cookie("account")]
+            member.request(approve(url, member.user), status=303)
+            assert member.cookies[cfg.cookie("account")] == web
+            target = parse_qs(urlsplit(member.headers["Location"]).query)
+            return member.request(path + "/credentials/" + target["asistente"][0] + "/token", {})
+
+        def tools(token, status=200):
+            member.request(
+                "/mcp",
+                {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}},
+                status=status,
+                headers={
+                    "Authorization": "Bearer " + token,
+                    "Accept": "application/json, text/event-stream",
+                },
+            )
+
+        def stale(key):
+            """Marca la credencial para renovar y devuelve su refresh token vigente."""
+            with closing(store.connect(app.db_path)) as db:
+                db.execute("UPDATE assistant_credentials SET renewed=unixepoch()-901 WHERE id=?", (key["id"],))
+                row = db.execute("SELECT sealed FROM assistant_credentials WHERE id=?", (key["id"],)).fetchone()
+            return identity.unseal_grant(cfg, key["id"], row["sealed"])
+
+        def refresh_status(refresh):
+            status, _ = identity.post_form(
+                app.provider.endpoints()["token_endpoint"],
+                {"grant_type": "refresh_token", "client_id": cfg.client,
+                 "client_secret": cfg.secret, "refresh_token": refresh},
+            )
+            return status
+
+        key = delegate()
+        tools(key["token"])
+        first = stale(key)
+        tools(key["token"])
+        current = stale(key)
+        assert first and current and current != first
+        member.request(path + "/credentials/" + key["id"] + "/revoke", {})
+        tools(key["token"], 401)
+        assert refresh_status(current) == 400
+        assert member.request("/api/session", {})["authenticated"]
+        print("GoTrue · credencial de asistente acreditada, renovada con rotación y revocada con cierre local.")
+
+        key = delegate()
+        tools(key["token"])
+        current = stale(key)
+        psql(folder, GROUP_HOOK % "nadie@example.com")
+        tools(key["token"], 401)
+        listed = member.request(path + "/credentials")["credentials"]
+        assert [c["status"] for c in listed] == ["suspended"]
+        assert refresh_status(current) == 400
+        psql(folder, GROUP_HOOK % "miembro@example.com")
+        print("GoTrue · la baja del grupo suspende la credencial y cierra su sesión.")
+
         guest = signin("lector@example.com", 403)
         guest.request("/api/demo", {}, status=401)
         member.request("/api/auth/logout", {})

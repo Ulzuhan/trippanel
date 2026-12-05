@@ -1055,17 +1055,22 @@ async function assistantDialog() {
     choices.push(["contribute", "Añadir reservas, importar correos y proponer horarios"]);
   }
   if (me().role === "reviewer") choices.push(["review", "Aprobar cambios"]);
+  const day = (stamp) => new Date(stamp * 1000).toLocaleDateString("es");
   const active = credentials.map((k) => {
-    const expiry = new Date(k.expires * 1000).toLocaleDateString("es");
-    return `<div class="row"><div><strong>${
-      esc(k.label)
-    }</strong><small> · Caduca el ${esc(expiry)}</small></div>${
-      button("revoke-assistant", "Revocar", "", k.id)
+    const suspended = k.status === "suspended";
+    const used = k.used ? " · Último uso el " + day(k.used) : "";
+    return `<div class="row"><div><strong>${esc(k.label)}</strong> ${
+      suspended ? '<span class="pill amber">Suspendida</span>' : ""
+    }<small> · Caduca el ${esc(day(k.expires))}${esc(used)}</small></div>${
+      button("revoke-assistant", suspended ? "Quitar" : "Revocar", "", k.id)
     }</div>`;
   }).join("");
+  const account = accountMode
+    ? "<p>Al crearla, Account te pedirá que confirmes el acceso. Se suspende si sales del grupo de TripPanel o si Account cierra esa sesión; entonces hay que crear otra.</p>"
+    : "";
   modal(
     "Asistentes de este viaje",
-    `<p>La credencial representa tu cuenta en este viaje y caduca a los 30 días.</p>${active}
+    `<p>La credencial representa tu cuenta en este viaje y caduca a los 30 días.</p>${account}${active}
     ` +
       form(
         "credential",
@@ -1087,6 +1092,26 @@ async function assistantDialog() {
         "Crear credencial",
       ),
   );
+}
+function connectDialog(token) {
+  modal(
+    "Conectar por MCP",
+    `<p>En tu cliente MCP selecciona Streamable HTTP y usa estos datos. La credencial solo se muestra al crearla.</p>
+    <label class="tall">URL del servidor<input readonly value="${
+      esc(location.origin + "/mcp")
+    }"></label>
+    <label class="tall">Cabecera Authorization<input readonly value="Bearer ${
+      esc(token)
+    }"></label>`,
+  );
+}
+async function collectAssistant(id) {
+  try {
+    const { token } = await api(route("/credentials/" + id + "/token"), {});
+    connectDialog(token);
+  } catch (error) {
+    feedback(error.message);
+  }
 }
 function alertFields(prefs) {
   return (
@@ -1793,20 +1818,13 @@ async function submitForm(formElement) {
       feedback("Regla guardada.");
       return;
     case "credential": {
-      const { token } = await api(route("/credentials"), {
+      const issued = await api(route("/credentials"), {
         label: data.label,
         scopes: fields.getAll("scopes"),
       });
-      modal(
-        "Conectar por MCP",
-        `<p>En tu cliente MCP selecciona Streamable HTTP y usa estos datos. La credencial solo se muestra al crearla.</p>
-        <label class="tall">URL del servidor<input readonly value="${
-          esc(location.origin + "/mcp")
-        }"></label>
-        <label class="tall">Cabecera Authorization<input readonly value="Bearer ${
-          esc(token)
-        }"></label>`,
-      );
+      // With Account the credential is created on return, after confirming the access there.
+      if (issued.url) location.assign(issued.url);
+      else connectDialog(issued.token);
       return;
     }
     case "trip":
@@ -2101,6 +2119,7 @@ async function start() {
   }
   const invite = new URLSearchParams(location.hash.slice(1)).get("invite");
   const requested = new URLSearchParams(location.search);
+  const assistant = requested.get("asistente");
   let id = requested.get("viaje") || trips[0]?.id;
   if (invite) {
     try {
@@ -2114,6 +2133,7 @@ async function start() {
     try {
       const view = invite ? null : requested.get("vista");
       await loadTrip(id, view === "cambios" ? "Cambios" : view === "viaje" ? "Viaje" : "Hoy");
+      if (assistant && /^[\w-]+$/.test(assistant)) await collectAssistant(assistant);
       return;
     } catch (error) {
       feedback(error.message);
