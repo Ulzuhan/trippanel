@@ -420,10 +420,19 @@ def get_member(db, trip, session):
     return member
 
 
-def owner_only(db, trip, member):
+def owner_only(db, trip, member, action="gestionar el acceso"):
     owner = db.execute("SELECT owner FROM trips WHERE id=?", (trip,)).fetchone()[0]
     if member["id"] != owner:
-        raise Problem(403, "Solo quien creó el viaje puede gestionar el acceso.")
+        raise Problem(403, f"Solo quien creó el viaje puede {action}.")
+
+
+def checked_day(day, zone):
+    try:
+        day = date.fromisoformat(day).isoformat()
+        ZoneInfo(zone)
+    except (ValueError, ZoneInfoNotFoundError):
+        raise Problem(400, "Comprueba la fecha y la zona horaria.")
+    return day
 
 
 def create_trip(db, session, data, demo=False):
@@ -438,13 +447,8 @@ def create_trip(db, session, data, demo=False):
         people = [(m["id"], m["id"].capitalize(), m["role"]) for m in REPLAY["members"]]
     else:
         title = field(data, "title", required=True)
-        day = field(data, "date", required=True)
         zone = field(data, "timezone", required=True)
-        try:
-            day = date.fromisoformat(day).isoformat()
-            ZoneInfo(zone)
-        except (ValueError, ZoneInfoNotFoundError):
-            raise Problem(400, "Comprueba la fecha y la zona horaria.")
+        day = checked_day(field(data, "date", required=True), zone)
         owner = key()
         people = [(owner, field(data, "name", required=True), "reviewer")]
     db.execute(
@@ -503,6 +507,58 @@ def join(db, session, token):
         (session, digest(token)),
     )
     return member["trip"]
+
+
+# Contenido con horas en la zona del viaje: mientras exista, cambiar la zona movería esas horas.
+ZONED_CONTENT = ("bookings", "planned_bookings", "changes", "ideas", "imports", "import_batches", "pasted_sources")
+
+
+def update_trip(db, trip, member, data):
+    owner_only(db, trip, member, "cambiar sus datos")
+    info = db.execute("SELECT * FROM trips WHERE id=?", (trip,)).fetchone()
+    if info["demo"]:
+        raise Problem(409, "El viaje de ejemplo no se puede editar.")
+    title = field(data, "title") or info["title"]
+    zone = field(data, "timezone") or info["zone"]
+    day = checked_day(field(data, "date") or info["day"], zone)
+    if zone != info["zone"] and any(
+        db.execute(f"SELECT 1 FROM {table} WHERE trip=? LIMIT 1", (trip,)).fetchone()
+        for table in ZONED_CONTENT
+    ):
+        raise Problem(
+            409,
+            "La zona horaria solo se puede cambiar antes de añadir reservas, ideas o importaciones: cambiarla movería sus horas.",
+        )
+    db.execute("UPDATE trips SET title=?, day=?, zone=? WHERE id=?", (title, day, zone, trip))
+    return {"title": title, "date": day, "timezone": zone}
+
+
+# Tablas con columna trip, de hijas a madres. Lo que cuelga de ellas sin esa columna se va en
+# cascada: salidas de avisos, ficheros de lotes, adjuntos de correo y borradores pegados.
+# La prueba de guarda falla si aparece una tabla con viaje que no esté aquí.
+TRIP_TABLES = (
+    "assistant_requests", "assistant_keys", "booking_places", "booking_submissions", "booking_wallets",
+    "flight_outcomes", "connection_estimates", "documents", "notices", "changes", "checklist_template_uses",
+    "checklist", "costs", "idea_votes", "ideas", "email_subscriptions", "push_subscriptions", "imap_sources",
+    "import_batches", "imports", "mail_receipts", "mail_aliases", "mail_rules", "pasted_sources",
+    "planned_bookings", "trip_notes", "bookings", "members",
+)
+
+
+def delete_trip(db, trip, member, title):
+    """Borra el viaje y todo lo suyo. `title` confirma que se borra el viaje que se ve."""
+    owner_only(db, trip, member, "borrarlo")
+    if field({"title": title}, "title") != db.execute("SELECT title FROM trips WHERE id=?", (trip,)).fetchone()[0]:
+        raise Problem(400, "Escribe el nombre exacto del viaje para borrarlo.")
+    # Las claves se comprueban al confirmar: si algo siguiera apuntando al viaje, no se borra nada.
+    db.execute("PRAGMA defer_foreign_keys=ON")
+    db.execute("DELETE FROM trip_duplicates WHERE source=? OR destination=?", (trip, trip))
+    for table in TRIP_TABLES:
+        db.execute(f"DELETE FROM {table} WHERE trip=?", (trip,))
+    db.execute("DELETE FROM trips WHERE id=?", (trip,))
+    db.execute(
+        "DELETE FROM wallet_files WHERE NOT EXISTS (SELECT 1 FROM booking_wallets WHERE apple=wallet_files.sha)"
+    )
 
 
 def itinerary_flight_number(number, locator, group_locator):

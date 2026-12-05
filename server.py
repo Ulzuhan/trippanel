@@ -1093,6 +1093,11 @@ class Handler(BaseHTTPRequestHandler):
             token = None if data.get("revoke") is True else store.key()
             db.execute("UPDATE trips SET share=? WHERE id=?", (token, trip))
             return {"share": token}
+        elif action == ["settings"]:
+            return store.update_trip(db, trip, member, data)
+        elif action == ["delete"]:
+            store.delete_trip(db, trip, member, data.get("title"))
+            return {}
         elif len(action) == 2 and action[0] == "replay":
             store.import_demo_message(db, trip, member, action[1])
             return {}
