@@ -1,3 +1,4 @@
 *.pdf binary
 fixtures/tripwaffle-tripit.csv -text -whitespace
 web/vendor/leaflet/** -text -whitespace linguist-vendored
+web/fonts/** -text -whitespace linguist-vendored
