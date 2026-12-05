@@ -420,37 +420,92 @@ async function previewDriving() {
     result.textContent = error.message;
   }
 }
-function gapList() {
+// Agenda de Viaje. En «Todo el grupo» cada persona es una columna, como en un horario;
+// el margen de tu conexión se dibuja entre los dos tramos.
+function planRows(rows) {
+  const people = !mine && trip.members.length > 1 && trip.members.length <= 6 ? trip.members : [];
+  const waiting = new Map(
+    trip.changes.filter((c) => c.kind === "proposal" && c.status === "pending").map((c) => [c.booking, c]),
+  );
+  const head = people.length
+    ? `<div class="who-head" aria-hidden="true">${
+      people.map((p) => `<span${p.id === trip.me ? ' class="me"' : ""} title="${esc(p.name)}">${esc(p.name)}</span>`).join("")
+    }</div>`
+    : "";
+  let last = "";
+  return `<div class="plan${people.length ? " matrix" : ""}">${head}${
+    rows.map((r) => {
+      const day = last !== r.day ? `<p class="days">${esc(longDate(r.day))}</p>` : "";
+      last = r.day;
+      const link = !r.arrival && !r.ongoing &&
+        trip.connections.find((c) => c.departing === r.b.id && c.day === r.day);
+      const gap = link
+        ? `<div class="plan-gap"><span>Tu conexión en ${esc(r.b.from)}</span>${connectionGap(link)}</div>`
+        : "";
+      const change = waiting.get(r.b.id);
+      const flag = change
+        ? `<span class="pill amber">Cambio por revisar${
+          change.patch.depart
+            ? esc(": " + TripAtlas.timeLabels(r.b.kind).depart.toLowerCase() + " a las " + change.patch.depart)
+            : ""
+        }</span>`
+        : "";
+      const who = people.length
+        ? `<span class="who" aria-hidden="true">${
+          people.map((p) => `<i${r.b.travelers.includes(p.id) ? ' class="on"' : ""}></i>`).join("")
+        }</span>`
+        : "";
+      const facts = esc([...r.before, r.arriveNote].filter(Boolean).join(" · "));
+      return `${day}${gap}<div class="row"><time>${
+        esc(r.time || "—")
+      }</time><div class="row-body"><h3>${esc(r.title)}</h3><small>${facts}<span class="names">${
+        facts && r.travelers ? " · " : ""
+      }${esc(r.travelers)}</span></small>${flag}</div>${who}${
+        button("detail", "Ver", "text-btn", r.b.id)
+      }</div>`;
+    }).join("")
+  }</div>`;
+}
+function unresolved() {
+  const onDay = (b) => !planDay || b.date === planDay || b.arriveDate === planDay;
+  const waiting = trip.changes.map((c) => [c, trip.bookings.find((b) => b.id === c.booking)])
+    .filter(([c, b]) =>
+      c.kind === "proposal" && c.status === "pending" && b &&
+      (!mine || b.travelers.includes(trip.me)) && onDay(b)
+    );
   const gaps = trip.gaps.filter((g) =>
     (!mine || g.travelers.includes(trip.me)) &&
     (!planDay ||
       (g.start <= planDay &&
         (g.kind === "lodging" ? planDay < g.end : planDay <= g.end)))
   );
-  if (!gaps.length) return "";
-  return '<section class="panel"><h2>Por completar</h2>' + gaps.map((g) => {
-    const label = g.kind === "lodging"
-      ? "Revisar alojamiento"
-      : "Revisar traslado";
-    const detail = g.kind === "lodging"
-      ? "Comprueba las noches del " + g.start + " hasta la salida del " + g.end
-      : g.from + " → " + g.to + " · " + g.end;
-    return '<article class="change"><strong>' + label + "</strong><p>" +
-      esc(detail) + "</p><small>" +
+  const items = [];
+  if (waiting.length) {
+    items.push(`<li><strong>${
+      waiting.length === 1 ? "1 cambio por revisar" : waiting.length + " cambios por revisar"
+    }</strong>${
+      waiting.slice(0, 3).map(([c, b]) => `<span>${esc(titleOf(b))}: ${changeDiff(c, b)}</span>`).join("")
+    }${button("tab", "Ver cambios por revisar", "text-btn", "Cambios")}</li>`);
+  }
+  for (const g of gaps) {
+    const lodging = g.kind === "lodging";
+    items.push(`<li><strong>${lodging ? "Revisar alojamiento" : "Revisar traslado"}</strong><span>${
       esc(
-        g.travelers.filter((p) => !mine || p === trip.me).map(nameOf).join(
-          ", ",
-        ),
-      ) + "</small>" + (me().role !== "viewer"
-        ? button(
-          "fill-gap",
-          g.kind === "lodging" ? "Añadir estancia" : "Añadir traslado",
-          "text-btn",
-          String(trip.gaps.indexOf(g)),
-        )
-        : "") +
-      "</article>";
-  }).join("") + "</section>";
+        lodging
+          ? "Noches del " + shortDate(g.start) + " hasta la salida del " + shortDate(g.end)
+          : g.from + " → " + g.to + " · " + shortDate(g.end),
+      )
+    }</span><small>${
+      esc(g.travelers.filter((id) => !mine || id === trip.me).map(nameOf).join(", "))
+    }</small>${
+      me().role !== "viewer"
+        ? button("fill-gap", lodging ? "Añadir estancia" : "Añadir traslado", "text-btn", String(trip.gaps.indexOf(g)))
+        : ""
+    }</li>`);
+  }
+  return items.length
+    ? `<section class="panel"><h2>Por resolver</h2><ul class="todo">${items.join("")}</ul></section>`
+    : "";
 }
 function plannedList() {
   const visibleIds = new Set(trip.planned.map(b => b.id));
@@ -504,9 +559,9 @@ function journey() {
       ? button("toggle-map", mapOpen ? "Ocultar mapa" : "Mostrar mapa")
       : ""
   }</div>${
-    proposed ? plannedList() : lists ? checklistPanel(preparations) : planMode === "ideas" ? ideaList(ideas) : agenda(bookings, planDay)
+    proposed ? plannedList() : lists ? checklistPanel(preparations) : planMode === "ideas" ? ideaList(ideas) : agenda(bookings, planDay, planRows)
   }</section><aside class="stack">${
-    planMode === "bookings" ? connectionCards(planDay) + gapList() : ""
+    planMode === "bookings" ? unresolved() : ""
   }${lists || proposed ? "" : mapPanel()}${peopleCard()}<section class="panel"><h2>Herramientas del viaje</h2><div class="tools-list">${
     button("day-route", "Ordenar paradas") + button("duplicate-trip", "Duplicar viaje")
   }${

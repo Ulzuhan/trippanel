@@ -1058,3 +1058,105 @@ summary {
 .meta .pill.gray {
   background: var(--soft);
 }
+
+.plan {
+  container: plan / inline-size;
+}
+.plan .row-body .pill {
+  display: inline-block;
+  margin-top: .45rem;
+}
+.who,
+.who-head {
+  display: none;
+  flex: none;
+}
+.who i,
+.who-head span {
+  width: 2.6rem;
+  text-align: center;
+}
+.who i::before {
+  content: "";
+  display: inline-block;
+  width: .8rem;
+  height: .8rem;
+  border-radius: 50%;
+}
+.who i.on::before {
+  background: var(--ink);
+}
+.who-head {
+  justify-content: flex-end;
+  padding: 0 4rem .4rem 0;
+  border-bottom: 2px solid var(--ink);
+  color: var(--sub);
+  font-size: .85rem;
+}
+.who-head span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.who-head .me {
+  color: var(--ink);
+  font-weight: 700;
+}
+@container plan (min-width: 600px) {
+  .matrix .who,
+  .matrix .who-head {
+    display: flex;
+  }
+  .matrix .row > button {
+    flex: none;
+    width: 3rem;
+    padding-inline: 0;
+    text-align: right;
+  }
+  .matrix .names {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+.plan-gap {
+  display: grid;
+  gap: .15rem;
+  justify-items: start;
+  margin: 0 0 .8rem 1.6rem;
+  padding: .55rem .75rem;
+  border-left: 2px dotted var(--field);
+  background: var(--paper);
+}
+.plan-gap > span {
+  color: var(--sub);
+  font-size: .85rem;
+}
+.plan-gap .text-btn {
+  padding: .2rem 0;
+}
+.todo {
+  list-style: none;
+  margin: .6rem 0 0;
+  padding: 0;
+}
+.todo li {
+  display: grid;
+  gap: .15rem;
+  justify-items: start;
+  padding: .75rem 0;
+  border-top: 1px solid var(--line);
+}
+.todo li:last-child {
+  padding-bottom: 0;
+}
+.todo span,
+.todo small {
+  color: var(--sub);
+}
+.todo .text-btn {
+  padding: .2rem 0;
+}
