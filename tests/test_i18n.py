@@ -104,6 +104,9 @@ class Language(unittest.TestCase):
         self.assertIn('<html lang="en">', page)
         self.assertNotIn('<html lang="es">', page)
         self.assertLess(page.index('src="/i18n-en.js"'), page.index('src="/i18n.js"'))
+        for text in i18n.PAGE_TEXTS:
+            self.assertNotIn(text, page)
+            self.assertIn(i18n.EN[text], page)
         status, cookie, body = self.get("/", {"Cookie": "tp_lang=en"})
         self.assertEqual((status, cookie, body.decode()), (200, None, page))
         status, cookie, body = self.get("/?lang=es", {"Cookie": "tp_lang=en"})
@@ -168,6 +171,9 @@ class Messages(unittest.TestCase):
         self.assertEqual(scripts[0], "/i18n.js")
         with self.assertRaises(ValueError):
             i18n.index(page.replace(i18n.PAGE_SCRIPT, ""), "en")
+        with self.assertRaises(ValueError):
+            i18n.index(page.replace("Cargando el viaje…", "Cargando…"), "en")
+
         self.assertIs(i18n.index(page, "es"), page)
 
 
