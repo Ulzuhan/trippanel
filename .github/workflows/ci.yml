@@ -90,6 +90,11 @@ jobs:
           mkdir "$RUNNER_TEMP/before-assistants"
           git archive b197fdcf50d7b38a72a3b606bea13f34d2b40537 | tar -x -C "$RUNNER_TEMP/before-assistants"
           /usr/bin/python3 tests/assistant_rollback.py --previous "$RUNNER_TEMP/before-assistants"
+      - name: Volver a v0.5.0 con avisos que guardan su idioma
+        run: |
+          mkdir "$RUNNER_TEMP/before-notice-languages"
+          git archive ef00b840f38b690073a102a97bcf579e8a8d590d | tar -x -C "$RUNNER_TEMP/before-notice-languages"
+          /usr/bin/python3 tests/notice_language_rollback.py --previous "$RUNNER_TEMP/before-notice-languages"
       - name: Comprobar los scripts de la interfaz y el mapa sin conexión
         run: |
           for script in web/*.js; do node --check "$script"; done

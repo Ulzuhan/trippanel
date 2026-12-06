@@ -1458,7 +1458,8 @@ function shareDialog() {
         ? `<label class="tall">${tr("Enlace de lectura")}<input readonly value="${
           esc(path)
         }"></label><label class="tall">${tr("Calendario ICS")}<input readonly value="${
-          esc(path + "/calendar.ics")
+          // Las apps de calendario lo piden sin cookie: el idioma va en el enlace.
+          esc(path + "/calendar.ics" + (TripI18n.lang === "en" ? "?lang=en" : ""))
         }"></label>
     <div class="actions"><a class="button" target="_blank" rel="noreferrer" href="${
           esc(path)
