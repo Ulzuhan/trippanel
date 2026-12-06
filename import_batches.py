@@ -8,6 +8,7 @@ import re
 from threading import BoundedSemaphore
 
 import capture
+import i18n
 import inbound
 import migration
 import store
@@ -114,13 +115,13 @@ def prepare(db, trip, member, ext, raw):
         return migration.review_file(db, trip, member, {"format": ext, "text": text})["entries"]
     if ext == "eml":
         r = inbound.receive(db, trip, member, raw)
-        return [{"id": r["id"], "state": "mail", "label": r["subject"] or "Correo sin asunto"}]
+        return [{"id": r["id"], "state": "mail", "label": r["subject"] or i18n.mark("Correo sin asunto")}]
     actual = capture.document_format(raw)
     if actual != ("jpg" if ext == "jpeg" else ext):
         raise store.Problem(415, "El contenido no coincide con la extensión del documento.")
     draft = capture.preview_bytes(db, trip, member, actual, raw)
     return [{"id": draft["id"], "state": "saved" if draft["booking"] else "pending", "booking": draft["booking"],
-             "label": "Documento " + actual.upper()}]
+             "label": i18n.mark("Documento {format}").format(format=actual.upper())}]
 
 
 def upload(db, trip, member, batch, file, data):
