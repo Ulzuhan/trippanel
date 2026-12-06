@@ -1,4 +1,7 @@
 (() => {
+  // La copia sin conexión no carga i18n.js en español: allí los textos quedan tal cual.
+  const tr = typeof TripI18n === "object" ? TripI18n.tr : (text, values) => values
+    ? text.replace(/\{(\w+)\}/g, (m, k) => (Object.hasOwn(values, k) ? String(values[k]) : m)) : text;
   const section = document.querySelector("#trip-notes");
   section.addEventListener("input", event => {
     const input = event.target;
@@ -15,7 +18,7 @@
     const url = URL.createObjectURL(new Blob([JSON.stringify(patch)], { type: "application/json" }));
     const link = document.createElement("a");
     link.href = url;
-    link.download = "nota-" + id + ".json";
+    link.download = tr("nota-{id}.json", { id });
     document.body.append(link);
     link.click();
     link.remove();

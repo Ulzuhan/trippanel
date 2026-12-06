@@ -63,6 +63,7 @@ def copy_database(source, destination, *, restore=False):
                     "login_attempts",
                     "email_outbox",
                     "email_subscriptions",
+                    "notification_languages",
                 ):
                     exists = copy.execute(
                         "SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?",

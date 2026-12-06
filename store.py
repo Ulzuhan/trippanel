@@ -13,19 +13,20 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+import i18n
 import reconciliation
 
 ROOT = Path(__file__).resolve().parent
 FIXTURES = ROOT / "fixtures"
 REPLAY = json.loads((FIXTURES / "replay-viaje.json").read_text())
-VISITS = {"restaurant": "Restaurante", "activity": "Actividad"}
+VISITS = {"restaurant": i18n.mark("Restaurante"), "activity": i18n.mark("Actividad")}
 TIMED_INTERVALS = {"car", *VISITS}
 KINDS = {"flight", "ferry", "cruise", "stay", "transfer", "train", *TIMED_INTERVALS}
 BOARDING_POINTS = {
-    "flight": (("departureTerminal", "Terminal de salida", "Departure terminal"),
-               ("arrivalTerminal", "Terminal de llegada", "Arrival terminal")),
-    "ferry": (("departurePier", "Muelle de salida", "Departure pier"),
-              ("arrivalPier", "Muelle de llegada", "Arrival pier")),
+    "flight": (("departureTerminal", i18n.mark("Terminal de salida"), "Departure terminal"),
+               ("arrivalTerminal", i18n.mark("Terminal de llegada"), "Arrival terminal")),
+    "ferry": (("departurePier", i18n.mark("Muelle de salida"), "Departure pier"),
+              ("arrivalPier", i18n.mark("Muelle de llegada"), "Arrival pier")),
 }
 
 
@@ -311,6 +312,17 @@ def initialize(db):
             address TEXT NOT NULL,verified INTEGER NOT NULL,proof TEXT NOT NULL,expires INTEGER NOT NULL,
             lead INTEGER NOT NULL,changes INTEGER NOT NULL,kinds TEXT NOT NULL,UNIQUE(trip,member),
             FOREIGN KEY(trip,member) REFERENCES members);
+        -- Idioma de cada aviso, aparte: las versiones anteriores insertan suscripciones sin
+        -- lista de columnas. Sin fila, español. Los disparadores la limpian también cuando
+        -- una versión anterior borra la suscripción.
+        CREATE TABLE IF NOT EXISTS notification_languages (
+            kind TEXT NOT NULL, subscription TEXT NOT NULL, lang TEXT NOT NULL, PRIMARY KEY(kind,subscription));
+        CREATE TRIGGER IF NOT EXISTS forget_email_language AFTER DELETE ON email_subscriptions BEGIN
+            DELETE FROM notification_languages WHERE kind='email' AND subscription=OLD.id;
+        END;
+        CREATE TRIGGER IF NOT EXISTS forget_push_language AFTER DELETE ON push_subscriptions BEGIN
+            DELETE FROM notification_languages WHERE kind='push' AND subscription=OLD.id;
+        END;
         CREATE TABLE IF NOT EXISTS email_requests (principal TEXT,recipient TEXT,created INTEGER);
         CREATE TABLE IF NOT EXISTS email_outbox (
             id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))), subscription TEXT NOT NULL,

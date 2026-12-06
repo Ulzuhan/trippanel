@@ -3,6 +3,8 @@
 import ast
 import html
 import http.client
+import importlib.util
+import inspect
 import json
 import re
 import sys
@@ -10,13 +12,19 @@ import tempfile
 import threading
 import unittest
 from contextlib import closing
+from datetime import datetime, timezone
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
 
+import capture
+import checklist
 import i18n
+import idea_changes
 import identity
 import migration
+import notes
+import notifications
 import server
 import store
 
@@ -67,7 +75,7 @@ def assigned(scope):
 
 
 class ServerMessages(ast.NodeVisitor):
-    """Mensajes de store.Problem, i18n.tr e i18n.mark de un módulo.
+    """Mensajes de store.Problem, i18n.tr, i18n.mark e i18n.t de un módulo.
 
     Un nombre cuenta como literal si su función, o si no el módulo, le asigna un único texto.
     """
@@ -89,7 +97,7 @@ class ServerMessages(ast.NodeVisitor):
         func = node.func
         name = func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", "")
         owner = getattr(func.value, "id", "") if isinstance(func, ast.Attribute) else ""
-        position = 1 if name == "Problem" or (name == "tr" and owner == "i18n") else 0 if (name, owner) == ("mark", "i18n") else None
+        position = 1 if name == "Problem" or (name == "tr" and owner == "i18n") else 0 if (name, owner) in (("mark", "i18n"), ("t", "i18n")) else None
         if position is not None:
             message = node.args[position] if len(node.args) > position else None
             if isinstance(message, ast.Name):
@@ -192,6 +200,31 @@ class Language(unittest.TestCase):
             self.assertNotIn(text, page)
             self.assertIn(html.escape(i18n.EN[text], quote=False), page)
 
+    def test_resumen_compartido_y_su_calendario_en_el_idioma_de_quien_los_abre(self):
+        with closing(store.connect(self.http.db_path)) as db:
+            db.execute("INSERT OR IGNORE INTO sessions VALUES('resumen')")
+            trip = store.create_trip(db, "resumen", {"title": "Bohol", "timezone": "Asia/Manila", "date": "2027-02-06", "name": "Ana"})
+            db.execute("UPDATE trips SET share='enlace-resumen' WHERE id=?", (trip,))
+            db.commit()
+        status, cookie, body = self.get("/s/enlace-resumen")
+        page = body.decode()
+        self.assertEqual((status, cookie), (200, None))
+        self.assertIn('<html lang="es">', page)
+        self.assertIn('<p><a href="?lang=en" hreflang="en" lang="en">English</a></p><ul>', page)
+        self.assertIn("Aún no hay reservas.", page)
+        # El enlace guarda la elección, como la portada; la cookie sirve después sin parámetro.
+        status, cookie, body = self.get("/s/enlace-resumen?lang=en")
+        self.assertEqual(cookie, "tp_lang=en; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000")
+        self.assertEqual(self.get("/s/enlace-resumen", {"Cookie": "tp_lang=en"})[2], body)
+        page = body.decode()
+        self.assertIn('<html lang="en">', page)
+        self.assertIn('<p><a href="?lang=es" hreflang="es" lang="es">Español</a></p><ul>', page)
+        self.assertIn(i18n.EN["Aún no hay reservas."], page)
+        self.assertNotIn("TripPanelEnglish", page)
+        # El calendario lo piden apps sin cookie: ?lang=en lo traduce y no deja cookie.
+        status, cookie, _ = self.get("/s/enlace-resumen/calendar.ics?lang=en")
+        self.assertEqual((status, cookie), (200, None))
+
     def test_error_interno_en_el_idioma_elegido(self):
         with patch.object(server.Handler, "route", side_effect=RuntimeError("prueba")), patch.object(server, "LOG"):
             status, _, body = self.get("/api/trips", {"Cookie": "tp_lang=en"})
@@ -225,7 +258,7 @@ class Messages(unittest.TestCase):
         self.assertEqual(i18n.text("en", "Evento cancelado."), EN["Evento cancelado."])
         self.assertEqual(i18n.text("en", "La moneda seleccionada admite 2 decimales."),
                          EN["La moneda seleccionada admite {digits} decimales."].format(digits="2"))
-        for value in ("Texto de una persona", "", None):
+        for value in ("Escrito por una persona", "", None):
             self.assertEqual(i18n.text("en", value), value)
         self.assertEqual(i18n.label("en", "Fila 3 · Hotel Sol · 2027-02-06"), EN["Fila {n}"].format(n=3) + " · Hotel Sol · 2027-02-06")
         self.assertEqual(i18n.label("en", "Documento PDF"), EN["Documento {format}"].format(format="PDF"))
@@ -255,6 +288,76 @@ class Messages(unittest.TestCase):
             self.assertEqual(english[1]["label"], i18n.EN["Fila {n}"].format(n=3))
             self.assertEqual(english[1]["error"], i18n.EN["La fila tiene un número distinto de columnas."])
 
+    @unittest.skipUnless(importlib.util.find_spec("icalendar"), "icalendar no está instalado")
+    def test_calendario_de_tripanel_en_ingles_se_reimporta(self):
+        # El calendario compartido sale en el idioma de quien lo pide; sus líneas propias
+        # (cierre de equipaje, salida del alojamiento) se reconocen en los dos idiomas.
+        with tempfile.TemporaryDirectory() as folder, closing(store.connect(Path(folder) / "trip.sqlite3")) as db:
+            store.initialize(db)
+            db.execute("INSERT INTO sessions VALUES('sesion')")
+            trip = store.create_trip(db, "sesion", {"title": "Prueba", "timezone": "Asia/Manila", "date": "2027-02-05", "name": "Ana"})
+            db.commit()
+            member = store.get_member(db, trip, "sesion")
+            for lang in i18n.LANGS:
+                bag_drop = i18n.tr(lang, migration.BAG_DROP_LABEL) + "2027-02-06 14:55+08:00"
+                checkout = i18n.tr(lang, migration.CHECKOUT_LINE).format(date="2027-02-09")
+                text = "\r\n".join((
+                    "BEGIN:VCALENDAR", "VERSION:2.0",
+                    "BEGIN:VEVENT", f"UID:vuelo-{lang}@trippanel", "DTSTART:20270206T074000Z", "CATEGORIES:FLIGHT",
+                    "SUMMARY:PR2680", "DESCRIPTION:" + bag_drop, "END:VEVENT",
+                    "BEGIN:VEVENT", f"UID:casa-{lang}@trippanel", "DTSTART;VALUE=DATE:20270206", "CATEGORIES:STAY",
+                    "SUMMARY:Casa Sol", "DESCRIPTION:" + checkout, "END:VEVENT",
+                    "END:VCALENDAR"))
+                entries = migration.review_file(db, trip, member, {"format": "ics", "text": text})["entries"]
+                drafts = {}
+                for entry in entries:
+                    row = capture.pasted_draft(db, trip, member, entry["id"])
+                    fields = migration.review_draft(db, trip, row)["fields"]
+                    drafts[fields["kind"]] = fields
+                self.assertEqual(drafts["flight"].get("bagDropCloses"), "14:55", lang)
+                self.assertNotIn("bagDropReview", drafts["flight"], lang)
+                self.assertEqual(drafts["stay"].get("checkOutDate"), "2027-02-09", lang)
+
+    def test_avisos_en_el_idioma_de_quien_los_activo(self):
+        EN = i18n.EN
+        booking = json.dumps({"id": "b1", "kind": "flight", "from": "MNL", "to": "CEB", "date": "2027-02-06",
+                              "depart": "15:40", "travelers": ["alex"]})
+        base = {"id": "q1", "verified": 1, "member": "alex", "changes": 1, "kinds": '["flight"]',
+                "zone": "Asia/Manila", "data": booking, "lead": 60, "content": "CODIGO",
+                "address": "a@example.invalid"}
+        change = {**base, "kind": "change"}
+        # Sin fila de idioma (o desde una versión que no la lee), el aviso sale en español.
+        self.assertEqual(notifications.language(change), "es")
+        self.assertEqual(notifications.language({**change, "lang": None}), "es")
+        self.assertEqual(notifications.language({**change, "lang": "en"}), "en")
+        self.assertEqual(notifications.pending_text(change, 0), "Se ha confirmado un cambio en tu reserva de vuelo. "
+                         "Abre Cambios en TripPanel para consultar el horario vigente.")
+        self.assertEqual(notifications.pending_text({**change, "lang": "en"}, 0), EN[
+            "Se ha confirmado un cambio en tu reserva de {type}. Abre Cambios en TripPanel para consultar el horario vigente."
+        ].format(type=EN["vuelo"]))
+
+        verify = {**base, "kind": "verify", "verified": 0}
+        self.assertEqual(notifications.pending_text(verify, 0), "Introduce este código en el viaje desde el que "
+                         "activaste los avisos de TripPanel. Caduca en 15 minutos.\n\nCODIGO")
+        self.assertEqual(notifications.pending_text({**verify, "lang": "en"}, 0), EN[
+            "Introduce este código en el viaje desde el que activaste los avisos de TripPanel. Caduca en 15 minutos."
+        ] + "\n\nCODIGO")
+        smtp = type("SMTP", (), {"sender": "avisos@trippanel.example"})()
+        self.assertEqual(notifications.message(verify, "x", smtp)["Subject"], "Verifica tu correo en TripPanel")
+        self.assertEqual(notifications.message({**verify, "lang": "en"}, "x", smtp)["Subject"],
+                         EN["Verifica tu correo en TripPanel"])
+
+        deadline = int(datetime(2027, 2, 6, 7, 40, tzinfo=timezone.utc).timestamp())
+        reminder = {**base, "kind": "reminder", "ref": f"b1:{deadline}", "deadline": deadline}
+        self.assertEqual(notifications.pending_text(reminder, deadline - 60),
+                         "Salida a las 15:40 del 2027-02-06 (Asia/Manila). "
+                         "Abre Hoy en TripPanel para consultar tu reserva de vuelo.")
+        self.assertEqual(notifications.pending_text({**reminder, "lang": "en"}, deadline - 60), " ".join((
+            EN["{label} a las {clock} del {day} ({zone})."].format(
+                label=EN["Salida"], clock="15:40", day="2027-02-06", zone="Asia/Manila"),
+            EN["Abre Hoy en TripPanel para consultar tu reserva de {type}."].format(type=EN["vuelo"]),
+        )))
+
     def test_cookie_y_parametro(self):
         self.assertTrue(i18n.cookie("en", True).endswith("; Secure"))
         self.assertTrue(i18n.cookie("xx", False).startswith("tp_lang=es;"))
@@ -282,6 +385,32 @@ class Dictionaries(unittest.TestCase):
             self.assertTrue(isinstance(key, str) and key.strip(), (origin, key))
             self.assertTrue(isinstance(value, str) and value.strip(), (origin, key))
             self.assertEqual(set(MARKS.findall(key)), set(MARKS.findall(value)), (origin, key))
+
+    def test_aviso_push_con_las_traducciones_de_la_interfaz(self):
+        worker = (WEB / "push-worker.js").read_text(encoding="utf-8")
+        block = re.search(r'message\.lang === "en" \? \{(.*?)\} : \{\}', worker, re.S).group(1)
+        inline = dict(re.findall(r'"((?:[^"\\]|\\.)*)": "((?:[^"\\]|\\.)*)"', block))
+        self.assertEqual(len(inline), 4)
+        words = english_words()
+        self.assertEqual(inline, {key: words[key] for key in inline})
+        keys = {js_literal(m) for m in re.findall(r"\btr\(\s*" + JS_STRING, worker)}
+        self.assertEqual(keys, set(inline))
+
+    def test_copia_en_ingles_con_el_diccionario_de_sus_scripts(self):
+        embedded = set()
+        for module, name in ((server, "offline_map"), (server, "iter_itinerary_html"), (server, "write_trip_html"),
+                             (checklist, "offline_html"), (notes, "offline_html"), (idea_changes, "offline_html")):
+            embedded.update(re.findall(r'"([\w-]+\.js)"', inspect.getsource(getattr(module, name))))
+        translated = {name for name in embedded if re.search(r"\btr\(", (WEB / name).read_text(encoding="utf-8"))}
+        self.assertIn("schedule.js", translated)
+        self.assertLessEqual(translated, set(server.OFFLINE_SCRIPTS))
+        scripts = i18n.page_scripts(server.OFFLINE_SCRIPTS)
+        words = json.loads(re.match(r"<script>const TripPanelEnglish = (\{.*?\});</script>", scripts, re.S).group(1))
+        english = english_words()
+        for name in server.OFFLINE_SCRIPTS:
+            for raw in re.findall(r"\btr\(\s*" + JS_STRING, (WEB / name).read_text(encoding="utf-8")):
+                self.assertEqual(words[js_literal(raw)], english[js_literal(raw)], (name, raw))
+        self.assertTrue(scripts.endswith("<script>" + (WEB / "i18n.js").read_text(encoding="utf-8") + "</script>"))
 
     def test_diccionarios_bien_formados(self):
         self.check(english_words(), "web/i18n-en.js")

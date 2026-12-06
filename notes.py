@@ -6,6 +6,7 @@ import json
 import re
 
 import checklist
+import i18n
 import planning
 import store
 
@@ -107,23 +108,25 @@ def save(db, trip, member, key, data, *, action="save"):
 
 
 def offline_html(db, trip, member, scope):
-    yield f'<section id="trip-notes" data-trip="{escape(trip)}" data-member="{escape(member["id"])}"><h2>Notas del viaje</h2>'
+    yield (f'<section id="trip-notes" data-trip="{escape(trip)}" data-member="{escape(member["id"])}">'
+           f'<h2>{i18n.t("Notas del viaje")}</h2>')
     writable = False
     for n in visible(db, trip, member, scope=scope):
         title = escape(n["title"])
-        scope = "Grupo" if n["shared"] else "Personal"
+        scope = i18n.t("Grupo") if n["shared"] else i18n.t("Personal")
         yield f'<article><h3>{title}</h3><p>{escape(" · ".join(filter(None, (scope, n["day"]))))}</p>'
         if n["owner"] == member["id"] and member["role"] != "viewer":
             writable = True
-            yield (f'<label>Texto de {title}<textarea rows="5" style="display:block;width:95%" maxlength="{BODY_LIMIT}"'
+            label = i18n.t("Texto de {title}").format(title=title)
+            yield (f'<label>{label}<textarea rows="5" style="display:block;width:95%" maxlength="{BODY_LIMIT}"'
                    f' data-id="{escape(n["id"])}" data-version="{n["version"]}">\n{escape(n["body"])}</textarea></label>'
-                   '<button type="button" disabled>Guardar cambio de esta nota</button>')
+                   f'<button type="button" disabled>{i18n.t("Guardar cambio de esta nota")}</button>')
         else:
             yield f'<p style="white-space:pre-wrap;overflow-wrap:anywhere">{escape(n["body"])}</p>'
         yield "</article>"
     if writable:
-        yield ("<p>Guarda cada nota editada antes de cerrar la copia. Al volver a tener red, abre Notas del viaje "
-               "y selecciona Importar nota editada.</p><script>" +
+        yield ("<p>" + i18n.t("Guarda cada nota editada antes de cerrar la copia. Al volver a tener red, abre Notas del viaje "
+                              "y selecciona Importar nota editada.") + "</p><script>" +
                (store.ROOT / "web" / "offline-notes.js").read_text(encoding="utf-8") + "</script>")
     yield "</section>"
 
