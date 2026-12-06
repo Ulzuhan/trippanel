@@ -1,5 +1,21 @@
 "use strict";
 
+// Tras un retorno de versión, una pestaña puede ejecutar este archivo con la portada de una
+// versión anterior, que no carga i18n.js (tests/account_rollback_browser.cjs). Entonces
+// todo queda en español, con las mismas funciones que daría i18n.js.
+if (typeof TripI18n !== "object") {
+  const fill = (text, values) =>
+    values
+      ? text.replace(/\{(\w+)\}/g, (mark, key) => (Object.hasOwn(values, key) ? String(values[key]) : mark))
+      : text;
+  const plural = (count, one, many, values) => fill(count === 1 ? one : many, { n: count, ...values });
+  Object.assign(globalThis, {
+    TripI18n: { lang: "es", tr: fill, trn: plural, locale: (spanish = "es") => spanish },
+    tr: fill,
+    trn: plural,
+  });
+}
+
 const app = document.querySelector("#app");
 const dialog = document.querySelector("#dialog");
 const toolsBar = document.querySelector("#tools");
