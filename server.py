@@ -910,19 +910,19 @@ class Handler(BaseHTTPRequestHandler):
                 return notifications.update(db, trip, member, cfg, smtp, data)
             return notifications.settings(db, trip, member, cfg, smtp)
         if action[:1] == ["import-batches"]:
-            return import_batches.route(db, trip, member, action[1:], data, urlsplit(self.path).query)
+            return i18n.server_texts(self.lang, import_batches.route(db, trip, member, action[1:], data, urlsplit(self.path).query))
         if action == ["pending-imports"] and not write:
             page = import_batches.page_number(urlsplit(self.path).query)
             entries, more = store.pending_imports(db, trip, member, page)
-            return {"entries": entries, "more": more}
+            return {"entries": i18n.server_texts(self.lang, entries), "more": more}
         if action == ["pastes"] and write:
             return capture.paste(db, trip, member, data)
         if action == ["migrations"] and write:
-            return migration.review_file(db, trip, member, data)
+            return i18n.server_texts(self.lang, migration.review_file(db, trip, member, data))
         if len(action) in (2, 3) and action[0] == "pastes":
             row = capture.pasted_draft(db, trip, member, action[1])
             if len(action) == 2 and not write:
-                return migration.review_draft(db, trip, row)
+                return i18n.server_texts(self.lang, migration.review_draft(db, trip, row))
             if action[2:] == ["confirm"] and write:
                 return {"id": capture.confirm_paste(db, trip, member, row, data)}
             if action[2:] == ["discard"] and write and not row["booking"]:
@@ -986,9 +986,11 @@ class Handler(BaseHTTPRequestHandler):
                 view = store.trip_view(db, trip, member, first_drafts=first_drafts)
                 return {
                     **view,
+                    # Same key, so the order of the JSON does not change.
+                    "imports": i18n.server_texts(self.lang, view["imports"]),
                     "planned": trip_copy.planned(db, trip),
                     "gaps": planning.itinerary_gaps(view["bookings"]),
-                    "connections": planning.connections(db, view, member),
+                    "connections": i18n.server_texts(self.lang, planning.connections(db, view, member)),
                     "checklist": checklist.visible(db, trip, member),
                     "costs": costs.view(db, trip, member),
                     "routingAvailable": getattr(self.server, "router", None) is not None,
@@ -1263,9 +1265,9 @@ class Handler(BaseHTTPRequestHandler):
             if urlsplit(self.path).path == identity.CALLBACK:
                 self.send(
                     exc.status,
-                    '<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Acceso a TripPanel</title><main><h1>Acceso a TripPanel</h1><p>'
+                    f'<!doctype html><html lang="{self.lang}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{i18n.tr(self.lang, "Acceso a TripPanel")}</title><main><h1>{i18n.tr(self.lang, "Acceso a TripPanel")}</h1><p>'
                     + ESC(i18n.problem(self.lang, exc))
-                    + '</p><a href="/">Volver a TripPanel</a></main></html>',
+                    + f'</p><a href="/">{i18n.tr(self.lang, "Volver a TripPanel")}</a></main></html>',
                     "text/html; charset=utf-8",
                 )
             else:
