@@ -1,7 +1,9 @@
 "use strict";
 
 let deviceSettings;
-const pushBlocked = "Este dispositivo bloquea los avisos de TripPanel. Revisa el permiso de notificaciones en los ajustes.";
+// Función y no constante: este archivo se carga antes que app.js, que da tr() a una portada
+// de una versión anterior sin i18n.js.
+const pushBlocked = () => tr("Este dispositivo bloquea los avisos de TripPanel. Revisa el permiso de notificaciones en los ajustes.");
 
 function pushDeviceId() {
   let id = localStorage.getItem("trippanel.push.device");
@@ -13,9 +15,9 @@ function pushDeviceId() {
 }
 
 async function pushDialog() {
-  const title = "Avisos en este dispositivo";
+  const title = tr("Avisos en este dispositivo");
   if (!window.isSecureContext || !("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
-    modal(title, "<p>Abre el viaje en un navegador con Web Push. En iPhone y iPad, añade TripPanel a la pantalla de inicio y ábrelo desde allí.</p>");
+    modal(title, "<p>" + tr("Abre el viaje en un navegador con Web Push. En iPhone y iPad, añade TripPanel a la pantalla de inicio y ábrelo desde allí.") + "</p>");
     return;
   }
   const url = route("/device-push"), device = pushDeviceId();
@@ -23,10 +25,10 @@ async function pushDialog() {
   const subscription = await existing?.pushManager.getSubscription();
   const prefs = await api(url, { action: "status", device, endpoint: subscription?.endpoint });
   if (!trip || route("/device-push") !== url) return;
-  const disable = prefs.state === "off" ? "" : button("disable-push", "Desactivar en este viaje");
+  const disable = prefs.state === "off" ? "" : button("disable-push", tr("Desactivar en este viaje"));
   deviceSettings = { url, device };
   if (!prefs.key || Notification.permission === "denied") {
-    modal(title, "<p>" + (!prefs.key ? "Web Push está desactivado en esta instalación." : pushBlocked) + "</p>" + disable);
+    modal(title, "<p>" + (!prefs.key ? tr("Web Push está desactivado en esta instalación.") : pushBlocked()) + "</p>" + disable);
     return;
   }
   await navigator.serviceWorker.register("/push-worker.js");
@@ -37,16 +39,16 @@ async function pushDialog() {
   const sameKey = currentKey && String(new Uint8Array(currentKey)) === String(key);
   if (subscription && !sameKey) {
     deviceSettings = { url, device, subscription };
-    modal(title, "<p>La instalación ha cambiado de clave. Desvincula los avisos anteriores del navegador y vuelve a activarlos en los viajes que elijas.</p>" +
-      button("renew-push-key", "Desvincular la clave anterior") + disable);
+    modal(title, "<p>" + tr("La instalación ha cambiado de clave. Desvincula los avisos anteriores del navegador y vuelve a activarlos en los viajes que elijas.") + "</p>" +
+      button("renew-push-key", tr("Desvincular la clave anterior")) + disable);
     return;
   }
   deviceSettings = { url, device, registration, subscription, key, vapid: prefs.key };
   const active = prefs.state === "active";
-  modal(title, "<p>" + (active ? "Recibes avisos de este viaje en este navegador." :
-    "Elige qué quieres recibir de este viaje. Tu navegador entregará los avisos aunque cierres la web.") +
-    " La pantalla de bloqueo muestra un aviso breve. Los detalles se consultan al abrir el viaje.</p>" +
-    form("device-push", alertFields(prefs), active ? "Guardar preferencias" : "Activar en este dispositivo") + disable);
+  modal(title, "<p>" + (active ? tr("Recibes avisos de este viaje en este navegador.") :
+    tr("Elige qué quieres recibir de este viaje. Tu navegador entregará los avisos aunque cierres la web.")) +
+    " " + tr("La pantalla de bloqueo muestra un aviso breve. Los detalles se consultan al abrir el viaje.") + "</p>" +
+    form("device-push", alertFields(prefs), active ? tr("Guardar preferencias") : tr("Activar en este dispositivo")) + disable);
 }
 
 async function savePush(fields) {
@@ -56,8 +58,8 @@ async function savePush(fields) {
     try {
       sub = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
     } catch (cause) {
-      const message = Notification.permission === "denied" ? pushBlocked :
-        "El dispositivo no ha confirmado el alta. Comprueba el permiso de notificaciones de TripPanel y vuelve a intentarlo.";
+      const message = Notification.permission === "denied" ? pushBlocked() :
+        tr("El dispositivo no ha confirmado el alta. Comprueba el permiso de notificaciones de TripPanel y vuelve a intentarlo.");
       throw new Error(message, { cause });
     }
   }
@@ -65,12 +67,12 @@ async function savePush(fields) {
   await api(url, { action: "save", device, endpoint, p256dh: keys.p256dh, auth: keys.auth, vapid,
     lead: Number(fields.get("lead")), changes: fields.has("changes"), kinds: fields.getAll("kinds") });
   dialog.close();
-  feedback("Preferencias guardadas para este dispositivo.");
+  feedback(tr("Preferencias guardadas para este dispositivo."));
 }
 
 async function disablePush() {
   const { url, device } = deviceSettings;
   await api(url, { action: "disable", device });
   dialog.close();
-  feedback("Avisos desactivados en este dispositivo para este viaje.");
+  feedback(tr("Avisos desactivados en este dispositivo para este viaje."));
 }

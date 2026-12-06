@@ -64,6 +64,11 @@ button,
 a.button {
   cursor: pointer;
 }
+/* Como un <button>: si el enlace se queda solo en una línea, su relleno no monta sobre la siguiente. */
+a.button {
+  display: inline-block;
+}
+
 button,
 a.button,
 select {

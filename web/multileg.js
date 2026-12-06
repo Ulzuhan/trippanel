@@ -2,19 +2,21 @@
 
 function legLabel(booking) {
   const group = booking.multiLeg;
-  return group ? `${booking.kind === "cruise" ? "Etapa" : "Tramo"} ${group.position} de ${group.count}` : "";
+  if (!group) return "";
+  const values = { n: group.position, total: group.count };
+  return booking.kind === "cruise" ? tr("Etapa {n} de {total}", values) : tr("Tramo {n} de {total}", values);
 }
 
 function relatedLegs(booking) {
   if (!booking.multiLeg) return "";
   const legs = trip.bookings.filter(b => b.multiLeg?.id === booking.multiLeg.id)
     .sort((a, b) => a.multiLeg.position - b.multiLeg.position);
-  const heading = legs.every(b => b.kind === "cruise") ? "Etapas del crucero" : "Tramos de esta reserva";
+  const heading = legs.every(b => b.kind === "cruise") ? tr("Etapas del crucero") : tr("Tramos de esta reserva");
   return '<section class="tall"><h3>' + heading + '</h3><ol>' + legs.map(b => {
     const label = legLabel(b) + " · " + titleOf(b) + " · " + b.date;
     const call = b.portCall;
-    const stop = call ? `<p>Escala en ${esc(b.to)} · ${esc(b.arriveDate || b.date)} ${esc(b.arrive)} → ${esc(call.date)} ${esc(call.depart)}
-      ${call.overlap ? " · Los horarios de las dos etapas se solapan." : ""}</p>` : "";
+    const stop = call ? `<p>${tr("Escala en {place}", { place: esc(b.to) })} · ${esc(b.arriveDate || b.date)} ${esc(b.arrive)} → ${esc(call.date)} ${esc(call.depart)}
+      ${call.overlap ? " · " + tr("Los horarios de las dos etapas se solapan.") : ""}</p>` : "";
     return "<li>" + (b.id === booking.id ? esc(label) : button("detail", label, "text-btn", b.id)) + stop + "</li>";
   }).join("") + "</ol></section>";
 }
@@ -37,11 +39,11 @@ function setupBookingLegs(form, suggestions = [], commonLocator = "") {
   common.value = commonLocator;
   function labelAddButton() {
     const kind = list.lastElementChild?.querySelector('[data-leg-field="kind"]').value || form.elements.kind.value;
-    add.textContent = kind === "cruise" ? "Añadir etapa del crucero" : "Añadir otro tramo";
+    add.textContent = kind === "cruise" ? tr("Añadir etapa del crucero") : tr("Añadir otro tramo");
   }
   function renumber() {
     labelAddButton();
-    Array.from(list.children).forEach((row, i) => { row.querySelector("legend").textContent = "Tramo " + (i + 2); });
+    Array.from(list.children).forEach((row, i) => { row.querySelector("legend").textContent = tr("Tramo {n}", { n: i + 2 }); });
     shared.hidden = !list.children.length;
     common.disabled = shared.hidden;
     add.disabled = list.children.length >= 199;
@@ -52,16 +54,16 @@ function setupBookingLegs(form, suggestions = [], commonLocator = "") {
     row.className = "full";
     row.dataset.leg = "";
     row.innerHTML = `<legend></legend><div class="form-grid">
-      <label>Tipo de tramo<select data-leg-field="kind" required><option value="">Elige el tipo</option>${
+      <label>${tr("Tipo de tramo")}<select data-leg-field="kind" required><option value="">${tr("Elige el tipo")}</option>${
         Object.entries(types).map(([key, label]) => `<option value="${key}">${esc(label)}</option>`).join("")
-      }</select></label>${control("date", "Fecha del tramo", "date", "", true)}
+      }</select></label>${control("date", tr("Fecha del tramo"), "date", "", true)}
       <div class="form-grid full" data-leg-details></div>
-      <fieldset class="full"><legend>Viajeros de este tramo</legend>${
+      <fieldset class="full"><legend>${tr("Viajeros de este tramo")}</legend>${
         trip.members.map(m => `<label class="check"><input type="checkbox" data-leg-person value="${esc(m.id)}">${esc(m.name)}</label>`).join("")
-      }</fieldset>${control("provider", "Operador de este tramo")}${control("locator", "Localizador de este tramo")}
-      ${control("note", "Nota privada del tramo", "text", "", false, 'maxlength="1000"')}
-      ${control("url", "Enlace privado del tramo", "url", "", false, 'maxlength="2048"')}
-      <button type="button" data-remove-leg>Quitar tramo</button></div>`;
+      }</fieldset>${control("provider", tr("Operador de este tramo"))}${control("locator", tr("Localizador de este tramo"))}
+      ${control("note", tr("Nota privada del tramo"), "text", "", false, 'maxlength="1000"')}
+      ${control("url", tr("Enlace privado del tramo"), "url", "", false, 'maxlength="2048"')}
+      <button type="button" data-remove-leg>${tr("Quitar tramo")}</button></div>`;
     const kind = row.querySelector("select");
     kind.value = values.kind || "";
     function renderFields(defaults) {
@@ -96,7 +98,7 @@ function additionalLegs(form) {
     const fields = Object.fromEntries(Array.from(row.querySelectorAll("[data-leg-field]"),
       input => [input.dataset.legField, input.value]));
     fields.travelers = Array.from(row.querySelectorAll("[data-leg-person]:checked"), input => input.value);
-    if (!fields.travelers.length) throw new Error("Selecciona los viajeros del tramo " + (index + 2) + ".");
+    if (!fields.travelers.length) throw new Error(tr("Selecciona los viajeros del tramo {n}.", { n: index + 2 }));
     if (fields.partySize) fields.partySize = Number(fields.partySize);
     else delete fields.partySize;
     return fields;

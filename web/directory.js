@@ -2,7 +2,7 @@
 
 function searchableText(value) {
   return String(value ?? "").normalize("NFD").replace(/\p{M}/gu, "")
-    .toLocaleLowerCase("es");
+    .toLocaleLowerCase(TripI18n.locale("es"));
 }
 
 function bookingDirectory(filters = {}) {
@@ -13,23 +13,23 @@ function bookingDirectory(filters = {}) {
       }</option>`
     ).join("");
   modal(
-    "Reservas y billetes",
+    tr("Reservas y billetes"),
     `<div id="booking-directory">
-    <div class="form-grid" role="search" aria-label="Reservas del viaje">
-    <label class="full">Buscar reserva<input type="search" name="query" value="${
+    <div class="form-grid" role="search" aria-label="${tr("Reservas del viaje")}">
+    <label class="full">${tr("Buscar reserva")}<input type="search" name="query" value="${
       esc(filters.query)
-    }" placeholder="Trayecto, viajero, vuelo o localizador" autocomplete="off"></label>
-    <label>Tipo de reserva<select name="type" aria-label="Tipo de reserva"><option value="">Todos los tipos</option>${
+    }" placeholder="${tr("Trayecto, viajero, vuelo o localizador")}" autocomplete="off"></label>
+    <label>${tr("Tipo de reserva")}<select name="type" aria-label="${tr("Tipo de reserva")}"><option value="">${tr("Todos los tipos")}</option>${
       options(Object.entries(types), filters.type)
     }</select></label>
-    <label>Viajero<select name="person" aria-label="Viajero"><option value="">Todo el grupo</option>${
+    <label>${tr("Viajero")}<select name="person" aria-label="${tr("Viajero")}"><option value="">${tr("Todo el grupo")}</option>${
       options(trip.members.map((m) => [m.id, m.name]), filters.person)
     }</select></label>
     <label class="check full"><input type="checkbox" name="tickets" ${
       filters.tickets ? "checked" : ""
-    }>Solo con billete disponible</label></div>
+    }>${tr("Solo con billete disponible")}</label></div>
     <div class="section-head tall"><p class="metadata" role="status"></p>
-    <button type="button" class="text-btn" id="clear-directory" hidden>Limpiar filtros</button></div>
+    <button type="button" class="text-btn" id="clear-directory" hidden>${tr("Limpiar filtros")}</button></div>
     <ul class="directory-results"></ul></div>`,
   );
   const root = dialog.querySelector("#booking-directory");
@@ -84,9 +84,7 @@ function bookingDirectory(filters = {}) {
     );
     clear.hidden = !query.value && !type.value && !person.value &&
       !tickets.checked;
-    root.querySelector('[role="status"]').textContent = found.length === 1
-      ? "1 reserva"
-      : found.length + " reservas";
+    root.querySelector('[role="status"]').textContent = trn(found.length, "1 reserva", "{n} reservas");
     root.querySelector("ul").innerHTML = found.map(({ booking, travelers }) => {
       const info = [
         types[booking.kind],
@@ -99,7 +97,7 @@ function bookingDirectory(filters = {}) {
         esc(info.join(" · "))
       }</small>
         <small>${esc(travelers)}</small><div class="actions">${
-        button("directory-detail", "Ver reserva", "", booking.id)
+        button("directory-detail", tr("Ver reserva"), "", booking.id)
       }
         ${ticketLink(booking)}</div></li>`;
     }).join("");
@@ -126,7 +124,7 @@ function directoryDetail(id) {
   detail(id);
   const back = document.createElement("button");
   back.type = "button";
-  back.textContent = "Volver a los resultados";
+  back.textContent = tr("Volver a los resultados");
   back.addEventListener("click", () => {
     bookingDirectory(filters);
     const origin = Array.from(
