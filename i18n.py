@@ -19,7 +19,12 @@ PAGE_SCRIPT = '<script src="/i18n.js" defer></script>'
 # el código; si el mensaje lleva {variables}, la plantilla sin rellenar.
 EN = {
     "No se pudo completar la operación.": "The operation could not be completed.",
+    # Textos fijos de web/index.html, que se traducen en el servidor (PAGE_TEXTS).
+    "TripPanel · Agenda de viaje": "TripPanel · Trip schedule",
+    "TripPanel, inicio": "TripPanel, home",
+    "Cargando el viaje…": "Loading the trip…",
 }
+PAGE_TEXTS = ("TripPanel · Agenda de viaje", "TripPanel, inicio", "Cargando el viaje…")
 
 
 def pick(value):
@@ -69,6 +74,11 @@ def index(page, lang):
         return page
     if page.count(PAGE_LANG) != 1 or page.count(PAGE_SCRIPT) != 1:
         raise ValueError("index.html debe declarar lang=\"es\" y cargar /i18n.js una sola vez.")
+    if any(page.count(text) != 1 for text in PAGE_TEXTS):
+        raise ValueError("index.html debe contener una vez cada texto de i18n.PAGE_TEXTS.")
+    for text in PAGE_TEXTS:
+        page = page.replace(text, EN[text])
     return page.replace(PAGE_LANG, '<html lang="en">').replace(
         PAGE_SCRIPT, '<script src="/i18n-en.js" defer></script>\n    ' + PAGE_SCRIPT
     )
+
