@@ -2,6 +2,10 @@
 
 // A day route fixes its endpoints. Only the selected ideas between them may move.
 const TripDayRoute = (() => {
+  // La página autónoma incluye este archivo sin i18n.js: allí los textos quedan en español.
+  const tr = typeof TripI18n === "object" ? TripI18n.tr : (text, values) => values
+    ? text.replace(/\{(\w+)\}/g, (m, k) => (Object.hasOwn(values, k) ? String(values[k]) : m)) : text;
+  const locale = typeof TripI18n === "object" ? TripI18n.locale : (spanish = "es") => spanish;
   function directMetres(a, b) {
     const rad = Math.PI / 180;
     const h = Math.sin((b.lat - a.lat) * rad / 2) ** 2 +
@@ -11,7 +15,7 @@ const TripDayRoute = (() => {
 
   function shortest(matrix) {
     const end = matrix.length - 1, visits = end - 1;
-    if (visits < 0 || visits > 8) throw new Error("Elige hasta ocho visitas intermedias.");
+    if (visits < 0 || visits > 8) throw new Error(tr("Elige hasta ocho visitas intermedias."));
     const states = 1 << visits;
     const cost = new Float64Array(states * end);
     const next = new Int8Array(cost.length);
@@ -60,7 +64,7 @@ const TripDayRoute = (() => {
     return select;
   }
   function pointLabel(p) {
-    return [p.name, p.type, p.hour].filter(Boolean).join(" · ");
+    return [p.name, p.type === "Idea" ? tr("Idea") : p.type, p.hour].filter(Boolean).join(" · ");
   }
   function mount(container, all, initialDay, driving, connections = []) {
     const points = all.filter(p => Number.isFinite(p.lat) && Number.isFinite(p.lon));
@@ -71,22 +75,22 @@ const TripDayRoute = (() => {
     }
     const days = [...byDay.keys()].filter(d => byDay.get(d).length >= 2).sort();
     if (!days.length) {
-      container.append(element("p", "Añade coordenadas a dos o más paradas del mismo día para calcular un recorrido."));
+      container.append(element("p", tr("Añade coordenadas a dos o más paradas del mismo día para calcular un recorrido.")));
       return;
     }
     const form = element("form");
     form.className = "day-route";
-    const day = selectField(form, "Día del recorrido");
+    const day = selectField(form, tr("Día del recorrido"));
     for (const d of days) day.add(new Option(d, d));
     day.value = days.includes(initialDay) ? initialDay : days[0];
-    const start = selectField(form, "Punto de partida");
-    const end = selectField(form, "Destino del recorrido");
+    const start = selectField(form, tr("Punto de partida"));
+    const end = selectField(form, tr("Destino del recorrido"));
     const stops = element("fieldset");
     form.append(stops);
-    const mode = selectField(form, "Ordenar por");
-    mode.add(new Option("Distancia en línea recta", "direct"));
-    if (driving) mode.add(new Option("Tiempo de conducción", "driving"));
-    const submit = element("button", "Calcular recorrido");
+    const mode = selectField(form, tr("Ordenar por"));
+    mode.add(new Option(tr("Distancia en línea recta"), "direct"));
+    if (driving) mode.add(new Option(tr("Tiempo de conducción"), "driving"));
+    const submit = element("button", tr("Calcular recorrido"));
     submit.type = "submit";
     const output = element("div");
     output.setAttribute("aria-live", "polite");
@@ -111,7 +115,7 @@ const TripDayRoute = (() => {
       const items = byDay.get(day.value);
       start.replaceChildren();
       end.replaceChildren();
-      stops.replaceChildren(element("legend", "Visitas intermedias (hasta ocho)"));
+      stops.replaceChildren(element("legend", tr("Visitas intermedias (hasta ocho)")));
       const ideas = items.filter(p => p.type === "Idea");
       for (const p of items) {
         for (const select of [start, end]) select.add(new Option(pointLabel(p), p.key));
@@ -144,43 +148,43 @@ const TripDayRoute = (() => {
       try {
         const items = byDay.get(day.value);
         const selected = [...stops.querySelectorAll("input:checked:enabled")].map(box => box.value);
-        if (selected.length > 8) throw new Error("Selecciona como máximo ocho visitas intermedias.");
-        if (start.value === end.value && !selected.length) throw new Error("Añade una visita para volver al punto de partida.");
+        if (selected.length > 8) throw new Error(tr("Selecciona como máximo ocho visitas intermedias."));
+        if (start.value === end.value && !selected.length) throw new Error(tr("Añade una visita para volver al punto de partida."));
         const keys = [start.value, ...selected, end.value];
         const ordered = keys.map(k => items.find(p => p.key === k));
         if (ordered[0].hour && ordered.at(-1).hour && ordered[0].hour > ordered.at(-1).hour) {
-          throw new Error("La reserva de destino tiene una hora anterior a la de partida.");
+          throw new Error(tr("La reserva de destino tiene una hora anterior a la de partida."));
         }
         const road = mode.value === "driving";
         submit.disabled = true;
-        output.textContent = "Calculando el recorrido…";
+        output.textContent = tr("Calculando el recorrido…");
         const response = road ? await driving(day.value, ordered) : null;
         if (generation !== token || !container.isConnected) return;
         const matrix = road ? response.seconds : ordered.map(a => ordered.map(b => directMetres(a, b)));
         const best = shortest(matrix);
-        if (!best) throw new Error("Ningún recorrido en coche conecta todas las visitas con estos extremos.");
+        if (!best) throw new Error(tr("Ningún recorrido en coche conecta todas las visitas con estos extremos."));
         const unit = n => road ? Math.ceil(n / 60) + " min" :
-          // La página autónoma incluye este archivo sin i18n.js: allí sigue en español.
-          (n / 1000).toLocaleString(typeof TripI18n === "object" ? TripI18n.locale() : "es", { maximumFractionDigits: 2 }) + " km";
-        const caption = road ? "Conducción estimada · " + unit(best.total) : "Distancia en línea recta · " + unit(best.total);
-        output.replaceChildren(element("h3", "Recorrido propuesto"), element("p", caption));
-        const note = road ? "Mapa · " + response.dataset + ". Añade tiempo para las visitas y las esperas."
-          : "Distancia geográfica entre puntos. Comprueba carreteras y ferries antes de salir.";
+          (n / 1000).toLocaleString(locale(), { maximumFractionDigits: 2 }) + " km";
+        const caption = road ? tr("Conducción estimada · {time}", { time: unit(best.total) })
+          : tr("Distancia en línea recta · {distance}", { distance: unit(best.total) });
+        output.replaceChildren(element("h3", tr("Recorrido propuesto")), element("p", caption));
+        const note = road ? tr("Mapa · {dataset}. Añade tiempo para las visitas y las esperas.", { dataset: response.dataset })
+          : tr("Distancia geográfica entre puntos. Comprueba carreteras y ferries antes de salir.");
         output.append(element("p", note));
         const list = element("ol"), lines = [day.value, caption, note];
         const link = connections.find(c => c.arriving + "/to" === keys[0] && c.departing + "/from" === keys.at(-1));
         if (link) {
-          let timing = "Margen entre la llegada y la hora límite de la conexión · " + link.gross + " min.";
+          let timing = tr("Margen entre la llegada y la hora límite de la conexión · {minutes} min.", { minutes: link.gross });
           if (road) {
             const left = link.gross - Math.ceil(best.total / 60);
-            timing += left >= 0 ? " Quedan " + left + " min para visitas y esperas." :
-              " El recorrido supera el margen en " + Math.abs(left) + " min.";
+            timing += " " + (left >= 0 ? tr("Quedan {minutes} min para visitas y esperas.", { minutes: left }) :
+              tr("El recorrido supera el margen en {minutes} min.", { minutes: Math.abs(left) }));
           }
           lines.push(timing);
           output.append(element("p", timing));
         }
         for (const [step, index] of best.order.entries()) {
-          const leg = step ? " · " + unit(matrix[best.order[step - 1]][index]) + " desde la anterior" : "";
+          const leg = step ? " · " + tr("{amount} desde la anterior", { amount: unit(matrix[best.order[step - 1]][index]) }) : "";
           const label = pointLabel(ordered[index]) + leg;
           list.append(element("li", label));
           lines.push((step + 1) + ". " + label);
@@ -194,7 +198,7 @@ const TripDayRoute = (() => {
           output.append(credit);
           lines.push("© OpenStreetMap contributors · " + credit.href);
         }
-        const save = element("button", "Guardar recorrido en texto");
+        const save = element("button", tr("Guardar recorrido en texto"));
         save.type = "button";
         save.addEventListener("click", () => {
           const link = element("a");
@@ -210,8 +214,8 @@ const TripDayRoute = (() => {
         if (generation !== token || !container.isConnected) return;
         output.textContent = error.message;
         if (mode.value === "driving" && (error.status === 503 || error instanceof TypeError)) {
-          output.replaceChildren(element("p", "No se ha podido consultar el tiempo de conducción."));
-          const direct = element("button", "Calcular por distancia en línea recta");
+          output.replaceChildren(element("p", tr("No se ha podido consultar el tiempo de conducción.")));
+          const direct = element("button", tr("Calcular por distancia en línea recta"));
           direct.type = "button";
           direct.addEventListener("click", () => {
             mode.value = "direct";

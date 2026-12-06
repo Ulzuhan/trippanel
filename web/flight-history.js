@@ -1,20 +1,20 @@
 "use strict";
 
 async function openFlightHistory(filters = { year: "", state: "", page: 1 }) {
-  const states = { pending: "Por confirmar", flown: "Volé", missed: "No viajé" };
+  const states = { pending: tr("Por confirmar"), flown: tr("Volé"), missed: tr("No viajé") };
   const options = (selected, includeAll = false) =>
-    (includeAll ? '<option value="">Todos los estados</option>' : "") +
+    (includeAll ? '<option value="">' + tr("Todos los estados") + "</option>" : "") +
     Object.entries(states).map(([value, label]) =>
       '<option value="' + value + '"' + (value === selected ? " selected" : "") + ">" + label + "</option>"
     ).join("");
 
-  modal("Mis vuelos", `<div id="flight-history">
-    <p>Tramos de tus viajes reales cuya hora de salida ya ha pasado. Solo tú ves las marcas y las estadísticas.</p>
-    <form class="form-grid" role="search" aria-label="Filtrar historial">
-      <label>Año de salida<input name="year" type="text" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="Todos" value="${esc(filters.year)}"></label>
-      <label>Estado del vuelo<select name="state">${options(filters.state, true)}</select></label>
-      <div class="actions"><button>Aplicar filtros</button></div></form>
-    <div class="tall" data-results aria-live="polite">Cargando vuelos…</div></div>`);
+  modal(tr("Mis vuelos"), `<div id="flight-history">
+    <p>${tr("Tramos de tus viajes reales cuya hora de salida ya ha pasado. Solo tú ves las marcas y las estadísticas.")}</p>
+    <form class="form-grid" role="search" aria-label="${tr("Filtrar historial")}">
+      <label>${tr("Año de salida")}<input name="year" type="text" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="${tr("Todos")}" value="${esc(filters.year)}"></label>
+      <label>${tr("Estado del vuelo")}<select name="state">${options(filters.state, true)}</select></label>
+      <div class="actions"><button>${tr("Aplicar filtros")}</button></div></form>
+    <div class="tall" data-results aria-live="polite">${tr("Cargando vuelos…")}</div></div>`);
   const root = dialog.querySelector("#flight-history");
   const results = root.querySelector("[data-results]");
   let records = [], requestNumber = 0;
@@ -28,24 +28,24 @@ async function openFlightHistory(filters = { year: "", state: "", page: 1 }) {
     const s = data.stats;
     filters.page = data.page;
     records = data.rows;
-    const counts = (n, one, many) => n.toLocaleString(TripI18n.locale()) + " " + (n === 1 ? one : many);
-    results.innerHTML = `<h3>${filters.year ? "Estadísticas de " + esc(filters.year) : "Estadísticas de todos los años"}</h3>
-      <p>${counts(s.flown, "tramo volado", "tramos volados")} · ${counts(s.trips, "viaje", "viajes")} · ${counts(s.destinations, "destino", "destinos")}</p>
-      ${s.flown ? "<p>" + (s.mapped ? s.km.toLocaleString(TripI18n.locale()) + " km en línea recta · " + s.mapped + " de " + s.flown + " tramos con ambas coordenadas." :
-        "Añade las coordenadas de salida y llegada a un tramo volado para calcular su distancia en línea recta.") + "</p>" : ""}
-      <h3>Historial</h3>${data.matched ? '<ul class="directory-results">' + records.map((r, i) =>
+    const number = n => n.toLocaleString(TripI18n.locale());
+    results.innerHTML = `<h3>${filters.year ? tr("Estadísticas de {year}", { year: esc(filters.year) }) : tr("Estadísticas de todos los años")}</h3>
+      <p>${trn(s.flown, "1 tramo volado", "{n} tramos volados", { n: number(s.flown) })} · ${trn(s.trips, "1 viaje", "{n} viajes", { n: number(s.trips) })} · ${trn(s.destinations, "1 destino", "{n} destinos", { n: number(s.destinations) })}</p>
+      ${s.flown ? "<p>" + (s.mapped ? tr("{km} km en línea recta · {mapped} de {flown} tramos con ambas coordenadas.", { km: number(s.km), mapped: s.mapped, flown: s.flown }) :
+        tr("Añade las coordenadas de salida y llegada a un tramo volado para calcular su distancia en línea recta.")) + "</p>" : ""}
+      <h3>${tr("Historial")}</h3>${data.matched ? '<ul class="directory-results">' + records.map((r, i) =>
         `<li><strong>${esc(r.origin)} → ${esc(r.destination)}</strong>
         <small>${esc([r.number, r.day, r.departure, r.zone].filter(Boolean).join(" · "))}</small>
         <small>${esc(r.title)}</small>
-        ${r.review ? "<small>La reserva cambió desde tu última marca. Revisa el horario.</small>" : ""}
-        <div class="actions"><label>Mi estado<select data-mark="${i}">${options(r.state)}</select></label>
-        <button type="button" data-booking="${i}">Ver reserva</button></div></li>`
-      ).join("") + '</ul>' : "<p>" + (s.total ? "Ningún vuelo coincide con el estado elegido." :
-        "Todavía no hay vuelos con salida pasada para este período.") + "</p>"}
-      ${data.pages > 1 ? `<nav class="actions" aria-label="Páginas del historial">
-        ${data.page > 1 ? '<button type="button" data-page="previous">Anterior</button>' : ""}
-        <span>Página ${data.page} de ${data.pages}</span>
-        ${data.page < data.pages ? '<button type="button" data-page="next">Siguiente</button>' : ""}</nav>` : ""}`;
+        ${r.review ? "<small>" + tr("La reserva cambió desde tu última marca. Revisa el horario.") + "</small>" : ""}
+        <div class="actions"><label>${tr("Mi estado")}<select data-mark="${i}">${options(r.state)}</select></label>
+        <button type="button" data-booking="${i}">${tr("Ver reserva")}</button></div></li>`
+      ).join("") + '</ul>' : "<p>" + (s.total ? tr("Ningún vuelo coincide con el estado elegido.") :
+        tr("Todavía no hay vuelos con salida pasada para este período.")) + "</p>"}
+      ${data.pages > 1 ? `<nav class="actions" aria-label="${tr("Páginas del historial")}">
+        ${data.page > 1 ? '<button type="button" data-page="previous">' + tr("Anterior") + "</button>" : ""}
+        <span>${tr("Página {page} de {pages}", { page: data.page, pages: data.pages })}</span>
+        ${data.page < data.pages ? '<button type="button" data-page="next">' + tr("Siguiente") + "</button>" : ""}</nav>` : ""}`;
   }
 
   root.querySelector("form").addEventListener("submit", event => {
@@ -65,7 +65,7 @@ async function openFlightHistory(filters = { year: "", state: "", page: 1 }) {
         { state: input.value, revision: row.revision, version: row.version });
       if (showing()) {
         await refreshPage();
-        feedback("Estado del vuelo guardado.");
+        feedback(tr("Estado del vuelo guardado."));
       }
     } catch (error) {
       input.value = row.state;
@@ -90,7 +90,7 @@ async function openFlightHistory(filters = { year: "", state: "", page: 1 }) {
       detail(row.booking);
       const back = document.createElement("button");
       back.type = "button";
-      back.textContent = "Volver a Mis vuelos";
+      back.textContent = tr("Volver a Mis vuelos");
       back.addEventListener("click", () => openFlightHistory(filters).catch(showError));
       dialog.querySelector("header").after(back);
       back.focus();
