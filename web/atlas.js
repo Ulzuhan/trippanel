@@ -2,11 +2,13 @@
 
 // Coordinates belong to a specific end of a booking, even when two places have the same name.
 const TripAtlas = (() => {
-  const visits = { restaurant: "Restaurante", activity: "Actividad" };
+  // La copia sin conexión carga este archivo sin i18n.js: allí los textos quedan en español.
+  const tr = typeof TripI18n === "object" ? TripI18n.tr : (text) => text;
+  const visits = { restaurant: tr("Restaurante"), activity: tr("Actividad") };
   function timeLabels(kind) {
-    if (kind === "car") return { date: "Fecha de recogida", depart: "Recogida", arrive: "Devolución", arriveDate: "Fecha de devolución" };
-    if (visits[kind]) return { depart: "Inicio", arrive: "Fin", arriveDate: "Fecha de fin" };
-    return { depart: "Salida", arrive: "Llegada", arriveDate: "Fecha de llegada" };
+    if (kind === "car") return { date: tr("Fecha de recogida"), depart: tr("Recogida"), arrive: tr("Devolución"), arriveDate: tr("Fecha de devolución") };
+    if (visits[kind]) return { depart: tr("Inicio"), arrive: tr("Fin"), arriveDate: tr("Fecha de fin") };
+    return { depart: tr("Salida"), arrive: tr("Llegada"), arriveDate: tr("Fecha de llegada") };
   }
   function bookingStops(bookings, places) {
     const stops = [];
@@ -24,9 +26,9 @@ const TripAtlas = (() => {
           address: slot === "location" ? b.private?.address : "",
           day: isEnd ? b.arriveDate || b.date : b.date,
           hour: isEnd ? b.arrive || "" : b.depart || b.checkIn || "",
-          type: b.kind === "car" ? (isEnd ? "Devolución" : "Recogida")
-            : b.kind === "cruise" ? (isEnd ? "Llegada a puerto" : "Salida de puerto")
-            : slot === "from" ? "Salida" : isEnd ? "Destino" : visits[b.kind] || "Estancia",
+          type: b.kind === "car" ? (isEnd ? tr("Devolución") : tr("Recogida"))
+            : b.kind === "cruise" ? (isEnd ? tr("Llegada a puerto") : tr("Salida de puerto"))
+            : slot === "from" ? tr("Salida") : isEnd ? tr("Destino") : visits[b.kind] || tr("Estancia"),
           lat: point?.lat ?? null,
           lon: point?.lon ?? null,
           version: point?.version ?? 0,
@@ -35,14 +37,14 @@ const TripAtlas = (() => {
         });
         if (visits[b.kind] && b.arriveDate && b.arriveDate !== b.date) {
           stops.push({ ...stops.at(-1), key: b.id + "/end", day: b.arriveDate,
-            hour: b.arrive, type: "Fin", editable: false });
+            hour: b.arrive, type: tr("Fin"), editable: false });
         } else if (slot === "location" && b.checkOutDate) {
           stops.push({
             ...stops.at(-1),
             key: b.id + "/checkout",
             day: b.checkOutDate,
             hour: "",
-            type: "Salida del alojamiento",
+            type: tr("Salida del alojamiento"),
             editable: false,
           });
         }
@@ -59,7 +61,8 @@ const TripAtlas = (() => {
     const visible = stops.filter(p => p.day === day);
     for (const stop of stops) {
       if (stop.day < day && day < stop.inPortUntil) {
-        visible.push({ ...stop, day, hour: "", type: "Escala", editable: false });
+        visible.push({ ...stop, day, hour: "", type: tr("Escala"), editable: false });
+
       }
     }
     return visible;
