@@ -2,18 +2,31 @@
 
 // The web form and the standalone itinerary use the same local dates and clocks.
 const TripSchedule = (() => {
+  // El itinerario autónomo carga este archivo sin i18n.js: allí los textos quedan en español.
+  const tr = typeof TripI18n === "object" ? TripI18n.tr : (text) => text;
   function labels(kind) {
-    if (kind === "stay") return { start: "Entrada", checkout: "Fecha de salida del alojamiento" };
-    if (kind === "car") return { start: "Recogida", end: "Devolución" };
-    if (kind === "restaurant" || kind === "activity") return { start: "Inicio", end: "Fin" };
-    return { start: "Salida", end: "Llegada", bagDrop: "Cierre de equipaje" };
+    if (kind === "stay") return { start: tr("Entrada"), checkout: tr("Fecha de salida del alojamiento") };
+    if (kind === "car") return { start: tr("Recogida"), end: tr("Devolución") };
+    if (kind === "restaurant" || kind === "activity") return { start: tr("Inicio"), end: tr("Fin") };
+    return { start: tr("Salida"), end: tr("Llegada"), bagDrop: tr("Cierre de equipaje") };
+  }
+
+  // Rótulos completos de los campos: en inglés no se pueden montar con «Fecha de » + etiqueta.
+  function captions(kind) {
+    if (kind === "stay") return { date: tr("Fecha de entrada"), time: tr("Hora de entrada") };
+    if (kind === "car") return { date: tr("Fecha de recogida"), time: tr("Hora de recogida"),
+      arrive: tr("Hora de devolución"), arriveDate: tr("Fecha de devolución (si cambia el día)") };
+    if (kind === "restaurant" || kind === "activity") return { date: tr("Fecha de inicio"), time: tr("Hora de inicio"),
+      arrive: tr("Hora de fin"), arriveDate: tr("Fecha de fin (si cambia el día)") };
+    return { date: tr("Fecha de salida"), time: tr("Hora de salida"),
+      arrive: tr("Hora de llegada"), arriveDate: tr("Fecha de llegada (si cambia el día)") };
   }
 
   function describe(value) {
-    if (!Array.isArray(value)) return value || "Sin indicar";
+    if (!Array.isArray(value)) return value || tr("Sin indicar");
     const [day, clock] = value;
-    if (!day && !clock) return "Sin indicar";
-    return [day || "Día de inicio", clock || "Hora pendiente"].join(" · ");
+    if (!day && !clock) return tr("Sin indicar");
+    return [day || tr("Día de inicio"), clock || tr("Hora pendiente")].join(" · ");
   }
 
   function input(name, caption, type, value, required) {
@@ -27,13 +40,15 @@ const TripSchedule = (() => {
 
   function controls(kind, schedule) {
     const text = labels(kind);
+    const caption = captions(kind);
     const fields = [
-      input("date", "Fecha de " + text.start.toLowerCase(), "date", schedule.start[0], true),
-      input("time", "Hora de " + text.start.toLowerCase(), "time", schedule.start[1], kind !== "transfer"),
+      input("date", caption.date, "date", schedule.start[0], true),
+      input("time", caption.time, "time", schedule.start[1], kind !== "transfer"),
     ];
     if (schedule.end) fields.push(
-      input("arrive", "Hora de " + text.end.toLowerCase(), "time", schedule.end[1], kind === "car" || kind === "cruise"),
-      input("arriveDate", "Fecha de " + text.end.toLowerCase() + " (si cambia el día)", "date", schedule.end[0], false));
+      input("arrive", caption.arrive, "time", schedule.end[1], kind === "car" || kind === "cruise"),
+      input("arriveDate", caption.arriveDate, "date", schedule.end[0], false));
+
     if ("checkout" in schedule) fields.push(input("checkOutDate", text.checkout, "date", schedule.checkout, false));
     if ("bagDrop" in schedule) fields.push(input("bagDropCloses", text.bagDrop, "time", schedule.bagDrop, false));
     return fields;
