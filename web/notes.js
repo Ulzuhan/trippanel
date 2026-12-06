@@ -1,7 +1,7 @@
 "use strict";
 
 function noteScope(n) {
-  return n.shared ? "Grupo · " + nameOf(n.owner) : "Solo tú";
+  return n.shared ? tr("Grupo · {name}", { name: nameOf(n.owner) }) : tr("Solo tú");
 }
 
 function noteTextArea(label, body) {
@@ -20,11 +20,11 @@ async function notesDialog(before = "") {
   if (trip?.id !== tripId) return;
   const rows = page.items.map(n => '<li>' + button("view-note", n.title, "text-btn", n.id) +
     '<small>' + esc([noteScope(n), n.day && longDate(n.day)].filter(Boolean).join(" · ")) + '</small></li>').join("");
-  modal("Notas del viaje", (me().role === "viewer" ? "" :
-    button("new-note", "Escribir nota") + button("import-note", "Importar nota editada")) +
-    (rows ? '<ul class="checklist-items">' + rows + '</ul>' : '<p>Aún no hay notas en esta página.</p>') +
-    (page.next ? button("notes-page", "Notas anteriores", "", page.next) : "") +
-    (before ? button("notes-page", "Volver a las recientes") : ""));
+  modal(tr("Notas del viaje"), (me().role === "viewer" ? "" :
+    button("new-note", tr("Escribir nota")) + button("import-note", tr("Importar nota editada"))) +
+    (rows ? '<ul class="checklist-items">' + rows + '</ul>' : '<p>' + tr("Aún no hay notas en esta página.") + '</p>') +
+    (page.next ? button("notes-page", tr("Notas anteriores"), "", page.next) : "") +
+    (before ? button("notes-page", tr("Volver a las recientes")) : ""));
 }
 
 async function viewNote(id, edit = false) {
@@ -35,36 +35,36 @@ async function viewNote(id, edit = false) {
   if (edit && own) return noteEditor(n);
   modal(n.title, '<small>' + esc([noteScope(n), n.day && longDate(n.day)].filter(Boolean).join(" · ")) +
     '</small><p class="note-body">' + esc(n.body) + '</p>' +
-    (own ? button("edit-note", "Editar nota", "", n.id) : "") + button("notes-page", "Volver a las notas"));
+    (own ? button("edit-note", tr("Editar nota"), "", n.id) : "") + button("notes-page", tr("Volver a las notas")));
 }
 
 function noteEditor(n) {
   const id = n?.id || crypto.randomUUID();
-  modal(n ? "Editar nota" : "Escribir nota", form("note-save",
+  modal(n ? tr("Editar nota") : tr("Escribir nota"), form("note-save",
     noteFields({ id, version: n?.version ?? 0 }) +
-    control("title", "Título", "text", n?.title || "", true, 'maxlength="160"') +
-    control("day", "Día (opcional)", "date", n?.day ?? "") +
-    noteTextArea("Texto de la nota", n?.body || "") +
+    control("title", tr("Título"), "text", n?.title || "", true, 'maxlength="160"') +
+    control("day", tr("Día (opcional)"), "date", n?.day ?? "") +
+    noteTextArea(tr("Texto de la nota"), n?.body || "") +
     '<label class="check full"><input type="checkbox" name="shared" ' + (n?.shared ? "checked" : "") +
-    '>Compartir con el grupo del viaje</label>', "Guardar nota") +
-    (n ? button("remove-note", "Eliminar nota", "text-btn", id) : ""));
+    '>' + tr("Compartir con el grupo del viaje") + '</label>', tr("Guardar nota")) +
+    (n ? button("remove-note", tr("Eliminar nota"), "text-btn", id) : ""));
 }
 
 function confirmNoteRemoval(id) {
   const version = Number(dialog.querySelector('[name="version"]').value);
-  modal("Eliminar nota", form("note-remove", noteFields({ id, version }) +
-    '<p>Se eliminará del viaje para todas las personas que pueden verla.</p>', "Confirmar eliminación"));
+  modal(tr("Eliminar nota"), form("note-remove", noteFields({ id, version }) +
+    '<p>' + tr("Se eliminará del viaje para todas las personas que pueden verla.") + '</p>', tr("Confirmar eliminación")));
 }
 
 async function reviewNoteFile(file) {
-  if (!file || !file.size || file.size > 64 * 1024) throw new Error("Selecciona un archivo de nota de hasta 64 KiB.");
+  if (!file || !file.size || file.size > 64 * 1024) throw new Error(tr("Selecciona un archivo de nota de hasta 64 KiB."));
   let patch;
-  try { patch = JSON.parse(await file.text()); } catch { throw new Error("El archivo de nota debe ser JSON."); }
+  try { patch = JSON.parse(await file.text()); } catch { throw new Error(tr("El archivo de nota debe ser JSON.")); }
   if (patch?.format !== "trippanel-note-v1" || patch.trip !== trip?.id || patch.member !== trip.me ||
       typeof patch.id !== "string" || !/^[A-Za-z0-9_-]{16,64}$/.test(patch.id) ||
       !Number.isSafeInteger(patch.version) || patch.version < 1 ||
       typeof patch.body !== "string" || !patch.body.trim() || [...patch.body].length > 8000) {
-    throw new Error("Selecciona una nota editada desde una copia de este viaje y perfil.");
+    throw new Error(tr("Selecciona una nota editada desde una copia de este viaje y perfil."));
   }
   return reviewNoteText(patch);
 }
@@ -73,15 +73,15 @@ async function reviewNoteText(patch) {
   const tripId = trip.id;
   const current = await api(route("/notes/" + patch.id));
   if (trip?.id !== tripId) return;
-  if (current.owner !== trip.me || me().role === "viewer") throw new Error("Solo el autor puede editar esta nota.");
+  if (current.owner !== trip.me || me().role === "viewer") throw new Error(tr("Solo el autor puede editar esta nota."));
   if (current.body === patch.body) {
-    modal("Revisar nota editada", "<p>El viaje ya contiene este texto.</p>" + button("view-note", "Ver nota", "", current.id));
+    modal(tr("Revisar nota editada"), "<p>" + tr("El viaje ya contiene este texto.") + "</p>" + button("view-note", tr("Ver nota"), "", current.id));
     return;
   }
   const changed = current.version !== patch.version;
   const message = changed
-    ? "<p>La nota cambió desde la copia. Compara los textos y edita el que quieres guardar.</p>" : "";
-  modal("Revisar nota editada", "<h3>" + esc(current.title) + "</h3><small>" + esc(noteScope(current)) + "</small>" +
-    message + "<h4>Texto actual del viaje</h4><p class=\"note-body\">" + esc(current.body) + "</p>" +
-    form("note-apply", noteFields(current) + noteTextArea("Texto que se guardará", patch.body), "Guardar texto revisado"));
+    ? "<p>" + tr("La nota cambió desde la copia. Compara los textos y edita el que quieres guardar.") + "</p>" : "";
+  modal(tr("Revisar nota editada"), "<h3>" + esc(current.title) + "</h3><small>" + esc(noteScope(current)) + "</small>" +
+    message + "<h4>" + tr("Texto actual del viaje") + "</h4><p class=\"note-body\">" + esc(current.body) + "</p>" +
+    form("note-apply", noteFields(current) + noteTextArea(tr("Texto que se guardará"), patch.body), tr("Guardar texto revisado")));
 }
