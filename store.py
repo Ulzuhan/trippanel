@@ -449,10 +449,16 @@ def get_member(db, trip, session):
     return member
 
 
-def owner_only(db, trip, member, action="gestionar el acceso"):
+def owner_only(db, trip, member, action="access"):
     owner = db.execute("SELECT owner FROM trips WHERE id=?", (trip,)).fetchone()[0]
-    if member["id"] != owner:
-        raise Problem(403, "Solo quien creó el viaje puede {action}.", action=action)
+    if member["id"] == owner:
+        return
+    # Frases completas, que se traducen mejor que un trozo de frase.
+    if action == "delete":
+        raise Problem(403, "Solo quien creó el viaje puede borrarlo.")
+    if action == "details":
+        raise Problem(403, "Solo quien creó el viaje puede cambiar sus datos.")
+    raise Problem(403, "Solo quien creó el viaje puede gestionar el acceso.")
 
 
 def checked_day(day, zone):
@@ -543,7 +549,7 @@ ZONED_CONTENT = ("bookings", "planned_bookings", "changes", "ideas", "imports", 
 
 
 def update_trip(db, trip, member, data):
-    owner_only(db, trip, member, "cambiar sus datos")
+    owner_only(db, trip, member, "details")
     info = db.execute("SELECT * FROM trips WHERE id=?", (trip,)).fetchone()
     if info["demo"]:
         raise Problem(409, "El viaje de ejemplo no se puede editar.")
@@ -576,7 +582,7 @@ TRIP_TABLES = (
 
 def delete_trip(db, trip, member, title):
     """Borra el viaje y todo lo suyo. `title` confirma que se borra el viaje que se ve."""
-    owner_only(db, trip, member, "borrarlo")
+    owner_only(db, trip, member, "delete")
     if field({"title": title}, "title") != db.execute("SELECT title FROM trips WHERE id=?", (trip,)).fetchone()[0]:
         raise Problem(400, "Escribe el nombre exacto del viaje para borrarlo.")
     # Las claves se comprueban al confirmar: si algo siguiera apuntando al viaje, no se borra nada.
