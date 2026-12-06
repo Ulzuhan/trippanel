@@ -59,7 +59,7 @@ const TripStreets = (() => {
     } catch {
       if (holder.isConnected) {
         setStatus(
-          "No se pudo abrir el mapa de calles. Puedes volver al mapa sin conexión.",
+          tr("No se pudo abrir el mapa de calles. Puedes volver al mapa sin conexión."),
         );
       }
       return;
@@ -70,7 +70,7 @@ const TripStreets = (() => {
       element.className = "trip-map";
       element.setAttribute(
         "aria-label",
-        "Mapa de calles con las paradas de esta vista",
+        tr("Mapa de calles con las paradas de esta vista"),
       );
       element.setAttribute("role", "region");
       holder.append(element);
@@ -99,7 +99,7 @@ const TripStreets = (() => {
         "tileerror",
         () =>
           setStatus(
-            "Faltan calles por cargar. Puedes volver al mapa sin conexión.",
+            tr("Faltan calles por cargar. Puedes volver al mapa sin conexión."),
           ),
       );
       layer.addTo(map);

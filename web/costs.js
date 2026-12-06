@@ -2,6 +2,10 @@
 
 let costCurrencies;
 
+// Los importes llegan con punto decimal; en español se muestran con coma.
+const costAmountText = (amount) => (TripI18n.lang === "en" ? amount : amount.replace(".", ","));
+
+
 function costList(scope) {
   const shared = scope === "shared";
   const entries = trip.costs.entries.filter((item) => item.shared === shared);
@@ -17,37 +21,37 @@ function costList(scope) {
     return `<li><div><strong>${esc(item.name)}</strong><small>${
       esc(detail)
     }</small></div>
-      <span class="cost-amount">${esc(item.amount.replace(".", ","))} ${
+      <span class="cost-amount">${esc(costAmountText(item.amount))} ${
       esc(item.currency)
     }</span>${
       item.owner === trip.me && me().role !== "viewer"
-        ? button("edit-cost", "Editar coste", "text-btn", item.id)
+        ? button("edit-cost", tr("Editar coste"), "text-btn", item.id)
         : ""
     }</li>`;
   }).join("");
   const totalRows = totals.map(([currency, amount]) =>
     `<div><dt>${esc(currency)}</dt><dd>${
-      esc(amount.replace(".", ","))
+      esc(costAmountText(amount))
     }</dd></div>`
   ).join("");
   modal(
-    "Costes del viaje",
+    tr("Costes del viaje"),
     '<div class="toggle">' +
-      button("costs", "Personales", shared ? "" : "active", "personal") +
-      button("costs", "Compartidos", shared ? "active" : "", "shared") +
+      button("costs", tr("Personales"), shared ? "" : "active", "personal") +
+      button("costs", tr("Compartidos"), shared ? "active" : "", "shared") +
       "</div>" +
       (rows
-        ? '<h3>Total por moneda</h3><dl class="cost-totals">' + totalRows +
+        ? "<h3>" + tr("Total por moneda") + '</h3><dl class="cost-totals">' + totalRows +
           '</dl><ul class="cost-list">' + rows + "</ul>"
         : `<p class="empty">${
           shared
-            ? "Aún no hay costes compartidos."
-            : "Aún no tienes costes personales."
+            ? tr("Aún no hay costes compartidos.")
+            : tr("Aún no tienes costes personales.")
         }</p>`) +
       (me().role !== "viewer"
         ? button(
           "new-cost",
-          shared ? "Añadir coste compartido" : "Añadir coste personal",
+          shared ? tr("Añadir coste compartido") : tr("Añadir coste personal"),
           "",
           scope,
         )
@@ -82,7 +86,7 @@ async function costEditor(item, shared) {
     }>${esc(label)}</option>`;
   }).join("");
   modal(
-    item ? "Editar coste" : "Nuevo coste",
+    item ? tr("Editar coste") : tr("Nuevo coste"),
     form(
       "cost",
       `<input type="hidden" name="id" value="${
@@ -91,7 +95,7 @@ async function costEditor(item, shared) {
     <input type="hidden" name="version" value="${item?.version || 0}">` +
         control(
           "name",
-          "Concepto",
+          tr("Concepto"),
           "text",
           item?.name || "",
           true,
@@ -99,36 +103,37 @@ async function costEditor(item, shared) {
         ) +
         control(
           "day",
-          "Fecha del coste",
+          tr("Fecha del coste"),
           "date",
           item?.day || planDay || trip.date,
           true,
         ) +
         control(
           "amount",
-          "Importe (negativo para un reembolso)",
+          tr("Importe (negativo para un reembolso)"),
           "text",
-          item?.amount.replace(".", ",") || "",
+          (item && costAmountText(item.amount)) || "",
+
           true,
           'inputmode="decimal" maxlength="20"',
         ) +
-        '<label>Moneda<select name="currency" required><option value="">Elige una moneda</option>' +
+        "<label>" + tr("Moneda") + '<select name="currency" required><option value="">' + tr("Elige una moneda") + "</option>" +
         options + "</select></label>" +
-        '<label class="full">Reserva vinculada<select name="booking"><option value="">Sin vincular</option>' +
+        '<label class="full">' + tr("Reserva vinculada") + '<select name="booking"><option value="">' + tr("Sin vincular") + "</option>" +
         bookings + "</select></label>" +
         `<label class="check full"><input type="checkbox" name="shared" ${
           shared ? "checked" : ""
-        }>Compartir el coste con todo el grupo</label>`,
-      "Guardar coste",
+        }>${tr("Compartir el coste con todo el grupo")}</label>`,
+      tr("Guardar coste"),
     ) +
       button(
         "costs",
-        "Volver a los costes",
+        tr("Volver a los costes"),
         "text-btn",
         shared ? "shared" : "personal",
       ) +
       (item
-        ? button("remove-cost", "Eliminar coste", "text-btn", item.id)
+        ? button("remove-cost", tr("Eliminar coste"), "text-btn", item.id)
         : ""),
   );
 }
