@@ -1,6 +1,7 @@
 """Idioma de la interfaz: elección en el servidor, diccionarios y cobertura de traducciones."""
 
 import ast
+import html
 import http.client
 import json
 import re
@@ -14,6 +15,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 import i18n
+import identity
+import migration
 import server
 import store
 
@@ -50,22 +53,62 @@ def web_keys():
     return keys
 
 
+def assigned(scope):
+    """Nombres a los que una función (o el módulo) asigna valores, sin entrar en funciones anidadas."""
+    names, pending = {}, list(ast.iter_child_nodes(scope))
+    while pending:
+        node = pending.pop()
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+            continue
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+            names.setdefault(node.targets[0].id, []).append(node.value)
+        pending.extend(ast.iter_child_nodes(node))
+    return names
+
+
+class ServerMessages(ast.NodeVisitor):
+    """Mensajes de store.Problem, i18n.tr e i18n.mark de un módulo.
+
+    Un nombre cuenta como literal si su función, o si no el módulo, le asigna un único texto.
+    """
+
+    def __init__(self, path):
+        self.path, self.keys, self.dynamic = path, set(), []
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        self.scopes = [assigned(tree)]
+        self.visit(tree)
+
+    def visit_FunctionDef(self, node):
+        self.scopes.append(assigned(node))
+        self.generic_visit(node)
+        self.scopes.pop()
+
+    visit_AsyncFunctionDef = visit_FunctionDef
+
+    def visit_Call(self, node):
+        func = node.func
+        name = func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", "")
+        owner = getattr(func.value, "id", "") if isinstance(func, ast.Attribute) else ""
+        position = 1 if name == "Problem" or (name == "tr" and owner == "i18n") else 0 if (name, owner) == ("mark", "i18n") else None
+        if position is not None:
+            message = node.args[position] if len(node.args) > position else None
+            if isinstance(message, ast.Name):
+                values = next((scope[message.id] for scope in reversed(self.scopes) if message.id in scope), [])
+                message = values[0] if len(values) == 1 else message
+            if isinstance(message, ast.Constant) and isinstance(message.value, str):
+                self.keys.add(message.value)
+            else:
+                self.dynamic.append(f"{self.path.name}:{node.lineno}")
+        self.generic_visit(node)
+
+
 def server_keys():
-    """Mensajes de store.Problem e i18n.tr del servidor; aparte, los que no son literales."""
+    """Mensajes del servidor con traducción; aparte, los que no son literales."""
     keys, dynamic = set(), []
     for path in sorted(ROOT.glob("*.py")):
-        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            if not isinstance(node, ast.Call):
-                continue
-            func = node.func
-            name = func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", "")
-            owner = getattr(func.value, "id", "") if isinstance(func, ast.Attribute) else ""
-            if name == "Problem" or (name == "tr" and owner == "i18n"):
-                message = node.args[1] if len(node.args) > 1 else None
-                if isinstance(message, ast.Constant) and isinstance(message.value, str):
-                    keys.add(message.value)
-                else:
-                    dynamic.append(f"{path.name}:{node.lineno}")
+        found = ServerMessages(path)
+        keys |= found.keys
+        dynamic += found.dynamic
     return keys, dynamic
 
 
@@ -132,6 +175,23 @@ class Language(unittest.TestCase):
                 status, _, body = self.get("/no-existe", headers)
                 self.assertEqual((status, json.loads(body)), (404, {"error": "Página no disponible."}))
 
+    def test_pagina_de_acceso_en_el_idioma_elegido(self):
+        status, _, body = self.get(identity.CALLBACK)
+        self.assertEqual(status, 404)
+        self.assertEqual(
+            body.decode(),
+            '<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+            "<title>Acceso a TripPanel</title><main><h1>Acceso a TripPanel</h1><p>Account no está configurado.</p>"
+            '<a href="/">Volver a TripPanel</a></main></html>',
+        )
+        status, _, body = self.get(identity.CALLBACK, {"Cookie": "tp_lang=en"})
+        page = body.decode()
+        self.assertEqual(status, 404)
+        self.assertIn('<html lang="en">', page)
+        for text in ("Acceso a TripPanel", "Account no está configurado.", "Volver a TripPanel"):
+            self.assertNotIn(text, page)
+            self.assertIn(html.escape(i18n.EN[text], quote=False), page)
+
     def test_error_interno_en_el_idioma_elegido(self):
         with patch.object(server.Handler, "route", side_effect=RuntimeError("prueba")), patch.object(server, "LOG"):
             status, _, body = self.get("/api/trips", {"Cookie": "tp_lang=en"})
@@ -155,6 +215,45 @@ class Messages(unittest.TestCase):
         self.assertEqual(str(digits), "La moneda seleccionada admite 2 decimales.")
         plain = store.Problem(400, "Usa {llaves} tal cual.")
         self.assertEqual((str(plain), plain.values), ("Usa {llaves} tal cual.", {}))
+
+    def test_textos_guardados_en_espanol(self):
+        EN = i18n.EN
+        self.assertEqual(i18n.text("es", "Margen estimado de 25 a 40 min"), "Margen estimado de 25 a 40 min")
+        self.assertEqual(i18n.text("en", "Margen estimado de 25 a 40 min"),
+                         EN["Margen estimado de {low} a {high} min"].format(low="25", high="40"))
+        self.assertEqual(i18n.text("en", "Margen estimado de 25 min"), EN["Margen estimado de {minutes} min"].format(minutes="25"))
+        self.assertEqual(i18n.text("en", "Evento cancelado."), EN["Evento cancelado."])
+        self.assertEqual(i18n.text("en", "La moneda seleccionada admite 2 decimales."),
+                         EN["La moneda seleccionada admite {digits} decimales."].format(digits="2"))
+        for value in ("Texto de una persona", "", None):
+            self.assertEqual(i18n.text("en", value), value)
+        self.assertEqual(i18n.label("en", "Fila 3 · Hotel Sol · 2027-02-06"), EN["Fila {n}"].format(n=3) + " · Hotel Sol · 2027-02-06")
+        self.assertEqual(i18n.label("en", "Documento PDF"), EN["Documento {format}"].format(format="PDF"))
+        self.assertEqual(i18n.label("en", "Correo sin asunto"), EN["Correo sin asunto"])
+        self.assertEqual(i18n.label("en", "Reserva del hotel · Fila 3"), "Reserva del hotel · Fila 3")
+        payload = {"label": "Evento 1", "note": "Evento cancelado.", "fields": {"bagDropReview": migration.BAG_DROP_REVIEW}}
+        self.assertIs(i18n.server_texts("es", payload), payload)
+        self.assertEqual(i18n.server_texts("en", payload), {
+            "label": EN["Evento {n}"].format(n=1), "note": "Evento cancelado.",
+            "fields": {"bagDropReview": EN[migration.BAG_DROP_REVIEW]},
+        })
+
+    def test_recibo_de_importacion_en_ingles(self):
+        with tempfile.TemporaryDirectory() as folder, closing(store.connect(Path(folder) / "trip.sqlite3")) as db:
+            store.initialize(db)
+            db.execute("INSERT INTO sessions VALUES('sesion')")
+            trip = store.create_trip(db, "sesion", {"title": "Prueba", "timezone": "Europe/Madrid", "date": "2027-02-05", "name": "Ana"})
+            db.commit()
+            member = store.get_member(db, trip, "sesion")
+            table = "tipo,resumen,fecha\nhotel,Hotel Sol,2027-02-06\nhotel,Hotel Luna\n"
+            spanish = migration.review_file(db, trip, member, {"format": "csv", "text": table})
+            labels = [entry["label"] for entry in spanish["entries"]]
+            self.assertEqual(labels, ["Fila 2 · 2027-02-06 · Hotel Sol", "Fila 3"])
+            self.assertEqual(spanish["entries"][1]["error"], "La fila tiene un número distinto de columnas.")
+            english = i18n.server_texts("en", spanish)["entries"]
+            self.assertEqual(english[0]["label"], i18n.EN["Fila {n}"].format(n=2) + " · 2027-02-06 · Hotel Sol")
+            self.assertEqual(english[1]["label"], i18n.EN["Fila {n}"].format(n=3))
+            self.assertEqual(english[1]["error"], i18n.EN["La fila tiene un número distinto de columnas."])
 
     def test_cookie_y_parametro(self):
         self.assertTrue(i18n.cookie("en", True).endswith("; Secure"))
@@ -202,6 +301,9 @@ class Dictionaries(unittest.TestCase):
         )
         self.assertGreater(len(messages), 300)
         self.assertIn("No se pudo completar la operación.", web & words.keys())
+        # Los mensajes del servidor están completos desde la fase 4.
+        self.assertEqual(missing_server, [])
+        self.assertEqual(dynamic, [])
         if STRICT:
             self.assertEqual(missing_web, [])
             self.assertEqual(missing_server, [])

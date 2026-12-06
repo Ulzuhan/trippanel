@@ -7,6 +7,7 @@ from collections import Counter
 from datetime import date
 from itertools import pairwise
 
+import i18n
 import store
 
 
@@ -290,8 +291,8 @@ def connections(db, view, member):
         low, high = estimate.get("minimum"), estimate.get("maximum")
         margin = ""
         if low is not None:
-            margin = (f"Margen estimado de {gross - high} a {gross - low} min"
-                      if high != low else f"Margen estimado de {gross - low} min")
+            margin = (i18n.mark("Margen estimado de {low} a {high} min").format(low=gross - high, high=gross - low)
+                      if high != low else i18n.mark("Margen estimado de {minutes} min").format(minutes=gross - low))
         result.append({
             "arriving": a["id"], "departing": b["id"], "day": b["date"],
             "gross": gross, "minimum": low, "maximum": high, "margin": margin,

@@ -11,12 +11,13 @@ from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 import capture
+import i18n
 import store
 
 MAX_BYTES = 512 * 1024
 MAX_ENTRIES = 200
 BAG_DROP_LABEL = "Fin de facturación: "
-BAG_DROP_REVIEW = "Comprueba la zona y la fecha del cierre de equipaje en la fuente antes de introducirlo."
+BAG_DROP_REVIEW = i18n.mark("Comprueba la zona y la fecha del cierre de equipaje en la fuente antes de introducirlo.")
 COLUMNS = {
     "id": ("uid", "id"),
     "kind": ("tipo", "kind", "type"), "date": ("fecha", "date", "fecha de recogida", "pickup date"),
@@ -213,20 +214,20 @@ def csv_entries(text, zone):
         for values in stream:
             if not any(v.strip() for v in values):
                 continue
-            label = f"Fila {stream.line_num}"
+            label = i18n.mark("Fila {n}").format(n=stream.line_num)
             if len(values) != len(headers):
-                yield label, None, "La fila tiene un número distinto de columnas."
+                yield label, None, i18n.mark("La fila tiene un número distinto de columnas.")
                 continue
             row = {k: v.strip() for k, v in zip(keys, values) if k and v.strip()}
             original = "\n".join(f"{h}: {v}" for h, v in zip(headers, values) if v)
             if len(original) > capture.MAX_TEXT or not (row.keys() - {"id"}):
-                yield label, None, "Comprueba las columnas de reserva y el máximo de 24.000 caracteres por fila."
+                yield label, None, i18n.mark("Comprueba las columnas de reserva y el máximo de 24.000 caracteres por fila.")
                 continue
             if tripwaffle:
                 if row.get("trip_name"):
                     label += " · " + row["trip_name"][:80]
                 if not row.get("type"):
-                    yield label, None, "El exportador indica que este viaje no tiene reservas."
+                    yield label, None, i18n.mark("El exportador indica que este viaje no tiene reservas.")
                     continue
                 fields = tripwaffle_fields(row, zone)
                 # Extra columns are chosen for the whole export. Adding another kind of
@@ -403,9 +404,9 @@ def ics_entries(text, zone):
     except ImportError:
         raise store.Problem(503, "Instala icalendar en el servidor para importar calendarios.")
     for number, original in enumerate(event_blocks(text), 1):
-        label = f"Evento {number}"
+        label = i18n.mark("Evento {n}").format(n=number)
         if len(original) > capture.MAX_TEXT:
-            yield label, None, "El evento supera los 24.000 caracteres."
+            yield label, None, i18n.mark("El evento supera los 24.000 caracteres.")
             continue
         try:
             event = Event.from_ical(original)
@@ -413,10 +414,10 @@ def ics_entries(text, zone):
             if event.errors or not uid or isinstance(event.get("UID"), list):
                 raise ValueError
             if str(event.get("STATUS", "")).upper() == "CANCELLED":
-                yield label, None, "Evento cancelado."
+                yield label, None, i18n.mark("Evento cancelado.")
                 continue
             if any(k in event for k in ("RRULE", "RDATE", "EXDATE", "RECURRENCE-ID", "EXRULE")):
-                yield label, None, "Serie recurrente. Exporta la cita individual."
+                yield label, None, i18n.mark("Serie recurrente. Exporta la cita individual.")
                 continue
             start = calendar_time(event["DTSTART"], zone)
             end = calendar_time(event["DTEND"], zone) if "DTEND" in event else None
@@ -507,7 +508,7 @@ def ics_entries(text, zone):
                 tripit_lodging(fields, summary, description, str(event.get("LOCATION", "")))
             yield label, (uid, original, fields, hashlib.sha256(original.encode()).hexdigest()), None
         except (AttributeError, KeyError, TypeError, ValueError, OverflowError):
-            yield label, None, "Comprueba el UID, las fechas y la zona horaria IANA del evento."
+            yield label, None, i18n.mark("Comprueba el UID, las fechas y la zona horaria IANA del evento.")
 
 
 def tripit_stays(entries):
@@ -614,7 +615,7 @@ def review_file(db, trip, member, data):
                 state = "saved" if known["booking"] else "pending"
                 item.update(id=known["id"], booking=known["booking"], state=state if known["fingerprint"] == fingerprint else "changed")
             else:
-                item["error"] = "Es una salida de hotel. Revisa la fecha en la entrada de la estancia."
+                item["error"] = i18n.mark("Es una salida de hotel. Revisa la fecha en la entrada de la estancia.")
             continue
         pair = pairs.get(key)
         previous_checkout = None
@@ -630,7 +631,7 @@ def review_file(db, trip, member, data):
             if previous_checkout and (previous_checkout["booking"] or previous_checkout["fingerprint"] != checkout_hash):
                 item.update(id=previous_checkout["id"], booking=previous_checkout["booking"], state="changed")
                 if previous_checkout["booking"]:
-                    item["error"] = "La salida ya está guardada como reserva. Revisa sus fechas en el viaje."
+                    item["error"] = i18n.mark("La salida ya está guardada como reserva. Revisa sus fechas en el viaje.")
                     if row and row["booking"]:
                         receipt.append({"label": detail, "id": row["id"], "booking": row["booking"], "state": "saved"})
                 continue

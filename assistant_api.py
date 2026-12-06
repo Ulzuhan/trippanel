@@ -583,7 +583,7 @@ def confirmation_code(grant, trip, expires):
 
 def delete_trip(db, grant, member, confirmation):
     trip = member["trip"]
-    store.owner_only(db, trip, member, "borrarlo")
+    store.owner_only(db, trip, member, "delete")
     title = db.execute("SELECT title FROM trips WHERE id=?", (trip,)).fetchone()[0]
     now = int(time.time())
     if not confirmation:
