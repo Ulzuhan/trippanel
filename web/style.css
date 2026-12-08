@@ -1272,3 +1272,27 @@ dialog header button {
     flex: 1;
   }
 }
+
+/* Selector de idioma, al pie de todas las vistas. */
+.languages {
+  width: min(1120px,calc(100% - 3rem));
+  margin: 0 auto;
+  padding: 1.2rem 0 2rem;
+  border-top: 1px solid var(--line);
+  display: flex;
+  gap: 1.4rem;
+}
+.languages a[aria-current] {
+  color: var(--ink);
+  font-weight: 700;
+  text-decoration: none;
+}
+.welcome .language-switch {
+  margin-top: 1.4rem;
+}
+@media (max-width:740px) {
+  /* Queda por encima de las vistas del viaje, fijas al pie. */
+  body:has(nav.tabs) .languages {
+    padding-bottom: calc(5rem + env(safe-area-inset-bottom));
+  }
+}

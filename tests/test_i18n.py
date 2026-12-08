@@ -33,8 +33,6 @@ WEB = ROOT / "web"
 INDEX = (WEB / "index.html").read_bytes()
 MARKS = re.compile(r"\{(\w+)\}")
 JS_STRING = r'"((?:[^"\\\n]|\\.)*)"'
-# Hasta que todo esté traducido (fase 6 del plan), la cobertura solo informa.
-STRICT = False
 
 
 def english_words():
@@ -430,13 +428,10 @@ class Dictionaries(unittest.TestCase):
         )
         self.assertGreater(len(messages), 300)
         self.assertIn("No se pudo completar la operación.", web & words.keys())
-        # Los mensajes del servidor están completos desde la fase 4.
+        # Desde la fase 6 todo tiene traducción: la interfaz y el servidor, sin mensajes no literales.
+        self.assertEqual(missing_web, [])
         self.assertEqual(missing_server, [])
         self.assertEqual(dynamic, [])
-        if STRICT:
-            self.assertEqual(missing_web, [])
-            self.assertEqual(missing_server, [])
-            self.assertEqual(dynamic, [])
 
 
 if __name__ == "__main__":
