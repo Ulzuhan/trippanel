@@ -16,9 +16,14 @@ async function check(origin) {
 
     const returning = await browser.newPage();
     // The first page still runs the candidate. The callback and its assets come from the released server.
-    await returning.route("**/app.js", route => route.fulfill({
-      path: path.resolve(__dirname, "../web/app.js"), contentType: "text/javascript",
-    }), { times: 1 });
+    // The route stays registered: removing it ({ times: 1 }) can leave a paused font request hanging,
+    // and the page then never fires "load".
+    let candidate = true;
+    await returning.route("**/app.js", route => {
+      if (!candidate) return route.continue();
+      candidate = false;
+      return route.fulfill({ path: path.resolve(__dirname, "../web/app.js"), contentType: "text/javascript" });
+    });
     await returning.goto(destination.href);
     await returning.getByRole("button", { name: "Entrar con Account" }).click();
     const active = returning.getByRole("navigation", { name: "Vistas del viaje" }).locator('[aria-current="page"]');
