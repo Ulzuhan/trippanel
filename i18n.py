@@ -6,8 +6,12 @@ traducido se muestra en español. El idioma lo elige la persona: `?lang=en` o
 `Accept-Language`, para que el idioma del navegador no cambie nada sin pedirlo.
 """
 
+import json
 import re
+from contextlib import contextmanager
+from contextvars import ContextVar
 from functools import lru_cache
+from pathlib import Path
 from urllib.parse import parse_qs
 
 LANGS = ("es", "en")
@@ -21,7 +25,9 @@ PAGE_SCRIPT = '<script src="/i18n.js" defer></script>'
 # el código; si el mensaje lleva {variables}, la plantilla sin rellenar. Incluye los
 # textos fijos de web/index.html (PAGE_TEXTS), que se traducen en el servidor.
 EN = {
+    "Abre Hoy en TripPanel para consultar tu reserva de {type}.": "Open Today in TripPanel to check your {type} booking.",
     "Abre TripPanel para iniciar una sesión local.": "Open TripPanel to start a local session.",
+    "Abrir el billete de ferry de ejemplo": "Open the example ferry ticket",
     "Acceso a TripPanel": "TripPanel sign-in",
     "Acción de carpeta desconocida.": "Unknown folder action.",
     "Account anuncia otro emisor.": "Account reports a different issuer.",
@@ -33,23 +39,46 @@ EN = {
     "Account no ha entregado un acceso renovable. Inténtalo de nuevo.": "Account has not issued renewable access. Try again.",
     "Account no pudo completar la verificación. Vuelve a iniciar sesión.": "Account could not complete the verification. Sign in again.",
     "Account no responde. Vuelve a intentarlo en unos minutos.": "Account is not responding. Try again in a few minutes.",
+    "actividad": "activity",
+    "Actividad": "Activity",
     "Actualiza el buzón antes de continuar.": "Refresh the mailbox before you continue.",
+    "Actualizado el {date}": "Updated on {date}",
     "Adjunta el billete compartido una sola vez.": "Attach the shared ticket only once.",
     "Adjunto no disponible.": "Attachment not available.",
     "Adjunto no válido.": "Invalid attachment.",
     "Algún preparativo ya no está disponible.": "One or more checklist items are no longer available.",
+    "alojamiento": "accommodation",
+    "Alojamiento": "Accommodation",
+    "Andén {platform}": "Platform {platform}",
+    "Andén: {platform}": "Platform: {platform}",
     "Archivo de lote no válido.": "Invalid batch file.",
     "Archivo del lote no disponible.": "Batch file not available.",
     "Archivo EML no válido.": "Invalid EML file.",
     "Archivo no válido.": "Invalid file.",
     "Argumento no válido.": "Invalid argument.",
+    "Aviso contradictorio": "Conflicting notice",
     "Aviso de cierre de sesión no válido.": "Invalid sign-out notice.",
     "Aviso de cierre no válido.": "Invalid sign-out notice.",
+    "Aún no hay reservas.": "No bookings yet.",
+    "Barco: {ship}": "Ship: {ship}",
+    "Billete": "Ticket",
+    "Billete anterior al cambio": "Ticket from before the change",
     "Billete no disponible.": "Ticket not available.",
+    "Billete reenviado": "Resent ticket",
+    "billete.{ext}": "ticket.{ext}",
+    "Camarote": "Cabin",
+    "Cambio confirmado en TripPanel": "Change confirmed in TripPanel",
     "Campo no válido.": "Invalid field.",
     "Campos de idea no válidos.": "Invalid idea fields.",
     "Cargando el viaje…": "Loading the trip…",
     "Cartera no disponible.": "Wallet not available.",
+    "Cartografía de Natural Earth · líneas entre paradas": "Natural Earth cartography · lines between stops",
+    "Cierre de equipaje": "Bag drop closes",
+    "Cierre de equipaje {time}": "Bag drop closes {time}",
+    "coche de alquiler": "hire car",
+    "Coche de alquiler": "Rental car",
+    "Coche y asiento": "Coach and seat",
+    "Compartidos": "Shared",
     "Completa los campos obligatorios.": "Fill in the required fields.",
     "Comprueba el año, el estado y la página del historial.": "Check the year, status and page of the history.",
     "Comprueba el día de la idea.": "Check the day for the idea.",
@@ -75,18 +104,31 @@ EN = {
     "Comprueba las columnas de reserva y el máximo de 24.000 caracteres por fila.": "Check the booking columns and the limit of 24,000 characters per row.",
     "Comprueba los argumentos requeridos de la herramienta.": "Check the tool's required arguments.",
     "Comprueba que el archivo sea el pase .pkpass original y esté íntegro.": "Check that the file is the original .pkpass pass and is intact.",
+    "Conexión": "Connection",
     "Conexión no disponible.": "Connection not available.",
     "Confirma cada tramo del itinerario previsto por separado.": "Confirm each leg of the planned itinerary separately.",
+    "Copia del {date} · Horarios en {zone}": "Copy as of {date} · Times in {zone}",
     "Correo no disponible.": "Email not available.",
     "Correo sin asunto": "Email without subject",
     "Coste no disponible.": "Cost not available.",
+    "Costes del viaje": "Trip costs",
     "Credencial suspendida. Vuelve a crearla desde TripPanel con Account.": "Credential suspended. Create it again from TripPanel with Account.",
+    "crucero": "cruise",
+    "Crucero": "Cruise",
     "Demasiadas partes MIME.": "Too many MIME parts.",
     "Demasiados filtros de historial.": "Too many history filters.",
     "Desconecta primero la carpeta actual.": "Disconnect the current folder first.",
     "Destinatario no disponible.": "Recipient not available.",
+    "Destino: {place}": "To: {place}",
+    "Devolución": "Drop-off",
+    "Dirección o punto de encuentro": "Address or meeting point",
     "Discovery de Account incompleto.": "Account discovery is incomplete.",
     "Documento {format}": "{format} document",
+    "Duración del traslado pendiente": "Transfer time not estimated yet",
+    "Duración {minutes} min": "Duration {minutes} min",
+    "Día del viaje": "Trip day",
+    "Editar idea": "Edit idea",
+    "ejemplo-ferry.pdf": "ferry-example.pdf",
     "El administrador aún debe configurar el dominio de recepción.": "The administrator still needs to set up the receiving domain.",
     "El administrador debe configurar el correo de salida.": "The administrator needs to set up outgoing email.",
     "El administrador debe configurar Web Push.": "The administrator needs to set up Web Push.",
@@ -120,6 +162,7 @@ EN = {
     "El evento supera los 24.000 caracteres.": "The event exceeds 24,000 characters.",
     "El exportador indica que este viaje no tiene reservas.": "The exporter reports that this trip has no bookings.",
     "El final debe ser posterior al inicio de la reserva.": "The end must be after the start of the booking.",
+    "El grupo de Alex tiene 25 minutos entre el ferry y el cierre de equipaje. El vuelo de Luz sigue a las 15:40.": "Alex's group has 25 minutes between the ferry and bag drop closing. Luz's flight is still at 15:40.",
     "El horario cambió durante la revisión. Compara los valores de nuevo.": "The schedule changed while you were reviewing it. Compare the values again.",
     "El horario coincide con el vigente.": "The schedule matches the current one.",
     "El horario de origen del archivo no coincide con esa revisión.": "The original schedule in the file does not match that revision.",
@@ -160,9 +203,13 @@ EN = {
     "Elige el valor que quieres conservar para cada conflicto.": "Choose the value you want to keep for each conflict.",
     "Elige una alerta de precio o de asiento.": "Choose a price or seat alert.",
     "Endpoint de Account fuera del origen configurado.": "Account endpoint outside the configured origin.",
+    "Entrada": "Check-in",
     "Entrega aplazada hasta renovar el acceso a TripPanel.": "Delivery deferred until access to TripPanel is renewed.",
+    "Equipaje": "Packing",
+    "Equipaje incluido": "Baggage included",
     "Es una salida de hotel. Revisa la fecha en la entrada de la estancia.": "This is a hotel check-out. Check the date in the stay's check-in entry.",
     "Esa persona ya se ha unido o no pertenece al viaje.": "That person has already joined or isn't part of the trip.",
+    "Escala en {place} · siguiente salida {departure}": "Port call in {place} · next departure {departure}",
     "Escribe el nombre exacto del viaje para borrarlo.": "Type the exact name of the trip to delete it.",
     "Escribe una nota de hasta 8.000 caracteres.": "Write a note of up to 8,000 characters.",
     "Espacio insuficiente para generar la exportación.": "Not enough space to create the export.",
@@ -183,18 +230,32 @@ EN = {
     "Falta la versión que estás editando.": "The version you're editing is missing.",
     "Fecha de llegada no válida.": "Invalid arrival date.",
     "Fecha no válida.": "Invalid date.",
+    "ferry": "ferry",
+    "Ferry": "Ferry",
     "Fila {n}": "Row {n}",
     "Filtro del historial no válido.": "Invalid history filter.",
+    "Fin": "End",
+    "Fin de facturación: ": "Check-in closes: ",
     "Fuente no disponible.": "Source not available.",
+    "Grupo": "Group",
+    "Guarda cada cambio en un archivo antes de cerrar la copia. Al recuperar la conexión, abre Viaje → Ideas → Importar idea editada.": "Save each change to a file before closing the copy. Once you are back online, open Trip → Ideas → Import edited idea.",
+    "Guarda cada nota editada antes de cerrar la copia. Al volver a tener red, abre Notas del viaje y selecciona Importar nota editada.": "Save each edited note before closing the copy. Once you are back online, open Trip notes and select Import edited note.",
+    "Guardar billete anterior al cambio": "Save ticket from before the change",
+    "Guardar billete {ext}": "Save {ext} ticket",
+    "Guardar cambio de esta nota": "Save changes to this note",
+    "Guardar cambios de preparativos": "Save checklist changes",
     "Has seleccionado gastos de Tripsy. Exporta el CSV desde el itinerario del viaje.": "You have selected Tripsy expenses. Export the CSV from the trip's itinerary.",
     "Hay contenido fuera del calendario.": "There is content outside the calendar.",
     "Hay otra carpeta en lectura. Inténtalo en un momento.": "Another folder is being read. Try again in a moment.",
     "Hay otros archivos en proceso. Puedes continuar el envío en un momento.": "Other files are being processed. You can continue the upload in a moment.",
     "Hay otros documentos en proceso. Vuelve a intentarlo en un momento.": "Other documents are being processed. Try again in a moment.",
     "Hay preparativos repetidos.": "There are duplicate checklist items.",
+    "Hora pendiente": "Time to be confirmed",
+    "Horarios solapados": "Overlapping times",
     "Idea compartida no disponible.": "Shared idea not available.",
     "Idea no disponible para este perfil.": "Idea not available for this profile.",
     "Idea no disponible.": "Idea not available.",
+    "Ideas del viaje": "Trip ideas",
     "Identificador de copia no válido.": "Invalid copy ID.",
     "Identificador de coste no válido.": "Invalid cost ID.",
     "Identificador de dispositivo no válido.": "Invalid device ID.",
@@ -205,6 +266,7 @@ EN = {
     "Identificador de viaje no válido.": "Invalid trip ID.",
     "Importa hasta 200 entradas por archivo.": "Import up to 200 entries per file.",
     "Importación no disponible.": "Import not available.",
+    "Incluye tus datos privados disponibles": "Includes your available private details",
     "Indica ambas coordenadas.": "Enter both coordinates.",
     "Indica con quién se comparte la idea.": "Choose who the idea is shared with.",
     "Indica el código de la aerolínea y el número de vuelo, por ejemplo PR2680.": "Enter the airline code and the flight number, for example PR2680.",
@@ -232,13 +294,21 @@ EN = {
     "Indica una dirección de correo válida.": "Enter a valid email address.",
     "Indica una dirección de proveedor válida.": "Enter a valid provider address.",
     "Inicia sesión con KaiCorp Account.": "Sign in with KaiCorp Account.",
+    "Inicio": "Start",
     "Instala icalendar en el servidor para importar calendarios.": "Install icalendar on the server to import calendars.",
     "Instala Pillow en el servidor para leer capturas grandes.": "Install Pillow on the server to read large screenshots.",
     "Instala WeasyPrint en el servidor para descargar el PDF.": "Install WeasyPrint on the server to download the PDF.",
+    "Instrucciones de devolución": "Drop-off instructions",
+    "Instrucciones de recogida": "Pick-up instructions",
     "Introduce el importe con coma o punto decimal y sin separador de miles.": "Enter the amount with a decimal comma or point and no thousands separator.",
+    "Introduce este código en el viaje desde el que activaste los avisos de TripPanel. Caduca en 15 minutos.": "Enter this code in the trip where you turned on TripPanel notices. It expires in 15 minutes.",
     "Introduce un enlace completo http o https, sin espacios ni credenciales.": "Enter a full http or https link, with no spaces or credentials.",
     "Introduce un texto de hasta 24.000 caracteres.": "Enter text of up to 24,000 characters.",
     "Invitación no válida.": "Invalid invitation.",
+    "Itinerario": "Itinerary",
+    "Itinerario de viaje": "Trip itinerary",
+    "Itinerario por confirmar": "Itinerary to confirm",
+    "itinerario.pdf": "itinerary.pdf",
     "JSON no válido.": "Invalid JSON.",
     "La cabecera CSV supera los 4.096 caracteres.": "The CSV header is longer than 4,096 characters.",
     "La captura debe tener como máximo 24 megapíxeles.": "The screenshot must be 24 megapixels or smaller.",
@@ -278,14 +348,26 @@ EN = {
     "Las plazas reservadas deben ser un número entero positivo.": "Places booked must be a positive whole number.",
     "Las reglas de reprogramación se aplican a vuelos.": "Reschedule rules apply to flights.",
     "Las visitas intermedias deben ser ideas distintas del inicio y del destino.": "Visits in between must be ideas other than the start and the destination.",
+    "Llegada": "Arrival",
+    "Localizador": "Booking reference",
+    "Localizador común": "Shared booking reference",
     "Los permisos solicitados exceden los de tu cuenta.": "The requested permissions exceed those of your account.",
     "Lote no disponible.": "Batch not available.",
+    "Mapa de las paradas numeradas": "Map of the numbered stops",
+    "Mapa del viaje": "Trip map",
+    "Marca lo que hayas preparado. Antes de cerrar esta copia, guarda los cambios e impórtalos en Viaje → Preparativos cuando vuelvas a tener conexión.": "Tick off what you have prepared. Before closing this copy, save the changes and import them in Trip → Checklist once you are back online.",
     "Margen estimado de {low} a {high} min": "Estimated buffer of {low} to {high} min",
     "Margen estimado de {minutes} min": "Estimated buffer of {minutes} min",
+    "Mis conexiones": "My connections",
+    "Muelle de llegada": "Arrival pier",
+    "Muelle de salida": "Departure pier",
     "Necesitas acceso a la reserva.": "You need access to the booking.",
     "Necesitas permiso de aportación.": "You need Contribute permission.",
     "Necesitas permiso de revisión para quitar el tramo.": "You need Review permission to remove the leg.",
     "Necesitas permiso de revisión sobre esta reserva.": "You need Review permission for this booking.",
+    "No hay ideas en esta selección.": "There are no ideas in this selection.",
+    "No hay paradas con coordenadas disponibles.": "No stops with coordinates available.",
+    "No hay reservas para esta selección.": "No bookings for this selection.",
     "No se ha podido comprobar la firma. Inténtalo más tarde.": "The signature could not be checked. Try again later.",
     "No se han podido leer los datos del pase guardado.": "The data in the saved pass could not be read.",
     "No se pudo completar la conexión IMAP segura.": "The secure IMAP connection could not be completed.",
@@ -301,36 +383,64 @@ EN = {
     "No se pudo leer la captura.": "The screenshot could not be read.",
     "No se pudo localizar el último correo de la carpeta.": "The latest email in the folder could not be found.",
     "Nota no disponible.": "Note not available.",
+    "Nota privada": "Private note",
+    "Notas del viaje": "Trip notes",
+    "Nueva idea personal": "New personal idea",
+    "Número de tren: {number}": "Train number: {number}",
+    "Oferta de cambio": "Change offer",
+    "Oficina de devolución: {place}": "Drop-off location: {place}",
+    "Oficina de recogida: {place}": "Pick-up location: {place}",
     "Operación de avisos desconocida.": "Unknown notices operation.",
     "Ordena los tramos por fecha de inicio.": "Sort the legs by start date.",
+    "Ordenar paradas": "Order stops",
     "Origen no permitido.": "Origin not allowed.",
+    "Origen: {place}": "From: {place}",
     "Otra persona ha editado la parada. Vuelve a abrir el mapa.": "Someone else has edited the stop. Open the map again.",
     "Otra persona ya ha confirmado esta reserva.": "Someone else has already confirmed this booking.",
     "Para asignarlo a otra persona debes compartirlo.": "To assign it to someone else, you need to share it.",
+    "Para {name}": "For {name}",
     "Parada no disponible.": "Stop not available.",
     "Parada no válida para esta reserva.": "Invalid stop for this booking.",
     "Pase no disponible.": "Pass not available.",
     "Paso no válido.": "Invalid step.",
     "Pega el enlace original de Google Wallet de pay.google.com.": "Paste the original Google Wallet link from pay.google.com.",
     "Pega el texto de la reserva o su enlace.": "Paste the booking text or its link.",
+    "Personal": "Personal",
+    "Personales": "Personal",
     "Petición vacía o demasiado grande.": "The request is empty or too large.",
     "Plantilla no disponible.": "Template not available.",
+    "Plazas reservadas": "Places booked",
+    "Preparar cambio de horario": "Prepare schedule change",
     "Preparativo no disponible.": "Checklist item not available.",
+    "Preparativos": "Checklist",
     "Primero verifica tu dirección.": "Verify your address first.",
     "Propuesta no disponible.": "Proposal not available.",
+    "Puerto de llegada: {port}": "Arrival port: {port}",
+    "Puerto de salida: {port}": "Departure port: {port}",
     "Página de notas no válida.": "Invalid notes page.",
     "Página no disponible.": "Page not available.",
     "Página no válida.": "Invalid page.",
+    "Recogida": "Pick-up",
+    "Recogida {time}": "Pick-up {time}",
+    "Recordatorio de TripPanel": "TripPanel reminder",
+    "Reprogramación aprobada": "Reschedule approved",
     "Reserva no disponible para este perfil.": "Booking not available for this profile.",
     "Reserva no disponible.": "Booking not available.",
+    "Reservas iniciales": "Initial bookings",
     "Respuesta de acceso no válida.": "Invalid sign-in response.",
+    "restaurante": "restaurant",
+    "Restaurante": "Restaurant",
     "Revisa el cierre de equipaje para la nueva salida.": "Check when bag drop closes for the new departure.",
     "Revisa la carpeta, el usuario y la contraseña de aplicación.": "Check the folder, username and app password.",
     "Revisa la fecha y la hora. Deben identificar un instante inequívoco en la zona del viaje.": "Check the date and time. They must point to an unambiguous moment in the trip's time zone.",
     "Rol no válido.": "Invalid role.",
     "Ruta de acceso desconocida.": "Unknown sign-in route.",
     "Ruta desconocida.": "Unknown route.",
+    "Salida": "Departure",
+    "Salida del alojamiento el {date}": "Check-out on {date}",
+    "Salida del alojamiento {date}": "Check-out {date}",
     "Se admiten hasta diez billetes por correo.": "Up to ten tickets per email are allowed.",
+    "Se ha confirmado un cambio en tu reserva de {type}. Abre Cambios en TripPanel para consultar el horario vigente.": "A change to your {type} booking has been confirmed. Open Changes in TripPanel to check the current schedule.",
     "Se necesita un mensaje de correo en formato EML.": "An email in EML format is needed.",
     "Se requiere JSON.": "JSON is required.",
     "Se requiere un aviso de Account.": "An Account notice is required.",
@@ -361,12 +471,25 @@ EN = {
     "Selección de horarios no válida.": "Invalid schedule selection.",
     "Selección de itinerario no válida.": "Invalid itinerary selection.",
     "Serie recurrente. Exporta la cita individual.": "Recurring series. Export the individual appointment.",
+    "Sin asignar": "Unassigned",
     "Solo quien creó el viaje puede borrarlo.": "Only the person who created the trip can delete it.",
     "Solo quien creó el viaje puede cambiar sus datos.": "Only the person who created the trip can change its details.",
     "Solo quien creó el viaje puede gestionar el acceso.": "Only the person who created the trip can manage access.",
     "Solo se pueden revisar eventos publicados o invitaciones.": "Only published events or invitations can be reviewed.",
+    "Tareas": "Tasks",
+    "Terminal de llegada": "Arrival terminal",
+    "Terminal de salida": "Departure terminal",
+    "Texto de {title}": "Text of {title}",
     "Tipo de reserva desconocido.": "Unknown booking type.",
+    "Todo el grupo": "Whole group",
+    "Todos los días": "All days",
+    "Total por moneda": "Total by currency",
     "Tramo previsto no disponible.": "Planned leg not available.",
+    "Tramo {n} de {total}": "Leg {n} of {total}",
+    "traslado": "transfer",
+    "Traslado": "Transfer",
+    "tren": "train",
+    "Tren": "Train",
     "TripPanel · Agenda de viaje": "TripPanel · Trip schedule",
     "TripPanel, inicio": "TripPanel, home",
     "Tu cartera ha cambiado. Vuelve a abrirla antes de guardar.": "Your wallet has changed. Open it again before saving.",
@@ -377,14 +500,27 @@ EN = {
     "Usa el origen configurado para TripPanel.": "Use the origin configured for TripPanel.",
     "Usa la dirección local de TripPanel.": "Use TripPanel's local address.",
     "Usa una hora válida en formato HH:MM.": "Use a valid time in HH:MM format.",
+    "Ver billete compartido": "View shared ticket",
+    "Verifica tu correo en TripPanel": "Verify your email in TripPanel",
     "Versión de protocolo no admitida.": "Unsupported protocol version.",
+    "Viaje ficticio de Filipinas": "Example trip to the Philippines",
     "Viaje no disponible.": "Trip not available.",
+    "viaje-sin-conexion.zip": "offline-trip.zip",
+    "viaje.html": "trip.html",
+    "viaje.zip": "trip.zip",
+    "Viajeros": "Travellers",
+    "Visados y derechos en Filipinas": "Visas and passenger rights in the Philippines",
     "Volver a TripPanel": "Back to TripPanel",
+    "vuelo": "flight",
+    "Vuelo": "Flight",
     "Vuelo no disponible en tu historial.": "Flight not available in your history.",
+    "Vuelo: {number}": "Flight: {number}",
     "Vuelve a abrir los avisos para renovar la clave del dispositivo.": "Open the notices again to renew the device key.",
     "Vuelve a entrar en TripPanel para leer la carpeta.": "Sign in to TripPanel again to read the folder.",
     "Ya formas parte del viaje con esta sesión.": "You're already part of the trip in this session.",
     "Ya hay una carpeta conectada a este viaje y perfil.": "A folder is already connected to this trip and profile.",
+    "{label} a las {clock} del {day} ({zone}).": "{label} at {clock} on {day} ({zone}).",
+    "{minutes} min de margen bruto": "{minutes} min gross buffer",
 }
 PAGE_TEXTS = ("TripPanel · Agenda de viaje", "TripPanel, inicio", "Cargando el viaje…")
 
@@ -412,6 +548,75 @@ def cookie(lang, secure):
 
 def tr(lang, text):
     return EN.get(text, text) if lang == "en" else text
+
+
+# Idioma de lo que se genera ahora: la petición en curso (server.py) o el aviso que se
+# envía (notifications.py). Así las páginas, el PDF y los correos no pasan el idioma de
+# función en función.
+CURRENT = ContextVar("tp_lang", default=DEFAULT)
+
+
+def current():
+    return CURRENT.get()
+
+
+@contextmanager
+def using(lang):
+    token = CURRENT.set(pick(lang))
+    try:
+        yield
+    finally:
+        CURRENT.reset(token)
+
+
+def t(text):
+    """Texto de una página, archivo o aviso que se genera ahora, en el idioma en curso.
+    Con {variables}, la plantilla traducida; se rellena después con .format()."""
+    return tr(CURRENT.get(), text)
+
+
+def shown(value):
+    """Texto marcado con mark() en otra parte (una etiqueta de un diccionario, por
+    ejemplo), en el idioma en curso. Para literales, t()."""
+    return tr(CURRENT.get(), value)
+
+
+def variants(value):
+    """Texto marcado con mark() en cada idioma, sin repetir: para reconocer lo que
+    TripPanel generó en cualquiera de ellos (p. ej. un calendario que se reimporta)."""
+    return tuple(dict.fromkeys(tr(lang, value) for lang in LANGS))
+
+
+WEB = Path(__file__).resolve().parent / "web"
+WEB_KEY = re.compile(r'\btr\(\s*"((?:[^"\\\n]|\\.)*)"')
+WEB_PLURAL = re.compile(r'\btrn\([^,()]+,\s*"((?:[^"\\\n]|\\.)*)"\s*,\s*"((?:[^"\\\n]|\\.)*)"')
+
+
+@lru_cache(maxsize=1)
+def web_words():
+    text = (WEB / "i18n-en.js").read_text(encoding="utf-8")
+    return json.loads(re.search(r"const TripPanelEnglish = (\{.*?\n\});", text, re.S).group(1))
+
+
+@lru_cache(maxsize=64)
+def page_scripts(names):
+    """Para una página autónoma en inglés: el diccionario que usan sus scripts y i18n.js.
+
+    Solo lleva las entradas de tr("…") y trn(…) de esos archivos de web/, no el
+    diccionario entero. Va antes que esos scripts; la página declara <html lang="en">.
+    """
+    keys = set()
+    for name in names:
+        source = (WEB / name).read_text(encoding="utf-8")
+        for raw in WEB_KEY.findall(source):
+            keys.add(json.loads('"' + raw.replace("\\'", "'") + '"'))
+        for pair in WEB_PLURAL.findall(source):
+            keys.update(json.loads('"' + raw.replace("\\'", "'") + '"') for raw in pair)
+    words = web_words()
+    subset = {key: words[key] for key in sorted(keys) if key in words}
+    payload = json.dumps(subset, ensure_ascii=False).replace("<", "\\u003c")
+    runtime = (WEB / "i18n.js").read_text(encoding="utf-8")
+    return f"<script>const TripPanelEnglish = {payload};</script><script>{runtime}</script>"
 
 
 def mark(text):

@@ -1,5 +1,9 @@
 "use strict";
 {
+  // La copia sin conexión no carga i18n.js en español: allí los textos quedan tal cual.
+  // atlas.js etiqueta las escalas con el mismo tr, así que la comparación vale en ambos idiomas.
+  const tr = typeof TripI18n === "object" ? TripI18n.tr : (text, values) => values
+    ? text.replace(/\{(\w+)\}/g, (m, k) => (Object.hasOwn(values, k) ? String(values[k]) : m)) : text;
   const data = JSON.parse(document.querySelector("#map-data").textContent);
   const land = TripAtlas.prepare(
     JSON.parse(document.querySelector("#map-land").textContent),
@@ -16,10 +20,10 @@
     for (const p of visible) {
       const li = document.createElement("li");
       li.textContent = [
-        p.number === null ? "Sin coordenadas" : String(p.number),
+        p.number === null ? tr("Sin coordenadas") : String(p.number),
         p.day,
         p.hour,
-        p.type === "Escala" ? p.type : "",
+        p.type === tr("Escala") ? p.type : "",
         p.name,
       ].filter(Boolean).join(" · ");
       table.append(li);

@@ -16,6 +16,7 @@ from email.message import EmailMessage
 from email.policy import SMTP
 from email.utils import formatdate
 
+import i18n
 import identity
 import store
 
@@ -23,15 +24,32 @@ LOG = logging.getLogger("trippanel.notifications")
 LEADS = (30, 60, 120, 1440)
 EMAIL = re.compile(r"[A-Za-z0-9_'%+.-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+")
 TYPES = {
-    "flight": "vuelo",
-    "ferry": "ferry",
-    "cruise": "crucero",
-    "train": "tren",
-    "car": "coche de alquiler",
-    "transfer": "traslado",
-    "stay": "alojamiento",
-    **{kind: label.lower() for kind, label in store.VISITS.items()},
+    "flight": i18n.mark("vuelo"),
+    "ferry": i18n.mark("ferry"),
+    "cruise": i18n.mark("crucero"),
+    "train": i18n.mark("tren"),
+    "car": i18n.mark("coche de alquiler"),
+    "transfer": i18n.mark("traslado"),
+    "stay": i18n.mark("alojamiento"),
+    # Los de store.VISITS, en minúscula.
+    "restaurant": i18n.mark("restaurante"),
+    "activity": i18n.mark("actividad"),
 }
+
+
+def remember_language(db, kind, subscription):
+    """Guarda el idioma en curso (el de quien activa o ajusta el aviso) para sus envíos.
+    La tabla notification_languages está en store.initialize."""
+    db.execute(
+        """INSERT INTO notification_languages VALUES(?,?,?)
+        ON CONFLICT(kind,subscription) DO UPDATE SET lang=excluded.lang""",
+        (kind, subscription, i18n.current()),
+    )
+
+
+def language(row):
+    """Idioma de un envío. Sin fila en notification_languages, español."""
+    return i18n.pick(row["lang"]) if "lang" in row.keys() else i18n.DEFAULT
 
 
 def valid_address(value):
@@ -139,6 +157,7 @@ def update(db, trip, member, cfg, smtp, data):
             "UPDATE email_subscriptions SET verified=1, proof='',expires=0 WHERE id=?",
             (pref["id"],),
         )
+        remember_language(db, "email", pref["id"])
         db.execute(
             "DELETE FROM email_outbox WHERE subscription=? AND kind='verify'",
             (pref["id"],),
@@ -152,6 +171,7 @@ def update(db, trip, member, cfg, smtp, data):
                 "UPDATE email_subscriptions SET lead=?, changes=?, kinds=? WHERE id=?",
                 (lead, changes, categories, pref["id"]),
             )
+            remember_language(db, "email", pref["id"])
             if not changes:
                 db.execute(
                     "DELETE FROM email_outbox WHERE subscription=? AND kind='change' AND state='queued'",
@@ -199,6 +219,7 @@ def update(db, trip, member, cfg, smtp, data):
                 "INSERT INTO email_outbox(subscription,kind,ref,content,deadline) VALUES(?,'verify','address',?,unixepoch()+900)",
                 (subscription, code),
             )
+            remember_language(db, "email", subscription)
     else:
         raise store.Problem(400, "Operación de avisos desconocida.")
     return settings(db, trip, member, cfg, smtp)
@@ -207,14 +228,15 @@ def update(db, trip, member, cfg, smtp, data):
 def timed_reminder(day, clock, label, zone):
     dt = store.local_instant(day, clock, zone)
     if dt is not None:
-        return int(dt.timestamp()), f"{label} a las {clock} del {day} ({zone})."
+        text = i18n.t("{label} a las {clock} del {day} ({zone}).")
+        return int(dt.timestamp()), text.format(label=i18n.shown(label), clock=clock, day=day, zone=zone)
 
 
 def milestone(booking, zone):
     for key, label in (
-        ("bagDropCloses", "Cierre de equipaje"),
-        ("depart", "Inicio" if booking.get("kind") in store.VISITS else "Salida"),
-        ("checkIn", "Entrada"),
+        ("bagDropCloses", i18n.mark("Cierre de equipaje")),
+        ("depart", i18n.mark("Inicio") if booking.get("kind") in store.VISITS else i18n.mark("Salida")),
+        ("checkIn", i18n.mark("Entrada")),
     ):
         if booking.get(key):
             return timed_reminder(booking["date"], booking[key], label, zone)
@@ -224,8 +246,8 @@ def milestone(booking, zone):
 def reminders(booking, zone):
     if booking["kind"] == "car":
         for action, day, clock, label in (
-            ("pickup", booking["date"], booking["depart"], "Recogida"),
-            ("return", booking.get("arriveDate") or booking["date"], booking["arrive"], "Devolución"),
+            ("pickup", booking["date"], booking["depart"], i18n.mark("Recogida")),
+            ("return", booking.get("arriveDate") or booking["date"], booking["arrive"], i18n.mark("Devolución")),
         ):
             event = timed_reminder(day, clock, label, zone)
             if event:
@@ -268,20 +290,28 @@ def message(row, text, smtp):
     msg["From"], msg["To"] = smtp.sender, row["address"]
     msg["Message-ID"] = "<" + row["id"] + "@" + smtp.sender.rsplit("@", 1)[1] + ">"
     msg["Date"] = formatdate(usegmt=True)
-    msg["Subject"] = {
-        "verify": "Verifica tu correo en TripPanel",
-        "change": "Cambio confirmado en TripPanel",
-        "reminder": "Recordatorio de TripPanel",
-    }[row["kind"]]
+    with i18n.using(language(row)):
+        msg["Subject"] = {
+            "verify": i18n.t("Verifica tu correo en TripPanel"),
+            "change": i18n.t("Cambio confirmado en TripPanel"),
+            "reminder": i18n.t("Recordatorio de TripPanel"),
+        }[row["kind"]]
     msg.set_content(text, cte="quoted-printable")
     return msg
 
 
 def pending_text(row, now):
+    """Texto del aviso en el idioma de quien lo activó, o None si ya no procede."""
+    with i18n.using(language(row)):
+        return compose(row, now)
+
+
+def compose(row, now):
     if row["kind"] == "verify":
         if not row["verified"]:
             return (
-                "Introduce este código en el viaje desde el que activaste los avisos de TripPanel. Caduca en 15 minutos.\n\n"
+                i18n.t("Introduce este código en el viaje desde el que activaste los avisos de TripPanel. Caduca en 15 minutos.")
+                + "\n\n"
                 + row["content"]
             )
         return None
@@ -292,24 +322,23 @@ def pending_text(row, now):
         return None
     if row["kind"] == "change":
         if row["changes"]:
-            return (
-                "Se ha confirmado un cambio en tu reserva de "
-                + TYPES[b["kind"]]
-                + ". Abre Cambios en TripPanel para consultar el horario vigente."
-            )
+            text = i18n.t("Se ha confirmado un cambio en tu reserva de {type}. Abre Cambios en TripPanel para consultar el horario vigente.")
+            return text.format(type=i18n.shown(TYPES[b["kind"]]))
         return None
     if b["kind"] not in json.loads(row["kinds"]):
         return None
     for ref, deadline, text in reminders(b, row["zone"]):
         if row["ref"] == ref and row["deadline"] == deadline and now >= deadline - row["lead"] * 60:
-            return f"{text} Abre Hoy en TripPanel para consultar tu reserva de {TYPES[b['kind']]}."
+            follow = i18n.t("Abre Hoy en TripPanel para consultar tu reserva de {type}.")
+            return text + " " + follow.format(type=i18n.shown(TYPES[b["kind"]]))
     return None
 
 
-DELIVERY = """SELECT q.*,s.address,s.verified,s.member,s.changes,s.kinds,s.lead,m.session,t.zone,b.data
+DELIVERY = """SELECT q.*,s.address,s.verified,s.member,s.changes,s.kinds,s.lead,m.session,t.zone,b.data,l.lang
     FROM email_outbox q JOIN email_subscriptions s ON s.id=q.subscription
     JOIN trips t ON t.id=s.trip JOIN members m ON m.trip=s.trip AND m.id=s.member AND m.session=s.principal
     LEFT JOIN bookings b ON b.trip=s.trip AND b.id=q.booking
+    LEFT JOIN notification_languages l ON l.kind='email' AND l.subscription=s.id
     WHERE q.state='queued' AND q.available<=? AND q.deadline>? AND s.binding=?"""
 
 

@@ -5,6 +5,7 @@ from html import escape
 import json
 import re
 
+import i18n
 import planning
 import store
 
@@ -101,22 +102,28 @@ def save(db, trip, member, key, data, *, remove=False):
     return {"version": current + 1}
 
 
+def shown_amount(amount):
+    """Importe de la copia sin conexión: coma decimal en español y punto en inglés, como la app."""
+    return amount if i18n.current() == "en" else amount.replace(".", ",")
+
+
 def offline_html(costs, members, bookings):
     if not costs["entries"]:
         return ""
     people = {p["id"]: p["name"] for p in members}
     result = []
-    for scope, heading in (("personal", "Personales"), ("shared", "Compartidos")):
+    for scope, heading in (("personal", i18n.mark("Personales")), ("shared", i18n.mark("Compartidos"))):
         totals = costs["totals"][scope]
         if not totals:
             continue
-        summary = " · ".join(amount.replace(".", ",") + " " + code for code, amount in totals.items())
+        summary = " · ".join(shown_amount(amount) + " " + code for code, amount in totals.items())
         items = []
         for entry in costs["entries"]:
             if entry["shared"] != (scope == "shared"):
                 continue
-            amount = entry["amount"].replace(".", ",") + " " + entry["currency"]
+            amount = shown_amount(entry["amount"]) + " " + entry["currency"]
             details = " · ".join(filter(None, (entry["day"], people[entry["owner"]], bookings.get(entry["booking"]))))
             items.append(f'<li><strong>{escape(entry["name"])} · {escape(amount)}</strong><p>{escape(details)}</p></li>')
-        result.append(f"<h3>{heading}</h3><p>Total por moneda · {escape(summary)}</p><ul>{''.join(items)}</ul>")
-    return "<section><h2>Costes del viaje</h2>" + "".join(result) + "</section>"
+        result.append(f"<h3>{i18n.shown(heading)}</h3><p>{i18n.t('Total por moneda')} · {escape(summary)}</p>"
+                      f"<ul>{''.join(items)}</ul>")
+    return "<section><h2>" + i18n.t("Costes del viaje") + "</h2>" + "".join(result) + "</section>"

@@ -74,11 +74,11 @@ const TripSchedule = (() => {
       p.append(label);
       group.append(p);
     }
-    const reason = input("reason", "Motivo o fuente", "text", "", true);
+    const reason = input("reason", tr("Motivo o fuente"), "text", "", true);
     reason.querySelector("input").maxLength = 160;
     const submit = document.createElement("button");
     submit.type = "submit";
-    submit.textContent = "Guardar archivo del horario";
+    submit.textContent = tr("Guardar archivo del horario");
     const info = document.createElement("p");
     info.setAttribute("role", "status");
     group.append(reason, document.createElement("p"), submit, info);
@@ -99,12 +99,12 @@ const TripSchedule = (() => {
         const end = (endDay || f.date.value) + "T" + endClock;
         const strict = ["car", "restaurant", "activity", "cruise"].includes(button.dataset.kind);
         if ((endDay && !endClock) || (f.time.value && endClock && (end < begin || (strict && end === begin)))) {
-          info.textContent = "Comprueba la fecha y la hora de fin respecto al inicio.";
+          info.textContent = tr("Comprueba la fecha y la hora de fin respecto al inicio.");
           return;
         }
       }
       if ((updated.checkout && updated.checkout <= f.date.value) || (updated.bagDrop && updated.bagDrop > f.time.value)) {
-        info.textContent = "Comprueba las fechas de la estancia o el cierre de equipaje.";
+        info.textContent = tr("Comprueba las fechas de la estancia o el cierre de equipaje.");
         return;
       }
       const base = {}, edits = {};
@@ -115,19 +115,19 @@ const TripSchedule = (() => {
         }
       }
       if (!Object.keys(edits).length || !f.reason.value.trim()) {
-        info.textContent = "Indica el nuevo horario y el motivo del cambio.";
+        info.textContent = tr("Indica el nuevo horario y el motivo del cambio.");
         return;
       }
       const patch = { format: "trippanel-schedule-v1", trip, member, booking: button.dataset.booking,
         version: Number(button.dataset.version), reason: f.reason.value.trim(), base, edits };
       const link = document.createElement("a");
       link.href = URL.createObjectURL(new Blob([JSON.stringify(patch)], { type: "application/json" }));
-      link.download = "horario-" + patch.booking + ".json";
+      link.download = tr("horario-{booking}.json").replace("{booking}", () => patch.booking);
       document.body.append(link);
       link.click();
       link.remove();
       setTimeout(() => URL.revokeObjectURL(link.href), 30000);
-      info.textContent = "Archivo preparado. Al recuperar la conexión, abre Cambios → Importar horario.";
+      info.textContent = tr("Archivo preparado. Al recuperar la conexión, abre Cambios → Importar horario.");
     });
   }
 
