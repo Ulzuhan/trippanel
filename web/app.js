@@ -264,12 +264,23 @@ async function refresh() {
   await loadTrip(trip.id, tab);
 }
 
+// Selector de idioma: la vista actual con ?lang=, que el servidor guarda en la cookie
+// tp_lang. Está al pie (index.html) y, en la bienvenida, el otro idioma junto a las acciones.
+function languageUrl(lang) {
+  const url = new URL(location.href);
+  url.searchParams.set("lang", lang);
+  return url.pathname + url.search + url.hash;
+}
+function otherLanguage() {
+  const [lang, name] = TripI18n.lang === "en" ? ["es", "Español"] : ["en", "English"];
+  return `<a class="language" href="${esc(languageUrl(lang))}" hreflang="${lang}" lang="${lang}">${name}</a>`;
+}
 function welcome() {
   return `<section class="welcome"><div><h1>${tr("Un viaje, un solo plan.")}</h1>
     <p>${tr("TripPanel reúne las reservas del grupo en una agenda y avisa a cada persona de lo que cambia para ella cuando llega otro billete.")}</p>
     <div class="actions">${
     button("demo", tr("Abrir viaje de ejemplo"), "primary")
-  }${button("new-trip", tr("Crear viaje"))}</div></div>
+  }${button("new-trip", tr("Crear viaje"))}</div><p class="language-switch">${otherLanguage()}</p></div>
     <div class="sample"><p class="kicker">${tr("Así lo ve Alex en el viaje de ejemplo")}</p>
     <div class="ticket"><p class="countdown">${tr("Llegas en 1 h 45")}</p><span class="time">11:50</span><h2>${tr("Muelle de Cebú")}</h2><small>${tr("Ferry desde Tagbilaran")}</small></div>
     <div class="notice alert"><strong>${tr("El vuelo a Coron se adelanta a las 13:00")}</strong><p>${tr("Tu margen en Cebú baja de 3 h 05 a 25 min.")}</p></div></div></section>`;
@@ -2281,6 +2292,13 @@ async function submitForm(formElement) {
   }
   dialog.close();
 }
+document.querySelector(`.languages a[hreflang="${TripI18n.lang}"]`)?.setAttribute("aria-current", "true");
+document.addEventListener("click", (event) => {
+  const link = event.target.closest("a.language[hreflang]");
+  if (!link || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  location.assign(languageUrl(link.hreflang));
+});
 document.addEventListener("click", async (event) => {
   const el = event.target.closest("button[data-action]");
   if (!el) return;

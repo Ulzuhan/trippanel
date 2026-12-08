@@ -264,6 +264,7 @@ EN = {
     "Identificador de preparativo no válido.": "Invalid checklist item ID.",
     "Identificador de solicitud no válido.": "Invalid request ID.",
     "Identificador de viaje no válido.": "Invalid trip ID.",
+    "Idioma": "Language",
     "Importa hasta 200 entradas por archivo.": "Import up to 200 entries per file.",
     "Importación no disponible.": "Import not available.",
     "Incluye tus datos privados disponibles": "Includes your available private details",
@@ -522,7 +523,7 @@ EN = {
     "{label} a las {clock} del {day} ({zone}).": "{label} at {clock} on {day} ({zone}).",
     "{minutes} min de margen bruto": "{minutes} min gross buffer",
 }
-PAGE_TEXTS = ("TripPanel · Agenda de viaje", "TripPanel, inicio", "Cargando el viaje…")
+PAGE_TEXTS = ("TripPanel · Agenda de viaje", "TripPanel, inicio", "Cargando el viaje…", "Idioma")
 
 
 def pick(value):
