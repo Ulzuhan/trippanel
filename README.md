@@ -45,6 +45,14 @@ Tras el primer arranque, una instalación con datos persistentes puede fijar `TR
 
 El buzón de ejemplo permite repetir el ensayo con los cuatro mensajes ficticios. Para aportar tus propios mensajes, abre **Cambios → Abrir bandeja**. En una instalación con Account, **Crear viaje** inicia el acceso y devuelve al formulario. Una invitación continúa en el mismo navegador después del consentimiento. La demo pública de lectura en `/demo` recorre los cuatro mensajes de Filipinas sin abrir una cuenta. El dominio de correo entrante de KaiCorp está pendiente.
 
+## Usar TripPanel en inglés
+
+La interfaz está en español y en inglés. Se abre en español. Elige **English** en la bienvenida o en el pie de cualquier vista, y vuelve con **Español**. La elección se guarda un año en este navegador con la cookie `tp_lang`. Un enlace a la portada con `?lang=en` hace lo mismo. TripPanel no consulta el idioma del navegador.
+
+La copia sin conexión y el PDF del itinerario salen en tu idioma, y también el calendario que copias desde **Compartir**. Quien abre el resumen compartido lo ve en su idioma y puede cambiarlo en la propia página. Los avisos por correo y en el dispositivo llegan en el idioma de quien los activó. Los nombres, lugares y notas del viaje aparecen tal como se escribieron. La guía de pasajeros de Filipinas y los mensajes a asistentes por MCP siguen en español.
+
+Cada texto nuevo se escribe en español. En la web va dentro de `tr("…")`, y en el servidor dentro de `store.Problem(…)` o `i18n.t("…")`. Su traducción va en `web/i18n-en.js` o en `i18n.EN`. La prueba de idioma falla si falta alguna. [Prueba de idioma](tests/test_i18n.py)
+
 ## Calcular un traslado en coche
 
 En **Estimar traslado**, el viajero puede guardar un intervalo con su fuente. Si la conexión tiene ambas coordenadas y el operador ha configurado OSRM, **Calcular en coche con el motor de rutas** consulta el grafo privado. La respuesta incluye distancia, minutos de conducción y región o edición del mapa. **Usar este tiempo** rellena los minutos para que el viajero los revise y guarde. Los horarios de las reservas y el calendario conservan su identidad. [Ensayo y configuración de OSRM](docs/despliegue-kaicorp.md#motor-de-rutas-autoalojado)
