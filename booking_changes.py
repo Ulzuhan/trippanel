@@ -3,6 +3,7 @@
 from html import escape
 import json
 
+import i18n
 import planning
 import store
 from itinerary import title
@@ -22,7 +23,8 @@ def snapshot(booking):
 def edit_button(booking):
     fields = escape(json.dumps(snapshot(booking), separators=(",", ":")), quote=True)
     return (f'<button type="button" data-booking="{escape(booking["id"])}" data-kind="{escape(booking["kind"])}"'
-            f' data-version="{booking["revision"]}" data-schedule="{fields}">Preparar cambio de horario</button>')
+            f' data-version="{booking["revision"]}" data-schedule="{fields}">'
+            f'{i18n.t("Preparar cambio de horario")}</button>')
 
 
 def normalized(group, value, kind):

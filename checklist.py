@@ -5,11 +5,12 @@ from html import escape
 import json
 import re
 
+import i18n
 import planning
 import store
 
 
-KINDS = {"task": "Tareas", "packing": "Equipaje"}
+KINDS = {"task": i18n.mark("Tareas"), "packing": i18n.mark("Equipaje")}
 FORMAT = "trippanel-checklist-v1"
 
 
@@ -142,19 +143,19 @@ def offline_html(view, items, writable):
                 continue
             attrs = (f'data-id="{escape(item["id"])}" data-version="{item["version"]}"' if writable else "disabled")
             mark = " checked" if item["done"] else ""
-            owner = people[item["assignee"]] if item["assignee"] else "Sin asignar"
-            scope = "Grupo" if item["shared"] else "Personal"
+            owner = people[item["assignee"]] if item["assignee"] else i18n.t("Sin asignar")
+            scope = i18n.t("Grupo") if item["shared"] else i18n.t("Personal")
             caption = " · ".join(filter(None, (scope, owner, item["day"])))
             rows.append(f'<li><label><input type="checkbox" {attrs}{mark}> {escape(item["name"])}</label>'
                         f' <small>{escape(caption)}</small></li>')
         if rows:
-            sections.append(f"<h3>{heading}</h3><ul>{''.join(rows)}</ul>")
+            sections.append(f"<h3>{i18n.shown(heading)}</h3><ul>{''.join(rows)}</ul>")
     controls = ""
     if writable:
         script = (store.ROOT / "web" / "offline-checklist.js").read_text(encoding="utf-8")
-        controls = ("<p>Marca lo que hayas preparado. Antes de cerrar esta copia, guarda los cambios "
-                    "e impórtalos en Viaje → Preparativos cuando vuelvas a tener conexión.</p>"
-                    '<button id="save-checklist" disabled>Guardar cambios de preparativos</button>'
+        controls = ("<p>" + i18n.t("Marca lo que hayas preparado. Antes de cerrar esta copia, guarda los cambios "
+                                   "e impórtalos en Viaje → Preparativos cuando vuelvas a tener conexión.") + "</p>"
+                    '<button id="save-checklist" disabled>' + i18n.t("Guardar cambios de preparativos") + "</button>"
                     f"<script>{script}</script>")
     return (f'<section id="offline-checklist" data-trip="{escape(view["id"])}" data-member="{escape(view["me"])}">'
-            f'<h2>Preparativos</h2>{"".join(sections)}{controls}</section>')
+            f'<h2>{i18n.t("Preparativos")}</h2>{"".join(sections)}{controls}</section>')

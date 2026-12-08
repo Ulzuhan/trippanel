@@ -117,7 +117,8 @@ def offline_map(bookings, places, connections=()):
     if not any(
         p.get("lat") is not None for slots in places.values() for p in slots.values()
     ):
-        return "<section><h2>Mapa del viaje</h2><p>No hay paradas con coordenadas disponibles.</p></section>"
+        return (f"<section><h2>{i18n.t('Mapa del viaje')}</h2>"
+                f"<p>{i18n.t('No hay paradas con coordenadas disponibles.')}</p></section>")
     fields = (
         "id",
         "kind",
@@ -143,14 +144,14 @@ def offline_map(bookings, places, connections=()):
         | {b["checkOutDate"] for b in bookings if b.get("checkOutDate")}
     )
     options = "".join(f'<option value="{ESC(day)}">{ESC(day)}</option>' for day in days)
-    selector = f'<select id="offline-day"><option value="">Todos los días</option>{options}</select>'
+    selector = f'<select id="offline-day"><option value="">{i18n.t("Todos los días")}</option>{options}</select>'
     if any(b.get("portCall", {}).get("date", "") > (b.get("arriveDate") or b["date"]) for b in bookings):
         selector = f'<input id="offline-day" type="date" min="{ESC(days[0])}" max="{ESC(days[-1])}">'
     web = ROOT / "web"
-    return f"""<section><h2>Mapa del viaje</h2>
-        <label>Día del viaje {selector}</label>
-        <canvas id="offline-map" role="img" aria-label="Mapa de las paradas numeradas" style="display:block;width:100%;max-width:46rem;height:240px;margin-top:1rem" ></canvas>
-        <small>Cartografía de Natural Earth · líneas entre paradas</small><ol id="offline-stops"></ol>
+    return f"""<section><h2>{i18n.t("Mapa del viaje")}</h2>
+        <label>{i18n.t("Día del viaje")} {selector}</label>
+        <canvas id="offline-map" role="img" aria-label="{i18n.t("Mapa de las paradas numeradas")}" style="display:block;width:100%;max-width:46rem;height:240px;margin-top:1rem" ></canvas>
+        <small>{i18n.t("Cartografía de Natural Earth · líneas entre paradas")}</small><ol id="offline-stops"></ol>
         <script id="map-data" type="application/json">{payload}</script>
         <script id="map-land" type="application/json">{(web / "land.json").read_text()}</script>
         <script>{(web / "atlas.js").read_text()}</script><script>{(web / "offline-map.js").read_text()}</script></section>"""
@@ -173,13 +174,22 @@ input:not([type=checkbox]):not([type=radio]),select,textarea{border:1.5px solid 
 #offline-route form,#offline-route label:not([hidden]){display:grid;gap:.35rem}#offline-route select{max-width:100%}#offline-route label.check:not([hidden]){display:block}#offline-route ol li{list-style:decimal}"""
 
 
+# Scripts que la copia sin conexión puede incrustar. En inglés, la página lleva antes su
+# diccionario e i18n.js; en español no carga nada más.
+OFFLINE_SCRIPTS = ("atlas.js", "day-route.js", "flight-status.js", "offline-checklist.js", "offline-ideas.js",
+                   "offline-map.js", "offline-notes.js", "schedule.js", "terminal-maps.js")
+
+
 def iter_itinerary_html(view, *, places=None, connections=(), extra_sections="", sections=(), selected=(),
                         load_document=None, edit_schedule=False, document_paths=None, fonts=False):
     """Produce fragmentos de una página autónoma, en el orden de la agenda."""
     updated = datetime.now(ZoneInfo(view["timezone"])).strftime("%d/%m/%Y %H:%M")
-    yield f"""<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{ESC(view["title"])} · TripPanel</title><style>{PAGE_FONTS if fonts else ""}{PAGE_STYLE}</style>
-<main><strong>TripPanel</strong><h1>{ESC(view["title"])}</h1><p>Actualizado el {updated} · {ESC(view["timezone"])}</p>
+    updated = i18n.t("Actualizado el {date}").format(date=updated)
+    # Solo la copia de un perfil lleva scripts; el resumen compartido y la demo, ninguno.
+    scripts = i18n.page_scripts(OFFLINE_SCRIPTS) if view.get("me") and i18n.current() == "en" else ""
+    yield f"""<!doctype html><html lang="{i18n.current()}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{ESC(view["title"])} · TripPanel</title><style>{PAGE_FONTS if fonts else ""}{PAGE_STYLE}</style>{scripts}
+<main><strong>TripPanel</strong><h1>{ESC(view["title"])}</h1><p>{updated} · {ESC(view["timezone"])}</p>
 <ul>"""
     edit_schedule = edit_schedule and any(b.get("canPropose") for b in view["bookings"])
     visible = {b["id"] for b in view["bookings"]}
@@ -196,26 +206,27 @@ def iter_itinerary_html(view, *, places=None, connections=(), extra_sections="",
                 (
                     b.get("flightNumber"),
                     *boarding_points(b),
-                    store.VISITS.get(b["kind"]),
+                    i18n.shown(store.VISITS.get(b["kind"])),
                     port_call_label(b, visible),
-                    " · ".join(filter(None, ("Crucero", b.get("ship")))) if b["kind"] == "cruise" else "",
-                    f"Tramo {b['multiLeg']['position']} de {b['multiLeg']['count']}" if b.get("multiLeg") else "",
-                    "Coche de alquiler · Recogida" if b["kind"] == "car" else "",
-                    " ".join(filter(None, ("Tren", b.get("trainNumber")))) if b["kind"] == "train" else "",
-                    "Andén " + b["platform"] if b.get("platform") else "",
+                    " · ".join(filter(None, (i18n.t("Crucero"), b.get("ship")))) if b["kind"] == "cruise" else "",
+                    i18n.t("Tramo {n} de {total}").format(n=b["multiLeg"]["position"], total=b["multiLeg"]["count"])
+                    if b.get("multiLeg") else "",
+                    i18n.t("Coche de alquiler") + " · " + i18n.t("Recogida") if b["kind"] == "car" else "",
+                    " ".join(filter(None, (i18n.t("Tren"), b.get("trainNumber")))) if b["kind"] == "train" else "",
+                    i18n.t("Andén {platform}").format(platform=b["platform"]) if b.get("platform") else "",
                     f"{end_label(b['kind'])} {b.get('arriveDate') or b['date']} · {b['arrive']}"
                     if b.get("arrive")
                     else "",
-                    "Salida del alojamiento " + b["checkOutDate"]
+                    i18n.t("Salida del alojamiento {date}").format(date=b["checkOutDate"])
                     if b.get("checkOutDate")
                     else "",
-                    "Cierre de equipaje " + b["bagDropCloses"]
+                    i18n.t("Cierre de equipaje {time}").format(time=b["bagDropCloses"])
                     if b.get("bagDropCloses")
                     else "",
                 ),
             )
         )
-        clock = f'<span class="t">{ESC(hour(b))}</span>' if hour(b) else "Hora pendiente"
+        clock = f'<span class="t">{ESC(hour(b))}</span>' if hour(b) else i18n.t("Hora pendiente")
         yield (
             f"<li><small>{ESC(b['date'])}</small><h2>{clock} · {ESC(title(b))}</h2>"
             f"<p>{ESC(detail)}</p>"
@@ -240,10 +251,10 @@ def iter_itinerary_html(view, *, places=None, connections=(), extra_sections="",
             anchor = "billete-" + ESC(original)
             if document_paths is not None:
                 path = ESC(document_paths[b["id"]])
-                caption = "Billete anterior al cambio" if b.get("ticketChanged") or b["revision"] else "Billete"
+                caption = i18n.t("Billete anterior al cambio") if b.get("ticketChanged") or b["revision"] else i18n.t("Billete")
                 yield f'<p>{caption} · <a href="{path}">{path}</a></p>'
             elif original in embedded:
-                yield f'<p><a href="#{anchor}">Ver billete compartido</a></p>'
+                yield f'<p><a href="#{anchor}">{i18n.t("Ver billete compartido")}</a></p>'
             else:
                 embedded.add(original)
                 yield f'<div id="{anchor}">'
@@ -253,14 +264,16 @@ def iter_itinerary_html(view, *, places=None, connections=(), extra_sections="",
     if remaining:
         raise store.Problem(404, "Reserva no disponible.")
     if not view["bookings"]:
-        yield "<li>Aún no hay reservas.</li>"
+        yield "<li>" + i18n.t("Aún no hay reservas.") + "</li>"
     by_id = {b["id"]: b for b in view["bookings"]}
+    pending = i18n.t("Duración del traslado pendiente")
     transfers = "".join(
         f'<li><strong>{ESC(b["day"])} · {ESC(title(by_id[b["departing"]]))}</strong>'
-        f'<p>{b["gross"]} min de margen bruto. {ESC(b["margin"] or "Duración del traslado pendiente")}.</p></li>'
+        f'<p>{i18n.t("{minutes} min de margen bruto").format(minutes=b["gross"])}. '
+        f'{ESC(i18n.text(i18n.current(), b["margin"]) or pending)}.</p></li>'
         for b in connections
     )
-    connections_html = f"<section><h2>Mis conexiones</h2><ul>{transfers}</ul></section>" if transfers else ""
+    connections_html = f"<section><h2>{i18n.t('Mis conexiones')}</h2><ul>{transfers}</ul></section>" if transfers else ""
     yield "</ul>" + connections_html + extra_sections
     yield from sections
     if has_flight_status:
@@ -270,7 +283,7 @@ def iter_itinerary_html(view, *, places=None, connections=(), extra_sections="",
         if has_flight_plans:
             for script in ("terminal-geometry.js", "terminal-maps.js"):
                 yield "<script>" + (ROOT / "web" / script).read_text(encoding="utf-8") + "</script>"
-        yield ('<details id="offline-route"><summary>Ordenar paradas</summary><div></div></details><script>' +
+        yield ('<details id="offline-route"><summary>' + i18n.t("Ordenar paradas") + '</summary><div></div></details><script>' +
                (ROOT / "web" / "day-route.js").read_text(encoding="utf-8") + '</script>')
     if edit_schedule:
         yield (f'<script data-trip="{ESC(view["id"])}" data-member="{ESC(view["me"])}">' +
@@ -278,9 +291,20 @@ def iter_itinerary_html(view, *, places=None, connections=(), extra_sections="",
     yield "</main></html>"
 
 
-def shared_summary(db, trip):
+# El enlace público se abre en el idioma de quien lo abre (cookie, si no español) y se
+# cambia aquí; ?lang= en /s/… guarda la elección como en la portada.
+SUMMARY_LANGUAGE = {
+    "es": '<p><a href="?lang=en" hreflang="en" lang="en">English</a></p>',
+    "en": '<p><a href="?lang=es" hreflang="es" lang="es">Español</a></p>',
+}
+
+
+def shared_summary(db, trip, public=False):
     view = store.trip_view(db, trip)
-    return "".join(iter_itinerary_html(view, fonts=True)), "text/html; charset=utf-8", None
+    page = "".join(iter_itinerary_html(view, fonts=True))
+    if public:
+        page = page.replace("<ul>", SUMMARY_LANGUAGE[i18n.current()] + "<ul>", 1)
+    return page, "text/html; charset=utf-8", None
 
 
 def attachment_html(original, revision):
@@ -290,8 +314,8 @@ def attachment_html(original, revision):
     chunk = 3 * 16384  # Keep intermediate Base64 blocks aligned and free of padding.
     for offset in range(0, len(content), chunk):
         yield base64.b64encode(content[offset:offset + chunk]).decode("ascii")
-    caption = "Guardar billete anterior al cambio" if revision else "Guardar billete " + ext.upper()
-    yield f'" download="billete.{ext}">{caption}</a></p>'
+    caption = i18n.t("Guardar billete anterior al cambio") if revision else i18n.t("Guardar billete {ext}").format(ext=ext.upper())
+    yield f'" download="{i18n.t("billete.{ext}").format(ext=ext)}">{caption}</a></p>'
 
 
 def write_trip_html(output, db, trip, member, selected, include_places, cost_data, note_scope="none", idea_scope="none",
@@ -302,12 +326,12 @@ def write_trip_html(output, db, trip, member, selected, include_places, cost_dat
     if include_guide:
         guide = (ROOT / "web" / "passenger-guide.js").read_text(encoding="utf-8")
         style = (ROOT / "web" / "passenger-guide.css").read_text(encoding="utf-8")
-        extra += (f'<style>{style}</style><details><summary>Visados y derechos en Filipinas</summary><div data-passenger-guide></div>'
+        extra += (f'<style>{style}</style><details><summary>{i18n.t("Visados y derechos en Filipinas")}</summary><div data-passenger-guide></div>'
                   f'<script>{guide}</script></details>')
     planned = sorted(trip_copy.planned(db, trip), key=lambda b: (b["date"], hour(b)))
     if planned:
-        rows = "".join(f"<li>{ESC(b['date'])} · {ESC(hour(b) or 'Hora pendiente')} · {ESC(title(b))}</li>" for b in planned)
-        extra += "<section><h2>Itinerario por confirmar</h2><ul>" + rows + "</ul></section>"
+        rows = "".join(f"<li>{ESC(b['date'])} · {ESC(hour(b) or i18n.t('Hora pendiente'))} · {ESC(title(b))}</li>" for b in planned)
+        extra += "<section><h2>" + i18n.t("Itinerario por confirmar") + "</h2><ul>" + rows + "</ul></section>"
     if cost_data is not None:
         extra += costs.offline_html(cost_data, view["members"], {b["id"]: title(b) for b in view["bookings"]})
     with ExitStack() as stack:
@@ -316,7 +340,7 @@ def write_trip_html(output, db, trip, member, selected, include_places, cost_dat
             archive = stack.enter_context(zipfile.ZipFile(output, "w"))
             files = write_zip_documents(archive, db, trip, member, view["bookings"], selected, metadata=False)
             paths = {f["bookingId"]: f["path"] for f in files}
-            entry = zipfile.ZipInfo("viaje.html")
+            entry = zipfile.ZipInfo(i18n.t("viaje.html"))
             entry.compress_type = zipfile.ZIP_DEFLATED
             output = stack.enter_context(archive.open(entry, "w", force_zip64=True))
         parts = iter_itinerary_html(view, places=places, connections=planning.connections(db, view, member),
@@ -426,39 +450,43 @@ def calendar(view):
         summary = " ".join(filter(None, (b.get("flightNumber"), title(b))))
         details = []
         if b["kind"] in (*store.BOARDING_POINTS, "train", "transfer"):
-            route = ["Origen: " + b["from"], "Destino: " + b["to"], *boarding_points(b)]
+            # Las etiquetas en inglés son las que capture.suggest reconoce al reimportar el .ics.
+            route = [i18n.t("Origen: {place}").format(place=b["from"]), i18n.t("Destino: {place}").format(place=b["to"]),
+                     *boarding_points(b)]
             if b.get("flightNumber"):
-                route.append("Vuelo: " + b["flightNumber"])
+                route.append(i18n.t("Vuelo: {number}").format(number=b["flightNumber"]))
             if b.get("bagDropCloses"):
                 cutoff = store.local_instant(b["date"], b["bagDropCloses"], view["timezone"])
                 if cutoff:
                     local = cutoff.astimezone(dt.tzinfo).isoformat(sep=" ", timespec="minutes")
                 else:
                     local = f'{b["date"]} {b["bagDropCloses"]} ({view["timezone"]})'
-                route.append(migration.BAG_DROP_LABEL + local)
+                route.append(i18n.shown(migration.BAG_DROP_LABEL) + local)
             if b["kind"] == "train":
-                summary = " ".join(filter(None, ("Tren", b.get("trainNumber"), title(b))))
+                summary = " ".join(filter(None, (i18n.t("Tren"), b.get("trainNumber"), title(b))))
                 if b.get("trainNumber"):
-                    route.append("Número de tren: " + b["trainNumber"])
+                    route.append(i18n.t("Número de tren: {number}").format(number=b["trainNumber"]))
                 if b.get("platform"):
-                    route.append("Andén: " + b["platform"])
+                    route.append(i18n.t("Andén: {platform}").format(platform=b["platform"]))
             details.extend(["CATEGORIES:" + b["kind"].upper(), "DESCRIPTION:" + ics_text("\n".join(route))])
         if group := b.get("multiLeg"):
             first = first_legs.get(group["id"])
             if group["position"] > 1 and first:
                 details.append(f"RELATED-TO;RELTYPE=SIBLING:{view['id']}.{first}@trippanel")
         if b["kind"] in store.VISITS:
-            summary = store.VISITS[b["kind"]] + ": " + title(b)
+            summary = i18n.shown(store.VISITS[b["kind"]]) + ": " + title(b)
             details.extend(["LOCATION:" + ics_text(b["location"]), "CATEGORIES:" + b["kind"].upper()])
         if b["kind"] == "car":
-            summary = "Coche de alquiler: " + title(b)
-            offices = f"Oficina de recogida: {b['from']}\nOficina de devolución: {b['to']}"
+            summary = i18n.t("Coche de alquiler") + ": " + title(b)
+            offices = (i18n.t("Oficina de recogida: {place}").format(place=b["from"]) + "\n"
+                       + i18n.t("Oficina de devolución: {place}").format(place=b["to"]))
             details.extend(["CATEGORIES:CAR", "LOCATION:" + ics_text(b["from"]), "DESCRIPTION:" + ics_text(offices)])
         if b["kind"] == "cruise":
-            summary = " · ".join(filter(None, ("Crucero", b.get("ship"), title(b))))
-            ports = f"Puerto de salida: {b['from']}\nPuerto de llegada: {b['to']}"
+            summary = " · ".join(filter(None, (i18n.t("Crucero"), b.get("ship"), title(b))))
+            ports = (i18n.t("Puerto de salida: {port}").format(port=b["from"]) + "\n"
+                     + i18n.t("Puerto de llegada: {port}").format(port=b["to"]))
             if b.get("ship"):
-                ports += "\nBarco: " + b["ship"]
+                ports += "\n" + i18n.t("Barco: {ship}").format(ship=b["ship"])
             details.extend(["CATEGORIES:CRUISE", "LOCATION:" + ics_text(b["from"]), "DESCRIPTION:" + ics_text(ports)])
         if b["kind"] == "stay":
             details.extend(["CATEGORIES:STAY", "LOCATION:" + ics_text(b["location"])])
@@ -478,7 +506,7 @@ def calendar(view):
                 *(
                     [
                         "DESCRIPTION:"
-                        + ics_text("Salida del alojamiento el " + b["checkOutDate"])
+                        + ics_text(i18n.shown(migration.CHECKOUT_LINE).format(date=b["checkOutDate"]))
                     ]
                     if b.get("checkOutDate")
                     else []
@@ -500,14 +528,15 @@ def calendar(view):
     return b"\r\n".join(output) + b"\r\n"
 
 
-@lru_cache(maxsize=5)
-def public_example(step):
+@lru_cache(maxsize=10)
+def public_example(step, lang):
+    """Página pública del viaje de ejemplo. `lang` es el idioma en curso: la caché va por idioma."""
     labels = [
-        "Reservas iniciales",
-        "Billete reenviado",
-        "Oferta de cambio",
-        "Reprogramación aprobada",
-        "Aviso contradictorio",
+        i18n.t("Reservas iniciales"),
+        i18n.t("Billete reenviado"),
+        i18n.t("Oferta de cambio"),
+        i18n.t("Reprogramación aprobada"),
+        i18n.t("Aviso contradictorio"),
     ]
     with closing(store.connect(":memory:")) as db:
         store.initialize(db)
@@ -525,10 +554,12 @@ def public_example(step):
         else f"<strong>{ESC(label)}</strong>"
         for n, label in enumerate(labels)
     )
-    intro = f"<section><p>Viaje ficticio de Filipinas</p><h2>{ESC(labels[step])}</h2><nav>{controls}</nav>"
+    intro = f"<section><p>{i18n.t('Viaje ficticio de Filipinas')}</p><h2>{ESC(labels[step])}</h2><nav>{controls}</nav>"
     if step >= 3:
-        intro += "<p>El grupo de Alex tiene 25 minutos entre el ferry y el cierre de equipaje. El vuelo de Luz sigue a las 15:40.</p>"
-    intro += '<p><a href="/demo/billete-ferry.pdf">Abrir el billete de ferry de ejemplo</a> · <a href="/">Volver a TripPanel</a></p></section>'
+        intro += ("<p>" + i18n.t("El grupo de Alex tiene 25 minutos entre el ferry y el cierre de equipaje. "
+                                 "El vuelo de Luz sigue a las 15:40.") + "</p>")
+    intro += (f'<p><a href="/demo/billete-ferry.pdf">{i18n.t("Abrir el billete de ferry de ejemplo")}</a>'
+              f' · <a href="/">{i18n.t("Volver a TripPanel")}</a></p></section>')
     return "".join(iter_itinerary_html(view, fonts=True)).replace("<ul>", intro + "<ul>", 1)
 
 
@@ -762,12 +793,12 @@ class Handler(BaseHTTPRequestHandler):
                 step = parse_qs(urlsplit(self.path).query).get("paso", ["0"])[0]
                 if step not in ("0", "1", "2", "3", "4"):
                     raise store.Problem(400, "Paso no válido.")
-                return public_example(int(step)), "text/html; charset=utf-8", None
+                return public_example(int(step), i18n.current()), "text/html; charset=utf-8", None
             if path == "/demo/billete-ferry.pdf":
                 return (
                     (store.FIXTURES / "billete-ferry.pdf").read_bytes(),
                     "application/pdf",
-                    "ejemplo-ferry.pdf",
+                    i18n.t("ejemplo-ferry.pdf"),
                 )
             if path == "/":
                 page = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
@@ -791,7 +822,7 @@ class Handler(BaseHTTPRequestHandler):
                     raise store.Problem(404, "El enlace no está disponible.")
                 if len(parts) == 3:
                     return calendar(store.trip_view(db, row["id"])), "text/calendar; charset=utf-8", None
-                return shared_summary(db, row["id"])
+                return shared_summary(db, row["id"], public=True)
         if parts[:1] != ["api"]:
             raise store.Problem(404, "Página no disponible.")
         bootstrap = write and path == "/api/session"
@@ -1047,7 +1078,7 @@ class Handler(BaseHTTPRequestHandler):
                 connections = planning.connections(db, view, member) if scope == ["mine"] else ()
                 db.commit()
                 document = print_html(view, scope[0], details == ["1"], connections)
-                return render_pdf(document), "application/pdf", "itinerario.pdf"
+                return render_pdf(document), "application/pdf", i18n.t("itinerario.pdf")
             if action in (["offline"], ["offline.zip"], ["export.zip"]):
                 query = parse_qs(urlsplit(self.path).query)
                 selected = query.get("doc", [])
@@ -1064,7 +1095,7 @@ class Handler(BaseHTTPRequestHandler):
                     if action == ["export.zip"]:
                         output = downloads.enter_context(tempfile.TemporaryFile(dir=directory))
                         write_trip_zip(output, db, trip, member, selected, include_places, cost_data, note_scope[0])
-                        mime, filename = "application/zip", "viaje.zip"
+                        mime, filename = "application/zip", i18n.t("viaje.zip")
                     else:
                         ideas = query.get("ideas", ["none"])
                         if len(ideas) != 1 or ideas[0] not in ("none", "personal", "shared", "all"):
@@ -1078,10 +1109,10 @@ class Handler(BaseHTTPRequestHandler):
                         as_folder = action == ["offline.zip"]
                         if as_folder:
                             output = downloads.enter_context(tempfile.TemporaryFile(dir=directory))
-                            mime, filename = "application/zip", "viaje-sin-conexion.zip"
+                            mime, filename = "application/zip", i18n.t("viaje-sin-conexion.zip")
                         else:
                             output = downloads.enter_context(tempfile.SpooledTemporaryFile(max_size=128 * 1024, dir=directory))
-                            mime, filename = "text/html; charset=utf-8", "viaje.html"
+                            mime, filename = "text/html; charset=utf-8", i18n.t("viaje.html")
                         write_trip_html(output, db, trip, member, selected, include_places, cost_data, note_scope[0],
                                         ideas[0], edit_schedule=schedule == ["1"], include_guide=guide == ["1"], as_folder=as_folder)
                     output.flush()
@@ -1184,11 +1215,15 @@ class Handler(BaseHTTPRequestHandler):
             self.response_headers = []
             path = urlsplit(self.path).path
             self.lang = i18n.pick(self.cookie_value(i18n.COOKIE))
-            chosen = i18n.requested(urlsplit(self.path).query) if not write and path == "/" else None
-            if chosen:
+            chosen = i18n.requested(urlsplit(self.path).query) if not write else None
+            # ?lang= se atiende en la portada y en el resumen compartido, que guardan la
+            # elección, y en su calendario, que la piden apps sin cookie.
+            shared = re.fullmatch(r"/s/[^/]+(/calendar\.ics)?", path)
+            if chosen and (path == "/" or shared):
                 self.lang = chosen
-                secure = bool(self.provider) and self.provider.cfg.origin.startswith("https://")
-                self.response_headers.append(("Set-Cookie", i18n.cookie(chosen, secure)))
+                if not (shared and shared.group(1)):
+                    secure = bool(self.provider) and self.provider.cfg.origin.startswith("https://")
+                    self.response_headers.append(("Set-Cookie", i18n.cookie(chosen, secure)))
             host = self.headers.get("Host", "")
             loopback = re.fullmatch(
                 r"(localhost|127\.0\.0\.1|\[::1\])(:[0-9]{1,5})?", host, re.IGNORECASE
@@ -1255,7 +1290,8 @@ class Handler(BaseHTTPRequestHandler):
                         "application/json",
                     )
                     return
-                result = self.route(db, path, data, downloads)
+                with i18n.using(self.lang):
+                    result = self.route(db, path, data, downloads)
                 db.commit()
                 if isinstance(result, tuple):
                     self.send(200, *result)

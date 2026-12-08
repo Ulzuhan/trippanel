@@ -114,11 +114,14 @@ def settings(db, trip, member, scope, grant, config, data):
         if pref and (pref["endpoint"] != endpoint or pref["vapid"] != config.public):
             db.execute("DELETE FROM push_subscriptions WHERE id=?", (pref["id"],))
             pref = None
+        subscription = pref["id"] if pref else store.key()
         db.execute("""INSERT INTO push_subscriptions VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             ON CONFLICT(trip,member,device) DO UPDATE SET public_key=excluded.public_key,
             auth_secret=excluded.auth_secret,lead=excluded.lead,changes=excluded.changes,kinds=excluded.kinds""",
-            (pref["id"] if pref else store.key(), trip, member["id"], member["session"], device, scope,
+            (subscription, trip, member["id"], member["session"], device, scope,
              grant, endpoint, public, auth, config.public, lead, changes, kinds))
+        subscription = db.execute("SELECT id FROM push_subscriptions WHERE trip=? AND member=? AND device=?", owner).fetchone()[0]
+        notifications.remember_language(db, "push", subscription)
         if not changes:
             db.execute("""DELETE FROM push_outbox WHERE kind='change' AND state='queued' AND subscription IN
                           (SELECT id FROM push_subscriptions WHERE trip=? AND member=? AND device=?)""", owner)
@@ -134,7 +137,8 @@ def settings(db, trip, member, scope, grant, config, data):
 
 
 DELIVERY = """SELECT q.*,s.trip,s.member,s.endpoint,s.public_key,s.auth_secret,s.lead,s.changes,s.kinds,
-    1 AS verified,b.data,t.zone FROM push_outbox q JOIN push_subscriptions s ON s.id=q.subscription
+    1 AS verified,b.data,t.zone,l.lang FROM push_outbox q JOIN push_subscriptions s ON s.id=q.subscription
+    LEFT JOIN notification_languages l ON l.kind='push' AND l.subscription=s.id
     JOIN trips t ON t.id=s.trip JOIN bookings b ON b.trip=s.trip AND b.id=q.booking
     JOIN members m ON m.trip=s.trip AND m.id=s.member AND m.session=s.principal
     WHERE q.state='queued' AND q.available<=? AND q.deadline>? AND s.binding=? AND s.vapid=?
@@ -162,7 +166,11 @@ def transmit(config, row, handoff):
     claimed = False
     try:
         conn.connect()
-        payload = json.dumps({"kind": row["kind"], "trip": row["trip"], "id": row["id"]}).encode()
+        message = {"kind": row["kind"], "trip": row["trip"], "id": row["id"]}
+        if notifications.language(row) == "en":
+            # El texto lo pone push-worker.js. Sin "lang", en español (también en versiones anteriores).
+            message["lang"] = "en"
+        payload = json.dumps(message).encode()
         body = config.ece.encrypt(payload, dh=row["public_key"], auth_secret=row["auth_secret"],
                                   private_key=ec.generate_private_key(ec.SECP256R1()), version="aes128gcm")
         headers = {"Authorization": config.authorization("https://" + url.netloc, int(time.time())),

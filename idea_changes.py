@@ -3,6 +3,7 @@
 from html import escape
 
 from checklist import valid_id
+import i18n
 import planning
 import store
 
@@ -91,7 +92,7 @@ def reconcile(db, trip, member, data, *, apply):
 def offline_html(db, trip, member, scope, with_points, day):
     writable = member["role"] != "viewer"
     yield (f'<section id="trip-ideas" data-trip="{escape(trip)}" data-member="{escape(member["id"])}"'
-           f' data-day="{escape(day)}" data-points="{int(with_points)}"><h2>Ideas del viaje</h2>')
+           f' data-day="{escape(day)}" data-points="{int(with_points)}"><h2>{i18n.t("Ideas del viaje")}</h2>')
     where = "trip=? AND deleted=0 AND (shared=1 OR owner=?)"
     params = [trip, member["id"]]
     if scope != "all":
@@ -103,16 +104,18 @@ def offline_html(db, trip, member, scope, with_points, day):
         found = True
         point = (f'<p data-lat="{row["lat"]}" data-lon="{row["lon"]}">{row["lat"]}, {row["lon"]}</p>'
                  if with_points and row["lat"] is not None else "")
+        scope_label = i18n.t("Grupo") if row["shared"] else i18n.t("Personal")
         yield (f'<article><h3>{escape(row["name"])}</h3><p><time>{escape(row["day"])}</time> · '
-               f'{"Grupo" if row["shared"] else "Personal"}</p><p data-note>{escape(row["note"])}</p>{point}')
+               f'{scope_label}</p><p data-note>{escape(row["note"])}</p>{point}')
         if writable and row["owner"] == member["id"]:
-            yield f'<button type="button" data-id="{escape(row["id"])}" data-version="{row["version"]}">Editar idea</button>'
+            yield (f'<button type="button" data-id="{escape(row["id"])}" data-version="{row["version"]}">'
+                   f'{i18n.t("Editar idea")}</button>')
         yield "</article>"
     if not found:
-        yield "<p>No hay ideas en esta selección.</p>"
+        yield "<p>" + i18n.t("No hay ideas en esta selección.") + "</p>"
     if writable:
-        yield ('<button type="button" data-new>Nueva idea personal</button>'
-               '<p>Guarda cada cambio en un archivo antes de cerrar la copia. Al recuperar la conexión, '
-               'abre Viaje → Ideas → Importar idea editada.</p><script>' +
+        yield ('<button type="button" data-new>' + i18n.t("Nueva idea personal") + "</button>"
+               "<p>" + i18n.t("Guarda cada cambio en un archivo antes de cerrar la copia. Al recuperar la conexión, "
+                              "abre Viaje → Ideas → Importar idea editada.") + "</p><script>" +
                (store.ROOT / "web" / "offline-ideas.js").read_text(encoding="utf-8") + "</script>")
     yield "</section>"

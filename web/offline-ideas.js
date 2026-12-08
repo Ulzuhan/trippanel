@@ -1,4 +1,7 @@
 (() => {
+  // La copia sin conexión no carga i18n.js en español: allí los textos quedan tal cual.
+  const tr = typeof TripI18n === "object" ? TripI18n.tr : (text, values) => values
+    ? text.replace(/\{(\w+)\}/g, (m, k) => (Object.hasOwn(values, k) ? String(values[k]) : m)) : text;
   const section = document.getElementById("trip-ideas");
   const withPoints = section.dataset.points === "1";
   section.addEventListener("click", event => {
@@ -19,13 +22,13 @@
     const id = isNew ? crypto.randomUUID() : button.dataset.id;
     const version = isNew ? 0 : Number(button.dataset.version);
     const form = document.createElement("form");
-    form.innerHTML = '<fieldset><legend></legend><p><label>Lugar o plan <input name="name" maxlength="160" required></label></p>' +
-      '<p><label>Día de la idea <input type="date" name="day" required></label></p>' +
-      '<p><label>Nota <textarea name="note" maxlength="1000" rows="3"></textarea></label></p>' +
-      (withPoints ? '<p><label>Latitud <input type="number" name="lat" min="-90" max="90" step="any"></label></p>' +
-        '<p><label>Longitud <input type="number" name="lon" min="-180" max="180" step="any"></label></p>' : "") +
-      '<button type="submit">Guardar archivo de la idea</button><p role="status"></p></fieldset>';
-    form.querySelector("legend").textContent = isNew ? "Nueva idea personal" : "Editar " + base.name;
+    form.innerHTML = '<fieldset><legend></legend><p><label>' + tr("Lugar o plan") + ' <input name="name" maxlength="160" required></label></p>' +
+      '<p><label>' + tr("Día de la idea") + ' <input type="date" name="day" required></label></p>' +
+      '<p><label>' + tr("Nota") + ' <textarea name="note" maxlength="1000" rows="3"></textarea></label></p>' +
+      (withPoints ? '<p><label>' + tr("Latitud") + ' <input type="number" name="lat" min="-90" max="90" step="any"></label></p>' +
+        '<p><label>' + tr("Longitud") + ' <input type="number" name="lon" min="-180" max="180" step="any"></label></p>' : "") +
+      '<button type="submit">' + tr("Guardar archivo de la idea") + '</button><p role="status"></p></fieldset>';
+    form.querySelector("legend").textContent = isNew ? tr("Nueva idea personal") : tr("Editar {name}", { name: base.name });
     const controls = form.elements;
     controls.namedItem("name").value = base.name || "";
     controls.day.value = base.day || section.dataset.day;
@@ -39,12 +42,12 @@
       const message = form.querySelector('[role="status"]');
       const values = { name: controls.namedItem("name").value.trim(), day: controls.day.value, note: controls.note.value.trim() };
       if (!values.name) {
-        message.textContent = "Escribe el nombre de la idea.";
+        message.textContent = tr("Escribe el nombre de la idea.");
         return;
       }
       if (withPoints) {
         if (Boolean(controls.lat.value) !== Boolean(controls.lon.value)) {
-          message.textContent = "Completa ambas coordenadas o deja las dos vacías.";
+          message.textContent = tr("Completa ambas coordenadas o deja las dos vacías.");
           return;
         }
         values.point = controls.lat.value ? [controls.lat.valueAsNumber, controls.lon.valueAsNumber] : null;
@@ -57,7 +60,7 @@
         }
       }
       if (!Object.keys(edits).length) {
-        message.textContent = "Esta idea sigue igual que en la copia.";
+        message.textContent = tr("Esta idea sigue igual que en la copia.");
         return;
       }
       const patch = { format: "trippanel-idea-v1", trip: section.dataset.trip, member: section.dataset.member,
@@ -69,7 +72,7 @@
       link.click();
       link.remove();
       setTimeout(() => URL.revokeObjectURL(link.href), 30000);
-      message.textContent = "Archivo preparado. Impórtalo en Ideas cuando vuelvas a tener conexión.";
+      message.textContent = tr("Archivo preparado. Impórtalo en Ideas cuando vuelvas a tener conexión.");
     });
   });
 })();

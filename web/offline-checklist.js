@@ -1,4 +1,7 @@
 (() => {
+  // La copia sin conexión no carga i18n.js en español: allí los textos quedan tal cual.
+  const tr = typeof TripI18n === "object" ? TripI18n.tr : (text, values) => values
+    ? text.replace(/\{(\w+)\}/g, (m, k) => (Object.hasOwn(values, k) ? String(values[k]) : m)) : text;
   const section = document.getElementById("offline-checklist");
   const save = document.getElementById("save-checklist");
   const inputs = [...section.querySelectorAll("input[data-id]")];
@@ -25,7 +28,7 @@
     );
     const link = document.createElement("a");
     link.href = url;
-    link.download = "cambios-preparativos.json";
+    link.download = tr("cambios-preparativos.json");
     document.body.append(link);
     link.click();
     link.remove();

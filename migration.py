@@ -16,7 +16,10 @@ import store
 
 MAX_BYTES = 512 * 1024
 MAX_ENTRIES = 200
-BAG_DROP_LABEL = "Fin de facturación: "
+BAG_DROP_LABEL = i18n.mark("Fin de facturación: ")
+# El calendario de TripPanel sale en el idioma de quien lo pide: al importarlo se
+# reconocen sus líneas en cualquiera de los idiomas.
+CHECKOUT_LINE = i18n.mark("Salida del alojamiento el {date}")
 BAG_DROP_REVIEW = i18n.mark("Comprueba la zona y la fecha del cierre de equipaje en la fuente antes de introducirlo.")
 COLUMNS = {
     "id": ("uid", "id"),
@@ -283,11 +286,21 @@ def event_blocks(text):
     return events
 
 
+def calendar_checkout(description):
+    """Fecha de la línea de salida de un alojamiento en un calendario de TripPanel."""
+    for template in i18n.variants(CHECKOUT_LINE):
+        line = re.escape(template).replace(re.escape("{date}"), r"(\d{4}-\d{2}-\d{2})")
+        found = re.fullmatch(line, description)
+        if found:
+            return found[1]
+    return None
+
+
 def calendar_bag_drop(fields, description, start, zone):
     # Older TripPanel feeds use UTC for DTSTART but a bare trip-local clock in DESCRIPTION.
     legacy = fields.pop("bagDropCloses", None)
-    values = [line.removeprefix(BAG_DROP_LABEL) for line in description.splitlines()
-              if line.startswith(BAG_DROP_LABEL)]
+    values = [line.removeprefix(label) for line in description.splitlines()
+              for label in i18n.variants(BAG_DROP_LABEL) if line.startswith(label)]
     if not values and not legacy:
         return
     warning = BAG_DROP_REVIEW
@@ -316,7 +329,7 @@ def review_draft(db, trip, row):
     original = re.sub(r"\r\n[ \t]", "", draft["text"])
     if not re.search(r"^UID:[^\r\n]+@trippanel\r?$", original, re.M):
         return draft
-    if BAG_DROP_LABEL not in original:
+    if not any(label in original for label in i18n.variants(BAG_DROP_LABEL)):
         if fields.pop("bagDropCloses", None):
             fields["bagDropReview"] = BAG_DROP_REVIEW
         return draft
@@ -494,10 +507,10 @@ def ics_entries(text, zone):
                 else:
                     fields.setdefault("location", summary)
                 # Older TripPanel feeds also carry a checkout date without a checkout time.
-                checkout = re.fullmatch(r"Salida del alojamiento el (\d{4}-\d{2}-\d{2})", description)
+                checkout = calendar_checkout(description)
                 if end is None and checkout:
                     try:
-                        fields["checkOutDate"] = store.checkout_date({"checkOutDate": checkout[1]}, fields["date"])
+                        fields["checkOutDate"] = store.checkout_date({"checkOutDate": checkout}, fields["date"])
                     except store.Problem:
                         pass  # Keep the original text for review if its optional date is invalid.
             elif event.get("LOCATION"):
