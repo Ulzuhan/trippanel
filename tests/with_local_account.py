@@ -21,6 +21,7 @@ def main(command):
         lab.idp.redirect = app + identity.CALLBACK
         lab.idp.person, lab.idp.sid = "viajera-de-prueba", "sesion-de-prueba"
         lab.app.provider = identity.Provider(replace(lab.cfg, issuer=issuer, redirect=lab.idp.redirect))
+        lab.app.house_links = True  # Como en KaiCorp: con el selector de aplicaciones.
         return subprocess.run([*command, app]).returncode
     finally:
         lab.doCleanups()

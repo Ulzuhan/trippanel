@@ -59,6 +59,7 @@ ASSETS = {
     "/push-worker.js": ("push-worker.js", "text/javascript"),
     "/app.webmanifest": ("app.webmanifest", "application/manifest+json"),
     "/app-icon.png": ("app-icon.png", "image/png"),
+    "/kaicorp-mark.png": ("kaicorp-mark.png", "image/png"),
     "/planner.js": ("planner.js", "text/javascript"),
     "/directory.js": ("directory.js", "text/javascript"),
     "/multileg.js": ("multileg.js", "text/javascript"),
@@ -97,6 +98,66 @@ for name in (
     ASSETS["/fonts/" + name] = ("fonts/" + name, "font/woff2")
 ASSETS["/fonts/OFL.txt"] = ("fonts/OFL.txt", "text/plain")
 ESC = html.escape
+
+
+# Dónde entra en web/index.html lo que une TripPanel al resto de KaiCorp Labs.
+HOUSE_BRAND = '<a class="brand"'
+HOUSE_LANGUAGES = '<nav class="languages"'
+HOUSE_GRID = "".join(
+    f'<rect x="{x}" y="{y}" width="4" height="4" rx="1"/>' for y in (4, 10, 16) for x in (4, 10, 16)
+)
+
+
+def house_links_config():
+    """El selector de aplicaciones y los enlaces del pie solo salen si el despliegue lo pide,
+    con la misma variable que el resto de herramientas de KaiCorp Labs."""
+    return bool(os.getenv("KAICORP_FOOTER_LINKS", "").strip())
+
+
+def house_links(page, lang):
+    """La portada con el selector de aplicaciones en la cabecera y los servicios en el pie.
+
+    Mismos nombres, orden y clases kc-switcher-* que kaicorplabs-web/theme: allí se decide
+    qué herramientas hay; aquí se escribe a mano porque TripPanel no usa React."""
+    if page.count(HOUSE_BRAND) != 1 or page.count(HOUSE_LANGUAGES) != 1:
+        raise ValueError("index.html debe tener una marca y un selector de idioma.")
+    apps = (
+        ("TabUp", "https://tabup.kaicorplabs.com", i18n.tr(lang, "Gastos compartidos")),
+        ("QR-Forge", "https://qr.kaicorplabs.com", i18n.tr(lang, "Códigos QR dinámicos")),
+        ("DocDrop", "https://docdrop.kaicorplabs.com", i18n.tr(lang, "Envíos de archivos cifrados")),
+        ("SecretDrop", "https://secret.kaicorplabs.com", i18n.tr(lang, "Secretos de un solo uso")),
+        ("Pixelforge", "https://pixel.kaicorplabs.com", i18n.tr(lang, "Herramientas de imagen")),
+        ("LinkUp", "https://link.kaicorplabs.com", i18n.tr(lang, "Enlaces cortos privados")),
+        ("TripPanel", "https://trippanel.kaicorplabs.com", i18n.tr(lang, "Itinerarios de grupo")),
+    )
+    label = ESC(i18n.tr(lang, "Aplicaciones de KaiCorp Labs"))
+    here, badge = ' aria-current="page"', f'<span class="kc-switcher-badge">{ESC(i18n.tr(lang, "Actual"))}</span>'
+    rows = "".join(
+        f'<li><a class="kc-switcher-link" href="{url}"{here if name == "TripPanel" else ""}>'
+        f'<span class="kc-switcher-meta"><span>{name}</span><span class="kc-switcher-desc">{ESC(about)}</span></span>'
+        f'{badge if name == "TripPanel" else ""}</a></li>'
+        for name, url, about in apps
+    )
+    switcher = (
+        f'<button type="button" class="kc-switcher-btn" popovertarget="kc-app-switcher" aria-label="{label}" title="{label}">'
+        f'<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">{HOUSE_GRID}</svg></button>'
+        f'<nav id="kc-app-switcher" class="kc-switcher-panel" popover aria-label="{label}">'
+        f'<p class="kc-switcher-title">KaiCorp Labs</p><ul class="kc-switcher-list">{rows}</ul>'
+        '<hr class="kc-switcher-sep"><div class="kc-switcher-foot">'
+        f'<a class="kc-switcher-link" href="https://account.kaicorplabs.com/">{ESC(i18n.tr(lang, "Tu cuenta"))}</a>'
+        '<a class="kc-switcher-link" href="https://kaicorplabs.com/">kaicorplabs.com</a></div></nav>'
+    )
+    services = (
+        f'<nav class="house-services" aria-label="{ESC(i18n.tr(lang, "Servicios de KaiCorp Labs"))}">'
+        + "".join(
+            f'<span aria-current="page">{name}</span>' if name == "TripPanel" else f'<a href="{url}">{name}</a>'
+            for name, url, _ in apps
+        )
+        + '<span class="house-sep" aria-hidden="true">·</span>'
+        f'<a href="https://account.kaicorplabs.com/">{ESC(i18n.tr(lang, "Cuenta"))}</a>'
+        f'<a href="https://kaicorplabs.com/privacy/">{ESC(i18n.tr(lang, "Privacidad"))}</a></nav>'
+    )
+    return page.replace(HOUSE_BRAND, switcher + HOUSE_BRAND).replace(HOUSE_LANGUAGES, services + HOUSE_LANGUAGES)
 
 
 def street_map_config():
@@ -801,8 +862,10 @@ class Handler(BaseHTTPRequestHandler):
                     i18n.t("ejemplo-ferry.pdf"),
                 )
             if path == "/":
-                page = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
-                return i18n.index(page, self.lang), "text/html; charset=utf-8", None
+                page = i18n.index((ROOT / "web" / "index.html").read_text(encoding="utf-8"), self.lang)
+                if getattr(self.server, "house_links", False):
+                    page = house_links(page, self.lang)
+                return page, "text/html; charset=utf-8", None
             if path in ASSETS:
                 file, mime = ASSETS[path]
                 return (
@@ -1337,6 +1400,7 @@ def serve(path, port, listen="127.0.0.1", *, stopping=None):
     push = device_push.Config.environment()
     router = routing.Router.environment()
     street_map = street_map_config()
+    house = house_links_config()
     setting = os.environ.get("TRIPPANEL_REQUIRE_EXISTING_DB", "0")
     if setting not in ("0", "1"):
         raise ValueError("TRIPPANEL_REQUIRE_EXISTING_DB debe valer 0 o 1.")
@@ -1351,6 +1415,7 @@ def serve(path, port, listen="127.0.0.1", *, stopping=None):
         server.daemon_threads = False  # Finish accepted requests when the listening socket closes.
         server.router = router
         server.street_map = street_map
+        server.house_links = house
         server.db_path = path
         server.provider = provider
         server.smtp = smtp
