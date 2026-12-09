@@ -842,6 +842,34 @@ function reservationLink(url, label = tr("Abrir enlace de la reserva")) {
   if (!/^https?:\/\//i.test(url || "")) return "";
   return `<a class="button" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>`;
 }
+// The server sends private.links in this order and leaves out the source link for anyone but its contributor.
+function bookingLinks(b) {
+  const labels = {
+    checkin: tr("Hacer el check-in"),
+    directions: tr("Cómo llegar"),
+    source: tr("Consultar fuente original (solo tú)"),
+  };
+  return reservationLink(b.private?.url) +
+    (b.private?.links || []).map(link => labels[link.kind] ? reservationLink(link.url, labels[link.kind]) : "").join("");
+}
+// The extra links travel as one list, the same one the assistants send.
+const EXTRA_LINKS = [["checkinUrl", "checkin"], ["directionsUrl", "directions"]];
+function extraLinkFields(leg = false) {
+  return `<details class="full"><summary>${tr("Más enlaces")}</summary><div class="form-grid">${
+    control("checkinUrl", leg ? tr("Enlace de check-in del tramo") : tr("Enlace de check-in"), "url", "", false, 'maxlength="2048"')
+  }${
+    control("directionsUrl", leg ? tr("Enlace de cómo llegar del tramo") : tr("Enlace de cómo llegar"), "url", "", false, 'maxlength="2048"')
+  }<p class="muted full">${
+    tr("Los enlaces a tu correo o a tu cuenta (Gmail, Outlook, TripIt…) se guardan como fuente original y solo los verás tú.")
+  }</p></div></details>`;
+}
+function collectLinks(fields) {
+  const links = EXTRA_LINKS.filter(([name]) => fields[name]?.trim())
+    .map(([name, kind]) => ({ kind, url: fields[name].trim() }));
+  for (const [name] of EXTRA_LINKS) delete fields[name];
+  if (links.length) fields.links = links;
+  return fields;
+}
 function detail(id) {
   const b = trip.bookings.find((b) => b.id === id);
   const fields = [
@@ -884,7 +912,7 @@ function detail(id) {
       ).join("")
     }</dl>${b.kind === "flight" ? TripFlightStatus.render(b.trackingNumber, b.date, b.trackingDate, me().role !== "viewer", b.travelers.includes(trip.me)) : ""}${TripTerminalMaps.render(b, trip.places?.[id])}
     <div class="actions">${
-      ticketLink(b, "button primary") + reservationLink(b.private?.url)
+      ticketLink(b, "button primary") + bookingLinks(b)
     }
     ${b.kind === "flight" ? passengerGuideLink : ""}
     ${b.travelers.includes(trip.me) ? button("wallet", tr("Mi cartera"), "", id) : ""}
@@ -1117,7 +1145,7 @@ function addBooking(draft = null, defaults = {}, plannedId = "") {
       }</fieldset>
     ${control("provider", tr("Proveedor"))}${
         control("locator", tr("Localizador privado"))
-      }${control("url", tr("Enlace privado de la reserva"), "url", "", false, 'maxlength="2048"')}<label class="full">${tr("Nota privada")}<textarea name="note" maxlength="1000"></textarea></label>
+      }${control("url", tr("Enlace privado de la reserva"), "url", "", false, 'maxlength="2048"')}${extraLinkFields()}<label class="full">${tr("Nota privada")}<textarea name="note" maxlength="1000"></textarea></label>
     ${
         draft
           ? `<input type="hidden" name="${mail ? "mail" : pasted ? "paste" : "draft"}" value="${
@@ -2218,6 +2246,7 @@ async function submitForm(formElement) {
     }
     case "booking":
       data.travelers = fields.getAll("travelers");
+      collectLinks(data);
       {
         const legs = additionalLegs(formElement);
         if (legs.length) {

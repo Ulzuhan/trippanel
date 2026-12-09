@@ -1755,6 +1755,153 @@ class TripPanel(unittest.TestCase):
             for secret in (b"ENLACE-PRIVADO-61", b"ENLACE-TRAMO-62", b"reservas.example.test"):
                 self.assertNotIn(secret, body)
 
+    def links_of(self, person, booking):
+        private = next(b for b in person.get(self.path)["bookings"] if b["id"] == booking).get("private", {})
+        return private.get("url"), [(link["kind"], link["url"]) for link in private.get("links", [])]
+
+    def test_account_links_are_told_apart_by_host(self):
+        for url, account in (("https://mail.google.com/mail/u/0/#inbox/1", True), ("https://outlook.live.com/mail/0/id/2", True),
+                             ("https://outlook.office.com/mail/id/3", True), ("https://mail.yahoo.com/d/folders/1/4", True),
+                             ("https://mail.proton.me/u/0/inbox/5", True), ("https://www.tripit.com/trip/show/id/6", True),
+                             ("https://m.tripit.com/trip/7", True), ("https://www.icloud.com/mail/8", True),
+                             ("https://www.icloud.com/iclouddrive/9", False), ("https://www.google.com/travel/10", False),
+                             ("https://mail.google.com.example.test/11", False), ("https://evil-tripit.com/12", False),
+                             ("https://reservas.example.test/mail/13", False)):
+            with self.subTest(url=url):
+                self.assertEqual(store.account_link(url), account)
+
+    def test_labelled_links_reach_travelers_and_source_only_its_contributor(self):
+        sam, rai, noa = self.invite("sam"), self.invite("rai"), self.invite("noa")
+        endpoint = self.path + "/bookings"
+        provider = "https://reservas.example.test/ferry/RESERVA-71"
+        checkin = "https://reservas.example.test/check-in/CHECKIN-72"
+        directions = "https://mapas.example.test/muelle/LLEGAR-73"
+        mailbox = "https://mail.google.com/mail/u/0/#inbox/BUZON-74"
+        base = {"kind": "ferry", "date": "2027-02-08", "from": "Puerto Lila", "to": "Isla Prueba", "depart": "10:35"}
+        links = self.links_of
+
+        # The view keeps booking, check-in, directions and source in this order, whatever the request said.
+        shared = rai.post(endpoint, {**base, "travelers": ["rai", "sam"], "url": provider, "links": [
+            {"kind": "source", "url": mailbox}, {"kind": "directions", "url": directions}, {"kind": "checkin", "url": checkin},
+        ]})["id"]
+        self.assertEqual(links(rai, shared), (provider, [("checkin", checkin), ("directions", directions), ("source", mailbox)]))
+        self.assertEqual(links(sam, shared), (provider, [("checkin", checkin), ("directions", directions)]))
+        for outsider in (self.alex, noa):
+            self.assertEqual(links(outsider, shared), (None, []))
+        # A mailbox given as the booking link becomes the source link.
+        moved = rai.post(endpoint, {**base, "travelers": ["rai", "sam"], "url": mailbox})["id"]
+        self.assertEqual(links(rai, moved), (None, [("source", mailbox)]))
+        self.assertEqual(links(sam, moved), (None, []))
+        # A pasted TripIt link reaches the same confirmation as an imported calendar.
+        tripit = "https://www.tripit.com/trip/show/id/PEGADO-76"
+        draft = self.path + "/pastes/" + rai.post(self.path + "/pastes", {"url": tripit})["id"]
+        self.assertEqual(rai.get(draft)["fields"]["url"], tripit)
+        pasted = rai.post(draft + "/confirm", {**base, "travelers": ["rai", "sam"], "url": tripit})["id"]
+        self.assertEqual(links(rai, pasted), (None, [("source", tripit)]))
+        self.assertEqual(links(sam, pasted), (None, []))
+        # An account link saved earlier as the booking link is treated the same way.
+        legacy_link = "https://www.tripit.com/trip/show/id/LEGADO-75"
+        legacy = rai.post(endpoint, {**base, "travelers": ["rai", "sam"]})["id"]
+        with closing(store.connect(self.db_path)) as db:
+            data = json.loads(db.execute("SELECT data FROM bookings WHERE trip=? AND id=?", (self.trip_id, legacy)).fetchone()[0])
+            data["private"]["url"] = legacy_link
+            db.execute("UPDATE bookings SET data=? WHERE trip=? AND id=?", (json.dumps(data), self.trip_id, legacy))
+            db.commit()
+        self.assertEqual(links(rai, legacy), (None, [("source", legacy_link)]))
+        self.assertEqual(links(sam, legacy), (None, []))
+
+        sources = ("BUZON-74", "PEGADO-76", "LEGADO-75")
+        for person, own in ((rai, True), (sam, False)):
+            with zipfile.ZipFile(io.BytesIO(person.get(self.path + "/export.zip"))) as archive:
+                manifest = archive.read("viaje.json").decode()
+            self.assertIn("CHECKIN-72", manifest)
+            for secret in sources:
+                self.assertEqual(secret in manifest, own, (secret, own))
+        public = "/s/" + self.alex.post(self.path + "/share")["share"]
+        guest = self.browser()
+        everything = sources + ("RESERVA-71", "CHECKIN-72", "LLEGAR-73")
+        for body, hidden in ((guest.get(public), everything),
+                             (guest.get(public + "/calendar.ics").replace(b"\r\n ", b""), everything),
+                             (json.dumps(noa.get(self.path)).encode(), everything),
+                             (json.dumps(self.alex.get(self.path)).encode(), everything),
+                             (json.dumps(sam.get(self.path)).encode(), sources)):
+            for secret in hidden:
+                self.assertNotIn(secret.encode(), body)
+
+        count = len(self.alex.get(self.path)["bookings"])
+        outlook = "https://outlook.live.com/mail/0/id/OTRO-77"
+        for wrong in ({"links": provider}, {"links": [provider]}, {"links": [{"kind": "seguro", "url": checkin}]},
+                      {"links": [{"kind": "checkin"}]}, {"links": [{"kind": "checkin", "url": ""}]},
+                      {"links": [{"kind": "checkin", "url": checkin, "label": "Otro"}]},
+                      {"links": [{"kind": "checkin", "url": "javascript:alert(1)"}]},
+                      {"links": [{"kind": "checkin", "url": checkin}, {"kind": "checkin", "url": directions}]},
+                      {"links": [{"kind": kind, "url": checkin} for kind in (*store.LINK_KINDS, "checkin")]},
+                      {"url": provider, "links": [{"kind": "booking", "url": checkin}]},
+                      {"url": mailbox, "links": [{"kind": "source", "url": outlook}]},
+                      {"links": [{"kind": "checkin", "url": mailbox}, {"kind": "directions", "url": outlook}]}):
+            with self.subTest(wrong=wrong):
+                rai.post(endpoint, {**base, "travelers": ["rai"], **wrong}, 400)
+        self.assertEqual(len(self.alex.get(self.path)["bookings"]), count)
+        same = rai.post(endpoint, {**base, "travelers": ["rai"], "url": provider, "links": [{"kind": "booking", "url": provider}]})
+        self.assertEqual(links(rai, same["id"]), (provider, []))
+
+    def test_assistant_labelled_links_and_source_notice(self):
+        sam, rai = self.invite("sam"), self.invite("rai")
+        key = rai.post(self.path + "/credentials", {"label": "Enlaces", "scopes": ["read", "contribute"]})
+        checkin = "https://reservas.example.test/check-in/CHECKIN-81"
+        directions = "https://mapas.example.test/muelle/LLEGAR-82"
+        mailbox = "https://outlook.office.com/mail/id/BUZON-83"
+        base = {"kind": "ferry", "date": "2027-02-08", "from": "Puerto Lila", "to": "Isla Prueba", "depart": "10:35"}
+
+        def rpc(method, params):
+            return rai.request("POST", "/mcp", {"id": 1, "jsonrpc": "2.0", "method": method, "params": params}, 200,
+                               {"Authorization": "Bearer " + key["token"], "Accept": "application/json, text/event-stream"})["result"]
+
+        def call(name, args):
+            return rpc("tools/call", {"name": name, "arguments": args})
+
+        schema = {t["name"]: t for t in rpc("tools/list", {})["tools"]}["add_booking"]["inputSchema"]["properties"]
+        self.assertEqual(schema["links"]["items"]["properties"]["kind"]["enum"], list(store.LINK_KINDS))
+        self.assertIn("links", schema["additionalLegs"]["items"]["properties"])
+        leg = {"kind": "ferry", "date": "2027-02-09", "from": "Isla Prueba", "to": "Bahia Ficticia", "depart": "08:00",
+               "travelers": ["rai"], "links": [{"kind": "directions", "url": directions}]}
+        args = {"requestId": "enlaces-01", **base, "travelers": ["rai", "sam"], "url": mailbox,
+                "links": [{"kind": "checkin", "url": checkin}], "additionalLegs": [leg]}
+        saved = call("add_booking", args)["structuredContent"]
+        self.assertEqual(saved["sourceLinks"], 1)
+        self.assertEqual(call("add_booking", args)["structuredContent"], saved)
+        first, second = saved["legIds"]
+        self.assertEqual(self.links_of(rai, first), (None, [("checkin", checkin), ("source", mailbox)]))
+        self.assertEqual(self.links_of(sam, first), (None, [("checkin", checkin)]))
+        self.assertEqual(self.links_of(rai, second), (None, [("directions", directions)]))
+        plain = call("add_booking", {"requestId": "enlaces-02", **base, "travelers": ["rai"], "url": checkin})["structuredContent"]
+        self.assertNotIn("sourceLinks", plain)
+        for n, wrong in enumerate(([{"kind": "seguro", "url": checkin}], [{"kind": "checkin"}], "texto",
+                                   [{"kind": "checkin", "url": 7}], [{"kind": "checkin", "url": checkin, "label": "x"}],
+                                   [{"kind": "checkin", "url": checkin}] * 5)):
+            with self.subTest(wrong=wrong):
+                self.assertTrue(call("add_booking", {"requestId": f"malo-{n}", **base, "travelers": ["rai"], "links": wrong})["isError"])
+                self.assertTrue(call("add_booking", {"requestId": f"tramo-malo-{n}", **base, "travelers": ["rai"],
+                                                     "additionalLegs": [{**leg, "links": wrong}]})["isError"])
+        itinerary = json.dumps(call("get_itinerary", {})["structuredContent"])
+        for secret in ("CHECKIN-81", "LLEGAR-82", "BUZON-83"):
+            self.assertNotIn(secret, itinerary)
+
+    def test_tripit_calendar_link_is_kept_as_its_contributors_source(self):
+        sam = self.invite("sam")
+        link = "https://www.tripit.com/trip/show/id/TRIPIT-91"
+        text = "\r\n".join(("BEGIN:VCALENDAR", "VERSION:2.0", "BEGIN:VEVENT", "UID:item-enlace@tripit.com",
+                            "DTSTART:20270206T154500Z", "DTEND:20270206T203500Z", "SUMMARY:TP204 NRT to CEB",
+                            r"DESCRIPTION:[Flight] NRT to CEB\nConfirmation code: FICT-ENLACE", "URL:" + link,
+                            "END:VEVENT", "END:VCALENDAR"))
+        entry, = sam.post(self.path + "/migrations", {"format": "ics", "text": text})["entries"]
+        draft = self.path + "/pastes/" + entry["id"]
+        fields = sam.get(draft)["fields"]
+        self.assertEqual(fields["url"], link)
+        saved = sam.post(draft + "/confirm", {**fields, "travelers": ["sam", "alex"]})["id"]
+        self.assertEqual(self.links_of(sam, saved), (None, [("source", link)]))
+        self.assertEqual(self.links_of(self.alex, saved), (None, []))
+
     def email(self, subject, body, filename=None, *, identifier=None):
         message = EmailMessage()
         message["From"] = "reservas@aerolinea.example"
