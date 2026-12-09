@@ -111,7 +111,7 @@ jobs:
       - name: Volver a Cambios desde una pestaña abierta antes del retorno de versión
         run: |
           export NODE_PATH="$RUNNER_TEMP/map-browser/node_modules"
-          for version in v0.2.0 v0.2.1 v0.3.0 v0.4.0 v0.5.0 v0.6.0; do
+          for version in v0.2.0 v0.2.1 v0.3.0 v0.4.0 v0.5.0 v0.6.0 v0.6.1; do
             previous="$RUNNER_TEMP/account-$version"
             mkdir "$previous"
             git archive "$version" | tar -x -C "$previous"
