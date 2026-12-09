@@ -340,8 +340,23 @@ BOOKING_FIELDS = {
     "note": string("Nota privada"),
     "url": string(
         "Enlace privado a la reserva en la web del proveedor, http o https, hasta 2048 caracteres. "
-        "Solo lo verán quien aporta la reserva y sus viajeros. No uses enlaces a tu correo."
+        "Solo lo verán quien aporta la reserva y sus viajeros. Equivale a links con kind booking."
     ),
+    "links": {
+        "type": "array",
+        "maxItems": len(store.LINK_KINDS),
+        "description": "Enlaces privados de la reserva, como mucho uno de cada tipo: booking (abrir la reserva), "
+        "checkin, directions (cómo llegar) y source (el correo o la cuenta de donde sale). Los ven quien aporta la "
+        "reserva y sus viajeros, salvo source, que solo ve quien la aporta. Un enlace a un buzón o a una cuenta "
+        "personal (Gmail, Outlook, Yahoo, iCloud, Proton, TripIt) se guarda siempre como source.",
+        "items": {
+            "type": "object",
+            "properties": {"kind": {"type": "string", "enum": list(store.LINK_KINDS)},
+                           "url": string("Enlace http o https, hasta 2048 caracteres")},
+            "required": ["kind", "url"],
+            "additionalProperties": False,
+        },
+    },
     "pdf": string(
         "PDF autorizado expresamente por el viajero, codificado en base64, máximo 4 MiB."
     ),
@@ -506,6 +521,12 @@ def check_arguments(schema, args):
                 raise store.Problem(400, "Indica hasta 200 tramos por reserva.")
             for leg in v:
                 check_arguments(MORE_LEGS["items"], leg)
+        elif k == "links":
+            links = schema["properties"][k]
+            if not isinstance(v, list) or len(v) > links["maxItems"]:
+                raise store.Problem(400, "Indica como mucho un enlace de cada tipo: reserva, check-in, cómo llegar y fuente.")
+            for link in v:
+                check_arguments(links["items"], link)
         elif k == "travelers":
             if (
                 not isinstance(v, list)
@@ -694,6 +715,9 @@ def call(db, grant, name, args):
         result = {"id": id, "status": "created", "source": "assistant"}
         if args.get("additionalLegs"):
             result["legIds"] = store.leg_ids(db, trip, id)
+        # Tell the assistant how many links only the contributor will see, so it can say so.
+        if sources := store.source_link_count(db, trip, result.get("legIds", [id])):
+            result["sourceLinks"] = sources
     elif name == "import_email":
         receipt = inbound.upload(db, trip, member, args["eml"])
         result = {"id": receipt["id"], "status": "received"}

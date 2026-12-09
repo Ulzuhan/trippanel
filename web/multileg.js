@@ -62,7 +62,7 @@ function setupBookingLegs(form, suggestions = [], commonLocator = "") {
         trip.members.map(m => `<label class="check"><input type="checkbox" data-leg-person value="${esc(m.id)}">${esc(m.name)}</label>`).join("")
       }</fieldset>${control("provider", tr("Operador de este tramo"))}${control("locator", tr("Localizador de este tramo"))}
       ${control("note", tr("Nota privada del tramo"), "text", "", false, 'maxlength="1000"')}
-      ${control("url", tr("Enlace privado del tramo"), "url", "", false, 'maxlength="2048"')}
+      ${control("url", tr("Enlace privado del tramo"), "url", "", false, 'maxlength="2048"')}${extraLinkFields(true)}
       <button type="button" data-remove-leg>${tr("Quitar tramo")}</button></div>`;
     const kind = row.querySelector("select");
     kind.value = values.kind || "";
@@ -101,6 +101,6 @@ function additionalLegs(form) {
     if (!fields.travelers.length) throw new Error(tr("Selecciona los viajeros del tramo {n}.", { n: index + 2 }));
     if (fields.partySize) fields.partySize = Number(fields.partySize);
     else delete fields.partySize;
-    return fields;
+    return collectLinks(fields);
   });
 }

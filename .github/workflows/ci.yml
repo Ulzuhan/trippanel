@@ -74,6 +74,11 @@ jobs:
           mkdir "$RUNNER_TEMP/before-wallet"
           git archive 5dae2549aa4969ad6665a617a35d6a1cf872c420 | tar -x -C "$RUNNER_TEMP/before-wallet"
           /usr/bin/python3 tests/wallet_rollback.py --previous "$RUNNER_TEMP/before-wallet"
+      - name: Conservar los enlaces con etiqueta tras un retorno a la v0.6.1 y un cambio de horario
+        run: |
+          mkdir "$RUNNER_TEMP/before-links"
+          git archive 2a769c7ce935544e8e5b50905a551151d612bfb9 | tar -x -C "$RUNNER_TEMP/before-links"
+          /usr/bin/python3 tests/links_rollback.py --previous "$RUNNER_TEMP/before-links"
       - name: Revisar una propuesta de correo creada con la versión anterior
         run: |
           mkdir "$RUNNER_TEMP/before-mail-dates"
