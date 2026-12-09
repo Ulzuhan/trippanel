@@ -785,6 +785,12 @@ function render() {
         : button("login", tr("Entrar con Account")),
     );
   }
+  // Con la sesión de Account abierta, las otras herramientas de KaiCorp Labs entran sin volver a pedirla.
+  for (const link of document.querySelectorAll("#kc-app-switcher .kc-switcher-list a:not([aria-current])")) {
+    const url = new URL(link.href);
+    url.search = accountMode && signedIn ? "?sso=1" : "";
+    link.href = url.href;
+  }
   if (!trip) {
     app.innerHTML = welcome();
     if (

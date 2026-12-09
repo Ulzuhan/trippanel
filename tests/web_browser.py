@@ -44,6 +44,8 @@ def run(*scripts):
                 if script == "acceptance_browser.cjs":
                     environment = patch.dict(os.environ, {"TRIPPANEL_MAIL_DOMAIN": "replay.example"})
                     command.append(sys.executable)
+                # El selector y el pie de KaiCorp Labs, solo en su recorrido: el resto corre como una instalación propia.
+                app.house_links = script == "house_browser.cjs"
                 with environment:
                     subprocess.run(command, check=True)
         finally:
@@ -58,6 +60,6 @@ if __name__ == "__main__":
         "offline_schedule_browser.cjs", "day_route_browser.cjs", "push_browser.cjs", "flight_history_browser.cjs",
         "batch_import_browser.cjs", "cruise_browser.cjs", "wallet_browser.cjs", "mail_schedule_browser.cjs", "imap_browser.cjs",
         "terminal_maps_browser.cjs", "passenger_guide_browser.cjs", "flight_status_browser.cjs", "today_offline_browser.cjs",
-        "assistants_browser.cjs", "english_browser.cjs",
+        "assistants_browser.cjs", "english_browser.cjs", "house_browser.cjs",
     )
     run(*scripts)
