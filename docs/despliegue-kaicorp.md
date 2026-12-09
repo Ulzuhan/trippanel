@@ -208,7 +208,7 @@ El grupo de Account da acceso a la aplicación. Cada invitación concede un rol 
 | `TRIPPANEL_OIDC_REDIRECT_URI` | URL HTTPS exacta del subdominio acordado, con la ruta `/api/auth/callback` |
 | `TRIPPANEL_OIDC_REQUIRED_GROUP` | Nombre exacto del grupo autorizado. El grupo elegido para el alta en KaiCorp es `trippanel` |
 | `TRIPPANEL_SESSION_TTL_HOURS` | Máximo local, de 1 a 24 horas. El valor por defecto es 2 |
-| `TRIPPANEL_ACCOUNT_URL` | Enlace opcional para «Mi cuenta» |
+| `TRIPPANEL_ACCOUNT_URL` | Enlace opcional para «Mi cuenta». Si apunta a `account.kaicorplabs.com`, activa además el selector de aplicaciones y los enlaces del pie de KaiCorp Labs |
 
 El alta de identidad en el Mac mini requiere aprobación manual. El operador registra el cliente de TripPanel, vincula el grupo y añade `TRIPPANEL_OIDC_REQUIRED_GROUP` al entorno del servicio y del agente de correo. El proxy conserva el `Host` público en las peticiones al origen. La sonda privada usa `/healthz` en loopback. La configuración incompleta impide el arranque. [Procedimiento de identidad para CD en el Mac mini](https://github.com/Ulzuhan/kaicorplabs-infra/blob/23ac3dcefa5938e7a4871daf5d1457ea908421ae/runbooks/cd-identidad.md)
 

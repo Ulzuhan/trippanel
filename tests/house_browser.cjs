@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
 
-// Selector de aplicaciones y pie de KaiCorp Labs con KAICORP_FOOTER_LINKS activa: a 360 px
+// Selector de aplicaciones y pie de KaiCorp Labs, como en la instalación de KaiCorp: a 360 px
 // en español e inglés y en escritorio. tests/web_browser.py la activa solo para este recorrido.
 const APPS = ["TabUp", "QR-Forge", "DocDrop", "SecretDrop", "Pixelforge", "LinkUp", "TripPanel"];
 

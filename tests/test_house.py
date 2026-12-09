@@ -1,4 +1,4 @@
-"""Selector de aplicaciones y pie de KaiCorp Labs: solo con la variable del despliegue."""
+"""Selector de aplicaciones y pie de KaiCorp Labs: con KaiCorp Account o con la variable del despliegue."""
 
 import http.client
 import os
@@ -9,6 +9,7 @@ import unittest
 from contextlib import closing
 from http.server import ThreadingHTTPServer
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import i18n
@@ -51,12 +52,31 @@ class House(unittest.TestCase):
         return body.decode()
 
     def test_la_variable_del_despliegue(self):
-        for value, expected in (("", False), ("  ", False), ("on", True), ("1", True)):
+        for value, expected in (("", False), ("  ", False), ("on", True), ("1", True), ("off", False), (" OFF ", False),
+                                ("0", False), ("false", False), ("no", False)):
             with patch.dict(os.environ, {"KAICORP_FOOTER_LINKS": value}):
                 self.assertIs(server.house_links_config(), expected, value)
         with patch.dict(os.environ):
             os.environ.pop("KAICORP_FOOTER_LINKS", None)
             self.assertIs(server.house_links_config(), False)
+
+    def test_con_la_cuenta_de_kaicorp_no_hace_falta_la_variable(self):
+        def account(url):
+            return SimpleNamespace(account_url=url)
+
+        house = account("https://account.kaicorplabs.com/cuenta/")
+        with patch.dict(os.environ):
+            os.environ.pop("KAICORP_FOOTER_LINKS", None)
+            self.assertIs(server.house_links_config(house), True)
+            self.assertIs(server.house_links_config(account("https://account.kaicorplabs.com")), True)
+            for url in ("", "https://cuentas.example.org/", "https://account.kaicorplabs.com.example.org/",
+                        "https://example.org/account.kaicorplabs.com", "https://kaicorplabs.com/"):
+                self.assertIs(server.house_links_config(account(url)), False, url)
+        # La variable manda sobre la cuenta, en los dos sentidos.
+        with patch.dict(os.environ, {"KAICORP_FOOTER_LINKS": "off"}):
+            self.assertIs(server.house_links_config(house), False)
+        with patch.dict(os.environ, {"KAICORP_FOOTER_LINKS": "on"}):
+            self.assertIs(server.house_links_config(account("")), True)
 
     def test_sin_la_variable_solo_queda_quien_lo_hace(self):
         status, _, body = self.get("/")
