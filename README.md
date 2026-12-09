@@ -368,8 +368,8 @@ Asigna un nombre y los permisos. Copia la URL y la cabecera `Authorization` en u
 
 | Permiso | Herramientas | Resultado |
 | --- | --- | --- |
-| Lectura | `list_trips`, `get_itinerary`, `get_changes` | Tus viajes con tu papel en cada uno, y los horarios, viajeros y propuestas visibles para ti. La respuesta excluye localizadores, notas privadas, documentos, enlaces compartidos y texto original de los mensajes. |
-| Aportación | `add_booking`, `import_email`, `propose_time` | Crea una reserva, importa un correo o propone un horario pendiente de revisión. El asistente proporciona un `requestId` estable para que el mismo reintento devuelva el identificador ya creado. |
+| Lectura | `list_trips`, `get_itinerary`, `get_changes` | Tus viajes con tu papel en cada uno, y los horarios, viajeros y propuestas visibles para ti. La respuesta excluye localizadores, notas privadas, documentos, enlaces privados de las reservas, enlaces compartidos y texto original de los mensajes. |
+| Aportación | `add_booking`, `import_email`, `propose_time` | Crea una reserva, importa un correo o propone un horario pendiente de revisión. La reserva, y cada uno de sus tramos, puede llevar su enlace privado (`url`), con las mismas reglas que en la web: solo lo ven en **Abrir enlace de la reserva** quien la aporta y sus viajeros. El asistente proporciona un `requestId` estable para que el mismo reintento devuelva el identificador ya creado. |
 | Revisión | `approve_change` | Aplica una propuesta visible al revisor, con las mismas garantías de versión y avisos que en la web. |
 | Gestión, solo para todos los viajes | `create_trip`, `update_trip` | Crea un viaje en tu nombre, con un `requestId` estable para que el reintento no lo duplique. Cambia el nombre, la fecha o la zona de los viajes que creaste, con las mismas reglas que **Ajustes**. |
 | Borrado, solo para todos los viajes | `delete_trip` | Borra un viaje que creaste en dos pasos. La primera llamada devuelve el nombre, el número de reservas, quién pierde el acceso y un código que caduca a los 10 minutos. La segunda, con ese código, lo borra. Viene desmarcado. |

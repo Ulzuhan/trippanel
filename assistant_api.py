@@ -338,6 +338,10 @@ BOOKING_FIELDS = {
     "provider": string("Operador"),
     "locator": string("Localizador privado autorizado por la persona"),
     "note": string("Nota privada"),
+    "url": string(
+        "Enlace privado a la reserva en la web del proveedor, http o https, hasta 2048 caracteres. "
+        "Solo lo verán quien aporta la reserva y sus viajeros. No uses enlaces a tu correo."
+    ),
     "pdf": string(
         "PDF autorizado expresamente por el viajero, codificado en base64, máximo 4 MiB."
     ),
