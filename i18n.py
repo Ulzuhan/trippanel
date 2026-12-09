@@ -39,6 +39,20 @@ EN = {
     "Account no ha entregado un acceso renovable. Inténtalo de nuevo.": "Account has not issued renewable access. Try again.",
     "Account no pudo completar la verificación. Vuelve a iniciar sesión.": "Account could not complete the verification. Sign in again.",
     "Account no responde. Vuelve a intentarlo en unos minutos.": "Account is not responding. Try again in a few minutes.",
+    "Actual": "Current",
+    "Aplicaciones de KaiCorp Labs": "KaiCorp Labs apps",
+    "Cuenta": "Account",
+    "Códigos QR dinámicos": "Dynamic QR codes",
+    "Enlaces cortos privados": "Privacy short links",
+    "Envíos de archivos cifrados": "Encrypted file drops",
+    "Gastos compartidos": "Shared expenses",
+    "Hecho por": "Built by",
+    "Herramientas de imagen": "Image tools",
+    "Itinerarios de grupo": "Group travel itineraries",
+    "Privacidad": "Privacy",
+    "Secretos de un solo uso": "One-time secrets",
+    "Servicios de KaiCorp Labs": "KaiCorp Labs services",
+    "Tu cuenta": "Your account",
     "actividad": "activity",
     "Actividad": "Activity",
     "Actualiza el buzón antes de continuar.": "Refresh the mailbox before you continue.",
@@ -523,7 +537,7 @@ EN = {
     "{label} a las {clock} del {day} ({zone}).": "{label} at {clock} on {day} ({zone}).",
     "{minutes} min de margen bruto": "{minutes} min gross buffer",
 }
-PAGE_TEXTS = ("TripPanel · Agenda de viaje", "TripPanel, inicio", "Cargando el viaje…", "Idioma")
+PAGE_TEXTS = ("TripPanel · Agenda de viaje", "TripPanel, inicio", "Cargando el viaje…", "Hecho por", "Idioma")
 
 
 def pick(value):
