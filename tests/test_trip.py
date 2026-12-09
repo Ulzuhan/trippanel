@@ -1691,6 +1691,70 @@ class TripPanel(unittest.TestCase):
         sam.post(endpoint + "/" + reviewer["id"] + "/revoke")
         rpc(reviewer, "ping", status=401)
 
+    def test_assistant_booking_link_reaches_only_its_travelers(self):
+        sam, rai, noa = self.invite("sam"), self.invite("rai"), self.invite("noa")
+        guest = self.browser()
+        shared = "/s/" + self.alex.post(self.path + "/share")["share"]
+        key = self.alex.post(self.path + "/credentials", {"label": "Enlaces", "scopes": ["read", "contribute"]})
+
+        def rpc(method, params):
+            return self.alex.request("POST", "/mcp", {"id": 1, "jsonrpc": "2.0", "method": method, "params": params},
+                                     200, {"Authorization": "Bearer " + key["token"],
+                                           "Accept": "application/json, text/event-stream"})["result"]
+
+        def call(name, args):
+            return rpc("tools/call", {"name": name, "arguments": args})
+
+        schema = {t["name"]: t for t in rpc("tools/list", {})["tools"]}["add_booking"]["inputSchema"]["properties"]
+        self.assertIn("url", schema)
+        self.assertIn("url", schema["additionalLegs"]["items"]["properties"])
+        link = "https://reservas.example.test/ferry/ENLACE-PRIVADO-61?ref=ficticia"
+        leg_link = "https://reservas.example.test/tramo/ENLACE-TRAMO-62"
+        leg = {"kind": "ferry", "date": "2027-02-09", "from": "Isla Prueba", "to": "Bahia Ficticia",
+               "depart": "08:00", "travelers": ["alex", "rai"], "url": leg_link}
+        args = {"requestId": "enlace-01", "kind": "ferry", "date": "2027-02-08", "from": "Puerto Lila",
+                "to": "Isla Prueba", "depart": "10:35", "travelers": ["alex", "sam"], "url": link,
+                "additionalLegs": [leg]}
+        saved = call("add_booking", args)["structuredContent"]
+        first, second = saved["legIds"]
+        self.assertEqual(first, saved["id"])
+
+        def links(person, ids=(first, second)):
+            return {b["id"]: b.get("private", {}).get("url")
+                    for b in person.get(self.path)["bookings"] if b["id"] in ids}
+
+        # Each leg keeps its own link; only its contributor and its travelers receive it.
+        self.assertEqual(links(self.alex), {first: link, second: leg_link})
+        self.assertEqual(links(sam), {first: link, second: None})
+        self.assertEqual(links(rai), {first: None, second: leg_link})
+        self.assertEqual(links(noa), {first: None, second: None})
+        self.assertEqual(call("add_booking", args)["structuredContent"], saved)
+        self.assertTrue(call("add_booking", {**args, "url": link + "-otro"})["isError"])
+        # A leg without a link does not inherit the first one, unlike the common locator.
+        plain = {k: v for k, v in leg.items() if k != "url"}
+        other = call("add_booking", {**args, "requestId": "enlace-02", "additionalLegs": [plain]})["structuredContent"]
+        self.assertEqual(links(self.alex, other["legIds"]), {other["legIds"][0]: link, other["legIds"][1]: None})
+
+        count = len(self.alex.get(self.path)["bookings"])
+        for n, wrong in enumerate(("javascript:alert(1)", "data:text/plain,abc", "https://usuario:clave@example.test/",
+                                   "https://reservas.example.test/a b", "https://example.test/" + "a" * 2048, 42)):
+            with self.subTest(wrong=str(wrong)[:40]):
+                self.assertTrue(call("add_booking", {**args, "requestId": f"malo-{n}", "url": wrong})["isError"])
+                bad_leg = {**leg, "url": wrong}
+                self.assertTrue(call("add_booking", {**args, "requestId": f"tramo-malo-{n}",
+                                                     "additionalLegs": [bad_leg]})["isError"])
+        self.assertEqual(len(self.alex.get(self.path)["bookings"]), count)
+
+        # The owner's own assistant does not read links back; neither do the public summary and calendar.
+        summary = guest.get(shared)
+        calendar = guest.get(shared + "/calendar.ics").replace(b"\r\n ", b"").replace(b"\n ", b"")
+        self.assertIn(b"Isla Prueba", summary)
+        self.assertIn(b"Isla Prueba", calendar)
+        itinerary = json.dumps(call("get_itinerary", {})["structuredContent"]).encode()
+        for body in (summary, calendar, itinerary, json.dumps(noa.get(self.path)).encode()):
+            for secret in (b"ENLACE-PRIVADO-61", b"ENLACE-TRAMO-62", b"reservas.example.test"):
+                self.assertNotIn(secret, body)
+
     def email(self, subject, body, filename=None, *, identifier=None):
         message = EmailMessage()
         message["From"] = "reservas@aerolinea.example"
