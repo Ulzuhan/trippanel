@@ -101,6 +101,8 @@ ESC = html.escape
 
 
 # Dónde entra en web/index.html lo que une TripPanel al resto de KaiCorp Labs.
+HOUSE_ACCOUNT = "account.kaicorplabs.com"
+HOUSE_OFF = ("0", "false", "no", "off")
 HOUSE_BRAND = '<a class="brand"'
 HOUSE_LANGUAGES = '<nav class="languages"'
 HOUSE_GRID = "".join(
@@ -108,10 +110,14 @@ HOUSE_GRID = "".join(
 )
 
 
-def house_links_config():
-    """El selector de aplicaciones y los enlaces del pie solo salen si el despliegue lo pide,
-    con la misma variable que el resto de herramientas de KaiCorp Labs."""
-    return bool(os.getenv("KAICORP_FOOTER_LINKS", "").strip())
+def house_links_config(cfg=None):
+    """El selector de aplicaciones y los enlaces del pie salen donde TripPanel es una herramienta más de
+    KaiCorp Labs: cuando la cuenta es la de KaiCorp Account. KAICORP_FOOTER_LINKS, la variable del resto
+    de herramientas, los fuerza o los apaga."""
+    asked = os.getenv("KAICORP_FOOTER_LINKS", "").strip().lower()
+    if asked:
+        return asked not in HOUSE_OFF
+    return bool(cfg and urlsplit(cfg.account_url).hostname == HOUSE_ACCOUNT)
 
 
 def house_links(page, lang):
@@ -1400,7 +1406,7 @@ def serve(path, port, listen="127.0.0.1", *, stopping=None):
     push = device_push.Config.environment()
     router = routing.Router.environment()
     street_map = street_map_config()
-    house = house_links_config()
+    house = house_links_config(cfg)
     setting = os.environ.get("TRIPPANEL_REQUIRE_EXISTING_DB", "0")
     if setting not in ("0", "1"):
         raise ValueError("TRIPPANEL_REQUIRE_EXISTING_DB debe valer 0 o 1.")
