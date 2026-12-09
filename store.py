@@ -452,6 +452,67 @@ def booking_url(value):
     return value
 
 
+# Fixed order of the buttons. "booking" lives in private.url, which earlier releases already show.
+LINK_KINDS = ("booking", "checkin", "directions", "source")
+# Mailbox and account pages only open for whoever contributed the booking.
+ACCOUNT_LINK_HOSTS = ("mail.google.com", "outlook.live.com", "outlook.office.com", "outlook.office365.com",
+                      "mail.yahoo.com", "mail.proton.me", "tripit.com")
+
+
+def account_link(value):
+    url = urlsplit(value)
+    host = url.hostname or ""
+    if host in ("icloud.com", "www.icloud.com"):
+        return url.path == "/mail" or url.path.startswith("/mail/")
+    return any(host == known or host.endswith("." + known) for known in ACCOUNT_LINK_HOSTS)
+
+
+def booking_links(data):
+    """Validated links by kind. A link to a mailbox or an account becomes the source link."""
+    links = data.get("links") or []
+    if not isinstance(links, list) or len(links) > len(LINK_KINDS):
+        raise Problem(400, "Indica como mucho un enlace de cada tipo: reserva, check-in, cómo llegar y fuente.")
+    chosen = {}
+    if url := booking_url(data.get("url", "")):
+        chosen["booking"] = url
+    for link in links:
+        if not isinstance(link, dict) or link.keys() != {"kind", "url"} or link["kind"] not in LINK_KINDS \
+                or not booking_url(link["url"]):
+            raise Problem(400, "Cada enlace necesita un tipo conocido y una dirección.")
+        if chosen.setdefault(link["kind"], link["url"]) != link["url"]:
+            raise Problem(400, "Indica como mucho un enlace de cada tipo: reserva, check-in, cómo llegar y fuente.")
+    result = {}
+    for kind in LINK_KINDS:
+        if kind in chosen:
+            target = "source" if account_link(chosen[kind]) else kind
+            if result.setdefault(target, chosen[kind]) != chosen[kind]:
+                raise Problem(400, "Solo cabe un enlace a tu correo o a tu cuenta por reserva.")
+    return result
+
+
+def visible_links(booking, person):
+    """Hide the source link from everyone but its contributor, including account links saved as the booking link."""
+    private = booking["private"]
+    links = private.pop("links", [])
+    if private.get("url") and account_link(private["url"]):
+        legacy = private.pop("url")
+        if not any(link["kind"] == "source" for link in links):
+            links.append({"kind": "source", "url": legacy})
+    if person != booking.get("contributor"):
+        links = [link for link in links if link["kind"] != "source"]
+    if links:
+        private["links"] = sorted(links, key=lambda link: LINK_KINDS.index(link["kind"]))
+
+
+def source_link_count(db, trip, ids):
+    marks = ",".join("?" * len(ids))
+    return db.execute(
+        f"""SELECT count(*) FROM bookings b, json_each(b.data, '$.private.links') l
+            WHERE b.trip=? AND b.id IN ({marks}) AND json_extract(l.value, '$.kind')='source'""",
+        (trip, *ids),
+    ).fetchone()[0]
+
+
 def get_member(db, trip, session):
     member = db.execute(
         "SELECT * FROM members WHERE trip=? AND session=?", (trip, session)
@@ -725,9 +786,11 @@ def booking_fields(db, trip, member, people, data, source, attachment):
         "locator": field(data, "locator"),
         "note": field(data, "note", limit=1000),
     }
-    url = booking_url(data.get("url", ""))
-    if url:
-        private["url"] = url
+    links = booking_links(data)
+    if "booking" in links:
+        private["url"] = links.pop("booking")
+    if links:
+        private["links"] = [{"kind": kind, "url": links[kind]} for kind in LINK_KINDS if kind in links]
     booking = {
         "id": key(),
         "date": day,
@@ -1192,6 +1255,8 @@ def trip_view(db, trip, member=None, *, include_travelers=False, first_drafts=Fa
             ticket = b.get("private", {}).pop("sharedTicket", None)
             if ticket:
                 b["private"].update(attachment=ticket["name"], documentId=ticket["id"])
+            if "private" in b:
+                visible_links(b, member["id"])
         else:
             b.pop("private", None)
         if not member:

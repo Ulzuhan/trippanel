@@ -277,6 +277,12 @@ En **Viaje** puedes elegir cualquier día del alquiler. El mapa sitúa cada ofic
 
 El CSV admite `fecha de recogida`, `hora de recogida`, `oficina de recogida` y sus equivalentes de devolución. El calendario compartido conserva un evento desde la recogida hasta la devolución. Al duplicar el viaje se trasladan las oficinas y los horarios al nuevo itinerario. [Prueba de aceptación del alquiler](docs/prueba-de-aceptacion.md#coche-de-alquiler-en-cebú)
 
+## Enlaces de una reserva
+
+En **Añadir reserva**, **Enlace privado de la reserva** guarda la página del proveedor donde se gestiona. En **Más enlaces** puedes añadir el del check-in y el de cómo llegar. En una reserva con varios tramos, cada tramo tiene los suyos. En el detalle aparecen, en este orden, **Abrir enlace de la reserva**, **Hacer el check-in** y **Cómo llegar**. Los ven quien aporta la reserva y sus viajeros. Nunca salen en el enlace de lectura, en el calendario compartido ni en las respuestas de lectura de un asistente.
+
+Un enlace a un buzón o a una cuenta personal (Gmail, Outlook, Yahoo, iCloud Mail, Proton Mail o TripIt) solo funciona con la sesión de quien lo aportó. TripPanel lo guarda como fuente original y solo se lo muestra a esa persona, con **Consultar fuente original (solo tú)**. Pasa igual si el enlace llega al pegar una confirmación, al importar un calendario o desde un asistente, y con los enlaces de ese tipo que ya estaban guardados. Los enlaces se añaden al crear la reserva.
+
 ## Pegar una confirmación o un enlace
 
 En **Añadir reserva → Pegar texto o enlace**, pega la confirmación, su enlace web o ambos. TripPanel sugiere los campos que reconoce en el texto. Si tienes solo el enlace, completa el tipo, la fecha y los datos de la reserva. Puedes consultar la web del proveedor pulsando **Consultar enlace original**. La revisión funciona en local y cargar el borrador no abre esa página.
@@ -369,7 +375,7 @@ Asigna un nombre y los permisos. Copia la URL y la cabecera `Authorization` en u
 | Permiso | Herramientas | Resultado |
 | --- | --- | --- |
 | Lectura | `list_trips`, `get_itinerary`, `get_changes` | Tus viajes con tu papel en cada uno, y los horarios, viajeros y propuestas visibles para ti. La respuesta excluye localizadores, notas privadas, documentos, enlaces privados de las reservas, enlaces compartidos y texto original de los mensajes. |
-| Aportación | `add_booking`, `import_email`, `propose_time` | Crea una reserva, importa un correo o propone un horario pendiente de revisión. La reserva, y cada uno de sus tramos, puede llevar su enlace privado (`url`), con las mismas reglas que en la web: solo lo ven en **Abrir enlace de la reserva** quien la aporta y sus viajeros. El asistente proporciona un `requestId` estable para que el mismo reintento devuelva el identificador ya creado. |
+| Aportación | `add_booking`, `import_email`, `propose_time` | Crea una reserva, importa un correo o propone un horario pendiente de revisión. La reserva, y cada uno de sus tramos, puede llevar sus enlaces privados en `links`: `booking`, `checkin`, `directions` y `source`, uno de cada como máximo; `url` equivale a `booking`. Los ven quien aporta la reserva y sus viajeros, salvo `source`, que solo ve quien la aporta. Un enlace a un buzón o a una cuenta personal se guarda siempre como `source`, y la respuesta lo cuenta en `sourceLinks`. El asistente proporciona un `requestId` estable para que el mismo reintento devuelva el identificador ya creado. |
 | Revisión | `approve_change` | Aplica una propuesta visible al revisor, con las mismas garantías de versión y avisos que en la web. |
 | Gestión, solo para todos los viajes | `create_trip`, `update_trip` | Crea un viaje en tu nombre, con un `requestId` estable para que el reintento no lo duplique. Cambia el nombre, la fecha o la zona de los viajes que creaste, con las mismas reglas que **Ajustes**. |
 | Borrado, solo para todos los viajes | `delete_trip` | Borra un viaje que creaste en dos pasos. La primera llamada devuelve el nombre, el número de reservas, quién pierde el acceso y un código que caduca a los 10 minutos. La segunda, con ese código, lo borra. Viene desmarcado. |
