@@ -89,7 +89,7 @@ TRIPPANEL_STREET_TILES='https://tile.openstreetmap.org/{z}/{x}/{y}.png' python3 
 
 Abre **Viaje → Mostrar calles** (en móvil, abre primero **Mostrar mapa**). Al pulsar el botón, el navegador pide las imágenes de la zona visible y dibuja sobre ellas las paradas autorizadas del filtro actual. El proveedor recibe tu IP y la zona consultada. **Volver al mapa sin conexión** recupera el fondo local. Con la variable vacía, la aplicación usa el fondo local. [Configuración del mapa](docs/autoalojamiento.md)
 
-Con `KAICORP_FOOTER_LINKS=on`, la cabecera lleva el selector de aplicaciones de KaiCorp Labs y el pie enlaza sus otras herramientas, la cuenta y la privacidad. Con la sesión de Account abierta, esos saltos entran sin volver a pedirla. Sin la variable, el pie solo indica quién hace TripPanel y ofrece el idioma. [Recorrido del selector y el pie](tests/house_browser.cjs)
+En el modo integrado, la cabecera lleva el selector de aplicaciones de KaiCorp Labs y el pie enlaza sus otras herramientas, la cuenta y la privacidad. Salen solos cuando `TRIPPANEL_ACCOUNT_URL` apunta a `account.kaicorplabs.com`; `KAICORP_FOOTER_LINKS=on` los fuerza y `KAICORP_FOOTER_LINKS=off` los apaga. Con la sesión de Account abierta, esos saltos entran sin volver a pedirla. En cualquier otra instalación, el pie solo indica quién hace TripPanel y ofrece el idioma. [Recorrido del selector y el pie](tests/house_browser.cjs)
 
 Para añadir tiempos de conducción configura el [motor de rutas opcional](docs/autoalojamiento.md#mapa-y-rutas).
 
