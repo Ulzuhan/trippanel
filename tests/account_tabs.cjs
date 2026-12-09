@@ -11,8 +11,16 @@ async function run() {
     const device = await browser.newContext();
     const owner = await device.newPage();
     await owner.goto(origin);
+    // El selector de KaiCorp Labs lleva la sesión a las otras herramientas solo mientras está abierta.
+    const jumps = () => owner.locator("#kc-app-switcher .kc-switcher-list a").evaluateAll(links => links.map(a => a.href));
+    await button(owner, "Entrar con Account").waitFor();
+    assert.ok((await jumps()).every(href => !href.includes("sso")));
     await button(owner, "Entrar con Account").click();
     await button(owner, "Cerrar sesión").waitFor();
+    const signedIn = await jumps();
+    assert.equal(signedIn.length, 7);
+    assert.equal(signedIn[0], "https://tabup.kaicorplabs.com/?sso=1");
+    assert.deepEqual(signedIn.filter(href => !href.endsWith("/?sso=1")), ["https://trippanel.kaicorplabs.com/"]);
     await button(owner, "Abrir viaje de ejemplo").click();
     await owner.waitForURL(url => url.searchParams.has("viaje"));
     const trip = owner.url();
@@ -35,6 +43,7 @@ async function run() {
 
     await button(owner, "Cerrar sesión").click();
     await button(owner, "Entrar con Account").waitFor();
+    assert.ok((await jumps()).every(href => !href.includes("sso")));
     await button(ticket, "Entrar con Account").waitFor({ timeout: 5000 });
     assert.equal(await ticket.locator("#dialog-body").textContent(), "");
     assert.equal(new URL(ticket.url()).search, "");
