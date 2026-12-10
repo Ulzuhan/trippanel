@@ -1,0 +1,174 @@
+name: Release automática
+
+# Una release de parche con lo que Renovate mezcló solo.
+#
+#   A mano              prepare: si todo lo mezclado desde el último tag es un automerge de
+#   (por ahora)         Renovate, o solo toca ficheros que no llegan a la imagen, y la CI de main
+#                       está en verde, la App kaicorp-release abre «Preparar vX.Y.Z» (versión,
+#                       CHANGELOG e imagen de retorno) con auto-merge. Una ejecución a mano es un
+#                       ensayo salvo que se diga lo contrario: decide y prueba el token de la App.
+#   CI verde en main    tag: cuando ese commit es el PR de release ya mezclado, la App empuja el
+#                       tag, y el tag lo publica como cualquier release (docker.yml).
+#
+# Todavía no tiene horario: se añade cuando el ensayo con la App pase.
+#
+# Las reglas están en scripts/release_auto.py. La clave de la App vive en el entorno «release»,
+# que solo puede usar main, y la App tampoco escribe en main sin la CI obligatoria. El texto que
+# no es de fiar (títulos de PR, mensajes de commit) nunca llega a un shell: va por env y por la API.
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Solo decidir y probar el token de la App; no abrir nada
+        type: boolean
+        default: true
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+
+jobs:
+  prepare:
+    name: Preparar la release
+    if: github.event_name != 'workflow_run'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: release
+    concurrency:
+      group: release-auto
+      cancel-in-progress: false
+    env:
+      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Token de la App
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.KAICORP_RELEASE_CLIENT_ID }}
+          private-key: ${{ secrets.KAICORP_RELEASE_PRIVATE_KEY }}
+          permission-contents: ${{ env.DRY_RUN == 'true' && 'read' || 'write' }}
+          permission-pull-requests: ${{ env.DRY_RUN == 'true' && 'read' || 'write' }}
+
+      - name: El token solo llega a este repositorio
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          SLUG: ${{ steps.app.outputs.app-slug }}
+        run: |
+          set -euo pipefail
+          repos=$(gh api installation/repositories --jq '[.repositories[].full_name] | join(", ")')
+          echo "Token de ${SLUG}[bot] para: $repos" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$repos" != "$GITHUB_REPOSITORY" ]; then
+            echo "El token llega a más que $GITHUB_REPOSITORY" >&2
+            exit 1
+          fi
+
+      - name: Decidir
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          args=(--out "$RUNNER_TEMP/decision.json")
+          if [ "$DRY_RUN" = true ]; then args+=(--dry-run); fi
+          python3 scripts/release_auto.py decide "${args[@]}"
+
+      - name: Preparar Skopeo
+        if: steps.decide.outputs.result == 'release' && env.DRY_RUN != 'true'
+        timeout-minutes: 5
+        run: |
+          if ! command -v skopeo >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends skopeo
+          fi
+          skopeo --version
+
+      - name: Abrir el PR de release
+        if: steps.decide.outputs.result == 'release' && env.DRY_RUN != 'true'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: |
+          set -euo pipefail
+          python3 scripts/release_auto.py prepare --decision "$RUNNER_TEMP/decision.json"
+          python3 scripts/release_auto.py open-pr --decision "$RUNNER_TEMP/decision.json"
+
+  tag:
+    name: Etiquetar la release
+    # Un primer filtro, para que al entorno solo lleguen commits de release; check-tag decide.
+    if: >-
+      github.event_name == 'workflow_run'
+      && github.event.workflow_run.conclusion == 'success'
+      && github.event.workflow_run.event == 'push'
+      && github.event.workflow_run.head_branch == 'main'
+      && github.event.workflow_run.head_repository.full_name == github.repository
+      && startsWith(github.event.workflow_run.head_commit.message, 'Preparar v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: release
+    concurrency:
+      group: release-auto
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Preparar Skopeo
+        timeout-minutes: 5
+        run: |
+          if ! command -v skopeo >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends skopeo
+          fi
+          skopeo --version
+
+      - name: Comprobar el commit de release
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ github.event.workflow_run.head_sha }}
+        run: python3 scripts/release_auto.py check-tag "$COMMIT"
+
+      - name: Token de la App
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.KAICORP_RELEASE_CLIENT_ID }}
+          private-key: ${{ secrets.KAICORP_RELEASE_PRIVATE_KEY }}
+          permission-contents: write
+
+      - name: Empujar el tag
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          SLUG: ${{ steps.app.outputs.app-slug }}
+          COMMIT: ${{ github.event.workflow_run.head_sha }}
+          VERSION: ${{ steps.check.outputs.version }}
+        run: |
+          set -euo pipefail
+          id=$(gh api "users/${SLUG}%5Bbot%5D" --jq .id)
+          git config user.name "${SLUG}[bot]"
+          git config user.email "${id}+${SLUG}[bot]@users.noreply.github.com"
+          git tag -a "v$VERSION" -m "TripPanel v$VERSION: actualizaciones de Renovate" "$COMMIT"
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          echo "::add-mask::$auth"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push origin "refs/tags/v$VERSION"
+          echo "Tag v$VERSION en \`${COMMIT:0:7}\`, de ${SLUG}[bot]" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Borrar la rama de release
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          VERSION: ${{ steps.check.outputs.version }}
+        run: |
+          gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/release/v$VERSION" \
+            || echo "La rama release/v$VERSION ya no estaba"
