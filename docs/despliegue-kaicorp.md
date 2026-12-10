@@ -274,6 +274,30 @@ Para comprobar un escaneo local con Podman, guarda la candidata con `podman save
 
 El repositorio público ejecuta la CI en cada push a `main` y en las pull requests. Las pruebas de la aplicación se ejecutan en runners AMD64 y ARM64 de GitHub. El workflow de publicación requiere un tag de versión autorizado. La primera admisión en CD v2 se realiza después de verificar la release y configurar el servicio en el host. [CI pública de TripPanel](https://github.com/Ulzuhan/trippanel/actions/workflows/ci.yml) · [Workflow de publicación](../.github/workflows/docker.yml)
 
+### Release automática
+
+Una release de parche puede salir sin nadie delante cuando solo trae actualizaciones de dependencias. La prepara la App `kaicorp-release` con [`release-auto.yml`](../.github/workflows/release-auto.yml); las reglas están en [`scripts/release_auto.py`](../scripts/release_auto.py).
+
+Hay release solo si se cumple todo esto desde el último tag:
+
+- Cada PR mezclado en `main` lo abrió y lo mezcló `renovate[bot]`, tras la CI obligatoria, o solo toca ficheros que no llegan a la imagen: documentación, `renovate.json` y la propia release automática.
+- Alguno cambia la imagen. Si solo cambian los workflows, la imagen sería la misma y no hay release.
+- Ningún automerge toca `release/` ni los ficheros de persistencia (`store.py`, `migration.py`, `recovery.py`).
+- `release/deploy.json` dice `auto`, la CI de `main` está en verde y el último tag se publicó.
+
+Cualquier otro PR cuenta como humano, también uno de Renovate mezclado a mano. Con trabajo humano sin publicar no hay release automática: la decide quien entrega, con su tag.
+
+| Paso | Qué ocurre |
+| --- | --- |
+| Preparar | La App abre «Preparar vX.Y.Z» con auto-merge. Solo cambia `VERSION`, `CHANGELOG.md` y `release/rollback-image`, que pasa a nombrar por digest la imagen del último tag. |
+| CI del PR | Ensaya la vuelta atrás contra esa imagen, como en cualquier entrega. |
+| Tag | Cuando la CI de `main` pasa sobre ese commit, `check-tag` repite las reglas y la App empuja el tag `vX.Y.Z`. |
+| Publicación | El tag pasa el [control de la release](../scripts/release_gate.py) y `docker.yml` publica, igual que con un tag puesto a mano. |
+
+Para parar una release, basta cerrar su PR. Una ejecución a mano del workflow es un ensayo salvo que se desmarque: decide y prueba el token de la App sin abrir nada. El workflow no tiene horario todavía; se añade cuando ese ensayo pase.
+
+La App necesita el entorno `release`, limitado a `main`, con la variable `KAICORP_RELEASE_CLIENT_ID` y el secreto `KAICORP_RELEASE_PRIVATE_KEY`; además, la etiqueta `release-automatica` y el auto-merge del repositorio. [Pruebas de las reglas](../tests/test_release_auto.py)
+
 ### Retorno a la imagen publicada de v0.1.0
 
 Con las imágenes de GHCR de `v0.1.0` y `v0.2.0`, la VM ARM64 de 2 GiB conservó la salida de las 13:00, el billete privado, el calendario y el aviso después de volver a la primera versión. También se recuperó el billete desde una copia independiente. En la candidata, el OCR de 24 megapíxeles junto a un PDF alcanzó 240,1 MiB y la descarga de doce billetes en ZIP alcanzó 51,7 MiB, con un límite de 384 MiB, cero swap y cero procesos terminados por falta de memoria. Las medidas corresponden a la aplicación. [Prueba de la release](https://github.com/Ulzuhan/trippanel/blob/v0.2.0/tests/image_smoke.py)
