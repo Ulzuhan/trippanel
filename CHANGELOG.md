@@ -1,0 +1,67 @@
+# Cambios
+
+Qué trae cada versión publicada de TripPanel, con la más reciente arriba. La versión
+en curso está en [`VERSION`](VERSION): el tag `vX.Y.Z` que publica una release debe
+nombrarla, y su entrada va aquí.
+
+## 0.7.0 — 2026-12-10
+
+- Una reserva puede llevar enlaces con etiqueta: el de la reserva, el de check-in y
+  el de cómo llegar. En una reserva con varios tramos, cada tramo lleva los suyos.
+  Los ven quien la aporta y sus viajeros. (#34)
+- Un enlace a un buzón o a una cuenta personal se guarda como fuente original y solo
+  lo ve quien lo aporta. (#34)
+- Ningún enlace sale en el enlace de lectura, en el calendario ni en las lecturas del
+  MCP. `add_booking` acepta `links`. (#34)
+- No hay tablas, columnas ni variables de entorno nuevas. La vuelta atrás declarada
+  es la v0.6.2. (#35)
+
+## 0.6.2 — 2026-12-09
+
+- El selector de KaiCorp Labs y el pie común salen cuando TripPanel usa KaiCorp
+  Account, sin configuración aparte. (#32)
+- `add_booking` acepta el enlace privado de la reserva. (#31)
+
+## 0.6.1 — 2026-12-09
+
+- Selector de KaiCorp Labs y pie común de la casa. La v0.6.2 cambió cómo se activan.
+  (#29)
+
+## 0.6.0 — 2026-12-08
+
+- La interfaz está también en inglés: las pantallas, las herramientas, los mensajes
+  del servidor y lo que sale de la aplicación. Se elige con un selector de idioma.
+  (#19, #22, #23, #24, #25, #26)
+
+## 0.5.0 — 2026-12-06
+
+- El rediseño Horario, completo: la agenda del grupo pone a cada persona en una
+  columna (#14), en el móvil las vistas bajan al pie (#16), y la copia, la demo, el
+  PDF y la guía usan sus colores (#17).
+
+## 0.4.0 — 2026-12-05
+
+- Un asistente puede trabajar con todos los viajes de la cuenta: las credenciales se
+  acreditan con KaiCorp Account (#10) y el MCP llega a todos los viajes (#11).
+- Un viaje se edita y se borra desde sus ajustes. (#8)
+- Primeras pantallas con la piel Horario: sus tipografías (#9), Hoy como línea de
+  tiempo con el margen entre tramos (#12) y cada cambio como tabla con a quién afecta
+  y el margen que deja (#13).
+
+## 0.3.0 — 2026-12-04
+
+- Correo por MCP, calendario y acceso sin conexión. (#6)
+- Reimportar el calendario conserva estancias, trenes y traslados. (#5)
+
+## 0.2.1 — 2026-12-04
+
+- Corrige las indicaciones de alquiler y protege el localizador al volver a la
+  v0.2.0. (#3)
+
+## 0.2.0 — 2026-12-03
+
+- Candidata verificada contra la v0.1.0 y el perfil de KaiCorp. (#2)
+
+## 0.1.0 — 2026-12-03
+
+- Primera versión publicada.

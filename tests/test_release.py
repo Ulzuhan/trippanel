@@ -1,6 +1,8 @@
+import fnmatch
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -209,7 +211,9 @@ class Release(unittest.TestCase):
             (repo / "release").mkdir()
             policy = repo / "release" / "deploy.json"
             policy.write_text('{"deploy":"manual","reason":"Primera instalación"}')
-            git("add", "release")
+            declared = repo / "VERSION"
+            declared.write_text("0.1.0\n")
+            git("add", "release", "VERSION")
             git(
                 "-c",
                 "user.name=TripPanel QA",
@@ -237,3 +241,26 @@ class Release(unittest.TestCase):
                             {"deploy": "manual", "reason": "Alta", "mode": "otra"}):
                 policy.write_text(json.dumps(invalid))
                 self.assertNotEqual(subprocess.run(args, cwd=repo, capture_output=True).returncode, 0, invalid)
+            policy.write_text('{"deploy":"manual","reason":"Primera instalación"}')
+            subprocess.run(args, cwd=repo, check=True, capture_output=True)
+            for stale in ("0.1.1\n", "0.1.0", "v0.1.0\n", "0.1.0\n0.1.1\n"):
+                declared.write_text(stale)
+                self.assertNotEqual(subprocess.run(args, cwd=repo, capture_output=True).returncode, 0, stale)
+            declared.unlink()
+            self.assertNotEqual(subprocess.run(args, cwd=repo, capture_output=True).returncode, 0)
+
+    def test_version_and_changelog_name_the_same_release_outside_the_image(self):
+        root = SCRIPTS.parent
+        version = (root / "VERSION").read_text()
+        self.assertRegex(version, r"\A(0|[1-9][0-9]{0,3})(\.(0|[1-9][0-9]{0,3})){2}\n\Z")
+        changelog = (root / "CHANGELOG.md").read_text(encoding="utf-8")
+        headings = re.findall(r"^## (.+)$", changelog, re.M)
+        entries = [re.fullmatch(r"(\d+\.\d+\.\d+) — \d{4}-\d{2}-\d{2}", heading) for heading in headings]
+        self.assertTrue(entries and all(entries), headings)
+        versions = [tuple(map(int, entry[1].split("."))) for entry in entries]
+        self.assertEqual(version.strip(), entries[0][1])
+        self.assertEqual(sorted(set(versions), reverse=True), versions)
+        patterns = (root / ".dockerignore").read_text().split()
+        self.assertEqual("**", patterns[0])
+        for name in ("VERSION", "CHANGELOG.md"):
+            self.assertFalse([p for p in patterns if p.startswith("!") and fnmatch.fnmatch(name, p[1:])], name)
