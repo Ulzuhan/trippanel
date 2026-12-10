@@ -1,4 +1,4 @@
-"""Comprueba el tag de publicación y la pareja declarada de actualización y retorno."""
+"""Comprueba el tag de publicación, la versión declarada y la pareja de actualización y retorno."""
 
 import argparse
 import hashlib
@@ -47,6 +47,9 @@ def check(tag, sha):
     ):
         raise ValueError("El tag no corresponde al commit de la ejecución.")
     git("merge-base", "--is-ancestor", sha, "origin/main")
+    declared = Path("VERSION")
+    if not declared.is_file() or declared.read_text() != tag[1:] + "\n":
+        raise ValueError("VERSION no nombra la versión del tag.")
     policy = json.loads(Path("release/deploy.json").read_text())
     if (not isinstance(policy, dict) or set(policy) - {"deploy", "reason"}
             or policy.get("deploy") not in ("manual", "auto")):
