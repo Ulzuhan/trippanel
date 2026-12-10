@@ -74,10 +74,10 @@ jobs:
           mkdir "$RUNNER_TEMP/before-wallet"
           git archive 24f87356840b520d549dba0f01f6160957b568d9 | tar -x -C "$RUNNER_TEMP/before-wallet"
           /usr/bin/python3 tests/wallet_rollback.py --previous "$RUNNER_TEMP/before-wallet"
-      - name: Conservar los enlaces con etiqueta tras un retorno a la v0.6.1 y un cambio de horario
+      - name: Conservar los enlaces con etiqueta tras un retorno a la v0.6.2 y un cambio de horario
         run: |
           mkdir "$RUNNER_TEMP/before-links"
-          git archive 0cdf3a70eb414f43164fe5a7f878f956aa59ead2 | tar -x -C "$RUNNER_TEMP/before-links"
+          git archive d34a64e3341fc5d2226306bbf9faaca745678ef6 | tar -x -C "$RUNNER_TEMP/before-links"
           /usr/bin/python3 tests/links_rollback.py --previous "$RUNNER_TEMP/before-links"
       - name: Revisar una propuesta de correo creada con la versión anterior
         run: |
@@ -116,7 +116,7 @@ jobs:
       - name: Volver a Cambios desde una pestaña abierta antes del retorno de versión
         run: |
           export NODE_PATH="$RUNNER_TEMP/map-browser/node_modules"
-          for version in v0.2.0 v0.2.1 v0.3.0 v0.4.0 v0.5.0 v0.6.0 v0.6.1; do
+          for version in v0.2.0 v0.2.1 v0.3.0 v0.4.0 v0.5.0 v0.6.0 v0.6.1 v0.6.2; do
             previous="$RUNNER_TEMP/account-$version"
             mkdir "$previous"
             git archive "$version" | tar -x -C "$previous"

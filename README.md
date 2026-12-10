@@ -18,10 +18,10 @@ Abre [TripPanel en tu equipo](http://127.0.0.1:8765). Puedes elegir otro puerto 
 
 ## Ejecutar con Podman o Docker
 
-La imagen de `v0.6.1` incluye la web y SQLite para ARM64 y AMD64. Este ejemplo arranca la imagen por su digest verificado, con un volumen persistente, 384 MiB de RAM y el puerto 8766 en loopback. [Publicación y procedencia](https://github.com/Ulzuhan/trippanel/actions/runs/48391714650)
+La imagen de `v0.6.2` incluye la web y SQLite para ARM64 y AMD64. Este ejemplo arranca la imagen por su digest verificado, con un volumen persistente, 384 MiB de RAM y el puerto 8766 en loopback. [Publicación y procedencia](https://github.com/Ulzuhan/trippanel/actions/runs/48409251119)
 
 ```sh
-imagen=ghcr.io/ulzuhan/trippanel@sha256:de166767fd702e4cb3cdb9cc42b4ec92568e28696df858bf6683ac4651b7ee7b
+imagen=ghcr.io/ulzuhan/trippanel@sha256:44668e33aa117ad534513621b7689dae0c48de225b479152db9d19bd21f7f8b1
 podman volume create trippanel-data
 podman run --name trippanel --read-only --cap-drop=ALL --security-opt=no-new-privileges \
   --memory=384m --memory-swap=384m --pids-limit=120 \
