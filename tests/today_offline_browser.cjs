@@ -117,7 +117,7 @@ async function verifyClockTransitions(context, base) {
     await page.getByRole("dialog").waitFor();
     await page.keyboard.press("Escape");
     await page.getByRole("dialog").waitFor({ state: "hidden" });
-    assert.equal(await details.evaluate(el => el === document.activeElement), true);
+    await details.and(page.locator(":focus")).waitFor();
     await page.getByRole("button", { name: "Viaje", exact: true }).click();
     await page.locator(".intro .meta").getByText(/Inicio del viaje.*1 ene/).waitFor();
     await page.close();
