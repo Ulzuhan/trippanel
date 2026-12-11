@@ -212,6 +212,7 @@ class Provider:
         self.cache = {}
         self.lock = threading.Lock()
         self.next_key_refresh = 0
+        self._logout_unsupported = False
 
     def document(self, url):
         with self.lock:
@@ -437,11 +438,17 @@ class Provider:
 
     def logout(self, access):
         """Cierra solo la sesión de ese access token. Sin scope=local, GoTrue cerraría todas."""
+        if self._logout_unsupported:
+            return False
         status, _ = post_form(
             self.cfg.internal + urlsplit(self.cfg.issuer).path + "/logout?scope=local",
             {},
             bearer=access,
         )
+        if status == 403:
+            # Desde GoTrue v2.198+, /logout rechaza tokens de cliente OAuth.
+            self._logout_unsupported = True
+            return False
         return 200 <= status < 300
 
     def close_grant(self, subject, refresh):
