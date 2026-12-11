@@ -238,8 +238,9 @@ async function run() {
     await button(ticket, "Reservas y billetes").click();
     const finder = ticket.getByRole("dialog");
     await finder.getByRole("searchbox").fill("FICT-PORTAL");
-    await button(finder, "Ver reserva").click();
+    await finder.getByRole("button", { name: /^Ver reserva · / }).click();
     await finder.getByText("FICT-PORTAL", { exact: true }).waitFor();
+    await owner.locator(".trip-menu summary").click();
     await button(owner, "Cerrar sesión").click();
     await button(owner, "Entrar con Account").waitFor();
     await button(ticket, "Entrar con Account").waitFor();
