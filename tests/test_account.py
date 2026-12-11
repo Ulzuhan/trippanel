@@ -109,6 +109,9 @@ class Issuer(BaseHTTPRequestHandler):
         }
         path = urlsplit(self.path).path
         if path == "/auth/v1/logout":
+            lab.logout_attempts.append(self.path)
+            if lab.logout_status:
+                return self.respond({"error": "forbidden"}, lab.logout_status)
             session = lab.sessions.get(self.headers.get("Authorization"))
             if not session:
                 return self.respond({}, 401)
@@ -255,6 +258,8 @@ class Account(unittest.TestCase):
         )
         lab.codes, lab.bearers, lab.access, lab.id_claims, lab.info = {}, {}, {}, {}, {}
         lab.refresh, lab.sessions, lab.logouts, lab.renewals = {}, {}, [], []
+        lab.logout_attempts = []
+        lab.logout_status = None
         lab.renewal_status = None
         lab.email = "correo@example.invalid"
         lab.kid = "lab"
@@ -773,6 +778,21 @@ class Account(unittest.TestCase):
         self.idp.key = key
         self.login("alice")
 
+    def test_logout_403_marks_unsupported_without_breaking_revocation(self):
+        owner = self.login("alice")
+        trip = owner.request("/api/demo", {})["id"]
+        path = "/api/trips/" + trip
+        first = self.delegate(owner, trip, sid="first")
+        second = self.delegate(owner, trip, sid="second")
+        self.idp.logout_status = 403
+        owner.request(path + "/credentials/" + first["id"] + "/revoke", {})
+        self.assertEqual(1, len(self.idp.logout_attempts))
+        self.mcp(first["token"], 401)
+        owner.request(path + "/credentials/" + second["id"] + "/revoke", {})
+        self.assertEqual(1, len(self.idp.logout_attempts))
+        self.mcp(second["token"], 401)
+        self.assertTrue(owner.request("/api/session", {})["authenticated"])
+
 
 class Configuration(unittest.TestCase):
     def test_partial_configuration_fails_closed(self):
@@ -789,6 +809,33 @@ class Configuration(unittest.TestCase):
                 self.assertRaises(ValueError),
             ):
                 identity.Config.environment()
+
+
+class LogoutBehavior(unittest.TestCase):
+    def test_logout_caches_403_and_skips_redundant_calls(self):
+        provider = identity.Provider.__new__(identity.Provider)
+        provider.cfg = identity.Config(
+            "https://issuer.example/auth/v1",
+            "trippanel-test",
+            "secret",
+            "https://trip.example/api/auth/callback",
+            "http://127.0.0.1:9080",
+            "trippanel",
+            7200,
+            "",
+        )
+        provider._logout_unsupported = False
+        calls = []
+
+        def fake_post(url, form, *, bearer=None):
+            calls.append((url, bearer))
+            return 403, {"error": "forbidden"}
+
+        with patch.object(identity, "post_form", side_effect=fake_post):
+            self.assertFalse(provider.logout("tok-1"))
+            self.assertTrue(provider._logout_unsupported)
+            self.assertFalse(provider.logout("tok-2"))
+        self.assertEqual(len(calls), 1)
 
 
 if __name__ == "__main__":

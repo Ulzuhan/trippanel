@@ -1,13 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
-  "timezone": "Europe/Madrid",
-  "schedule": ["before 8am on monday"],
-  "labels": ["dependencias"],
-  "prConcurrentLimit": 3,
-  "minimumReleaseAge": "3 days",
-  "internalChecksFilter": "strict",
-  "automergeStrategy": "squash",
+  "extends": ["github>Ulzuhan/kaicorplabs-ci:renovate-preset.json"],
   "customManagers": [
     {
       "customType": "regex",
