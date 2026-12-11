@@ -38,7 +38,7 @@ async function run() {
     await button(ticket, "Reservas y billetes").click();
     const dialog = ticket.getByRole("dialog");
     await dialog.getByRole("searchbox").fill("FICT-A7");
-    await dialog.getByRole("button", { name: "Ver reserva", exact: true }).click();
+    await dialog.getByRole("button", { name: /^Ver reserva/ }).click();
     await dialog.getByText("FICT-A7", { exact: true }).waitFor();
 
     await button(owner, "Cerrar sesión").click();

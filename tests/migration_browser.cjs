@@ -13,8 +13,8 @@ async function check(base) {
     await button("Abrir viaje de ejemplo").click();
     async function upload(name, text) {
       await button("Añadir reserva").click();
-      await button("Importar ICS o CSV").click();
-      await dialog.getByLabel("Calendario o tabla").setInputFiles({
+      await dialog.getByRole("button", { name: "Importar reservas", exact: true }).click();
+      await dialog.getByLabel("Archivos de la reserva").setInputFiles({
         name, mimeType: "text/plain", buffer: Buffer.from(text),
       });
       await button("Preparar importación").click();

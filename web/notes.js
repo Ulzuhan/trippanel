@@ -14,17 +14,27 @@ function noteFields(n) {
     '"><input type="hidden" name="version" value="' + n.version + '">';
 }
 
-async function notesDialog(before = "") {
+let notesDay = "";
+
+async function notesDialog(before = "", day = "") {
   const tripId = trip.id;
-  const page = await api(route("/notes") + (before ? "?before=" + encodeURIComponent(before) : ""));
+  const query = new URLSearchParams();
+  if (day) query.set("day", day);
+  if (before) query.set("before", before);
+  const page = await api(route("/notes") + "?" + query);
   if (trip?.id !== tripId) return;
+  notesDay = day;
   const rows = page.items.map(n => '<li>' + button("view-note", n.title, "text-btn", n.id) +
     '<small>' + esc([noteScope(n), n.day && longDate(n.day)].filter(Boolean).join(" · ")) + '</small></li>').join("");
-  modal(tr("Notas del viaje"), (me().role === "viewer" ? "" :
-    button("new-note", tr("Escribir nota")) + button("import-note", tr("Importar nota editada"))) +
+  const writable = me().role !== "viewer";
+  modal(day ? tr("Notas del {day}", { day: longDate(day) }) : tr("Notas del viaje"),
+    (writable ? button("new-note", tr("Escribir nota"), "primary") : "") +
     (rows ? '<ul class="checklist-items">' + rows + '</ul>' : '<p>' + tr("Aún no hay notas en esta página.") + '</p>') +
     (page.next ? button("notes-page", tr("Notas anteriores"), "", page.next) : "") +
-    (before ? button("notes-page", tr("Volver a las recientes")) : ""));
+    (before ? button("notes-page", tr("Volver a las recientes")) : "") +
+    (day ? button("all-notes", tr("Ver todas las notas del viaje"), "text-btn") : "") +
+    (writable && !day ? `<details class="options"><summary>${tr("Recuperar una nota sin conexión")}</summary>
+      <p>${tr("Elige el JSON que guardaste al editar la nota en la copia HTML.")}</p>${button("import-note", tr("Importar nota editada"))}</details>` : ""));
 }
 
 async function viewNote(id, edit = false) {
@@ -43,7 +53,7 @@ function noteEditor(n) {
   modal(n ? tr("Editar nota") : tr("Escribir nota"), form("note-save",
     noteFields({ id, version: n?.version ?? 0 }) +
     control("title", tr("Título"), "text", n?.title || "", true, 'maxlength="160"') +
-    control("day", tr("Día (opcional)"), "date", n?.day ?? "") +
+    control("day", tr("Día (opcional)"), "date", n?.day ?? notesDay) +
     noteTextArea(tr("Texto de la nota"), n?.body || "") +
     '<label class="check full"><input type="checkbox" name="shared" ' + (n?.shared ? "checked" : "") +
     '>' + tr("Compartir con el grupo del viaje") + '</label>', tr("Guardar nota")) +

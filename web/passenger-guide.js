@@ -108,19 +108,33 @@
 
   for (const guide of document.querySelectorAll("[data-passenger-guide]")) {
     guide.innerHTML = select("topic", "Qué quieres consultar", [["entry", "Entrada y visado"], ["rights", "Incidencia y compensación aérea"]]) +
-      '<section data-panel></section><small>Fuentes consultadas el 3 de diciembre de 2026. Comprueba la edición vigente antes de viajar o reclamar.</small>';
+      '<section data-panel tabindex="-1"></section><small>Fuentes consultadas el 3 de diciembre de 2026. Comprueba la edición vigente antes de viajar o reclamar.</small>';
     const panel = guide.querySelector("[data-panel]");
     const topic = guide.querySelector('[name="topic"]');
     function update() {
       panel.querySelector("[data-result]").textContent = topic.value === "entry" ? entryResult(panel) : rightsResult(panel);
     }
     function switchTopic() {
+      panel.id = topic.value === "entry" ? "visados" : "compensacion";
       panel.innerHTML = topic.value === "entry" ? entryPanel() : rightsPanel();
       update();
     }
-    topic.addEventListener("change", switchTopic);
+    const online = guide.closest(".passenger-page");
+    topic.addEventListener("change", () => {
+      switchTopic();
+      if (online) history.replaceState(history.state, "", "#" + panel.id);
+    });
     panel.addEventListener("input", update);
     panel.addEventListener("change", update);
-    switchTopic();
+    const openLinkedTopic = (focus = false) => {
+      const destination = { "#visados": "entry", "#compensacion": "rights" }[location.hash];
+      topic.value = destination || "entry";
+      switchTopic();
+      if (destination && focus) panel.focus();
+    };
+    if (online) {
+      addEventListener("hashchange", () => openLinkedTopic(true));
+    }
+    openLinkedTopic();
   }
 })();

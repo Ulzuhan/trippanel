@@ -56,7 +56,9 @@ class TripLifecycle(unittest.TestCase):
         self.assertEqual((view["title"], view["date"], view["timezone"]),
                          ("Oporto y Lisboa", "2027-06-02", "Europe/Madrid"))
         self.assertEqual(alex.post(path + "/settings", {"title": "Oporto"})["timezone"], "Europe/Madrid")
-        self.assertIn({"id": trip, "title": "Oporto"}, alex.post("/api/session")["trips"])
+        self.assertIn({"id": trip, "title": "Oporto", "date": "2027-06-02",
+                       "timezone": "Europe/Madrid", "owner": True, "role": "reviewer"},
+                      alex.post("/api/session")["trips"])
         alex.post(path + "/bookings", {"kind": "stay", "date": "2027-06-02", "location": "Hotel",
                                        "checkIn": "14:00", "travelers": [view["me"]]})
         alex.post(path + "/settings", {"timezone": "Europe/Lisbon"}, 409)

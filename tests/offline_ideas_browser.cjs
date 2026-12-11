@@ -21,7 +21,8 @@ async function run(base, directory) {
     await dialog.getByLabel("Compartir con todo el grupo").check();
     await button("Guardar idea").click();
     await dialog.waitFor({ state: "hidden" });
-    await button("Guardar para consultar offline").click();
+    await button("Guardar copia").click();
+    await dialog.getByText("Opciones de la copia y otros formatos", { exact: true }).click();
     await dialog.getByLabel("Ideas para la copia HTML").selectOption("shared");
     await dialog.getByLabel("Incluir coordenadas y el mapa de la copia HTML").check();
     const downloading = page.waitForEvent("download");
@@ -68,6 +69,9 @@ async function run(base, directory) {
     };
     await update(1, "Entrada C");
     async function review(filename) {
+      if (!(await button("Importar idea editada").isVisible())) {
+        await page.getByText("Recuperar una idea sin conexión", { exact: true }).click();
+      }
       await button("Importar idea editada").click();
       await dialog.getByLabel("Archivo de la idea sin conexión").setInputFiles(filename);
       await button("Revisar idea").click();

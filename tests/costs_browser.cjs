@@ -23,7 +23,10 @@ async function run(base) {
       await dialog.getByLabel("Concepto").fill(name);
       await dialog.getByLabel("Fecha del coste").fill("2027-02-06");
       await dialog.getByLabel("Moneda").selectOption(currency);
-      await dialog.getByLabel("Importe", { exact: false }).fill(amount);
+      if (amount.startsWith("-")) await dialog.getByLabel("Movimiento").selectOption("refund");
+      await dialog.getByLabel("Importe", { exact: true }).fill(amount.replace(/^-/, ""));
+      assert.match(await dialog.locator("#cost-preview").textContent(), new RegExp(currency));
+      if (amount.startsWith("-")) assert.match(await dialog.locator("#cost-preview").textContent(), /-50,25/);
       if (booking) {
         await dialog.getByLabel("Reserva vinculada").selectOption(booking);
       }
@@ -33,7 +36,7 @@ async function run(base) {
     await add("Ferry local", "PHP", "1250,25", false, "ferry-a");
     await add("Reembolso del ferry", "PHP", "-50.25", false);
     await dialog.locator("dd").filter({ hasText: /^1200,00$/ }).waitFor();
-    await button("Compartidos").click();
+    await button("Grupo").click();
     await add("Reserva de taquilla", "EUR", "0.10", true);
     await add("Suplemento del grupo", "EUR", "0.20", true);
     await dialog.locator("dd").filter({ hasText: /^0,30$/ }).waitFor();
@@ -44,11 +47,12 @@ async function run(base) {
     await button("Guardar coste").click();
     await dialog.getByText("Reembolso del ferry", { exact: true }).waitFor();
     await button("Cerrar").click();
-    await button("Guardar para consultar offline").click();
+    await button("Guardar copia").click();
     assert.equal(
       await page.getByLabel("Costes que incluir").inputValue(),
       "none",
     );
+    await page.getByText("Opciones de la copia y otros formatos", { exact: true }).click();
     await page.getByLabel("Costes que incluir").selectOption("shared");
     const [download] = await Promise.all([
       page.waitForEvent("download"),
@@ -89,7 +93,7 @@ async function run(base) {
       await readerDialog.getByText("Reserva de taquilla").count(),
       0,
     );
-    await readerDialog.getByRole("button", { name: "Personales" }).click();
+    await readerDialog.getByRole("button", { name: "Solo tú" }).click();
     await readerDialog.getByText("Aún no tienes costes personales.").waitFor();
     assert.deepEqual(errors, []);
     console.log(

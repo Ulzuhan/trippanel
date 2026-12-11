@@ -15,6 +15,7 @@ async function check(base) {
     ]) {
       await button("Añadir reserva").click();
       await dialog.getByLabel("Tipo de reserva").selectOption(kind);
+      await dialog.getByText("Detalles del trayecto", { exact: true }).click();
       for (const [field, value] of [[label, name], ["Fecha", "2027-02-08"],
         ["Hora de inicio", "23:15"], ["Hora de fin", "01:00"], ["Fecha de fin (si cambia el día)", "2027-02-09"],
         ["Dirección o punto de encuentro privado", "Puerta violeta"], ["Plazas reservadas (privado)", "4"]]) {
@@ -31,7 +32,8 @@ async function check(base) {
     await row.getByText("Observatorio", { exact: true }).waitFor();
     assert.equal(await row.count(), 1);
     await row.getByRole("button", { name: "Ver reserva" }).click();
-    for (const value of ["Puerta violeta", "4", "2027-02-09"]) await dialog.getByText(value, { exact: true }).waitFor();
+    for (const value of ["Puerta violeta", "4"]) await dialog.getByText(value, { exact: true }).waitFor();
+    await dialog.getByText(/9 feb.*2027/).waitFor();
     await button("Proponer horario").click();
     await dialog.getByLabel("Hora de fin", { exact: true }).fill("01:30");
     await dialog.getByLabel("Motivo o fuente").fill("Regreso confirmado");

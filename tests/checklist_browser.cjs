@@ -26,18 +26,18 @@ async function run(base, directory) {
     await button("Añadir tarea").click();
     await page.getByLabel("Tarea", { exact: true }).fill("Recoger billetes");
     await page.getByLabel("Fecha (opcional)").fill("2027-02-06");
-    await page.getByLabel("Visibilidad y responsable").selectOption(
-      "member/sam",
-    );
+    assert.equal(await page.getByLabel("Responsable").isVisible(), false);
+    await page.getByLabel("Visibilidad").selectOption("group");
+    await page.getByLabel("Responsable").selectOption("sam");
     await button("Guardar preparativo").click();
     await page.getByRole("checkbox", { name: /Recoger billetes.*Sam/ })
       .waitFor();
-    await button("Para mí").click();
+    await button("Mis tareas y equipaje").click();
     assert.equal(
       await page.getByRole("checkbox", { name: /Recoger billetes/ }).count(),
       0,
     );
-    await button("Todo el grupo").click();
+    await button("Preparativos del grupo").click();
     await page.getByLabel("Día del viaje").selectOption("2027-02-06");
     assert.equal(
       await page.getByRole("checkbox", { name: /Repelente/ }).count(),
@@ -50,7 +50,8 @@ async function run(base, directory) {
     const task = items.find((i) => i.kind === "task");
     const packing = items.find((i) => i.kind === "packing");
 
-    await button("Guardar para consultar offline").click();
+    await button("Guardar copia").click();
+    await page.getByText("Opciones de la copia y otros formatos", { exact: true }).click();
     const [download] = await Promise.all([
       page.waitForEvent("download"),
       button("Descargar copia HTML").click(),
@@ -85,6 +86,7 @@ async function run(base, directory) {
       data: { ...task, name: "Recoger los billetes nuevos" },
     });
     assert.equal(edit.status(), 200);
+    await page.getByText("Plantillas y recuperación", { exact: true }).click();
     await button("Importar cambios sin conexión").click();
     await page.locator('input[type="file"]').setInputFiles(changesFile);
     await button("Revisar cambios").click();

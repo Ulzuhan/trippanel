@@ -15,15 +15,20 @@ async function run(base, directory) {
     await page.goto(base);
     await button("Abrir viaje de ejemplo").click();
     await button("Viaje").click();
-    await button("Notas del viaje").click();
+    await page.getByLabel("Día del viaje").selectOption("2027-02-06");
+    await button("Notas de este día").click();
     await button("Escribir nota").click();
+    assert.equal(await dialog.getByLabel("Día (opcional)").inputValue(), "2027-02-06");
     await dialog.getByLabel("Título", { exact: true }).fill("Encuentro");
     await dialog.getByLabel("Texto de la nota").fill("Muelle <sur>\nSegundo piso");
     await button("Guardar nota").click();
-    await dialog.getByText("Solo tú").waitFor();
+    await dialog.getByText(/Solo tú/).waitFor();
+    await button("Volver a las notas").click();
+    await button("Encuentro").waitFor();
     await button("Cerrar").click();
 
-    await button("Guardar para consultar offline").click();
+    await button("Guardar copia").click();
+    await dialog.getByText("Opciones de la copia y otros formatos", { exact: true }).click();
     await dialog.getByLabel("Notas del viaje que incluir").selectOption("personal");
     const downloaded = page.waitForEvent("download");
     await button("Descargar copia HTML").click();
@@ -51,6 +56,7 @@ async function run(base, directory) {
     await dialog.getByLabel("Compartir con el grupo del viaje").check();
     await button("Guardar nota").click();
     await button("Volver a las notas").click();
+    await dialog.getByText("Recuperar una nota sin conexión", { exact: true }).click();
     await button("Importar nota editada").click();
     await dialog.getByLabel("Archivo de la nota editada sin conexión").setInputFiles(changes);
     await button("Revisar texto").click();

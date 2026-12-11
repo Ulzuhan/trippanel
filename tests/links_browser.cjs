@@ -25,6 +25,7 @@ async function check(base) {
       await dialog.getByRole("combobox", { name: "Tipo de reserva" }).selectOption("stay");
       await dialog.getByLabel("Lugar de estancia", { exact: true }).fill(place);
       await dialog.getByLabel("Hora de entrada", { exact: true }).fill("15:00");
+      await dialog.getByText("Billete, enlace y notas", { exact: true }).click();
       await dialog.getByLabel("Enlace privado de la reserva", { exact: true }).fill(url);
       if (Object.keys(more).length) {
         await dialog.getByText("Más enlaces", { exact: true }).click();

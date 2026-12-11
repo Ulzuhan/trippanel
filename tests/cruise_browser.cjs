@@ -12,6 +12,7 @@ async function check(base) {
     await button("Abrir viaje de ejemplo").click();
     await button("Añadir reserva").click();
     await dialog.getByLabel("Tipo de reserva").selectOption("cruise");
+    await dialog.getByText("Detalles del trayecto", { exact: true }).click();
     const fields = async (scope, pairs) => {
       for (const [label, value] of pairs) await scope.getByLabel(label, { exact: true }).fill(value);
     };
@@ -37,6 +38,7 @@ async function check(base) {
     await date.fill("2027-02-11");
     await page.getByRole("heading", { name: "Escala en Coron" }).waitFor();
     await button("Mostrar mapa").click();
+    await page.locator(".map-unlocated summary").click();
     await page.locator(".map-panel li").filter({ hasText: "Coron" }).getByText(/^Escala ·/).waitFor();
     await date.fill("2027-02-10");
     await page.locator(".map-panel li").filter({ hasText: "Coron" }).getByText(/Llegada a puerto · 07:00/).waitFor();

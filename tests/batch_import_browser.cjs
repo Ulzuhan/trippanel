@@ -23,10 +23,10 @@ async function check(base) {
     await page.goto(base);
     await button("Abrir viaje de ejemplo").click();
     await button("Añadir reserva").click();
-    await button("Importar varios archivos").click();
-    await dialog.getByLabel("Archivos del viaje").setInputFiles([csv, email, source("vacío.csv", "")]);
+    await button("Importar reservas").click();
+    await dialog.getByLabel("Archivos de la reserva").setInputFiles([csv, email, source("vacío.csv", "")]);
     const firstRequest = page.waitForRequest(r => r.method() === "POST" && r.url().endsWith("/0"));
-    await button("Preparar lote").click();
+    await button("Preparar importación").click();
     await firstRequest;
     await button("Pausar tras este archivo").click();
     release();
@@ -35,7 +35,8 @@ async function check(base) {
     await button("Cerrar").click();
     await page.reload();
     await button("Cambios").click();
-    await button("Importar varios archivos").click();
+    await button("Importar reservas").click();
+    await button("Ver mis lotes").click();
     await button("ferry.csv").click();
     await dialog.getByRole("heading", { name: "Recibo del lote" }).waitFor();
     await dialog.getByLabel("Archivos del viaje").setInputFiles(source("llegada.eml", "otro"));

@@ -4,6 +4,14 @@ Qué trae cada versión publicada de TripPanel, con la más reciente arriba. La 
 en curso está en [`VERSION`](VERSION): el tag `vX.Y.Z` que publica una release debe
 nombrarla, y su entrada va aquí.
 
+## 0.8.0 — 2026-12-11
+
+- Hoy muestra el itinerario local, separa los hitos del viaje y da acceso directo al billete.
+- El alta conserva valores al cambiar de tipo o volver a un borrador. La importación reúne archivos y texto, y el alta puede convertir las horas locales del billete.
+- Agenda acerca la búsqueda de reservas, el mapa, las notas del día y los preparativos. Cambios da prioridad a lo que queda por revisar.
+- Compartir explica quién puede consultar el viaje. El ZIP de agenda y billetes y el itinerario en PDF tienen opciones de privacidad propias.
+- Las mejoras de foco, navegación y tamaño de texto se comprobaron en español e inglés. La imagen de retorno es la de v0.7.0.
+
 ## 0.7.0 — 2026-12-10
 
 - Una reserva puede llevar enlaces con etiqueta: el de la reserva, el de check-in y

@@ -16,7 +16,7 @@ async function run(base) {
     const trip = new URL(page.url()).searchParams.get("viaje");
     const api = base + "/api/trips/" + trip;
     async function importNotice(body) {
-      await button("Abrir bandeja").click();
+      await page.getByRole("button", { name: /^(Importar correo EML|Abrir bandeja)$/ }).click();
       const mail = "From: reservas@operador.example\r\nSubject: " + sample.subject +
         "\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n" + body;
       await dialog.getByLabel("Correo en formato EML").setInputFiles({
@@ -46,7 +46,7 @@ async function run(base) {
     await button("Reservas y billetes").click();
     await dialog.getByRole("searchbox").fill("Q7202");
     await dialog.getByRole("button", { name: "Ver reserva" }).click();
-    await dialog.getByText("2027-02-08", { exact: true }).waitFor();
+    await dialog.getByText(/8 feb 2027/).waitFor();
     assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
     console.log("Chromium móvil · oferta intacta, cambio completo entre dos fechas y revisión antes de aprobar.");
   } finally { await browser.close(); }
