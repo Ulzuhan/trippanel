@@ -38,7 +38,7 @@ async function run(base, directory) {
     async function openReservation(query) {
       await button("Reservas y billetes").click();
       await dialog.getByRole("searchbox").fill(query);
-      await dialog.getByRole("button", { name: "Ver reserva", exact: true }).click();
+      await dialog.getByRole("button", { name: /^Ver reserva/ }).click();
     }
     await openReservation("FICT-A7");
     const departure = dialog.locator(".terminal-plan").filter({ hasText: "Plano de salida" });

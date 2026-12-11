@@ -3,6 +3,7 @@
 let planDay = "",
   planMode = "bookings",
   mapOpen = false,
+  mapLocationsOpen = false,
   streetMode = false,
   landLoad,
   focusStop = "",
@@ -21,6 +22,7 @@ function resetPlanner() {
   planDay = "";
   planMode = "bookings";
   mapOpen = false;
+  mapLocationsOpen = false;
   resetMap();
 }
 function directions(place, label = tr("Cómo llegar")) {
@@ -132,7 +134,9 @@ function ideaDialog(id) {
         ) +
         `<label class="full">${tr("Nota")}<textarea name="note" maxlength="1000">${
           esc(i?.note)
-        }</textarea></label>` + coordinatesFields(i) +
+        }</textarea></label>` +
+        `<details class="full options"><summary>${tr("Añadir ubicación al mapa")}</summary>
+        <div class="form-grid">${coordinatesFields(i)}</div></details>` +
         `<label class="check full"><input type="checkbox" name="shared" ${
           i?.shared ? "checked" : ""
         }>${tr("Compartir con todo el grupo")}</label>` +
@@ -162,8 +166,11 @@ function ideaList(ideas) {
       i.owner === trip.me ? button("edit-idea", tr("Editar idea"), "", i.id) : ""
     }</div></article>`
   ).join("");
-  return (me().role !== "viewer" ? button("edit-idea", tr("Nueva idea")) + button("import-idea", tr("Importar idea editada")) : "") +
-    (rows || '<p class="empty">' + tr("Aún no hay ideas en esta vista.") + "</p>");
+  const writable = me().role !== "viewer";
+  return (writable ? button("edit-idea", tr("Nueva idea"), "primary") : "") +
+    (rows || '<p class="empty">' + tr("Aún no hay ideas en esta vista.") + "</p>") +
+    (writable ? `<details class="options"><summary>${tr("Recuperar una idea sin conexión")}</summary>
+      <p>${tr("Elige el JSON que guardaste al editar la idea en la copia HTML.")}</p>${button("import-idea", tr("Importar idea editada"))}</details>` : "");
 }
 async function importIdeaFile(file) {
   if (!file?.size || file.size > 24 * 1024) throw new Error(tr("Selecciona un archivo de idea de hasta 24 KiB."));
@@ -195,24 +202,27 @@ async function reviewIdeaChanges(patch) {
   const reviewForm = dialog.querySelector("form");
   if (reviewForm) reviewForm.ideaReview = { patch, version: review.version };
 }
-function dayRouteDialog() {
+function dayRoutePoints() {
   const bookings = mine ? trip.bookings.filter(b => b.travelers.includes(trip.me)) : trip.bookings;
   const ideas = (mine ? trip.ideas.filter(i => i.owner === trip.me) : trip.ideas)
     .map(i => ({ key: "idea/" + i.id, type: "Idea", name: i.name, day: i.day, lat: i.lat, lon: i.lon }));
   const revisions = new Map(bookings.map(b => [b.id, b.revision]));
-  const points = TripAtlas.bookingStops(bookings, trip.places)
+  return TripAtlas.bookingStops(bookings, trip.places)
     .map(p => ({ ...p, revision: revisions.get(p.booking) })).concat(ideas);
+}
+function dayRouteDialog() {
   const endpoint = route("/day-route/driving");
   const driving = trip.routingAvailable && me().role !== "viewer" ? (day, stops) => api(endpoint, {
     day, stops: stops.map(({ key, lat, lon, revision }) => ({ key, lat, lon, revision })),
   }) : null;
   modal(tr("Ordenar paradas"), '<div id="day-route"></div>');
-  TripDayRoute.mount(dialog.querySelector("#day-route"), points, planDay, driving, trip.connections);
+  TripDayRoute.mount(dialog.querySelector("#day-route"), dayRoutePoints(), planDay, driving, trip.connections);
 }
 function mapPanel() {
   if (narrowMap.matches && !mapOpen) return "";
-  const points = visibleStops.some((s) => s.number !== null);
-  const list = visibleStops.map((s) =>
+  const showable = visibleStops.filter(s => s.number !== null);
+  const withoutLocation = visibleStops.filter(s => s.number === null);
+  const rows = stops => stops.map((s) =>
     `<li><div><strong>${s.number !== null ? s.number + ". " : ""}${
       esc(s.name)
     }</strong><small>${
@@ -237,10 +247,10 @@ function mapPanel() {
     }</div></li>`
   ).join("");
   let mapContent = '<p class="empty">' + tr("Las paradas con coordenadas aparecerán en el mapa.") + "</p>";
-  if (points && streetMode && trip.streetMap) {
+  if (showable.length && streetMode && trip.streetMap) {
     mapContent = '<div id="street-holder"></div><small id="street-status" role="status"></small><div class="actions map-tools">' +
       button("fit-map", tr("Ver todos los puntos")) + button("street-toggle", tr("Volver al mapa sin conexión")) + "</div>";
-  } else if (points) {
+  } else if (showable.length) {
     mapContent = '<canvas class="trip-map" id="trip-map" role="img" aria-label="' + tr("Paradas numeradas en el mapa. Consulta la lista inferior.") + '"></canvas><small id="map-status">' + tr("Cartografía de Natural Earth · líneas entre paradas") + '</small><div class="actions map-tools">' +
       button("zoom-map", tr("Acercar"), "", "in") + button("zoom-map", tr("Alejar"), "", "out") +
       button("fit-map", tr("Ver todos los puntos")) + "</div>";
@@ -249,7 +259,23 @@ function mapPanel() {
         "<small>" + tr("Al abrirlo, {host} recibe tu IP y la zona visible del mapa.", { host: esc(trip.streetMap.host) }) + "</small></div>";
     }
   }
-  return `<section class="panel map-panel"><h2>${tr("Mapa del viaje")}</h2>${mapContent}<ol class="map-stops">${list}</ol></section>`;
+  const sameDay = new Set();
+  const canRoute = dayRoutePoints().some(p => {
+    if (p.lat == null || p.lon == null || (planDay && p.day !== planDay)) return false;
+    if (sameDay.has(p.day)) return true;
+    sameDay.add(p.day);
+    return false;
+  });
+  const locationsLabel = me().role !== "viewer" && withoutLocation.some(s => s.editable)
+    ? tr("Añadir ubicaciones") : tr("Paradas sin ubicación");
+  const locations = withoutLocation.length
+    ? `<details class="map-unlocated" data-trip="${esc(trip.id)}"${mapLocationsOpen ? " open" : ""}><summary id="add-map-locations">${locationsLabel}</summary><ol class="map-stops">${rows(withoutLocation)}</ol></details>`
+    : "";
+  const ordering = canRoute ? button("day-route", tr("Ordenar paradas"), "text-btn")
+    : `<p class="metadata">${tr("Para ordenar las paradas, ubica dos del mismo día.")}</p>`;
+  return `<section class="panel map-panel"><h2>${tr("Mapa del viaje")}</h2>${mapContent}${
+    showable.length ? `<ol class="map-stops">${rows(showable)}</ol>` : ""
+  }${locations}${ordering}</section>`;
 }
 async function drawMap() {
   const holder = document.querySelector("#street-holder");
@@ -319,11 +345,11 @@ function connectionGap(c) {
     )
   }`;
 }
-function connectionCards(day = "") {
-  return trip.connections.filter((c) => !day || c.day === day).map((c) => {
+function connectionCards(bookingId) {
+  return trip.connections.filter(c => c.departing === bookingId || c.arriving === bookingId).map((c) => {
     const a = trip.bookings.find((b) => b.id === c.arriving);
     const b = trip.bookings.find((b) => b.id === c.departing);
-    const when = { date: esc(c.day), time: esc(b.bagDropCloses || b.depart) };
+    const when = { date: esc(shortDate(c.day, true)), time: esc(b.bagDropCloses || b.depart) };
     const cutoff = b.bagDropCloses
       ? tr("Cierre de equipaje el {date} a las {time}.", when)
       : tr("Salida el {date} a las {time}.", when);
@@ -331,7 +357,7 @@ function connectionCards(day = "") {
     return `<section class="notice"><h3>${tr("Mi conexión")} · ${esc(b.from)}</h3>
       <p>${tr("Llegada a {place} el {date} a las {time}.", {
       place: esc(a.to),
-      date: esc(a.arriveDate || a.date),
+      date: esc(shortDate(a.arriveDate || a.date, true)),
       time: esc(a.arrive),
     })}
       ${cutoff}</p>
@@ -474,7 +500,7 @@ function planRows(rows) {
       }</time><div class="row-body"><h3>${esc(r.title)}</h3><small>${facts}<span class="names">${
         facts && r.travelers ? " · " : ""
       }${esc(r.travelers)}</span></small>${flag}</div>${who}${
-        button("detail", tr("Ver"), "text-btn", r.b.id)
+        button("detail", tr("Ver"), "text-btn", r.b.id, { name: bookingActionName(r.title, r.day) })
       }</div>`;
     }).join("")
   }</div>`;
@@ -527,7 +553,7 @@ function plannedList() {
     .sort((a, b) => a.date.localeCompare(b.date) || hourOf(a).localeCompare(hourOf(b)));
   return items.map(b => `<article class="change"><small>${esc([types[b.kind], legLabel(b), longDate(b.date)].filter(Boolean).join(" · "))}</small>
     <h3>${esc(titleOf(b))}</h3><p>${esc([hourOf(b), b.flightNumber || b.trainNumber || b.ship, b.arrive && TripAtlas.timeLabels(b.kind).arrive + " " +
-      [b.arriveDate, b.arrive].filter(Boolean).join(" "), b.checkOutDate && tr("Salida {date}", { date: b.checkOutDate })].filter(Boolean).join(" · "))}</p>
+      [b.arriveDate && shortDate(b.arriveDate), b.arrive].filter(Boolean).join(" "), b.checkOutDate && tr("Salida {date}", { date: shortDate(b.checkOutDate) })].filter(Boolean).join(" · "))}</p>
     <div class="actions">${me().role !== "viewer" ? button("confirm-planned", tr("Confirmar reserva"), "", b.id) : ""}
     ${me().role === "reviewer" ? button("discard-planned", tr("Quitar del plan"), "text-btn", b.id) : ""}</div></article>`).join("") ||
     '<p class="empty">' + tr("No hay tramos previstos para este día.") + "</p>";
@@ -538,6 +564,9 @@ function journey() {
   const { bookings, ideas, days, intervalCalendar, preparations } = planFilter();
   const lists = planMode === "checklist";
   const proposed = planMode === "planned";
+  const personalLabel = lists ? tr("Mis tareas y equipaje") : planMode === "ideas" ? tr("Mis ideas") : tr("Mis reservas");
+  const groupLabel = lists ? tr("Preparativos del grupo") : planMode === "ideas" ? tr("Todas las ideas visibles") : tr("Todo el grupo");
+  const channels = trip.channels;
   const dateOptions = days.map((day) =>
     `<option value="${esc(day)}" ${day === planDay ? "selected" : ""}>${
       esc(longDate(day))
@@ -545,53 +574,55 @@ function journey() {
   ).join("");
   return `<div class="layout"><section class="panel"><div class="section-head"><h2>${
     proposed ? tr("Itinerario por confirmar") : lists ? tr("Preparativos del viaje") : planMode === "ideas" ? tr("Ideas del viaje") : tr("Agenda de reservas")
-  }</h2><div class="toggle" ${proposed ? "hidden" : ""}>${
-    button("filter", tr("Para mí"), mine ? "active" : "", "mine")
-  }${
-    button("filter", tr("Todo el grupo"), mine ? "" : "active", "all")
-  }</div></div><div class="planner-controls"><div class="toggle">${
+  }</h2>${planMode === "bookings" ? button("directory", tr("Reservas y billetes")) : ""}</div>
+  <div class="planner-controls"><div class="toggle" role="group" aria-label="${tr("Contenido de la agenda")}">${
     button(
       "plan-mode",
       tr("Confirmado"),
       planMode === "bookings" ? "active" : "",
       "bookings",
+      { pressed: planMode === "bookings" },
     )
   }${
-    button("plan-mode", tr("Ideas"), planMode === "ideas" ? "active" : "", "ideas")
+    button("plan-mode", tr("Ideas"), planMode === "ideas" ? "active" : "", "ideas", { pressed: planMode === "ideas" })
   }${
-    trip.planned?.length ? button("plan-mode", tr("Por confirmar ({n})", { n: trip.planned.length }), proposed ? "active" : "", "planned") : ""
+    trip.planned?.length ? button("plan-mode", tr("Por confirmar ({n})", { n: trip.planned.length }), proposed ? "active" : "", "planned", { pressed: proposed }) : ""
   }${
-    trip.checklist ? button("plan-mode", tr("Preparativos"), lists ? "active" : "", "checklist") : ""
+    trip.checklist ? button("plan-mode", tr("Preparativos"), lists ? "active" : "", "checklist", { pressed: lists }) : ""
+  }</div></div><div class="planner-controls"><div class="toggle" role="group" aria-label="${tr("A quién mostrar")}" ${proposed ? "hidden" : ""}>${
+    button("filter", personalLabel, mine ? "active" : "", "mine", { pressed: mine }) +
+      button("filter", groupLabel, mine ? "" : "active", "all", { pressed: !mine })
   }</div><label>${tr("Día del viaje")}${
     intervalCalendar ? `<input id="plan-day" type="date" min="${esc(days[0])}" max="${esc(days.at(-1))}" value="${esc(planDay)}">` :
       `<select id="plan-day"><option value="">${tr("Todos los días")}</option>${dateOptions}</select>`
   }</label>${intervalCalendar && planDay ? button("all-days", tr("Todos los días"), "text-btn") : ""}${
-    planMode === "bookings" ? button("directory", tr("Reservas y billetes")) : ""
-  }${
     narrowMap.matches && !lists && !proposed
       ? button("toggle-map", mapOpen ? tr("Ocultar mapa") : tr("Mostrar mapa"))
       : ""
   }</div>${
-    proposed ? plannedList() : lists ? checklistPanel(preparations) : planMode === "ideas" ? ideaList(ideas) : agenda(bookings, planDay, planRows)
+    planDay && !proposed ? button("notes-day", tr("Notas de este día"), "text-btn", planDay) : ""
+  }${
+    proposed ? plannedList() : lists ? checklistPanel(preparations) : planMode === "ideas"
+      ? ideaList(ideas) + (mine && !ideas.length ? button("filter", tr("Ver todas las ideas visibles"), "text-btn", "all") : "")
+      : agenda(bookings, planDay, planRows)
   }</section><aside class="stack">${
     planMode === "bookings" ? unresolved() : ""
-  }${lists || proposed ? "" : mapPanel()}${peopleCard()}<section class="panel"><h2>${tr("Herramientas del viaje")}</h2><div class="tools-list">${
-    button("day-route", tr("Ordenar paradas")) + button("duplicate-trip", tr("Duplicar viaje"))
-  }${
-    button("notes-page", tr("Notas del viaje")) + button("flight-history", tr("Mis vuelos"))
+  }${lists || proposed ? "" : mapPanel()}${peopleCard()}<section class="panel"><h2>${tr("Preparación del viaje")}</h2><div class="tools-list">${
+    button("notes-page", tr("Notas del viaje"))
   }${
     trip.costs ? button("costs", tr("Costes del viaje"), "", me().role === "viewer" ? "shared" : "personal") : ""
   }${
-    button("offline", tr("Guardar para consultar offline"))
-  }${
-    button("emails", tr("Mis avisos por correo")) + button("device-push", tr("Avisos en este dispositivo")) +
-    button("assistant", tr("Conectar un asistente"))
-  }${
-    trip.owner ? button("share", tr("Gestionar enlace de lectura")) : ""
-  }</div></section></aside></div>`;
+    button("offline", tr("Guardar copia")) + (trip.owner ? "" : button("duplicate-trip", tr("Duplicar viaje")))
+  }</div></section><details class="panel travel-preferences"><summary id="trip-preferences">${tr("Preferencias e integraciones")}</summary>
+  <div class="tools-list">${button("emails", tr("Mis avisos por correo"))}${
+    channels?.email === false ? `<p class="metadata">${tr("El correo de salida no está configurado.")}</p>` : ""
+  }${button("device-push", tr("Avisos en este dispositivo"))}${
+    channels?.push === false ? `<p class="metadata">${tr("Web Push está desactivado en esta instalación.")}</p>`
+      : !supportsPush() ? `<p class="metadata">${tr("Este navegador requiere añadir TripPanel a la pantalla de inicio o usar un navegador con Web Push.")}</p>` : ""
+  }${button("assistant", tr("Conectar un asistente"))}</div></details></aside></div>`;
 }
 narrowMap.addEventListener("change", () => {
-  if (trip && tab === "Viaje") render();
+  if (trip && tab === "Viaje") renderKeepingFocus();
 });
 let resizeTimer;
 window.addEventListener("resize", () => {

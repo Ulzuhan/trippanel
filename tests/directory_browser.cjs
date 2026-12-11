@@ -18,7 +18,11 @@ async function run(base) {
     const tripId = new URL(page.url()).searchParams.get("viaje");
     const api = base + "/api/trips/" + tripId;
     await button("Compartir").click();
-    const sharing = page.getByRole("dialog", { name: "Compartir horarios" });
+    const sharing = page.getByRole("dialog", { name: "Compartir viaje" });
+    await sharing.getByRole("button", { name: "Invitar a una persona" }).click();
+    await page.getByRole("dialog", { name: "Invitar al viaje" })
+      .getByText("Puede añadir reservas y aprobar cambios", { exact: true }).waitFor({ state: "attached" });
+    await button("Volver a compartir").click();
     const [preview] = await Promise.all([
       page.waitForEvent("popup"),
       sharing.getByRole("link", { name: "Ver qué se compartirá" }).click(),
@@ -31,6 +35,13 @@ async function run(base) {
     assert.equal((await (await page.request.get(api)).json()).share, null);
     await button("Crear enlace de lectura").click();
     const shared = await sharing.getByLabel("Enlace de lectura").inputValue();
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await button("Copiar enlace de lectura").click();
+    await sharing.getByRole("status").getByText("Enlace copiado.").waitFor();
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), shared);
+    await button("Copiar enlace del calendario").click();
+    await sharing.getByRole("status").getByText("Enlace del calendario copiado.").waitFor();
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), shared + "/calendar.ics");
     const guest = await browser.newPage();
     await guest.goto(shared);
     assert.equal(await guest.locator("main ul").innerText(), visible);
@@ -161,8 +172,11 @@ async function run(base) {
     const readerPage = await reader.newPage();
     readerPage.on("pageerror", (e) => errors.push(e.message));
     await readerPage.goto(base + "/?viaje=" + tripId);
-    await readerPage.getByRole("button", { name: "Viaje", exact: true })
-      .click();
+    try {
+      await readerPage.getByRole("button", { name: "Viaje", exact: true }).click();
+    } catch (error) {
+      throw new Error((await readerPage.locator("main").innerText()) + "\n" + errors.join("\n"), { cause: error });
+    }
     await readerPage.getByRole("button", { name: "Reservas y billetes" })
       .click();
     const view = readerPage.getByRole("dialog");

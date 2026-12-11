@@ -37,8 +37,8 @@ function costList(scope) {
   modal(
     tr("Costes del viaje"),
     '<div class="toggle">' +
-      button("costs", tr("Personales"), shared ? "" : "active", "personal") +
-      button("costs", tr("Compartidos"), shared ? "active" : "", "shared") +
+      button("costs", tr("Solo tú"), shared ? "" : "active", "personal", { pressed: !shared }) +
+      button("costs", tr("Grupo"), shared ? "active" : "", "shared", { pressed: shared }) +
       "</div>" +
       (rows
         ? "<h3>" + tr("Total por moneda") + '</h3><dl class="cost-totals">' + totalRows +
@@ -76,7 +76,7 @@ async function costEditor(item, shared) {
   }).join("");
   const bookings = trip.bookings.map((b) => {
     const label = [
-      b.date,
+      longDate(b.date),
       hourOf(b),
       titleOf(b),
       b.travelers.map(nameOf).join(", "),
@@ -108,17 +108,21 @@ async function costEditor(item, shared) {
           item?.day || planDay || trip.date,
           true,
         ) +
+        `<label class="full">${tr("Movimiento")}<select name="movement">
+          <option value="cost">${tr("Registrar gasto")}</option>
+          <option value="refund" ${item?.amount.startsWith("-") ? "selected" : ""}>${tr("Registrar reembolso")}</option>
+        </select></label>` +
         control(
           "amount",
-          tr("Importe (negativo para un reembolso)"),
+          tr("Importe"),
           "text",
-          (item && costAmountText(item.amount)) || "",
-
+          item ? costAmountText(item.amount.replace(/^-/, "")) : "",
           true,
           'inputmode="decimal" maxlength="20"',
         ) +
         "<label>" + tr("Moneda") + '<select name="currency" required><option value="">' + tr("Elige una moneda") + "</option>" +
-        options + "</select></label>" +
+        options + '</select></label>' +
+        '<output class="full metadata" id="cost-preview"></output>' +
         '<label class="full">' + tr("Reserva vinculada") + '<select name="booking"><option value="">' + tr("Sin vincular") + "</option>" +
         bookings + "</select></label>" +
         `<label class="check full"><input type="checkbox" name="shared" ${
@@ -136,6 +140,33 @@ async function costEditor(item, shared) {
         ? button("remove-cost", tr("Eliminar coste"), "text-btn", item.id)
         : ""),
   );
+  const costForm = dialog.querySelector("form");
+  const preview = costForm.querySelector("#cost-preview");
+  function showPreview() {
+    const data = costForm.elements;
+    const code = data.currency.value;
+    const digits = code === item?.currency && costCurrencies[code] == null
+      ? item.amount.split(".")[1]?.length ?? 0 : costCurrencies[code];
+    const match = /^(-?)([0-9]{1,14})(?:[.,]([0-9]{1,4}))?$/.exec(data.amount.value.trim());
+    const fraction = match?.[3] || "";
+    if (!match || digits == null || /[1-9]/.test(fraction.slice(digits))) {
+      preview.textContent = "";
+      return;
+    }
+    const negative = match[1] === "-" || data.movement.value === "refund";
+    const whole = BigInt(match[2]);
+    const format = new Intl.NumberFormat(TripI18n.locale(), {
+      style: "currency", currency: code, currencyDisplay: "code",
+      minimumFractionDigits: digits, maximumFractionDigits: digits,
+    });
+    const decimals = fraction.padEnd(digits, "0").slice(0, digits);
+    const amount = format.formatToParts(negative ? (whole === 0n ? -0 : -whole) : whole)
+      .map(part => part.type === "fraction" ? decimals : part.value).join("");
+    preview.textContent = tr("Se guardará {amount}", { amount });
+  }
+  costForm.addEventListener("input", showPreview);
+  costForm.addEventListener("change", showPreview);
+  showPreview();
 }
 
 async function saveCost(data, shared) {
@@ -144,7 +175,7 @@ async function saveCost(data, shared) {
     day: data.day,
     booking: data.booking,
     currency: data.currency,
-    amount: data.amount,
+    amount: data.movement === "refund" ? "-" + data.amount.trim().replace(/^-/, "") : data.amount,
     shared,
     version: Number(data.version),
   });

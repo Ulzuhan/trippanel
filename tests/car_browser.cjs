@@ -17,6 +17,7 @@ async function check(base) {
     await dialog.getByRole("button", { name: "Crear viaje" }).click();
     await button("Añadir reserva").click();
     await dialog.getByLabel("Tipo de reserva").selectOption("car");
+    await dialog.getByText("Detalles del trayecto", { exact: true }).click();
     for (const [label, value] of [
       ["Fecha", "2027-02-08"], ["Oficina de recogida", "Terminal Norte"], ["Oficina de devolución", "Puerto Sur"],
       ["Hora de recogida", "09:00"], ["Hora de devolución", "11:00"], ["Fecha de devolución (si cambia el día)", "2027-02-11"],
@@ -31,11 +32,13 @@ async function check(base) {
       return new URL(await link.getAttribute("href")).searchParams.get("destination");
     }
     await button("Hoy").click();
-    await ticket.getByText(/Recogida · lun 8 feb/).waitFor();
+    await ticket.locator(".ticket-milestone").getByText("Recogida", { exact: true }).waitFor();
+    await ticket.locator(".ticket-heading").getByText(/lun 8 feb/).waitFor();
     assert.equal(await destination(), "Terminal Norte");
     await page.clock.setFixedTime(new Date("2027-02-11T10:00:00+08:00"));
     await button("Hoy").click();
-    await ticket.getByText(/Devolución · jue 11 feb/).waitFor();
+    await ticket.locator(".ticket-milestone").getByText("Devolución", { exact: true }).waitFor();
+    await ticket.locator(".ticket-heading").getByText(/jue 11 feb/).waitFor();
     assert.equal(await destination(), "Puerto Sur");
     await button("Viaje").click();
     const date = page.getByLabel("Día del viaje", { exact: true });
@@ -45,6 +48,7 @@ async function check(base) {
     const row = page.locator(".row").filter({ hasText: "Puerto Sur" });
     await row.getByText("11:00", { exact: true }).waitFor();
     await button("Mostrar mapa").click();
+    await page.getByText("Añadir ubicaciones", { exact: true }).click();
     const dropoff = page.locator(".map-panel li").filter({ hasText: "Puerto Sur" });
     await dropoff.getByText(/Devolución · 11:00/).waitFor();
     await dropoff.getByRole("button", { name: "Ubicar" }).click();
@@ -60,7 +64,7 @@ async function check(base) {
     await dialog.getByLabel("Tipo de reserva").selectOption("car");
     await dialog.getByRole("searchbox").fill("violeta");
     assert.equal(await dialog.getByRole("listitem").count(), 1);
-    await button("Ver reserva").click();
+    await dialog.getByRole("button", { name: /^Ver reserva/ }).click();
     await dialog.getByText("Buzón violeta", { exact: true }).waitFor();
     await button("Proponer horario").click();
     await dialog.getByLabel("Hora de devolución", { exact: true }).fill("12:15");

@@ -54,3 +54,16 @@
 .passenger-page h1 {
   margin: .6rem 0 1rem;
 }
+
+.guide-topics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .6rem 1rem;
+  margin-block: 1rem;
+}
+
+.guide-topics a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.5rem;
+}

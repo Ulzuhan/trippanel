@@ -54,6 +54,22 @@ def local_instant(day, clock, zone):
     return utc
 
 
+def booking_instants(bookings, member, zone):
+    """Los hitos personales en UTC para ordenar Hoy y calcular el tiempo restante."""
+    instants = {}
+    for booking in bookings:
+        if member not in booking["travelers"]:
+            continue
+        moments = {}
+        for key in ("depart", "bagDropCloses", "arrive", "checkIn"):
+            if clock := booking.get(key):
+                day = (booking.get("arriveDate") or booking["date"]) if key == "arrive" else booking["date"]
+                instant = local_instant(day, clock, zone)
+                moments[key] = int(instant.timestamp()) if instant is not None else None
+        instants[booking["id"]] = moments
+    return instants
+
+
 def now():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
@@ -762,6 +778,57 @@ def checkout_date(data, day):
                 400, "La salida del alojamiento debe ser posterior a la entrada."
             )
     return value
+
+
+def convert_ticket_times(db, trip, data):
+    """Interpreta los hitos del billete en sus aeropuertos y devuelve horas de agenda."""
+    trip_zone = db.execute("SELECT zone FROM trips WHERE id=?", (trip,)).fetchone()[0]
+    zone = ZoneInfo(trip_zone)
+
+    def origin_instant(day, clock, source_zone, label):
+        try:
+            day = date.fromisoformat(day).isoformat()
+            instant = local_instant(day, clock, source_zone)
+        except (ValueError, ZoneInfoNotFoundError):
+            raise Problem(400, "Comprueba la fecha y la zona de {field}. Usa una zona como Europe/Madrid.",
+                          field=i18n.shown(label))
+        if instant is None:
+            raise Problem(400, "La hora de {field} se repite o no existe en esa fecha y zona.",
+                          field=i18n.shown(label))
+        try:
+            local = instant.astimezone(zone)
+        except OverflowError:
+            raise Problem(400, "Comprueba la fecha y la zona de {field}. Usa una zona como Europe/Madrid.",
+                          field=i18n.shown(label))
+        # La agenda almacena horas civiles. No puede distinguir las dos repeticiones
+        # de una hora al atrasar el reloj en la zona del propio viaje.
+        if local_instant(local.date().isoformat(), local.strftime("%H:%M"), trip_zone) != instant:
+            raise Problem(400, "La hora de {field} no es inequívoca en la zona del viaje.",
+                          field=i18n.shown(label))
+        return local, instant
+
+    day = field(data, "date", required=True)
+    origin = field(data, "departureTimezone", required=True)
+    departure, departure_utc = origin_instant(day, time_field(data, "depart", True), origin,
+                                               i18n.mark("salida"))
+    fields = {"date": departure.date().isoformat(), "depart": departure.strftime("%H:%M"),
+              "arrive": "", "arriveDate": "", "bagDropCloses": "", "departureTimezone": origin}
+    if clock := time_field(data, "arrive"):
+        arrival, arrival_utc = origin_instant(field(data, "arriveDate", required=True), clock,
+                                              field(data, "arrivalTimezone", required=True), i18n.mark("llegada"))
+        if arrival_utc < departure_utc:
+            raise Problem(400, "La llegada es anterior a la salida. Comprueba la fecha y las zonas del billete.")
+        fields.update(arrive=arrival.strftime("%H:%M"),
+                      arriveDate=arrival.date().isoformat() if arrival.date() != departure.date() else "")
+    if clock := time_field(data, "bagDropCloses"):
+        cutoff, cutoff_utc = origin_instant(field(data, "bagDropDate") or day, clock, origin,
+                                            i18n.mark("cierre de equipaje"))
+        if cutoff_utc > departure_utc:
+            raise Problem(400, "El equipaje debe cerrar antes de la salida.")
+        if cutoff.date() != departure.date():
+            raise Problem(400, "El cierre de equipaje cae en otro día del viaje. Guárdalo como un recordatorio separado.")
+        fields["bagDropCloses"] = cutoff.strftime("%H:%M")
+    return fields
 
 
 def booking_fields(db, trip, member, people, data, source, attachment):

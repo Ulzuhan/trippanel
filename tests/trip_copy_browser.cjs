@@ -16,6 +16,9 @@ async function check(base) {
     await button("Añadir al equipaje").click();
     await page.getByLabel("Artículo de equipaje").fill("Adaptador de viaje");
     await button("Guardar preparativo").click();
+    if (!(await button("Mis plantillas").isVisible())) {
+      await page.getByText("Plantillas y recuperación", { exact: true }).click();
+    }
     await button("Mis plantillas").click();
     await button("Guardar una plantilla").click();
     await dialog.getByLabel("Nombre de la plantilla").fill("Viaje a las islas");
@@ -24,6 +27,7 @@ async function check(base) {
     await dialog.getByText("Viaje a las islas").waitFor();
     await button("Cerrar").click();
     const original = page.url();
+    await button("Ajustes").click();
     await button("Duplicar viaje").click();
     await dialog.getByLabel("Nombre del nuevo viaje").fill("Regreso a Filipinas");
     await dialog.getByLabel("Fecha de inicio").fill("2028-03-02");
@@ -46,11 +50,17 @@ async function check(base) {
     await button("Quitar tramo previsto").click();
     await button("Por confirmar (3)").waitFor();
     await button("Preparativos").click();
+    if (!(await button("Mis plantillas").isVisible())) {
+      await page.getByText("Plantillas y recuperación", { exact: true }).click();
+    }
     await button("Mis plantillas").click();
     await button("Ver plantilla").click();
     await dialog.getByText("Adaptador de viaje", { exact: false }).waitFor();
     await button("Añadir al viaje").click();
     await page.getByRole("checkbox", { name: /Adaptador de viaje/ }).waitFor();
+    if (!(await button("Mis plantillas").isVisible())) {
+      await page.getByText("Plantillas y recuperación", { exact: true }).click();
+    }
     await button("Mis plantillas").click();
     await button("Ver plantilla").click();
     await dialog.getByText("Aplicada a este viaje.").waitFor();

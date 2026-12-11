@@ -16,7 +16,7 @@ async function check(base, directory) {
     await button("Viaje").click();
     await button("Reservas y billetes").click();
     await dialog.getByRole("searchbox").fill("FICT-A7");
-    await dialog.getByRole("button", { name: "Ver reserva", exact: true }).click();
+    await dialog.getByRole("button", { name: /^Ver reserva/ }).click();
     const link = dialog.getByRole("link", { name: "Visados y derechos en Filipinas" });
     const [guide] = await Promise.all([context.waitForEvent("page"), link.click()]);
     await guide.getByLabel("Qué quieres consultar").waitFor();
@@ -50,8 +50,11 @@ async function check(base, directory) {
     await region.getByText(/Este tramo transcurre dentro del país/).waitFor();
 
     const topic = guide.getByLabel("Qué quieres consultar");
-    await topic.selectOption("rights");
+    await guide.getByRole("link", { name: "Incidencia y compensación aérea" }).press("Enter");
+    await guide.waitForURL("**/guia-filipinas#compensacion");
     const route = guide.getByLabel("Trayecto y compañía");
+    await route.waitFor();
+    assert.equal(await topic.inputValue(), "rights");
     const issue = guide.getByLabel("Incidencia", { exact: true });
     await route.selectOption("domestic");
     await issue.selectOption("late");
@@ -105,7 +108,8 @@ async function check(base, directory) {
     await guide.close();
 
     await button("Cerrar").click();
-    await button("Guardar para consultar offline").click();
+    await button("Guardar copia").click();
+    await dialog.getByText("Opciones de la copia y otros formatos", { exact: true }).click();
     await dialog.getByLabel("Incluir la guía de visados").check();
     const [copy] = await Promise.all([page.waitForEvent("download"), button("Descargar copia HTML").click()]);
     const filename = join(directory, "guia-sin-red.html");

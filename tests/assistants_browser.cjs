@@ -42,13 +42,14 @@ async function run(base) {
 
     // Inside a trip, the trip dialog creates a credential for that trip and leads to the other one.
     await page.goto(base + "/?viaje=" + trip);
-    await button("Añadir reserva").click();
-    await button("Conectar por MCP").click();
+    await button("Viaje").click();
+    await page.getByText("Preferencias e integraciones", { exact: true }).click();
+    await button("Conectar un asistente").click();
     await dialog.getByRole("heading", { name: "Asistentes de este viaje" }).waitFor();
     assert.equal(await dialog.getByLabel("Crear viajes y editar los tuyos").count(), 0);
     await create("Solo Oporto");
-    await button("Añadir reserva").click();
-    await button("Conectar por MCP").click();
+    if (!(await button("Conectar un asistente").isVisible())) await page.getByText("Preferencias e integraciones", { exact: true }).click();
+    await button("Conectar un asistente").click();
     await button("Asistentes de todos tus viajes").click();
     await dialog.getByRole("heading", { name: "Asistentes", exact: true }).waitFor();
     const rows = dialog.locator(".row");

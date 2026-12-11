@@ -401,6 +401,19 @@ class TripPanel(unittest.TestCase):
         change = self.alex.get(self.path)["changes"][0]
         self.assertEqual(change["patch"], {"depart": "12:00", "bagDropCloses": "11:15"})
 
+    def test_ticket_times_preview_crosses_midnight_and_rejects_nonexistent_hours(self):
+        data = {"date": "2027-02-06", "depart": "19:30", "departureTimezone": "Europe/Madrid",
+                "bagDropCloses": "18:30", "arriveDate": "2027-02-07", "arrive": "20:00",
+                "arrivalTimezone": "Asia/Manila"}
+        path = self.path + "/ticket-times"
+        before = len(self.alex.get(self.path)["bookings"])
+        self.assertEqual(self.alex.post(path, data),
+                         {"date": "2027-02-07", "depart": "02:30", "arrive": "20:00", "arriveDate": "",
+                          "bagDropCloses": "01:30", "departureTimezone": "Europe/Madrid"})
+        error = self.alex.post(path, {**data, "date": "2027-03-28", "depart": "02:30"}, 400)
+        self.assertIn("se repite o no existe", error["error"])
+        self.assertEqual(len(self.alex.get(self.path)["bookings"]), before)
+
     def test_bilingual_confirmations_and_clock_changes(self):
         cases = json.loads((store.FIXTURES / "confirmaciones-es-en.json").read_text())
         for case in cases:
@@ -2552,6 +2565,9 @@ class TripPanel(unittest.TestCase):
         for reader in (sam, noa):
             reader.get(private_path, 404)
             self.assertEqual(reader.get(shared_path)["body"], shared["body"])
+        for reader in (self.alex, sam, noa):
+            self.assertEqual([n["id"] for n in reader.get(collection + "?day=2027-02-07")["items"]], [group_id])
+            self.assertEqual(reader.get(collection + "?day=2027-02-06")["items"], [])
         self.browser().get(collection, 404)
         noa.post(private_path, private, 403)
         sam.post(shared_path + "/text", {"version": 1, "body": "ajeno"}, 404)

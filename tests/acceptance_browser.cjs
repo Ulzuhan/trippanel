@@ -66,9 +66,9 @@ async function recordBooking(page, booking) {
   await measure(booking.id + " · " + booking.source, "acciones", async step => {
     await step(button(page, "Añadir reserva").click());
     if (booking.source === "pdf") {
-      await step(button(dialog, "Importar PDF o captura").click());
+      await step(button(dialog, "Importar reservas").click());
       await step(dialog.locator("input[type=file]").setInputFiles(path.join(fixtures, booking.private.attachment)));
-      await step(button(dialog, "Extraer y revisar").click());
+      await step(button(dialog, "Preparar importación").click());
       await dialog.getByText("Fuente del documento", { exact: true }).waitFor();
     }
     const kind = dialog.getByLabel("Tipo de reserva");
@@ -77,7 +77,13 @@ async function recordBooking(page, booking) {
                          "checkIn", "provider", "locator"]) {
       if (!values[field]) continue;
       const input = dialog.locator('[name="' + field + '"]');
-      if (await input.inputValue() !== values[field]) await step(input.fill(values[field]));
+      if (await input.inputValue() !== values[field]) {
+        const details = input.locator("xpath=ancestor::details[1]");
+        if (await details.count() && await details.getAttribute("open") === null) {
+          await step(details.locator(":scope > summary").click());
+        }
+        await step(input.fill(values[field]));
+      }
     }
     for (const { id } of scenario.members) {
       const box = dialog.getByRole("checkbox", { name: nameOf(id), exact: true });
@@ -85,7 +91,12 @@ async function recordBooking(page, booking) {
       if (await box.isChecked() !== selected) await step(box.setChecked(selected));
     }
     await step(button(dialog, booking.source === "pdf" ? "Confirmar y guardar reserva" : "Guardar reserva").click());
-    await dialog.waitFor({ state: "hidden" });
+    try {
+      await dialog.waitFor({ state: "hidden" });
+    } catch (error) {
+      const problem = await dialog.locator(".error").textContent();
+      throw new Error(booking.id + ": " + (problem || "el formulario sigue abierto"), { cause: error });
+    }
   });
 }
 
@@ -212,14 +223,16 @@ async function run(base, directory, python) {
       assert.match(await row.innerText(), /13:00/);
     });
     await button(dialog, "Cerrar").click();
-    await button(sam, "Guardar para consultar offline").click();
+    await button(sam, "Guardar copia").click();
     await dialog.getByRole("checkbox", { name: /Tagbilaran/ }).check();
+    await dialog.getByRole("status").getByText(/Billetes seleccionados · 1 de/).waitFor();
+    await dialog.getByText("Opciones de la copia y otros formatos", { exact: true }).click();
     const copy = path.join(directory, "aceptacion-filipinas.html");
     const ready = sam.waitForEvent("download");
     await button(dialog, "Descargar copia HTML").click();
     await (await ready).saveAs(copy);
     const folder = sam.waitForEvent("download");
-    await button(dialog, "Descargar carpeta con billetes (ZIP)").click();
+    await button(dialog, "Guardar agenda y billetes (ZIP)").click();
     const download = await folder;
     assert.equal(download.suggestedFilename(), "viaje-sin-conexion.zip");
     const archive = path.join(directory, download.suggestedFilename());

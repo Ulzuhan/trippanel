@@ -52,6 +52,7 @@ function bookingDirectory(filters = {}) {
         booking.to,
         booking.location,
         booking.date,
+        shortDate(booking.date, true),
         booking.provider,
         booking.flightNumber,
         booking.trainNumber,
@@ -90,14 +91,14 @@ function bookingDirectory(filters = {}) {
         types[booking.kind],
         booking.flightNumber || booking.trainNumber || booking.ship,
         booking.multiLeg && legLabel(booking),
-        booking.date,
+        shortDate(booking.date, true),
         hourOf(booking),
       ].filter(Boolean);
       return `<li><strong>${esc(titleOf(booking))}</strong><small>${
         esc(info.join(" · "))
       }</small>
         <small>${esc(travelers)}</small><div class="actions">${
-        button("directory-detail", tr("Ver reserva"), "", booking.id)
+        button("directory-detail", tr("Ver reserva"), "", booking.id, { name: bookingActionName(titleOf(booking), booking.date) })
       }
         ${ticketLink(booking)}</div></li>`;
     }).join("");
@@ -113,24 +114,33 @@ function bookingDirectory(filters = {}) {
   query.focus();
 }
 
-function directoryDetail(id) {
-  const root = dialog.querySelector("#booking-directory");
-  const filters = {
-    query: root.querySelector('[name="query"]').value,
-    type: root.querySelector('[name="type"]').value,
-    person: root.querySelector('[name="person"]').value,
-    tickets: root.querySelector('[name="tickets"]').checked,
-  };
-  detail(id);
+function directoryDetail(id, trail) {
+  if (!trail) {
+    const root = dialog.querySelector("#booking-directory");
+    trail = {
+      origin: id,
+      position: dialog.scrollTop,
+      filters: {
+        query: root.querySelector('[name="query"]').value,
+        type: root.querySelector('[name="type"]').value,
+        person: root.querySelector('[name="person"]').value,
+        tickets: root.querySelector('[name="tickets"]').checked,
+      },
+    };
+  }
+  detail(id, true);
   const back = document.createElement("button");
   back.type = "button";
   back.textContent = tr("Volver a los resultados");
+  back.dataset.directoryTrail = "";
+  back.directoryTrail = trail;
   back.addEventListener("click", () => {
-    bookingDirectory(filters);
+    bookingDirectory(trail.filters);
     const origin = Array.from(
       dialog.querySelectorAll('[data-action="directory-detail"]'),
-    ).find((el) => el.dataset.id === id);
-    origin?.focus();
+    ).find((el) => el.dataset.id === trail.origin);
+    dialog.scrollTop = trail.position;
+    (origin || dialog.querySelector('[name="query"]'))?.focus({ preventScroll: true });
   });
   dialog.querySelector("header").after(back);
   back.focus();

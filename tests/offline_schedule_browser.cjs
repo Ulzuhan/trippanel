@@ -14,7 +14,8 @@ async function run(base, directory) {
     await page.goto(base);
     await button("Abrir viaje de ejemplo").click();
     await button("Viaje").click();
-    await button("Guardar para consultar offline").click();
+    await button("Guardar copia").click();
+    await dialog.getByText("Opciones de la copia y otros formatos", { exact: true }).click();
     await dialog.getByLabel("Preparar cambios de horario en la copia HTML").check();
     const downloading = page.waitForEvent("download");
     await button("Descargar copia HTML").click();
@@ -54,7 +55,7 @@ async function run(base, directory) {
     await change("10:00");
     await button("Cambios").click();
     async function review() {
-      await button("Importar horario").click();
+      await button("Aplicar horario de una copia sin conexión").click();
       await dialog.getByLabel("Archivo del horario sin conexión").setInputFiles(filename);
       await button("Comparar horarios").click();
       await dialog.getByRole("heading", { name: "Revisar horario" }).waitFor();

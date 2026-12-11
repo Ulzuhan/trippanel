@@ -11,8 +11,8 @@ async function checkCalendarMail({ owner, second, reader, trip, api }) {
     "DESCRIPTION:[Flight] NRT to CEB\\nConfirmation code: FICT-PORTAL", "END:VEVENT", "END:VCALENDAR",
   ].join("\r\n");
   await button(owner, "Añadir reserva").click();
-  await button(owner, "Importar ICS o CSV").click();
-  await dialog.getByLabel("Calendario o tabla").setInputFiles({
+  await button(owner, "Importar reservas").click();
+  await dialog.getByLabel("Archivos de la reserva").setInputFiles({
     name: "vuelo.ics", mimeType: "text/calendar", buffer: Buffer.from(ics),
   });
   const preview = owner.waitForResponse(response => new URL(response.url()).pathname === path + "/migrations");
@@ -44,8 +44,9 @@ async function checkCalendarMail({ owner, second, reader, trip, api }) {
     "Nueva salida: 13:00", "Nuevo vuelo: TP202", "Cierre de equipaje: 12:15",
   ].join("\r\n");
   // The credential is accredited again at Account and collected once on return.
-  await button(owner, "Añadir reserva").click();
-  await button(dialog, "Conectar por MCP").click();
+  await button(owner, "Viaje").click();
+  await owner.getByText("Preferencias e integraciones", { exact: true }).click();
+  await button(owner, "Conectar un asistente").click();
   await dialog.getByLabel("Nombre del asistente").fill("Correo de prueba");
   await dialog.getByRole("checkbox", { name: /Añadir reservas/ }).check();
   const pickup = owner.waitForResponse(response =>
@@ -93,7 +94,7 @@ async function checkCalendarMail({ owner, second, reader, trip, api }) {
   assert.equal((await api(owner, path + "/mail")).body.receipts.length, 1);
   assert.equal(await publicFlight("20270206T050000Z", "TP202"), uid);
   // A credential for every trip starts on the start screen and is collected there on return.
-  await owner.getByLabel("Mis viajes").selectOption("");
+  await owner.getByRole("combobox", { name: "Mis viajes", exact: true }).selectOption("");
   await button(owner, "Asistentes").click();
   await dialog.getByLabel("Nombre del asistente").fill("Todos mis viajes");
   const accountPickup = owner.waitForResponse(response =>
@@ -116,7 +117,7 @@ async function checkCalendarMail({ owner, second, reader, trip, api }) {
   assert.deepEqual(visible, [trip]);
   const all = (await api(owner, "/api/credentials")).body.credentials;
   assert.deepEqual(all.map(c => [c.label, c.trip]), [["Todos mis viajes", null], ["Correo de prueba", trip]]);
-  await owner.getByLabel("Mis viajes").selectOption(trip);
+  await owner.getByRole("combobox", { name: "Mis viajes", exact: true }).selectOption(trip);
   await owner.waitForURL(url => url.searchParams.get("viaje") === trip);
   console.log("Vuelo de TripIt y correo por MCP · segundo dispositivo aprueba, el calendario mantiene el mismo evento, el lector solo recibe el horario confirmado y una credencial de todos los viajes se recoge en el inicio.");
 }
