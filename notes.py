@@ -17,13 +17,16 @@ VISIBLE = "trip=? AND deleted=0 AND (owner=? OR shared=1)"
 SUMMARY = "id,owner,title,day,shared,version"
 
 
-def visible(db, trip, member, *, before=None, summary=False, scope="all", oldest_first=False):
+def visible(db, trip, member, *, before=None, day=None, summary=False, scope="all", oldest_first=False):
     fields = SUMMARY if summary else SUMMARY + ",body"
     query = f"SELECT {fields} FROM trip_notes WHERE {VISIBLE}"
     args = [trip, member["id"]]
     if scope != "all":
         query += " AND shared=?"
         args.append(scope == "shared")
+    if day is not None:
+        query += " AND day=?"
+        args.append(day)
     if before is not None:
         if not checklist.valid_id(before):
             raise store.Problem(400, "Página de notas no válida.")
@@ -37,8 +40,8 @@ def visible(db, trip, member, *, before=None, summary=False, scope="all", oldest
         yield dict(row, shared=bool(row["shared"]))
 
 
-def page(db, trip, member, before):
-    rows = list(visible(db, trip, member, before=before, summary=True))
+def page(db, trip, member, before, day=None):
+    rows = list(visible(db, trip, member, before=before, day=day, summary=True))
     return {"items": rows[:PAGE_SIZE], "next": rows[PAGE_SIZE - 1]["id"] if len(rows) > PAGE_SIZE else None}
 
 

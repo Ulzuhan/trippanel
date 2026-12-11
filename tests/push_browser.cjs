@@ -42,6 +42,7 @@ async function run(base) {
     await page.waitForURL(url => url.searchParams.has("viaje"));
     const trip = new URL(page.url()).searchParams.get("viaje");
     await button("Viaje").click();
+    await page.getByText("Preferencias e integraciones", { exact: true }).click();
     await button("Avisos en este dispositivo").click();
     await button("Activar en este dispositivo").waitFor({timeout:5000}).catch(async error => {
       console.error(await page.locator("#dialog-body, #feedback").allTextContents());

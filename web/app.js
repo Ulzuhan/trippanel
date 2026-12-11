@@ -19,6 +19,7 @@ if (typeof TripI18n !== "object") {
 const app = document.querySelector("#app");
 const dialog = document.querySelector("#dialog");
 const toolsBar = document.querySelector("#tools");
+const tripsUrl = "/?vista=mis-viajes";
 const types = {
   flight: tr("Vuelo"),
   ferry: tr("Ferry"),
@@ -44,11 +45,17 @@ const boardingPoints = {
   flight: [["departureTerminal", tr("Terminal de salida")], ["arrivalTerminal", tr("Terminal de llegada")]],
   ferry: [["departurePier", tr("Muelle de salida")], ["arrivalPier", tr("Muelle de llegada")]],
 };
-const passengerGuideLink = '<a class="button" href="/guia-filipinas" target="_blank" rel="noopener noreferrer">' + tr("Visados y derechos en Filipinas") + '</a>';
+const passengerGuideLink = '<a class="button" href="/guia-filipinas" hreflang="es" target="_blank" rel="noopener noreferrer">' +
+  (TripI18n.lang === "en" ? tr("Visados y derechos en Filipinas (guía en español)") : tr("Visados y derechos en Filipinas")) + '</a>';
 const roles = {
   reviewer: tr("Revisión"),
   contributor: tr("Aportación"),
   viewer: tr("Lectura"),
+};
+const invitationRoles = {
+  viewer: tr("Puede consultar el viaje"),
+  contributor: tr("Puede añadir reservas y proponer cambios"),
+  reviewer: tr("Puede añadir reservas y aprobar cambios"),
 };
 const labels = {
   proposal: tr("Para revisar"),
@@ -98,7 +105,10 @@ let trips = [], trip = null, tab = "Hoy", mine = true, feedbackTimer;
 let accountMode = false, signedIn = false, accountUrl = "";
 let viewSession = null;
 const accountChannel = typeof BroadcastChannel === "function" ? new BroadcastChannel("trippanel-account") : null;
-let lastSync, syncFailed = false, loadGeneration = 0;
+let lastSync, syncFailed = false, loadGeneration = 0, renderedTools;
+const compactHeader = matchMedia("(max-width: 600px)");
+let dialogOrigin;
+const reviewForms = new Map();
 
 const esc = (value) =>
   String(value ?? "").replace(
@@ -143,17 +153,19 @@ const zoneCity = (zone) =>
   zone.includes("/")
     ? tr("hora de {city}", { city: zone.split("/").pop().replaceAll("_", " ") })
     : tr("hora {zone}", { zone });
-const countdown = (label, from, to) => {
-  const minutes = minutesBetween(from, to);
-  if (minutes <= 0) return tr("{label} ahora", { label });
+const clockSeconds = () => Math.floor(Date.now() / 60000) * 60;
+const countdown = (from, to, instant, now) => {
+  const minutes = instant === null ? minutesBetween(from, to) : (instant - now) / 60;
+  if (minutes <= 0) return tr("Ahora");
   return minutes < 1440
-    ? tr("{label} en {time}", { label, time: spanText(minutes) })
-    : tr("{label} el {date}", { label, date: shortDate(to.slice(0, 10)) });
+    ? tr("En {time}", { time: spanText(minutes) })
+    : tr("El {date}", { date: shortDate(to.slice(0, 10)) });
 };
-const button = (action, label, css = "", id = "") =>
+const button = (action, label, css = "", id = "", { name, pressed } = {}) =>
   `<button type="button" class="${css}" data-action="${action}" data-id="${
     esc(id)
-  }">${esc(label)}</button>`;
+  }"${name ? ' aria-label="' + esc(name) + '"' : ""}${pressed !== undefined ? ' aria-pressed="' + pressed + '"' : ""}>${esc(label)}</button>`;
+const bookingActionName = (title, day) => tr("Ver reserva · {title} · {date}", { title, date: shortDate(day) });
 
 async function api(path, data) {
   const sessionAtStart = viewSession;
@@ -176,6 +188,7 @@ function forgetAccount() {
   viewSession = null;
   trip = null;
   trips = [];
+  reviewForms.clear();
   signedIn = false;
   resetPlanner();
   if (dialog.open) dialog.close();
@@ -210,18 +223,55 @@ function feedback(message) {
 }
 function showError(error) {
   if (dialog.open) {
-    dialog.querySelector(".error").textContent = error.message;
+    const summary = dialog.querySelector(".error");
+    summary.textContent = error.message;
+    summary.focus();
   } else {
     feedback(error.message);
   }
 }
+function keepReviewForm() {
+  const review = dialog.querySelector("form[data-review-key]");
+  if (review) reviewForms.set(review.dataset.reviewKey, review);
+}
+function finishReviewForm(review) {
+  if (!review?.dataset.reviewKey) return;
+  reviewForms.delete(review.dataset.reviewKey);
+  delete review.dataset.reviewKey;
+}
 function modal(title, content) {
-  document.querySelector("#dialog-body").innerHTML = `<header><h2 id="dialog-title">${
+  keepReviewForm();
+  const opened = dialog.open;
+  if (!opened && !dialogOrigin) dialogOrigin = document.activeElement;
+  document.querySelector("#dialog-body").innerHTML = `<header><h2 id="dialog-title" tabindex="-1">${
     esc(title)
   }</h2>${
     button("close", tr("Cerrar"))
-  }</header>${content}<p class="error" role="alert"></p>`;
-  if (!dialog.open) dialog.showModal();
+  }</header><div class="error" role="alert" tabindex="-1"></div>${content}`;
+  if (opened) {
+    dialog.scrollTop = 0;
+    dialog.querySelector("h2").focus({ preventScroll: true });
+  } else {
+    dialog.showModal();
+  }
+}
+function dialogStep(open, label, trigger) {
+  if (!dialog.open) return open();
+  const body = dialog.querySelector("#dialog-body");
+  const previous = [...body.childNodes], position = dialog.scrollTop;
+  open();
+  const back = document.createElement("button");
+  back.type = "button";
+  back.className = "text-btn step-back";
+  back.dataset.dialogBack = "";
+  back.textContent = label;
+  back.onclick = () => {
+    keepReviewForm();
+    body.replaceChildren(...previous);
+    dialog.scrollTop = position;
+    (trigger || body.querySelector("h2")).focus();
+  };
+  body.querySelector("header").after(back);
 }
 function control(
   name,
@@ -245,19 +295,30 @@ function tripUrl(id, view) {
   if (view === "Viaje" || view === "Cambios") query.set("vista", view.toLowerCase());
   return "/?" + query;
 }
-async function loadTrip(id, newTab = "Hoy") {
+function restoreAgenda(state) {
+  if (state?.trip !== trip.id) return;
+  mine = state.mine !== false;
+  planDay = typeof state.day === "string" ? state.day : "";
+  planMode = ["bookings", "ideas", "planned", "checklist"].includes(state.mode) ? state.mode : "bookings";
+}
+async function loadTrip(id, newTab = "Hoy", state = null) {
   const generation = ++loadGeneration;
   const nextTrip = await api(`/api/trips/${id}?drafts=first`);
   if (generation !== loadGeneration) return;
   lastSync = new Date();
   syncFailed = false;
   if (trip?.id !== id) {
+    reviewForms.clear();
     resetPlanner();
     mine = true;
   }
   trip = nextTrip;
-  if (!trips.some((t) => t.id === id)) trips.unshift({ id, title: trip.title });
+  const details = { id, title: trip.title, date: trip.date, timezone: trip.timezone, owner: trip.owner, role: me().role };
+  const entry = trips.find((t) => t.id === id);
+  if (entry) Object.assign(entry, details);
+  else trips.unshift(details);
   tab = newTab;
+  restoreAgenda(state);
   render();
 }
 async function refresh() {
@@ -277,13 +338,28 @@ function otherLanguage() {
 }
 function welcome() {
   return `<section class="welcome"><div><h1>${tr("Un viaje, un solo plan.")}</h1>
-    <p>${tr("TripPanel reúne las reservas del grupo en una agenda y avisa a cada persona de lo que cambia para ella cuando llega otro billete.")}</p>
-    <div class="actions">${
-    button("demo", tr("Abrir viaje de ejemplo"), "primary")
-  }${button("new-trip", tr("Crear viaje"))}</div><p class="language-switch">${otherLanguage()}</p></div>
+    <p>${tr("Reúne las reservas del grupo y consulta tu próxima salida, el billete y los cambios que te afectan.")}</p>
+    <div class="actions">${button("new-trip", tr("Crear viaje"), "primary")}${
+      button("demo", tr("Abrir viaje de ejemplo"))
+    }</div><p class="language-switch">${otherLanguage()}</p></div>
     <div class="sample"><p class="kicker">${tr("Así lo ve Alex en el viaje de ejemplo")}</p>
     <div class="ticket"><p class="countdown">${tr("Llegas en 1 h 45")}</p><span class="time">11:50</span><h2>${tr("Muelle de Cebú")}</h2><small>${tr("Ferry desde Tagbilaran")}</small></div>
     <div class="notice alert"><strong>${tr("El vuelo a Coron se adelanta a las 13:00")}</strong><p>${tr("Tu margen en Cebú baja de 3 h 05 a 25 min.")}</p></div></div></section>`;
+}
+function myTrips() {
+  return `<section class="panel my-trips"><div class="section-head"><h1>${tr("Mis viajes")}</h1><div class="actions">${
+    button("new-trip", tr("Crear viaje"), "primary") + (trips.length ? button("flight-history", tr("Mis vuelos")) : "")
+  }</div></div>${trips.length ? `<ul class="my-trip-list">${trips.map(t => {
+    const metadata = [
+      t.date && tr("Inicio del viaje · {date}", { date: shortDate(t.date, true) }),
+      t.timezone && zoneCity(t.timezone),
+      t.owner ? tr("Organizador") : roles[t.role],
+    ].filter(Boolean);
+    return `<li><a href="${esc(tripUrl(t.id, "Hoy"))}">${esc(t.title)}</a>${
+      metadata.length ? `<p class="metadata">${esc(metadata.join(" · "))}</p>` : ""
+    }</li>`;
+  }).join("")}</ul>` : `<p class="empty">${tr("Todavía no tienes viajes.")}</p>
+  ${button("demo", tr("Abrir viaje de ejemplo"))}`}</section>`;
 }
 function inPort(b, day, visibleIds) {
   return b.portCall && !b.portCall.overlap && visibleIds?.has(b.portCall.next) &&
@@ -323,7 +399,7 @@ function agenda(bookings, selectedDay = "", shape = null) {
         : (ongoing(b) && b.checkOutDate === selectedDay
           ? tr("Salida del alojamiento")
           : b.kind === "car" && !ongoing(b) ? tr("Recogida del coche") : types[b.kind]),
-      b.kind === "stay" && b.checkOutDate && tr("Hasta el {date}", { date: b.checkOutDate }),
+      b.kind === "stay" && b.checkOutDate && tr("Hasta el {date}", { date: shortDate(b.checkOutDate) }),
       b.flightNumber || b.trainNumber || b.ship,
       b.kind === "cruise" && ongoing(b) && (inPort(b, selectedDay, visibleIds) ? tr("En puerto") : tr("Día de navegación")),
       legLabel(b),
@@ -333,7 +409,7 @@ function agenda(bookings, selectedDay = "", shape = null) {
     const arriveVerb = b.kind === "car" ? tr("Devolución") : TripAtlas.visits[b.kind] ? tr("Termina") : tr("Llega");
     const arriveNote = b.arrive && !inPort(b, selectedDay, visibleIds) &&
       (b.arriveDate && b.arriveDate !== b.date
-        ? tr("{verb} {date} a las {time}", { verb: arriveVerb, date: b.arriveDate, time: b.arrive })
+        ? tr("{verb} {date} a las {time}", { verb: arriveVerb, date: shortDate(b.arriveDate), time: b.arrive })
         : tr("{verb} a las {time}", { verb: arriveVerb, time: b.arrive }));
     return {
       b, day: dayOf(b), time: timeOf(b), arrival: isArrival(b), ongoing: ongoing(b),
@@ -350,7 +426,7 @@ function agenda(bookings, selectedDay = "", shape = null) {
       esc(r.time || "—")
     }</time><div class="row-body"><h3>${esc(r.title)}</h3><small>${
       esc([...r.before, r.arriveNote, r.travelers].filter(Boolean).join(" · "))
-    }</small></div>${button("detail", tr("Ver"), "text-btn", r.b.id)}</div>`;
+    }</small></div>${button("detail", tr("Ver"), "text-btn", r.b.id, { name: bookingActionName(r.title, r.day) })}</div>`;
   }).join("");
 }
 function dayRail(rows, day, stamp) {
@@ -404,12 +480,12 @@ function dayRail(rows, day, stamp) {
     const { r } = item;
     return `<div class="row rail-item ${css}"><time>${esc(r.time)}</time>${mark}<div class="row-body"><h3>${esc(r.title)}</h3><small>${
       esc([...r.before, item.opens || r.arrival ? "" : r.arriveNote, r.travelers].filter(Boolean).join(" · "))
-    }</small></div>${button("detail", tr("Ver"), "text-btn", r.b.id)}</div>`;
+    }</small></div>${button("detail", tr("Ver"), "text-btn", r.b.id, { name: bookingActionName(r.title, r.day) })}</div>`;
   });
   const loose = untimed.map(({ r }) =>
     `<div class="row"><time>—</time><div class="row-body"><h3>${esc(r.title)}</h3><small>${
       esc([...r.before, r.arriveNote, r.travelers].filter(Boolean).join(" · "))
-    }</small></div>${button("detail", tr("Ver"), "text-btn", r.b.id)}</div>`
+    }</small></div>${button("detail", tr("Ver"), "text-btn", r.b.id, { name: bookingActionName(r.title, r.day) })}</div>`
   );
   return `<p class="days">${esc(longDate(day))}</p>${
     lines.length ? `<div class="rail">${lines.join("")}</div>` : ""
@@ -437,7 +513,7 @@ function localStamp() {
   }
   return current;
 }
-function upcoming(mineBookings, current) {
+function upcoming(mineBookings, current, now) {
   const events = [];
   for (const b of mineBookings) {
     for (
@@ -448,14 +524,18 @@ function upcoming(mineBookings, current) {
         ["checkIn", tr("Entrada")],
       ]
     ) {
+      if (!b[key]) continue;
       const day = key === "arrive" ? b.arriveDate || b.date : b.date;
-      if (b[key] && `${day}T${b[key]}` >= current) {
-        const slot = b.location ? "location" : key === "arrive" ? "to" : "from";
-        events.push({ b, label, day, slot, when: b[key], stamp: `${day}T${b[key]}` });
-      }
+      const stamp = `${day}T${b[key]}`;
+      // El reloj de la demo y las respuestas de versiones anteriores usan la hora civil.
+      const instant = trip.demo ? undefined : trip.bookingInstants?.[b.id]?.[key];
+      if (instant === null || (instant === undefined ? stamp < current : instant < now)) continue;
+      const slot = b.location ? "location" : key === "arrive" ? "to" : "from";
+      events.push({ b, key, label, day, slot, when: b[key], stamp, instant: instant ?? null });
     }
   }
-  return events.sort((a, b) => a.stamp.localeCompare(b.stamp))[0];
+  return events.sort((a, b) => a.instant !== null && b.instant !== null
+    ? a.instant - b.instant : a.stamp.localeCompare(b.stamp));
 }
 function peopleCard() {
   return `<section class="panel"><h2>${tr("Grupo de viaje")}</h2><div class="group">${
@@ -471,41 +551,80 @@ function peopleCard() {
   }</section>`;
 }
 function todayStatus(stamp) {
-  const sync = lastSync.toLocaleString(TripI18n.locale("es-ES"), {
-    timeZone: trip.timezone, day: "numeric", month: "numeric", year: "numeric",
+  const sync = lastSync.toLocaleString(TripI18n.locale(), {
+    timeZone: trip.timezone, day: "numeric", month: "short", year: "numeric",
     hour: "2-digit", minute: "2-digit", hourCycle: "h23",
   });
   const clock = trip.demo ? tr("Reloj del ejemplo") : tr("Hora local");
   const offline = !navigator.onLine || syncFailed ? tr("Sin conexión") + " · " : "";
-  return `${clock} ${stamp.slice(11)} · ${trip.timezone} · ${offline}${tr("Última sincronización {time}", { time: sync })}`;
+  return `${clock} ${stamp.slice(11)} · ${offline}${tr("Última sincronización {time}", { time: sync })}`;
+}
+function todayNotices(bookings) {
+  const personal = new Map(bookings.map(b => [b.id, b]));
+  const noticed = new Set(trip.notices);
+  const groups = new Map();
+  for (const change of trip.changes) {
+    const booking = personal.get(change.booking);
+    if (!booking || change.status !== "applied" || !noticed.has(change.id)) continue;
+    const group = groups.get(booking.id) || { change, fields: new Map() };
+    for (const field of changeFields(change, booking, true)) {
+      if (!group.fields.has(field.key) && (booking[field.key] || "") === (change.patch[field.key] || "")) {
+        group.fields.set(field.key, field);
+      }
+    }
+    if (group.fields.size) groups.set(booking.id, group);
+  }
+  if (!groups.size) return "";
+  return `<section class="panel"><h2>${tr("Cambios que te afectan")}</h2>${
+    [...groups].slice(0, 3).map(([id, { change, fields }]) => {
+      const b = personal.get(id);
+      return `<div class="today-change"><h3>${esc(titleOf(b))}</h3><ul>${
+        [...fields.values()].map(f => `<li>${esc(f.label)} ${esc(f.before)} → ${esc(f.after)}</li>`).join("")
+      }</ul><p class="metadata">${esc(changeReach(change, b, true, false))}</p></div>`;
+    }).join("")
+  }${button("tab", tr("Revisar historial"), "text-btn", "Cambios")}</section>`;
+}
+function todayTicket(next, stamp, now) {
+  if (!next) return `<div class="panel"><h2>${tr("Sin tramos próximos")}</h2><p class="empty">${tr("Consulta el itinerario completo en Viaje.")}</p></div>`;
+  const b = next.b;
+  const stop = TripAtlas.bookingStops([b], trip.places).find(point => point.slot === next.slot);
+  const labels = TripAtlas.timeLabels(b.kind);
+  const times = [
+    ["bagDropCloses", tr("Cierre de equipaje"), b.date],
+    ["depart", labels.depart, b.date],
+    ["arrive", labels.arrive, b.arriveDate || b.date],
+  ].filter(([key]) => key !== next.key && b[key]);
+  const ticket = b.private?.attachment
+    ? `<a class="button primary" href="${esc(route("/documents/" + encodeURIComponent(b.id)))}">${b.ticketChanged || b.revision
+      ? tr("Abrir billete anterior") : tr("Abrir billete")}</a>`
+    : "";
+  return `<article class="ticket today-ticket"><div class="ticket-heading"><p class="kicker">${esc(
+    [shortDate(next.day), zoneCity(trip.timezone)].join(" · "),
+  )}</p><p class="countdown" data-countdown="${esc(next.stamp)}" data-instant="${next.instant ?? ""}">${esc(
+    countdown(stamp, next.stamp, next.instant, now),
+  )}</p></div><div class="ticket-milestone"><p>${esc(next.label)}</p>
+  <time class="time" datetime="${esc(next.stamp)}">${esc(next.when)}</time></div><h2>${esc(titleOf(b))}</h2>${
+    times.length ? `<dl class="ticket-times">${times.map(([key, label, day]) =>
+      `<div><dt>${esc(label)}</dt><dd><time datetime="${esc(day + "T" + b[key])}">${esc(
+        day === next.day ? b[key] : tr("{date} a las {time}", { date: shortDate(day), time: b[key] }),
+      )}</time></dd></div>`
+    ).join("")}</dl>` : ""
+  }<div class="actions">${ticket}${button("detail", tr("Ver reserva"), ticket ? "text-btn" : "primary", b.id)}${stop ? directions(stop) : ""}</div></article>`;
 }
 function today() {
   const personal = trip.bookings.filter((b) => b.travelers.includes(trip.me));
   const stamp = localStamp();
-  const next = upcoming(personal, stamp);
+  const now = clockSeconds();
+  const events = upcoming(personal, stamp, now);
+  const next = events[0];
   const day = stamp.slice(0, 10);
-  const assigned = new Set(personal.map(b => b.id));
-  const agendaDay = personal.some((b) => b.date === day || b.arriveDate === day || inProgress(b, day, assigned))
-    ? day
-    : next?.day || day;
-  const recent = trip.changes.filter((c) =>
-    c.status === "applied" && trip.notices.includes(c.id)
-  ).slice(0, 3);
-  const notice = recent.length
-    ? `<section class="panel"><h2>${tr("Cambios que te afectan")}</h2>${
-
-      recent.map((c) => {
-        const b = trip.bookings.find((b) => b.id === c.booking);
-        return `<p class="tall">${esc(titleOf(b))} · ${
-          Object.entries(c.patch).map(([key, value]) =>
-            esc([c.previous[key], value].filter(Boolean).join(" → "))
-          ).join(" · ")
-        }</p>`;
-      }).join("")
-    }${button("tab", tr("Revisar historial"), "text-btn", "Cambios")}</section>`
-    : "";
-  const stop = next && TripAtlas.bookingStops([next.b], trip.places)
-    .find(point => point.slot === next.slot);
+  const upcomingIds = new Set(events.map(event => event.b.id));
+  const relevant = personal.filter(b => {
+    const end = b.checkOutDate || b.arriveDate || b.date;
+    return upcomingIds.has(b.id) || end > day || (end === day && (!hourOf(b) || b.kind === "stay"));
+  });
+  const assigned = new Set(relevant.map(b => b.id));
+  const notice = todayNotices(relevant);
   const waiting = trip.changes.filter((c) =>
     c.kind === "proposal" && c.status === "pending" && assigned.has(c.booking)
   );
@@ -519,36 +638,21 @@ function today() {
       }).join("")
     }${button("tab", tr("Ver cambios por revisar"), "text-btn", "Cambios")}</section>`
     : "";
-  const ticket = next
-    ? `<article class="ticket"><p class="kicker">${
-      tr("Lo siguiente para {name}", { name: esc(nameOf(trip.me)) })
-    }</p><p class="countdown" data-countdown="${esc(next.stamp)}" data-label="${esc(next.label)}">${
-      esc(countdown(next.label, stamp, next.stamp))
-    }</p><span class="time">${
-      esc(next.when)
-    }</span><h2>${esc(titleOf(next.b))}</h2><div class="actions"><small>${
-      esc([types[next.b.kind], next.label, shortDate(next.day)].join(" · "))
-    }</small>${button("detail", tr("Ver reserva"), "", next.b.id)}${
-      next.b.private?.attachment
-        ? `<a class="button" href="${route("/documents/" + next.b.id)}">${
-          next.b.ticketChanged || next.b.revision ? tr("Abrir billete anterior") : tr("Abrir billete")
-        }</a>`
-        : ""
-    }${stop ? directions(stop) : ""}</div></article>`
-    : `<div class="panel"><h2>${tr("Sin tramos próximos")}</h2><p class="empty">${tr("Consulta el itinerario completo en Viaje.")}</p></div>`;
-  return `<div class="layout"><div class="stack"><p class="metadata" data-today-clock="${esc(stamp)}" data-next="${esc(next?.stamp || "")}">${esc(todayStatus(stamp))}</p>${ticket}${review}${notice}<section class="panel"><div class="section-head"><h2>${tr("Mi itinerario")}</h2>${
-    button("tab", tr("Ver viaje"), "text-btn", "Viaje")
-  }</div>${agenda(personal, agendaDay, (rows) => dayRail(rows, agendaDay, stamp))}</section></div>
+  return `<div class="layout"><div class="stack">${todayTicket(next, stamp, now)}${review}<section class="panel"><div class="section-head"><h2>${tr("Mi itinerario")}</h2>${
+    '<div class="actions">' + button("directory", tr("Reservas y billetes"), "text-btn") +
+      button("tab", tr("Ver viaje"), "text-btn", "Viaje") + "</div>"
+  }</div>${agenda(personal, day, (rows) => dayRail(rows, day, stamp))}</section>${notice}<p class="metadata today-clock" data-today-clock="${esc(stamp)}">${esc(todayStatus(stamp))}</p></div>
     <aside class="stack">${peopleCard()}<div class="panel"><h2>${tr("Sin conexión")}</h2><p class="muted tall">${tr("Lleva una copia de la agenda y los billetes que elijas.")}</p>${
     button("offline", tr("Guardar copia"))
   }</div></aside></div>`;
 }
 const listText = (items) => new Intl.ListFormat(TripI18n.locale(), { type: "conjunction" }).format(items);
-function changeFields(c, booking) {
+function changeFields(c, booking, localDates = false) {
   const fieldLabels = { date: tr("Fecha"), checkIn: tr("Entrada"), checkOutDate: tr("Salida del alojamiento"),
     flightNumber: tr("Vuelo"), bagDropCloses: tr("Cierre de equipaje"), ...TripAtlas.timeLabels(booking?.kind) };
+  const show = (value) => localDates && /^\d{4}-\d\d-\d\d$/.test(value) ? shortDate(value, true) : value || "—";
   return Object.keys(c.patch).map((k) => ({
-    label: fieldLabels[k] || "", before: c.previous[k] || "—", after: c.patch[k] || "—",
+    key: k, label: fieldLabels[k] || "", before: show(c.previous[k]), after: show(c.patch[k]),
   }));
 }
 function changeDiff(c, booking) {
@@ -631,7 +735,7 @@ function changeMargins(c, booking) {
 }
 const marginLines = (c, booking) =>
   changeMargins(c, booking).map((m) => `<p class="impact${m.worse ? " worse" : ""}">${esc(m.text)}</p>`).join("");
-function changeCard(c, allowApproval = true) {
+function changeCard(c, allowApproval = true, contextual = false) {
   const booking = trip.bookings.find((b) => b.id === c.booking);
   const applied = c.status === "applied";
   const stale = booking && c.base !== booking.revision && !applied;
@@ -645,7 +749,7 @@ function changeCard(c, allowApproval = true) {
   const reach = allowApproval ? changeReach(c, booking, applied, open) : "";
   const stamp = new Date(c.received).toLocaleString(TripI18n.locale(), {
     timeZone: trip.timezone,
-    dateStyle: "short",
+    dateStyle: "medium",
     timeStyle: "short",
   });
   return `<article class="change${open ? " pending" : ""}"><div class="card-top"><span class="pill ${
@@ -660,8 +764,8 @@ function changeCard(c, allowApproval = true) {
         : labels[c.kind],
     )
   }</span><small>${esc(stamp)}</small></div>
-    <h3>${esc(subjectText(c.subject))}</h3><small>${
-    esc(booking ? titleOf(booking) : tr("Reserva por identificar"))
+    <h3>${esc(contextual && booking ? titleOf(booking) : subjectText(c.subject))}</h3><small>${
+    esc(contextual && booking ? subjectText(c.subject) : booking ? titleOf(booking) : tr("Reserva por identificar"))
   } · ${esc(sourceText(c.source))}</small>
     ${table}${reach ? `<p class="reach">${esc(reach)}</p>` : ""}${
     open ? marginLines(c, booking) : ""
@@ -708,7 +812,7 @@ async function reviewSchedule(patch) {
 function pendingRows(entries) {
   return entries.map((d) => {
     const received = new Date(d.created * 1000).toLocaleString(TripI18n.locale(), {
-      timeZone: trip.timezone,
+      timeZone: trip.timezone, dateStyle: "medium", timeStyle: "short",
     });
     const pasted = ["paste", "csv", "ics"].includes(d.ext);
     return `<div class="row"><span>${esc(d.label || sources[d.ext] || d.ext.toUpperCase())} · ${
@@ -718,20 +822,39 @@ function pendingRows(entries) {
 }
 function changes() {
   const drafts = pendingRows(trip.imports || []);
-  return `<div class="layout"><section class="panel"><div class="section-head"><h2>${tr("Historial de cambios")}</h2>${me().role !== "viewer" ? button("import-schedule", tr("Importar horario")) : ""}</div>${
+  const proposals = trip.changes.filter(c => c.kind === "proposal" && c.status !== "applied");
+  const applied = new Map();
+  for (const change of trip.changes) {
+    if (change.status !== "applied") continue;
+    const group = applied.get(change.booking) || [];
+    group.push(change);
+    applied.set(change.booking, group);
+  }
+  const notices = trip.changes.filter(c => c.kind !== "proposal" && c.status !== "applied");
+  const card = c => changeCard(c, true, true);
+  const group = (title, content) => content ? `<section class="change-group"><h3>${title}</h3>${content}</section>` : "";
+  const previous = Array.from(applied.values(), items => card(items[0]) + (items.length === 1 ? ""
+    : `<details class="past-changes"><summary>${tr("Ver cambios anteriores de esta reserva")}</summary>${items.slice(1).map(card).join("")}</details>`)).join("");
+  const writable = me().role !== "viewer";
+  return `<div class="layout"><section class="panel"><div class="section-head"><h2>${tr("Historial de cambios")}</h2></div>
+    ${group(tr("Cambios por revisar"), proposals.map(card).join(""))}${
     drafts
-      ? `<section><h3>${tr("Importaciones por revisar")}</h3>${drafts}${trip.moreImports ? button("pending-page", tr("Ver más borradores"), "", "2") : ""}</section>`
+      ? group(tr("Importaciones por revisar"), drafts + (trip.moreImports ? button("pending-page", tr("Ver más borradores"), "", "2") : ""))
       : ""
   }
+    ${group(tr("Cambios confirmados"), previous)}
+    ${group(tr("Avisos, ofertas y discrepancias"), notices.map(card).join(""))}
+    ${!trip.changes.length && !drafts ? '<p class="empty">' + tr("Aquí aparecerán las propuestas y los cambios de tus reservas.") + "</p>" : ""}
+  </section><aside class="stack">
+    ${writable ? '<section class="panel stack"><h2>' + tr("Archivos del viaje") + "</h2>" + button("booking-import", tr("Importar reservas")) +
+      button("import-schedule", tr("Aplicar horario de una copia sin conexión"), "text-btn") + "</section>" : ""}
     ${
-    trip.changes.map(c => changeCard(c)).join("") ||
-    '<p class="empty">' + tr("Aquí aparecerán las propuestas y los cambios de tus reservas.") + "</p>"
-  }</section><aside class="stack">
-    ${me().role !== "viewer" ? '<section class="panel"><h2>' + tr("Archivos del viaje") + "</h2>" + button("bulk-import", tr("Importar varios archivos")) + "</section>" : ""}
-    ${
-    me().role !== "viewer"
-      ? `<section class="panel"><h2>${tr("Correo del viaje")}</h2><p class="tall">${tr("Revisa los billetes y cambios que has recibido.")}</p>${
-        button("mail", tr("Abrir bandeja"))
+    writable
+      ? `<section class="panel"><h2>${tr("Correo del viaje")}</h2><p class="tall">${trip.channels?.forwarding === false
+        ? tr("Importa un archivo EML para revisar el correo. El reenvío directo no está configurado.")
+        : tr("Revisa los billetes y cambios que has recibido.")}</p>${
+        button("mail", trip.channels?.forwarding === false && !trip.channels.imap
+          ? tr("Importar correo EML") : tr("Abrir bandeja"))
       }</section>`
       : ""
   }
@@ -753,37 +876,47 @@ function changes() {
       }</section>`
       : ""
   }
-    ${connectionCards()}</aside></div>`;
+    </aside></div>`;
+}
+function tripTools(list) {
+  const select = trips.length
+    ? `<select id="trip-select" aria-label="${tr("Mis viajes")}"><option value="">${tr("Mis viajes")}</option>${
+      trips.map((t) => `<option value="${esc(t.id)}" ${trip?.id === t.id ? "selected" : ""}>${esc(t.title)}</option>`).join("")
+    }</select>`
+    : "";
+  let actions = trip ? button("new-trip", tr("Crear viaje")) : "";
+  if (trips.length && !trip && !list) actions += button("flight-history", tr("Mis vuelos"));
+  if (!trip && (!accountMode || signedIn)) actions += button("assistants", tr("Asistentes"));
+  if (accountMode) {
+    actions += signedIn
+      ? (accountUrl ? `<a class="button" href="${esc(accountUrl)}" rel="noreferrer">${tr("Mi cuenta")}</a>` : "") +
+        button("logout", tr("Cerrar sesión"))
+      : button("login", tr("Entrar con Account"));
+  }
+  if (trips.length && compactHeader.matches) {
+    return select + `<details class="trip-menu"><summary id="trip-menu-trigger">${tr("Menú")}</summary>
+      <div class="trip-menu-items">${actions}</div></details>`;
+  }
+  return select + actions;
 }
 function render() {
+  const previousLocations = app.querySelector(".map-unlocated");
+  if (previousLocations && previousLocations.dataset.trip === trip?.id) {
+    mapLocationsOpen = previousLocations.open;
+  }
   if (!trip || tab !== "Viaje" || (narrowMap.matches && !mapOpen)) {
     streetMode = false;
     TripStreets.close();
   }
-  toolsBar.innerHTML = `${
-    trips.length
-      ? `<select id="trip-select" aria-label="${tr("Mis viajes")}"><option value="">${tr("Mis viajes")}</option>${
-        trips.map((t) =>
-          `<option value="${esc(t.id)}" ${
-            trip?.id === t.id ? "selected" : ""
-          }>${esc(t.title)}</option>`
-        ).join("")
-      }</select>`
-      : ""
-  }${trip ? button("new-trip", tr("Crear viaje")) : ""}`;
-  if (trips.length && !trip) toolsBar.insertAdjacentHTML("beforeend", button("flight-history", tr("Mis vuelos")));
-  if (!trip && (!accountMode || signedIn)) toolsBar.insertAdjacentHTML("beforeend", button("assistants", tr("Asistentes")));
-  if (accountMode) {
-    toolsBar.insertAdjacentHTML(
-      "beforeend",
-      signedIn
-        ? (accountUrl
-          ? `<a class="button" href="${
-            esc(accountUrl)
-          }" rel="noreferrer">${tr("Mi cuenta")}</a>`
-          : "") + button("logout", tr("Cerrar sesión"))
-        : button("login", tr("Entrar con Account")),
-    );
+  const list = (!accountMode || signedIn) && new URLSearchParams(location.search).get("vista") === "mis-viajes";
+  const tools = tripTools(list);
+  const brand = document.querySelector(".brand");
+  const home = trip || list || trips.length;
+  brand.href = home ? tripsUrl : "/";
+  brand.setAttribute("aria-label", home ? tr("TripPanel, mis viajes") : tr("TripPanel, inicio"));
+  if (renderedTools !== tools) {
+    toolsBar.innerHTML = tools;
+    renderedTools = tools;
   }
   // Con la sesión de Account abierta, las otras herramientas de KaiCorp Labs entran sin volver a pedirla.
   for (const link of document.querySelectorAll("#kc-app-switcher .kc-switcher-list a:not([aria-current])")) {
@@ -792,7 +925,8 @@ function render() {
     link.href = url.href;
   }
   if (!trip) {
-    app.innerHTML = welcome();
+    document.title = list ? tr("Mis viajes") + " · TripPanel" : "TripPanel · " + tr("Agenda de viaje");
+    app.innerHTML = list ? myTrips() : welcome();
     if (
       accountMode && !signedIn &&
       new URLSearchParams(location.hash.slice(1)).has("invite")
@@ -809,13 +943,18 @@ function render() {
   const waiting = trip.changes.filter((c) => c.kind === "proposal" && c.status === "pending").length;
   const waitingText = trn(waiting, "1 cambio por revisar", "{n} cambios por revisar");
   const url = tripUrl(trip.id, tab);
-  if (location.pathname + location.search + location.hash !== url) history.replaceState(null, "", url);
+  const view = tab === "Hoy" ? today() : tab === "Viaje" ? journey() : changes();
+  const state = { trip: trip.id, mode: planMode, day: planDay, mine };
+  if (location.pathname + location.search + location.hash !== url || JSON.stringify(history.state) !== JSON.stringify(state)) {
+    history.replaceState(state, "", url);
+  }
   app.innerHTML = `<div class="intro"><div><h1>${
     esc(trip.title)
   }</h1><div class="meta">${
     trip.demo ? '<span class="pill gray">' + tr("Viaje de ejemplo") + "</span>" : ""
   }<span>${
-    esc(shortDate(trip.date, true))
+    esc(tab === "Hoy" ? shortDate(localStamp().slice(0, 10), true)
+      : tr("Inicio del viaje · {date}", { date: shortDate(trip.date, true) }))
   }</span><span title="${esc(trip.timezone)}">${esc(zoneCity(trip.timezone))}</span></div></div>
     <div class="actions">${
     me().role !== "viewer" ? button("add", tr("Añadir reserva"), "primary") : ""
@@ -824,9 +963,9 @@ function render() {
     ["Hoy", "Viaje", "Cambios"].map((name) =>
       `<button type="button" data-action="tab" data-id="${name}" ${
         name === tab ? 'class="active" aria-current="page"' : ""
-      }${name === "Cambios" && waiting ? ` title="${waitingText}"` : ""}>${tabLabels[name]}</button>`
+      }${name === "Cambios" && waiting ? ' aria-describedby="waiting-summary"' : ""}>${tabLabels[name]}</button>`
     ).join("")
-  }${waiting ? `<span class="count" aria-hidden="true">${waiting}</span>` : ""}</nav>${tab === "Hoy" ? today() : tab === "Viaje" ? journey() : changes()}`;
+  }${waiting ? `<span class="count" aria-hidden="true">${waiting}</span><span id="waiting-summary" hidden>${esc(waitingText)}</span>` : ""}</nav>${view}`;
   if (tab === "Viaje") void drawMap();
 }
 function ticketLink(b, css = "button") {
@@ -870,15 +1009,16 @@ function collectLinks(fields) {
   if (links.length) fields.links = links;
   return fields;
 }
-function detail(id) {
+function detail(id, fromDirectory = false) {
   const b = trip.bookings.find((b) => b.id === id);
-  const fields = [
-    [tr("Tipo"), types[b.kind]],
-    [tr("Fecha"), b.date],
-    [tr("Viajeros"), b.travelers.map(nameOf).join(", ")],
-    [tr("Aportado por"), nameOf(b.contributor)],
-    [tr("Fuente"), sources[b.source]],
-    [tr("Proveedor"), b.provider],
+  const schedule = [
+    [tr("Fecha"), shortDate(b.date, true) + " · " + zoneCity(trip.timezone)],
+    [TripAtlas.timeLabels(b.kind).depart, b.kind !== "stay" && (b.depart || tr("Hora pendiente"))],
+    [TripAtlas.timeLabels(b.kind).arrive, b.arrive],
+    [TripAtlas.timeLabels(b.kind).arriveDate, b.arriveDate && shortDate(b.arriveDate, true)],
+    [tr("Cierre de equipaje"), b.bagDropCloses],
+    [tr("Entrada"), b.checkIn],
+    [tr("Salida del alojamiento"), b.checkOutDate && shortDate(b.checkOutDate, true)],
     [tr("Vuelo"), b.flightNumber],
     [tr("Barco"), b.ship],
     [tr("Camarote"), b.private?.cabin],
@@ -887,40 +1027,40 @@ function detail(id) {
     ...(boardingPoints[b.kind] || []).map(([key, label]) => [label, b[key]]),
     [tr("Equipaje incluido"), b.private?.baggageAllowance],
     [tr("Coche y asiento"), b.private?.seat],
-    [TripAtlas.timeLabels(b.kind).depart, b.depart],
-    [TripAtlas.timeLabels(b.kind).arrive, b.arrive],
-    [TripAtlas.timeLabels(b.kind).arriveDate, b.arriveDate],
     [tr("Oficina de recogida"), b.kind === "car" && b.from],
     [tr("Oficina de devolución"), b.kind === "car" && b.to],
     [tr("Instrucciones de recogida"), b.private?.pickupInstructions],
     [tr("Instrucciones de devolución"), b.private?.returnInstructions],
     [tr("Dirección o punto de encuentro"), b.private?.address],
     [tr("Plazas reservadas"), b.private?.partySize],
-    [tr("Entrada"), b.checkIn],
-    [tr("Salida del alojamiento"), b.checkOutDate],
-    [tr("Cierre de equipaje"), b.bagDropCloses],
     [tr("Localizador"), b.private?.locator],
     [tr("Localizador común"), b.private?.groupLocator],
+  ];
+  const metadata = [
+    [tr("Tipo"), types[b.kind]],
+    [tr("Viajeros"), b.travelers.map(nameOf).join(", ")],
+    [tr("Aportado por"), nameOf(b.contributor)],
+    [tr("Fuente"), sources[b.source]],
+    [tr("Proveedor"), b.provider],
     [tr("Nota privada"), b.private?.note],
   ];
+  const list = fields => '<dl>' + fields.filter(([, v]) => v)
+    .map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("") + "</dl>";
   const history = trip.changes.filter(change => change.booking === id);
+  const bookingActions = ticketLink(b, "button primary") + bookingLinks(b) +
+    (b.travelers.includes(trip.me) ? button("wallet", tr("Mi cartera"), "", id) : "");
   modal(
     titleOf(b),
-    `<dl>${
-      fields.filter(([, v]) => v).map(([k, v]) =>
-        `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`
-      ).join("")
-    }</dl>${b.kind === "flight" ? TripFlightStatus.render(b.trackingNumber, b.date, b.trackingDate, me().role !== "viewer", b.travelers.includes(trip.me)) : ""}${TripTerminalMaps.render(b, trip.places?.[id])}
-    <div class="actions">${
-      ticketLink(b, "button primary") + bookingLinks(b)
-    }
+    `${bookingActions ? '<div class="actions booking-actions">' + bookingActions + '</div>' : ""}${list(schedule)}
+    ${connectionCards(id)}${TripTerminalMaps.render(b, trip.places?.[id])}
+    ${b.kind === "flight" ? TripFlightStatus.render(b.trackingNumber, b.date, b.trackingDate, me().role !== "viewer", b.travelers.includes(trip.me)) : ""}
+    <div class="actions">
     ${b.kind === "flight" ? passengerGuideLink : ""}
-    ${b.travelers.includes(trip.me) ? button("wallet", tr("Mi cartera"), "", id) : ""}
     ${b.canPropose ? button("propose", b.kind === "flight" && !b.flightNumber ? tr("Completar vuelo o proponer horario") : tr("Proponer horario"), "", id) : ""}${
       b.kind === "flight" && b.private && me().role === "reviewer"
         ? button("mail-rule", tr("Regla de correo"), "", id)
         : ""
-    }</div>${["paste", "csv", "ics"].includes(b.source) && b.private && (!b.multiLeg || (b.multiLeg.position === 1 && b.contributor === trip.me)) ? button("pasted-source", tr("Ver aportación original"), "", id) : ""}${relatedLegs(b)}${history.length ? '<section class="tall"><h3>' + tr("Historial de esta reserva") + "</h3>" +
+    }</div>${list(metadata)}${["paste", "csv", "ics"].includes(b.source) && b.private && (!b.multiLeg || (b.multiLeg.position === 1 && b.contributor === trip.me)) ? button("pasted-source", tr("Ver aportación original"), "", id) : ""}${relatedLegs(b, fromDirectory)}${history.length ? '<section class="tall"><h3>' + tr("Historial de esta reserva") + "</h3>" +
       history.map(change => changeCard(change, false)).join("") + "</section>" : ""}`,
   );
 }
@@ -1016,37 +1156,36 @@ function tripSettings() {
       tr("Guardar cambios"),
     );
   modal(
-    tr("Ajustes del viaje"),
-    edit + `<section><h3>${tr("Borrar el viaje")}</h3><p>${tr("Se borra para todas las personas del viaje, con sus reservas, documentos, ideas, notas, costes y avisos. No se puede deshacer.")}</p>${
-      form(
-        "trip-delete",
-        control("title", tr("Escribe «{title}» para confirmar", { title: trip.title }), "text", "", true, 'autocomplete="off"'),
-        tr("Borrar viaje"),
-      )
-    }</section>`,
+    tr("Datos del viaje"),
+    edit + '<div class="actions">' + button("duplicate-trip", tr("Duplicar viaje")) +
+      button("trip-delete-review", tr("Borrar el viaje"), "text-btn") + "</div>",
   );
+}
+function bookingOptions(content) {
+  return content ? '<details class="full booking-options"><summary>' + tr("Detalles del trayecto") +
+    '</summary><div class="form-grid">' + content + "</div></details>" : "";
 }
 function bookingFields(kind) {
   if (kind === "cruise") {
     return control("from", tr("Puerto de salida"), "text", "", true) + control("to", tr("Puerto de llegada"), "text", "", true) +
       control("depart", tr("Hora de salida"), "time", "", true) + control("arrive", tr("Hora de llegada"), "time", "", true) +
       control("arriveDate", tr("Fecha de llegada (si cambia el día)"), "date") +
-      control("ship", tr("Nombre del barco")) + control("cabin", tr("Camarote privado")) +
+      control("ship", tr("Nombre del barco")) + bookingOptions(control("cabin", tr("Camarote privado"))) +
       '<p class="full muted">' + tr("Introduce los horarios en la zona del viaje ({zone}).", { zone: esc(trip.timezone) }) + "</p>";
   }
   if (kind === "car") {
     return control("from", tr("Oficina de recogida"), "text", "", true) + control("to", tr("Oficina de devolución"), "text", "", true) +
       control("depart", tr("Hora de recogida"), "time", "", true) + control("arrive", tr("Hora de devolución"), "time", "", true) +
       control("arriveDate", tr("Fecha de devolución (si cambia el día)"), "date") +
-      control("pickupInstructions", tr("Instrucciones privadas de recogida"), "text", "", false, 'maxlength="500"') +
-      control("returnInstructions", tr("Instrucciones privadas de devolución"), "text", "", false, 'maxlength="500"');
+      bookingOptions(control("pickupInstructions", tr("Instrucciones privadas de recogida"), "text", "", false, 'maxlength="500"') +
+      control("returnInstructions", tr("Instrucciones privadas de devolución"), "text", "", false, 'maxlength="500"'));
   }
   if (TripAtlas.visits[kind]) {
     return control("location", kind === "restaurant" ? tr("Nombre del restaurante") : tr("Nombre de la actividad"), "text", "", true) +
       control("depart", tr("Hora de inicio"), "time", "", true) +
       control("arrive", tr("Hora de fin"), "time") + control("arriveDate", tr("Fecha de fin (si cambia el día)"), "date") +
-      control("address", tr("Dirección o punto de encuentro privado")) +
-      control("partySize", tr("Plazas reservadas (privado)"), "number", "", false, 'min="1" step="1"');
+      bookingOptions(control("address", tr("Dirección o punto de encuentro privado")) +
+      control("partySize", tr("Plazas reservadas (privado)"), "number", "", false, 'min="1" step="1"'));
   }
   if (kind === "stay") {
     return control("location", tr("Lugar de estancia"), "text", "", true) +
@@ -1054,22 +1193,78 @@ function bookingFields(kind) {
       control("checkOutDate", tr("Fecha de salida del alojamiento"), "date");
   }
   const train = kind === "train";
+  const boarding = boardingPoints[kind] ? boardingPoints[kind].map(([key, label]) => control(key, label)).join("") +
+    control("baggageAllowance", tr("Equipaje incluido (privado)")) : "";
   return control("from", train ? tr("Estación de origen") : tr("Origen"), "text", "", true) +
     control("to", train ? tr("Estación de destino") : tr("Destino"), "text", "", true) +
     control("depart", tr("Hora de salida"), "time", "", kind !== "transfer") +
     control("arrive", tr("Hora de llegada"), "time") +
     control("arriveDate", tr("Fecha de llegada (si cambia el día)"), "date") +
-    (boardingPoints[kind] ? boardingPoints[kind].map(([key, label]) => control(key, label)).join("") +
-      control("baggageAllowance", tr("Equipaje incluido (privado)")) : "") +
-    (train ? control("trainNumber", tr("Número de tren")) + control("platform", tr("Andén de salida")) +
-      control("seat", tr("Coche y asiento privados")) : "") +
+    (train ? control("trainNumber", tr("Número de tren")) : "") +
     (kind === "flight"
       ? control("flightNumber", tr("Número de vuelo"), "text", "", false, 'placeholder="' + tr("Opcional con localizador") + '"') +
-        control("bagDropCloses", tr("Cierre de equipaje"), "time") +
-        control("departureTimezone", tr("Zona horaria del aeropuerto de salida (opcional)"), "text", "", false, 'placeholder="Asia/Tokyo"') +
-        '<p class="full muted">' + tr("Introduce las fechas y horas en la zona del viaje ({zone}). La zona del aeropuerto sirve para consultar el vuelo por su fecha local.", { zone: esc(trip.timezone) }) +
-        "</p>"
-      : "");
+        '<div class="full"><p class="muted">' + tr("La agenda usa {zone}. Si tu billete tiene otra zona, convierte aquí sus horas locales.", { zone: esc(zoneCity(trip.timezone)) }) +
+        "</p>" + button("ticket-times", tr("Convertir horas del billete"), "text-btn") + "</div>"
+      : "") + bookingOptions(boarding +
+      (train ? control("platform", tr("Andén de salida")) + control("seat", tr("Coche y asiento privados")) : "") +
+      (kind === "flight" ? control("bagDropCloses", tr("Cierre de equipaje"), "time") +
+        control("departureTimezone", tr("Zona horaria del aeropuerto de salida (opcional)"), "text", "", false, 'placeholder="Asia/Tokyo"') : ""));
+}
+function ticketTimesDialog(trigger) {
+  const leg = trigger.closest("[data-leg]");
+  const booking = trigger.form;
+  const input = key => leg ? leg.querySelector(`[data-leg-field="${key}"]`) : booking.elements.namedItem(key);
+  dialogStep(() => modal(tr("Convertir horas del billete"), form("ticket-times",
+    '<p class="full">' + tr("Copia la fecha y la hora locales de cada aeropuerto. Verás cómo quedarán en la agenda antes de aplicarlas.") + "</p>" +
+    '<fieldset class="full"><legend>' + tr("Aeropuerto de salida") + '</legend><div class="form-grid">' +
+    control("date", tr("Fecha local de salida"), "date", "", true) +
+    control("depart", tr("Hora local de salida"), "time", "", true) +
+    control("departureTimezone", tr("Zona horaria de salida"), "text", input("departureTimezone")?.value, true, 'placeholder="Europe/Madrid"') +
+    control("bagDropCloses", tr("Hora local de cierre de equipaje"), "time") +
+    control("bagDropDate", tr("Fecha local del cierre si cambia de día"), "date") + "</div></fieldset>" +
+    '<fieldset class="full"><legend>' + tr("Aeropuerto de llegada") + '</legend><div class="form-grid">' +
+    control("arriveDate", tr("Fecha local de llegada"), "date") +
+    control("arrive", tr("Hora local de llegada"), "time") +
+    control("arrivalTimezone", tr("Zona horaria de llegada"), "text", "", false, 'placeholder="Asia/Manila"') + "</div></fieldset>",
+    tr("Ver horas en la agenda")) + '<section class="tall" data-ticket-preview aria-live="polite"></section>'),
+  tr("Volver a la reserva"), trigger);
+  const conversion = dialog.querySelector("form[data-form=ticket-times]");
+  const preview = dialog.querySelector("[data-ticket-preview]");
+  const requireArrival = () => {
+    const arrival = Boolean(conversion.elements.arrive.value);
+    conversion.elements.arriveDate.required = arrival;
+    conversion.elements.arrivalTimezone.required = arrival;
+    preview.replaceChildren();
+  };
+  conversion.addEventListener("input", requireArrival);
+  conversion.applyTicketTimes = result => {
+    const heading = document.createElement("h3");
+    heading.textContent = tr("Horas en la agenda · {zone}", { zone: zoneCity(trip.timezone) });
+    const times = document.createElement("dl");
+    for (const [label, day, clock] of [
+      [tr("Salida"), result.date, result.depart],
+      [tr("Llegada"), result.arriveDate || result.date, result.arrive],
+      [tr("Cierre de equipaje"), result.date, result.bagDropCloses],
+    ]) {
+      if (!clock) continue;
+      const term = document.createElement("dt"), value = document.createElement("dd");
+      term.textContent = label;
+      value.textContent = shortDate(day, true) + " · " + clock;
+      times.append(term, value);
+    }
+    const apply = document.createElement("button");
+    apply.type = "button";
+    apply.textContent = tr("Aplicar a la reserva");
+    apply.className = "primary";
+    apply.onclick = () => {
+      dialog.querySelector("[data-dialog-back]").click();
+      for (const [key, value] of Object.entries(result)) input(key).value = value;
+      if (result.bagDropCloses) input("bagDropCloses").closest("details").open = true;
+      updateBookingReview(booking);
+    };
+    preview.replaceChildren(heading, times, apply);
+    apply.focus();
+  };
 }
 function updateBookingReview(formElement) {
   const status = formElement.querySelector("[data-missing-fields]");
@@ -1086,11 +1281,89 @@ function updateBookingReview(formElement) {
   if (status.textContent !== message) status.textContent = message;
   status.hidden = !message;
 }
+function fieldLabel(field) {
+  return field.getAttribute("aria-label") || field.labels?.[0]?.firstChild?.textContent.trim();
+}
+function validateBooking(formElement) {
+  const summary = dialog.querySelector(".error");
+  summary.replaceChildren();
+  const problems = new Map();
+  const legNumber = new Map(Array.from(formElement.querySelectorAll("[data-leg]"),
+    (leg, index) => [leg, index + 2]));
+  const identify = (field, label) => {
+    const number = legNumber.get(field.closest("[data-leg]"));
+    return number ? tr("Tramo {n} · {field}", { n: number, field: label }) : label;
+  };
+  for (const field of formElement.elements) {
+    if (field.hasAttribute("aria-invalid")) field.removeAttribute("aria-invalid");
+    if (!field.willValidate || (!field.required && field.validity.valid)) continue;
+    const label = identify(field, fieldLabel(field));
+    if ((field.required && !field.value.trim()) || field.validity.valueMissing) {
+      problems.set(field, tr("Completa {field}.", { field: label }));
+    } else if (!field.validity.valid) {
+      problems.set(field, tr("Revisa el valor de {field}.", { field: label }));
+    }
+  }
+  for (const leg of [formElement, ...legNumber.keys()]) {
+    const main = leg === formElement;
+    const peopleSelector = main ? '[name="travelers"]' : "[data-leg-person]";
+    const traveler = leg.querySelector(peopleSelector);
+    if (traveler && !leg.querySelector(peopleSelector + ":checked")) {
+      problems.set(traveler, identify(traveler, tr("Selecciona los viajeros de la reserva.")));
+    }
+    const input = name => main ? leg.elements.namedItem(name) : leg.querySelector(`[data-leg-field="${name}"]`);
+    if (input("kind").value === "flight" && !input("flightNumber").value.trim() &&
+        !input("locator").value.trim() && !formElement.elements.commonLocator?.value.trim() &&
+        !formElement.elements.locator.value.trim()) {
+      const field = input("flightNumber");
+      problems.set(field, identify(field, tr("Indica el número de vuelo o el localizador privado de la reserva.")));
+    }
+  }
+  if (!problems.size) return true;
+  const title = document.createElement("h3"), list = document.createElement("ul");
+  title.textContent = tr("Revisa estos campos");
+  for (const [field, message] of problems) {
+    field.setAttribute("aria-invalid", "true");
+    const item = document.createElement("li"), jump = document.createElement("button");
+    jump.type = "button";
+    jump.className = "text-btn";
+    jump.textContent = message;
+    jump.onclick = () => {
+      field.closest("details")?.setAttribute("open", "");
+      field.focus();
+    };
+    item.append(jump);
+    list.append(item);
+  }
+  summary.append(title, list);
+  summary.focus();
+  return false;
+}
+function keepBookingFields(select, section, suggestions, configure) {
+  let lastKind = select.value;
+  const drafts = new Map();
+  select.addEventListener("change", () => {
+    const edited = Object.fromEntries(Array.from(section.querySelectorAll("input"), input =>
+      [input.name || input.dataset.legField, input.value],
+    ));
+    drafts.set(lastKind, edited);
+    const kind = select.value;
+    const sameJourney = Object.fromEntries(
+      ["from", "to", "depart", "arrive", "arriveDate"].filter(key => Object.hasOwn(edited, key)).map(key => [key, edited[key]]),
+    );
+    const values = drafts.get(kind) ?? { ...suggestions(kind), ...sameJourney };
+    section.innerHTML = kind ? bookingFields(kind) : "";
+    configure(section, values);
+    lastKind = kind;
+    updateBookingReview(select.form);
+  });
+}
 function addBooking(draft = null, defaults = {}, plannedId = "") {
   const fields = draft?.fields ?? defaults;
   const kind = fields.kind || (draft ? "" : "flight");
   const mail = draft?.channel === "mail";
   const pasted = draft?.channel === "paste";
+  const selectedDay = tab === "Viaje" && planDay ? planDay : localStamp().slice(0, 10);
   const original = !draft || pasted
     ? ""
     : mail
@@ -1117,9 +1390,7 @@ function addBooking(draft = null, defaults = {}, plannedId = "") {
         : ""
     }</section>`
     : plannedId ? "<p>" + tr("Comprueba los horarios y selecciona a quienes figuran en la nueva reserva.") + "</p>"
-    : '<div class="actions">' + button("paste", tr("Pegar texto o enlace")) +
-      button("upload", tr("Importar PDF o captura")) + button("migration", tr("Importar ICS o CSV")) +
-      button("bulk-import", tr("Importar varios archivos")) + button("assistant", tr("Conectar por MCP")) + "</div>";
+    : '<div class="entry-switch">' + button("booking-import", tr("Importar reservas"), "text-btn") + "</div>";
   modal(
     plannedId ? tr("Confirmar reserva prevista") : draft ? tr("Revisar importación") : tr("Añadir reserva"),
     evidence + form(
@@ -1130,7 +1401,7 @@ function addBooking(draft = null, defaults = {}, plannedId = "") {
         Object.entries(types).map(([k, v]) =>
           `<option value="${k}">${v}</option>`
         ).join("")
-      }</select></label>${control("date", tr("Fecha"), "date", trip.date, true)}
+      }</select></label>${control("date", tr("Fecha"), "date", draft ? "" : selectedDay, true)}
     <div id="kind-fields" class="form-grid full">${
         kind ? bookingFields(kind) : ""
       }</div>
@@ -1143,9 +1414,10 @@ function addBooking(draft = null, defaults = {}, plannedId = "") {
           }>${esc(m.name)}</label>`
         ).join("")
       }</fieldset>
-    ${control("provider", tr("Proveedor"))}${
-        control("locator", tr("Localizador privado"))
-      }${control("url", tr("Enlace privado de la reserva"), "url", "", false, 'maxlength="2048"')}${extraLinkFields()}<label class="full">${tr("Nota privada")}<textarea name="note" maxlength="1000"></textarea></label>
+    ${control("locator", tr("Localizador privado"))}
+    <p class="muted full">${tr("Si una hora opcional queda en blanco, aparecerá como pendiente.")}</p>
+    <details class="full booking-options"><summary>${tr("Billete, enlace y notas")}</summary><div class="form-grid">
+    ${control("provider", tr("Proveedor"))}${control("url", tr("Enlace privado de la reserva"), "url", "", false, 'maxlength="2048"')}${extraLinkFields()}<label class="full">${tr("Nota privada")}<textarea name="note" maxlength="1000"></textarea></label>
     ${
         draft
           ? `<input type="hidden" name="${mail ? "mail" : pasted ? "paste" : "draft"}" value="${
@@ -1158,7 +1430,7 @@ function addBooking(draft = null, defaults = {}, plannedId = "") {
               : ""
           }`
           : '<label class="full">' + tr("Adjuntar billete PDF (hasta 4 MiB)") + '<input type="file" name="file" accept="application/pdf"></label>'
-      }${plannedId ? "" : `<div data-shared-booking class="full" hidden>
+      }</div></details>${plannedId ? "" : `<div data-shared-booking class="full" hidden>
       <p>${tr("El billete completo y el localizador común estarán disponibles para quien aporta la reserva y los viajeros de cualquiera de sus tramos. Las notas y asientos se guardan por tramo.")}</p>
       ${control("commonLocator", tr("Localizador común (si difiere del primer tramo)"))}</div>
       <div data-leg-list class="form-grid full"></div><button type="button" data-add-leg>${tr("Añadir otro tramo")}</button>`}`,
@@ -1166,10 +1438,19 @@ function addBooking(draft = null, defaults = {}, plannedId = "") {
     ),
   );
   const formElement = dialog.querySelector("form");
+  formElement.noValidate = true;
+  if (draft) {
+    const key = JSON.stringify([draft.channel, draft.id, draft.fileIndex]);
+    const saved = reviewForms.get(key);
+    if (saved) {
+      reviewForms.delete(key);
+      formElement.replaceWith(saved);
+      return;
+    }
+    formElement.dataset.reviewKey = key;
+  }
   formElement.elements.kind.value = kind;
   if (draft) {
-    // A date missing from the document must be explicitly supplied by the reviewer.
-    formElement.elements.date.value = "";
     formElement.insertAdjacentHTML(
       "beforeend",
       button(
@@ -1187,21 +1468,18 @@ function addBooking(draft = null, defaults = {}, plannedId = "") {
     if (input) input.value = value;
   }
   setupBookingLegs(formElement, fields.additionalLegs || [], fields.commonLocator);
+  const suggestedFields = (kind) => TripAtlas.visits[kind] && !TripAtlas.visits[fields.kind] && draft?.format === "ics"
+    ? { ...fields, location: fields.summary || "", address: fields.address || fields.location || "" }
+    : fields;
+  keepBookingFields(formElement.elements.kind, formElement.querySelector("#kind-fields"), suggestedFields, (section, values) => {
+    for (const input of section.querySelectorAll("input")) {
+      if (Object.hasOwn(values, input.name)) input.value = values[input.name];
+    }
+  });
   if (draft) {
-    formElement.addEventListener("change", (event) => {
-      if (event.target.name !== "kind") return;
-      // The type can be supplied during review. Keep times and places from the file.
-      const section = formElement.querySelector("#kind-fields");
-      section.innerHTML = event.target.value ? bookingFields(event.target.value) : "";
-      const selectingVisit = TripAtlas.visits[event.target.value] && !TripAtlas.visits[fields.kind];
-      const suggested = selectingVisit && draft.format === "ics"
-        ? { ...fields, location: fields.summary || "", address: fields.address || fields.location || "" }
-        : fields;
-      for (const input of section.querySelectorAll("input")) {
-        if (suggested[input.name]) input.value = suggested[input.name];
-      }
-      updateBookingReview(formElement);
-    });
+    for (const options of formElement.querySelectorAll(".booking-options")) {
+      if (Array.from(options.querySelectorAll("input:not([type=hidden]), textarea")).some(field => field.value)) options.open = true;
+    }
     updateBookingReview(formElement);
     formElement.addEventListener("input", () => updateBookingReview(formElement));
   }
@@ -1331,15 +1609,62 @@ async function mailRuleDialog(id) {
       ),
   );
 }
-function uploadDialog() {
+function fileImportKind(file) {
+  const extension = file.name.split(".").at(-1).toLowerCase();
+  if (["ics", "csv"].includes(extension)) return "calendar";
+  if (["pdf", "png", "jpg", "jpeg"].includes(extension)) return "document";
+  return extension === "eml" ? "mail" : "";
+}
+function bookingImport() {
   modal(
-    tr("Importar documento"),
+    tr("Importar reservas"),
     form(
-      "upload",
-      '<label class="full">' + tr("Billete PDF o captura PNG/JPEG") + '<input type="file" name="file" accept="application/pdf,image/png,image/jpeg" required></label><p class="muted full">' + tr("Hasta 4 MiB. En un PDF se revisan las cuatro primeras páginas. La lectura se realiza en este servidor.") + "</p>",
-      tr("Extraer y revisar"),
-    ),
+      "booking-import",
+      '<label class="full">' + tr("Archivos de la reserva") + '<input type="file" name="files" multiple required accept=".pdf,.png,.jpg,.jpeg,.eml,.ics,.csv" aria-describedby="booking-import-limits"></label>' +
+      '<p class="muted full" id="booking-import-limits">' + tr("Hasta 50 archivos. PDF, PNG, JPG y EML admiten 4 MiB por archivo. Los ICS y CSV admiten 512 KiB y 200 entradas.") + '</p>' +
+      '<p class="muted full" role="status" data-import-selection hidden></p>' +
+      '<details class="full"><summary>' + tr("Formato CSV") + "</summary><p>" + tr("Puedes cargar el itinerario exportado por Tripsy o el CSV del conversor de TripWaffle para TripIt. Para tu propia tabla, usa fechas AAAA-MM-DD y horas HH:MM.") +
+      '</p><pre>id,tipo,fecha,origen,destino,salida\nferry-1,ferry,2027-02-09,Bohol,Leyte,10:35</pre></details>',
+      tr("Preparar importación"),
+    ) + '<div class="actions entry-switch">' + button("paste", tr("Pegar texto o enlace")) + button("bulk-import", tr("Ver mis lotes")) + "</div>",
   );
+  const input = dialog.querySelector('[name="files"]');
+  const selection = dialog.querySelector("[data-import-selection]");
+  input.addEventListener("change", () => {
+    const file = input.files[0];
+    selection.hidden = !file;
+    if (!file) return;
+    const limits = {
+      calendar: tr("Hasta 512 KiB y 200 entradas por archivo."),
+      document: tr("Hasta 4 MiB. En un PDF se revisan las cuatro primeras páginas. La lectura se realiza en este servidor."),
+      mail: tr("Hasta 4 MiB por correo."),
+    };
+    selection.textContent = input.files.length === 1
+      ? file.name + " · " + (limits[fileImportKind(file)] || tr("Formato no admitido."))
+      : tr("{n} archivos seleccionados. Verás el progreso y podrás pausar el envío.", { n: input.files.length });
+  });
+}
+async function reviewCapturedBooking(source, draft) {
+  if (!source.isConnected || !dialog.open) return;
+  try {
+    await refresh();
+  } catch (error) {
+    if (!source.isConnected || !dialog.open) return;
+    if (draft.booking) {
+      showError(error);
+      return;
+    }
+    feedback(tr("El borrador está guardado. Puedes revisar sus datos aquí."));
+  }
+  if (!source.isConnected || !dialog.open) return;
+  dialogStep(() => {
+    if (draft.booking) {
+      detail(draft.booking);
+      feedback(tr("Esta aportación ya está guardada en la reserva."));
+    } else {
+      addBooking(draft);
+    }
+  }, tr("Volver a la importación"), source.querySelector("button.primary"));
 }
 function credentialRows(credentials, action, withScope) {
   const day = (stamp) => new Date(stamp * 1000).toLocaleDateString(TripI18n.locale());
@@ -1493,19 +1818,38 @@ async function notificationDialog() {
     ) + summary + disable,
   );
 }
+function copyLinkField(label, actionLabel, id, link) {
+  return `<div class="copy-link"><label>${esc(label)}<input readonly data-link="${esc(id)}" value="${esc(link)}"></label>
+    ${button("copy-link", actionLabel, "", id)}</div>`;
+}
+async function copyDialogLink(id) {
+  const input = Array.from(dialog.querySelectorAll("input[data-link]")).find(el => el.dataset.link === id);
+  const status = dialog.querySelector("[data-copy-status]");
+  try {
+    await navigator.clipboard.writeText(input.value);
+    status.textContent = id === "calendar" ? tr("Enlace del calendario copiado.") : tr("Enlace copiado.");
+  } catch {
+    if (!input.isConnected) return;
+    input.focus();
+    input.select();
+    status.textContent = tr("Enlace seleccionado. Usa el comando Copiar de tu dispositivo.");
+  }
+}
 function shareDialog() {
   const path = trip.share ? `${location.origin}/s/${trip.share}` : "";
   modal(
-    tr("Compartir horarios"),
-    `<p>${tr("Quien tenga el enlace podrá consultar las horas del grupo y suscribirse al calendario.")}</p>
+    tr("Compartir viaje"),
+    `<section class="share-section"><h3>${tr("Invitar a una persona")}</h3>
+    <p>${tr("Envía una invitación de un solo uso y elige qué podrá hacer esa persona.")}</p>
+    ${button("invite", tr("Invitar a una persona"))}</section>
+    <section class="share-section"><h3>${tr("Compartir horarios")}</h3>
+    <p>${tr("Quien tenga el enlace podrá consultar las horas del grupo y suscribirse al calendario.")}</p>
     ${
       path
-        ? `<label class="tall">${tr("Enlace de lectura")}<input readonly value="${
-          esc(path)
-        }"></label><label class="tall">${tr("Calendario ICS")}<input readonly value="${
-          // Las apps de calendario lo piden sin cookie: el idioma va en el enlace.
-          esc(path + "/calendar.ics" + (TripI18n.lang === "en" ? "?lang=en" : ""))
-        }"></label>
+        ? `${copyLinkField(tr("Enlace de lectura"), tr("Copiar enlace de lectura"), "share", path)}
+    ${copyLinkField(tr("Calendario ICS"), tr("Copiar enlace del calendario"), "calendar",
+      path + "/calendar.ics" + (TripI18n.lang === "en" ? "?lang=en" : ""))}
+    <p class="metadata" role="status" data-copy-status></p>
     <div class="actions"><a class="button" target="_blank" rel="noreferrer" href="${
           esc(path)
         }">${tr("Abrir resumen")}</a>${
@@ -1514,7 +1858,7 @@ function shareDialog() {
         : `<div class="tall actions"><a class="button" href="${esc(route("/share/preview"))}" target="_blank" rel="noreferrer">${tr("Ver qué se compartirá")}</a>${
           button("share-create", tr("Crear enlace de lectura"), "primary")
         }</div>`
-    }`,
+    }</section>`,
   );
 }
 function inviteDialog() {
@@ -1526,16 +1870,17 @@ function inviteDialog() {
       `<label class="full">${tr("Persona")}<select name="member"><option value="">${tr("Nueva persona")}</option>${
         pending.map((m) =>
           `<option value="${esc(m.id)}">${esc(m.name)} · ${
-            roles[m.role]
+            invitationRoles[m.role]
           }</option>`
         ).join("")
       }</select></label>
     <div class="form-grid full" id="new-person">${
         control("name", tr("Nombre"), "text", "", true)
-      }<label>${tr("Permiso")}<select name="role"><option value="viewer">${roles.viewer}</option><option value="contributor">${roles.contributor}</option><option value="reviewer">${roles.reviewer}</option></select></label></div>`,
+      }<label>${tr("Permiso")}<select name="role">${Object.entries(invitationRoles).map(([role, label]) =>
+        `<option value="${role}">${esc(label)}</option>`).join("")}</select></label></div>`,
       tr("Generar invitación"),
 
-    ),
+    ) + button("share", tr("Volver a compartir"), "text-btn"),
   );
 }
 // Opciones de qué incluir en la copia: ideas y notas van en femenino; los costes, en masculino.
@@ -1551,34 +1896,46 @@ function offlineDialog() {
   const docs = trip.bookings.filter((b) => b.private?.attachment);
   modal(
     tr("Guardar copia del viaje"),
-    `<form method="get" action="${route("/itinerary.pdf")}">
-    <fieldset><legend>${tr("Itinerario en PDF")}</legend>
-    <label>${tr("Reservas que incluir")}<select name="scope"><option value="group">${tr("Todo el grupo")}</option><option value="mine">${tr("Para mí, con mis conexiones")}</option></select></label>
-    <label class="check tall"><input type="checkbox" name="private" value="1">${tr("Incluir datos privados (localizadores, notas y detalles de mis reservas)")}</label>
-    <button>${tr("Descargar itinerario PDF")}</button></fieldset></form>
-    <form method="get" action="${
-      route("/offline")
-    }"><p>${tr("Elige qué guardar en este dispositivo. En Archivos de iPhone, descomprime la carpeta ZIP y abre {page}. Cada billete seleccionado indica su archivo en {folder}. El ZIP con JSON incluye además los cambios y las ideas que puedes ver.", { page: "<b>viaje.html</b>", folder: "<b>adjuntos</b>" })}</p>
+    `<form class="offline-form" method="get" action="${esc(route("/offline.zip"))}">
+    <section class="stack"><div><h3>${tr("Agenda y billetes")}</h3>
+    <p>${tr("Incluye los horarios, conexiones y preparativos que puedes consultar, además de los billetes que selecciones.")}</p></div>
+    ${docs.length ? `<fieldset><legend>${tr("Billetes")}</legend>${docs.map(b =>
+      `<label class="check"><input type="checkbox" name="doc" value="${esc(b.id)}">${esc(titleOf(b))}</label>`
+    ).join("")}<p class="metadata" role="status" data-ticket-count></p></fieldset>
+    <p class="metadata">${tr("Los billetes elegidos pueden incluir datos personales.")}</p>` : ""}
+    <div><p>${tr("En Archivos de iPhone, descomprime la carpeta ZIP y abre {page} antes de salir.", { page: "<b>viaje.html</b>" })}</p>
+    <p class="metadata">${tr("Si cambia un horario, descarga una copia nueva.")}</p></div>
+    <div><button type="submit" class="primary">${tr("Guardar agenda y billetes (ZIP)")}</button></div></section>
+    <details class="offline-options"><summary>${tr("Opciones de la copia y otros formatos")}</summary>
     ${trip.bookings.some(b => b.canPropose) ? '<label class="check tall"><input type="checkbox" name="schedule" value="1">' + tr("Preparar cambios de horario en la copia HTML") + "</label>" : ""}
     <label class="check tall"><input type="checkbox" name="guide" value="1">${tr("Incluir la guía de visados y derechos en Filipinas en el HTML")}</label>
     <label class="tall">${tr("Ideas para la copia HTML")}<select name="ideas">${sharingOptions(false)}</select></label>
     <label class="tall">${tr("Notas del viaje que incluir")}<select name="notes">${sharingOptions(false)}</select></label>
-    ${
-      docs.length
-        ? `<fieldset class="tall"><legend>${tr("Billetes")}</legend>${
-          docs.map((b) =>
-            `<label class="check"><input type="checkbox" name="doc" value="${
-              esc(b.id)
-            }">${esc(titleOf(b))}</label>`
-          ).join("")
-        }</fieldset>`
-        : ""
-    }${trip.costs?.entries.length ? '<label class="tall">' + tr("Costes que incluir") + '<select name="costs">' + sharingOptions(true) + "</select></label>" : ""}<label class="check tall"><input type="checkbox" name="map" value="1">${tr("Incluir coordenadas y el mapa de la copia HTML")}</label><div class="actions"><button class="primary">${tr("Descargar copia HTML")}</button><button formaction="${
-      route("/offline.zip")
-    }">${tr("Descargar carpeta con billetes (ZIP)")}</button><button formaction="${route("/export.zip")}">${tr("Descargar ZIP con JSON")}</button></div></form>`,
+    ${trip.costs?.entries.length ? '<label class="tall">' + tr("Costes que incluir") + '<select name="costs">' + sharingOptions(true) + "</select></label>" : ""}
+    <label class="check tall"><input type="checkbox" name="map" value="1">${tr("Incluir coordenadas y el mapa de la copia HTML")}</label>
+    <p>${tr("El ZIP con JSON contiene los cambios, ideas, preparativos y datos privados de reserva a los que tienes acceso. Las opciones de ideas y edición de horario se aplican a la copia HTML.")}</p>
+    <div class="actions"><button type="submit" formaction="${esc(route("/offline"))}">${tr("Descargar copia HTML")}</button>
+    <button type="submit" formaction="${esc(route("/export.zip"))}">${tr("Descargar ZIP con JSON")}</button></div>
+    </details></form>
+    <form method="get" class="offline-pdf" action="${esc(route("/itinerary.pdf"))}">
+    <fieldset><legend>${tr("Itinerario en PDF")}</legend>
+    <p>${tr("Guarda el resumen de horarios para leer o imprimir.")}</p>
+    <label>${tr("Reservas que incluir")}<select name="scope"><option value="group">${tr("Todo el grupo")}</option><option value="mine">${tr("Para mí, con mis conexiones")}</option></select></label>
+    <label class="check tall"><input type="checkbox" name="private" value="1">${tr("Incluir datos privados (localizadores, notas y detalles de mis reservas)")}</label>
+    <button type="submit">${tr("Descargar itinerario PDF")}</button></fieldset></form>`,
   );
+  const form = dialog.querySelector(".offline-form");
+  const count = form.querySelector("[data-ticket-count]");
+  if (count) {
+    const summary = () => {
+      const n = form.querySelectorAll('[name="doc"]:checked').length;
+      count.textContent = tr("Billetes seleccionados · {n} de {total}", { n, total: docs.length });
+    };
+    form.addEventListener("change", event => { if (event.target.name === "doc") summary(); });
+    summary();
+  }
 }
-async function runAction(action, id) {
+async function runAction(action, id, trigger) {
   const back = dialog.open && dialog.querySelector("[data-batch-back]")?.returnToFile;
   switch (action) {
     case "wallet": {
@@ -1636,7 +1993,7 @@ async function runAction(action, id) {
       newTrip();
       break;
     case "duplicate-trip":
-      modal(tr("Duplicar viaje"), form("duplicate-trip",
+      return dialogStep(() => modal(tr("Duplicar viaje"), form("duplicate-trip",
         `<input type="hidden" name="request" value="${crypto.randomUUID()}">` +
         control("title", tr("Nombre del nuevo viaje"), "text", trip.title.slice(0, 149) + " · " + tr("copia"), true) +
         control("date", tr("Fecha de inicio"), "date", trip.date, true) +
@@ -1646,8 +2003,7 @@ async function runAction(action, id) {
         '<label class="check"><input type="checkbox" name="sections" value="checklist" checked>' + tr("Tareas y equipaje visibles") + "</label>" +
         '<label class="check"><input type="checkbox" name="sections" value="notes">' + tr("Notas visibles") + "</label></fieldset>" +
         '<p class="full">' + tr("Las fechas se ajustan al nuevo inicio. Empezarás como único viajero. Los billetes, localizadores y costes pertenecen al viaje original.") + "</p>",
-        tr("Crear copia")));
-      break;
+        tr("Crear copia"))), tr("Volver a los datos del viaje"), trigger);
     case "confirm-planned":
       addBooking(null, trip.planned.find(p => p.id === id), id);
       break;
@@ -1664,8 +2020,9 @@ async function runAction(action, id) {
       modal(tr("Eliminar plantilla"), form("remove-template", `<input type="hidden" name="id" value="${esc(id)}"><p>${tr("Las tareas que ya añadiste a un viaje seguirán allí.")}</p>`, tr("Eliminar plantilla")));
       break;
     case "tab":
+      if (tab !== id) history.pushState(null, "", tripUrl(trip.id, id));
       tab = id;
-      render();
+      renderKeepingFocus(trigger);
       break;
     case "plan-mode":
       planMode = id;
@@ -1674,7 +2031,7 @@ async function runAction(action, id) {
         TripStreets.close();
       }
       resetMap();
-      render();
+      renderKeepingFocus(trigger);
       break;
     case "day-route":
       return dayRouteDialog();
@@ -1745,7 +2102,11 @@ async function runAction(action, id) {
       checklistDialog(id);
       break;
     case "notes-page":
-      return notesDialog(id);
+      return notesDialog(id, notesDay);
+    case "notes-day":
+      return notesDialog("", id);
+    case "all-notes":
+      return notesDialog();
     case "view-note":
       return viewNote(id);
     case "new-note":
@@ -1807,15 +2168,18 @@ async function runAction(action, id) {
     case "filter":
       resetMap();
       mine = id === "mine";
-      render();
+      renderKeepingFocus(trigger);
       break;
     case "detail":
       detail(id);
       break;
+    case "directory-leg":
+      directoryDetail(id, dialog.querySelector("[data-directory-trail]").directoryTrail);
+      break;
     case "all-days":
       planDay = "";
       resetMap();
-      render();
+      renderKeepingFocus(trigger);
       break;
     case "flight-history":
       return openFlightHistory();
@@ -1855,26 +2219,16 @@ async function runAction(action, id) {
       return back ? back() : mailDialog();
     case "bulk-import":
       return openBatchImports();
+    case "booking-import":
+      return dialogStep(bookingImport, tr("Volver al alta manual"), trigger);
     case "pending-page":
       return pendingPage(Number(id));
-    case "upload":
-      uploadDialog();
-      break;
-    case "migration":
-      modal(tr("Importar ICS o CSV"), form("migration",
-        '<label class="full">' + tr("Calendario o tabla") + '<input type="file" name="file" accept=".ics,.csv" required></label>' +
-        '<p class="muted full">' + tr("Hasta 200 entradas y 512 KiB en UTF-8. Cada reserva se revisa antes de incorporarla al viaje.") + "</p>" +
-        '<details class="full"><summary>' + tr("Formato CSV") + "</summary><p>" + tr("Puedes cargar el itinerario exportado por Tripsy o el CSV del conversor de TripWaffle para TripIt. Para tu propia tabla, usa fechas AAAA-MM-DD y horas HH:MM.") + '</p><pre>id,tipo,fecha,origen,destino,salida\nferry-1,ferry,2027-02-09,Bohol,Leyte,10:35</pre></details>',
-        tr("Preparar importación")));
-      break;
     case "paste":
-      modal(tr("Pegar texto o enlace"), form("paste",
+      return dialogStep(() => modal(tr("Pegar texto o enlace"), form("paste",
         '<label class="full">' + tr("Texto de la reserva") + '<textarea name="text" maxlength="24000" rows="6"></textarea></label>' +
         control("url", tr("Enlace de la reserva"), "url", "", false, 'maxlength="2048"') +
         '<p class="muted full">' + tr("Pega una confirmación, un enlace o ambos. Si solo tienes el enlace, podrás completar los horarios al revisar.") + "</p>",
-        tr("Preparar borrador")));
-
-      break;
+        tr("Preparar borrador"))), tr("Volver a la importación"), trigger);
     case "pasted-source": {
       const trigger = dialog.querySelector('[data-action="pasted-source"]');
       const source = await api(route("/bookings/" + id + "/source"));
@@ -1884,11 +2238,18 @@ async function runAction(action, id) {
     }
     case "review-paste":
     case "review-import":
-      addBooking(await api(route((action === "review-paste" ? "/pastes/" : "/imports/") + id)));
+      {
+        const source = trigger.closest("#dialog-body");
+        const draft = await api(route((action === "review-paste" ? "/pastes/" : "/imports/") + id));
+        const open = () => draft.booking ? detail(draft.booking) : addBooking(draft);
+        if (source && trigger.isConnected) dialogStep(open, tr("Volver a la revisión de archivos"), trigger);
+        else if (!source && trigger.isConnected) open();
+      }
       break;
     case "discard-paste":
     case "discard-import":
       await api(route((action === "discard-paste" ? "/pastes/" : "/imports/") + id + "/discard"), {});
+      finishReviewForm(trigger.form);
       await refresh();
       if (back) return back();
       dialog.close();
@@ -1907,6 +2268,9 @@ async function runAction(action, id) {
     }
     case "add":
       addBooking();
+      break;
+    case "ticket-times":
+      ticketTimesDialog(trigger);
       break;
     case "propose": {
       const booking = trip.bookings.find(b => b.id === id);
@@ -1973,9 +2337,19 @@ async function runAction(action, id) {
     case "share":
       shareDialog();
       break;
+    case "copy-link":
+      await copyDialogLink(id);
+      break;
     case "trip-settings":
       tripSettings();
       break;
+    case "trip-delete-review":
+      return dialogStep(() => modal(tr("Borrar el viaje"),
+        "<p>" + tr("Se borra para todas las personas del viaje, con sus reservas, documentos, ideas, notas, costes y avisos. No se puede deshacer.") + "</p>" + form(
+          "trip-delete",
+          control("title", tr("Escribe «{title}» para confirmar", { title: trip.title }), "text", "", true, 'autocomplete="off"'),
+          tr("Borrar viaje"),
+        )), tr("Volver a los datos del viaje"), trigger);
     case "share-create":
     case "share-revoke":
       await api(route("/share"), { revoke: action === "share-revoke" });
@@ -2021,7 +2395,7 @@ async function submitForm(formElement) {
       return viewNote(data.id);
     case "note-remove":
       await api(route("/notes/" + data.id + "/remove"), { version: Number(data.version) });
-      return notesDialog();
+      return notesDialog("", notesDay);
     case "note-import":
       return reviewNoteFile(data.file);
     case "idea-import":
@@ -2206,8 +2580,16 @@ async function submitForm(formElement) {
     case "remove-template":
       await api(route("/checklist-templates/" + data.id + "/remove"), {});
       return templatesDialog();
-    case "migration": {
-      const file = data.file;
+    case "booking-import": {
+      const files = fields.getAll("files");
+      const file = files[0];
+      const kind = files.length === 1 && fileImportKind(file);
+      if (files.length !== 1 || kind === "mail") return openBatchImports(files);
+      if (!kind) throw new Error(tr("Formato no admitido."));
+      if (kind === "document") {
+        const draft = await api(route("/imports"), { file: await asBase64(file) });
+        return reviewCapturedBooking(formElement, draft);
+      }
       if (!file?.size || file.size > 512 * 1024) throw new Error(tr("Elige un archivo de hasta 512 KiB."));
       let text;
       try {
@@ -2222,25 +2604,22 @@ async function submitForm(formElement) {
       await refresh();
       const states = { new: tr("Borrador preparado"), pending: tr("Ya pendiente"), existing: tr("Ya en el viaje"),
         saved: tr("Ya guardada"), changed: tr("La fuente ha cambiado. Se conserva la aportación anterior.") };
-      modal(tr("Resultado de la importación"), '<ul>' + receipt.entries.map(row => {
+      if (!formElement.isConnected || !dialog.open) return;
+      dialogStep(() => modal(tr("Resultado de la importación"), '<ul>' + receipt.entries.map(row => {
         const action = row.booking ? button("detail", tr("Ver reserva"), "", row.booking)
           : row.id ? button("review-paste", tr("Revisar"), "", row.id) : "";
         return `<li><strong>${esc(row.label)}</strong><p>${esc(row.error || states[row.state])}</p>${action}</li>`;
-      }).join("") + "</ul>");
+      }).join("") + "</ul>"), tr("Volver a la importación"), formElement.querySelector("button.primary"));
       return;
     }
     case "paste":
-    case "upload": {
-      const draft = formElement.dataset.form === "paste"
-        ? await api(route("/pastes"), data)
-        : await api(route("/imports"), { file: await asBase64(data.file) });
-      if (!formElement.isConnected || !dialog.open) return;
-      await refresh();
-      if (draft.booking) {
-        detail(draft.booking);
-        feedback(tr("Esta aportación ya está guardada en la reserva."));
-      } else {
-        addBooking(draft);
+      return reviewCapturedBooking(formElement, await api(route("/pastes"), data));
+    case "ticket-times": {
+      const submitted = JSON.stringify(data);
+      const result = await api(route("/ticket-times"), data);
+      if (formElement.isConnected && dialog.open &&
+          submitted === JSON.stringify(Object.fromEntries(new FormData(formElement)))) {
+        formElement.applyTicketTimes(result);
       }
       return;
     }
@@ -2249,8 +2628,8 @@ async function submitForm(formElement) {
       collectLinks(data);
       {
         const legs = additionalLegs(formElement);
-        if (legs.length) {
-          data.additionalLegs = legs;
+        if (legs.length) data.additionalLegs = legs;
+        if (!data.planned && !data.mail && !data.paste && !data.draft) {
           formElement.dataset.bookingRequest ||= Array.from(crypto.getRandomValues(new Uint8Array(16)),
             value => value.toString(16).padStart(2, "0")).join("");
           data.requestId = formElement.dataset.bookingRequest;
@@ -2272,17 +2651,26 @@ async function submitForm(formElement) {
         ),
         data,
       );
-      if (back) {
+      finishReviewForm(formElement);
+      if (!formElement.isConnected || !dialog.open) return;
+      if (!back) {
+        tab = "Viaje";
+        if (data.planned) {
+          planMode = "bookings";
+          planDay = data.date;
+        }
+        mine = false;
+      }
+      try {
         await refresh();
-        return back();
+      } catch {
+        if (formElement.isConnected && dialog.open) dialog.close();
+        feedback(tr("Reserva guardada. La agenda se actualizará cuando recupere la conexión."));
+        return;
       }
-      tab = "Viaje";
-      if (data.planned) {
-        planMode = "bookings";
-        planDay = data.date;
-      }
-      mine = false;
-      await refresh();
+      if (!formElement.isConnected || !dialog.open) return;
+      feedback(tr("Reserva guardada"));
+      if (back) return back();
       break;
     case "schedule-import": {
       const file = data.file;
@@ -2318,9 +2706,10 @@ async function submitForm(formElement) {
       await refresh();
       modal(
         tr("Invitación de un solo uso"),
-        `<p>${tr("Entrega este enlace a la persona invitada. Podrá canjearlo en su propio navegador.")}</p><label class="tall">${tr("Invitación")}<input readonly value="${
-          esc(location.origin + "/#invite=" + token)
-        }"></label>`,
+        `<p>${tr("Entrega este enlace a la persona invitada. Podrá canjearlo en su propio navegador.")}</p>
+        ${copyLinkField(tr("Invitación"), tr("Copiar invitación"), "invite", location.origin + "/#invite=" + token)}
+        <p class="metadata" role="status" data-copy-status></p>
+        ${button("share", tr("Volver a compartir"), "text-btn")}`,
       );
       return;
     }
@@ -2337,23 +2726,26 @@ document.addEventListener("click", (event) => {
 document.addEventListener("click", async (event) => {
   const el = event.target.closest("button[data-action]");
   if (!el) return;
+  if (!dialog.open) dialogOrigin = el.closest(".trip-menu")?.querySelector("summary") || el;
   el.disabled = true;
   try {
-    await runAction(el.dataset.action, el.dataset.id);
+    await runAction(el.dataset.action, el.dataset.id, el);
   } catch (error) {
     showError(error);
   } finally {
     el.disabled = false;
+    if (!dialog.open && dialogOrigin === el) dialogOrigin = null;
   }
 });
 document.addEventListener("submit", async (event) => {
   const el = event.target;
   if (!el.dataset.form) return;
   event.preventDefault();
+  if (el.dataset.form === "booking" && !validateBooking(el)) return;
   const submit = el.querySelector('button:not([type="button"])');
   submit.disabled = true;
   const caption = submit.textContent;
-  if (el.dataset.form === "upload") submit.textContent = tr("Leyendo documento…");
+  if (el.dataset.form === "booking-import") submit.textContent = tr("Preparando archivos");
   try {
     await submitForm(el);
   } catch (error) {
@@ -2400,13 +2792,7 @@ document.addEventListener("change", async (event) => {
   if (el.id === "plan-day") {
     planDay = el.value;
     resetMap();
-    render();
-  }
-  if (el.name === "kind" && !el.form?.querySelector("[data-missing-fields]")) {
-    document.querySelector("#kind-fields").innerHTML = el.value
-      ? bookingFields(el.value)
-      : "";
-    updateBookingReview(el.form);
+    renderKeepingFocus(el);
   }
   if (el.name === "member") {
     const section = document.querySelector("#new-person");
@@ -2415,16 +2801,27 @@ document.addEventListener("change", async (event) => {
   }
   if (el.id === "trip-select") {
     try {
-      if (el.value) await loadTrip(el.value);
-      else {
-        trip = null;
-        history.replaceState(null, "", "/");
-        render();
-      }
+      if (!el.value) location.assign(tripsUrl);
+      else if (!trip) location.assign(tripUrl(el.value, "Hoy"));
+      else await loadTrip(el.value);
     } catch (error) {
       showError(error);
     }
   }
+});
+function tabFromUrl(view) {
+  return view === "cambios" ? "Cambios" : view === "viaje" ? "Viaje" : "Hoy";
+}
+window.addEventListener("popstate", ({ state }) => {
+  const query = new URLSearchParams(location.search);
+  if (trip?.id !== query.get("viaje")) {
+    location.reload();
+    return;
+  }
+  tab = tabFromUrl(query.get("vista"));
+  restoreAgenda(state);
+  resetMap();
+  renderKeepingFocus();
 });
 async function start() {
   const bootstrap = await api("/api/session", {});
@@ -2467,7 +2864,8 @@ async function start() {
     if (/^[\w-]+$/.test(assistant)) await collectAssistant("/api/credentials/" + assistant + "/token");
     return;
   }
-  let id = requested.get("viaje") || trips[0]?.id;
+  const list = requested.get("vista") === "mis-viajes";
+  let id = requested.get("viaje") || (!list ? trips[0]?.id : null);
   if (invite) {
     try {
       id = (await api("/api/join", { token: invite })).id;
@@ -2479,7 +2877,7 @@ async function start() {
   if (id && /^[\w-]+$/.test(id)) {
     try {
       const view = invite ? null : requested.get("vista");
-      await loadTrip(id, view === "cambios" ? "Cambios" : view === "viaje" ? "Viaje" : "Hoy");
+      await loadTrip(id, tabFromUrl(view), invite ? null : history.state);
       if (assistant && /^[\w-]+$/.test(assistant)) {
         await collectAssistant(route("/credentials/" + assistant + "/token"));
       }
@@ -2496,17 +2894,44 @@ function refreshCachedToday() {
   if (!clock) return;
   const stamp = localStamp();
   const previous = clock.dataset.todayClock;
+  const count = app.querySelector("[data-countdown]");
+  const instant = count?.dataset.instant ? Number(count.dataset.instant) : null;
+  const now = clockSeconds();
+  const completed = count && (instant === null ? count.dataset.countdown < stamp : instant < now);
   if (stamp < previous || stamp.slice(0, 10) !== previous.slice(0, 10) ||
-      (clock.dataset.next && clock.dataset.next < stamp)) {
-    render();
+      completed) {
+    renderKeepingFocus();
     return;
   }
   clock.dataset.todayClock = stamp;
   clock.textContent = todayStatus(stamp);
-  const count = app.querySelector("[data-countdown]");
-  if (count) count.textContent = countdown(count.dataset.label, stamp, count.dataset.countdown);
+  if (count) count.textContent = countdown(stamp, count.dataset.countdown, instant, now);
   const mark = app.querySelector("[data-now]");
   if (mark) mark.textContent = stamp.slice(11);
+}
+function renderKeepingFocus(active = document.activeElement) {
+  if (!app.contains(active)) {
+    render();
+    return;
+  }
+  const { id, tagName } = active;
+  const opened = active.closest("details[open]");
+  const { action, id: actionId } = active.dataset;
+  const href = active.getAttribute("href");
+  const region = active.closest(".today-ticket") ? ".today-ticket" : null;
+  const matches = () => Array.from(app.querySelectorAll("a[href], button, input, select, summary")).filter(el =>
+    el.tagName === tagName && (region === null || el.closest(region)) &&
+    (id ? el.id === id : action ? el.dataset.action === action && el.dataset.id === actionId
+      : href ? el.getAttribute("href") === href : false),
+  );
+  const position = matches().indexOf(active);
+  const x = window.scrollX, y = window.scrollY;
+  render();
+  const replacement = matches()[position] || app.querySelector(".tabs [aria-current]");
+  const disclosure = replacement?.closest("details");
+  if (disclosure && opened) disclosure.open = true;
+  replacement?.focus({ preventScroll: true });
+  if (window.scrollX !== x || window.scrollY !== y) window.scrollTo(x, y);
 }
 async function syncVisibleTrip(checkSession = false) {
   if (document.hidden) return;
@@ -2536,10 +2961,12 @@ async function syncVisibleTrip(checkSession = false) {
   try {
     const current = await api(`/api/trips/${id}?drafts=first`);
     if (generation !== loadGeneration || trip?.id !== id || dialog.open) return;
+    const changed = JSON.stringify(current) !== JSON.stringify(trip);
     trip = current;
     lastSync = new Date();
     syncFailed = false;
-    render();
+    if (changed) renderKeepingFocus();
+    else refreshCachedToday();
   } catch {
     if (generation === loadGeneration && trip?.id === id) {
       syncFailed = true;
@@ -2548,9 +2975,33 @@ async function syncVisibleTrip(checkSession = false) {
   }
 }
 window.setInterval(syncVisibleTrip, 60000);
+compactHeader.addEventListener("change", () => renderKeepingFocus());
+toolsBar.addEventListener("click", (event) => {
+  const menu = event.target.closest(".trip-menu-items")?.closest("details");
+  if (menu && event.target.closest("button, a")) {
+    menu.querySelector("summary").focus();
+    menu.open = false;
+  }
+});
+toolsBar.addEventListener("keydown", (event) => {
+  const menu = event.target.closest(".trip-menu[open]");
+  if (menu && event.key === "Escape") {
+    event.preventDefault();
+    menu.open = false;
+    menu.querySelector("summary").focus();
+  }
+});
 window.addEventListener("online", syncVisibleTrip);
 window.addEventListener("offline", refreshCachedToday);
-dialog.addEventListener("close", refreshCachedToday);
+dialog.addEventListener("close", () => {
+  if (dialog.open) return;
+  notesDay = "";
+  keepReviewForm();
+  refreshCachedToday();
+  const target = dialogOrigin?.isConnected ? dialogOrigin : app.querySelector(".tabs [aria-current]");
+  dialogOrigin = null;
+  target?.focus({ preventScroll: true });
+});
 document.addEventListener("visibilitychange", () => syncVisibleTrip(true));
 window.addEventListener("pageshow", (event) => {
   if (event.persisted) syncVisibleTrip(true);

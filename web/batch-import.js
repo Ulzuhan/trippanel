@@ -21,7 +21,7 @@ async function pendingPage(page) {
     ${more ? button("pending-page", tr("Siguiente"), "", String(page + 1)) : ""}</div>`);
 }
 
-function openBatchImports() {
+function openBatchImports(initialFiles = []) {
   const member = trip.me, tripId = trip.id, base = route("/import-batches");
   let root, batch, selected = new Map(), warnings = [];
   const active = node => node?.isConnected && dialog.open && trip?.id === tripId && trip.me === member;
@@ -47,9 +47,9 @@ function openBatchImports() {
     return node;
   }
 
-  async function choose(node, resume) {
+  async function choose(node, resume, picked = null) {
     const input = node.querySelector("input[type=file]");
-    const incoming = Array.from(input.files);
+    const incoming = picked ?? Array.from(input.files);
     if (!incoming.length || incoming.length > 50) throw new Error(tr("Selecciona entre uno y 50 archivos."));
     if (!crypto.subtle) throw new Error(tr("Para comprobar los archivos, abre TripPanel mediante HTTPS o en localhost."));
     warnings = [];
@@ -103,7 +103,8 @@ function openBatchImports() {
     const canSend = missing.some(f => selected.has(key(f)));
     screen(tr("Recibo del lote"), notice() + "<ul>" + fileRows() + "</ul>" +
       (canSend ? batchButton("send", tr("Continuar envío")) : "") +
-      (missing.length ? picker + batchButton("resume", tr("Retomar con estos archivos")) : "") +
+      (missing.length ? "<p>" + tr("Para retomar el lote, selecciona de nuevo los archivos pendientes con su nombre y contenido originales.") + "</p>" +
+        picker + batchButton("resume", tr("Retomar con estos archivos")) : "") +
       batchButton("recent", tr("Ver mis lotes")), async (action, node) => {
         if (action === "send") return send();
         if (action === "resume") return choose(node, true);
@@ -170,7 +171,7 @@ function openBatchImports() {
   async function historyPage(page) {
     selected.clear();
     warnings = [];
-    const node = screen(tr("Importar varios archivos"), picker +
+    const node = screen(tr("Mis lotes de importación"), picker +
       "<p>" + tr("Hasta 50 archivos. PDF, PNG, JPG y EML admiten 4 MiB por archivo. Los ICS y CSV admiten 512 KiB y 200 entradas.") + "</p>" +
       batchButton("select", tr("Preparar lote")) + '<section data-recent></section>', async (action, current) => {
         if (action === "select") return choose(current, false);
@@ -178,6 +179,12 @@ function openBatchImports() {
         const result = await api(base + "/" + action);
         if (active(current)) { batch = result; overview(); }
       });
+    if (initialFiles.length) {
+      const incoming = initialFiles;
+      initialFiles = [];
+      try { return await choose(node, false, incoming); }
+      catch (error) { if (active(node)) showError(error); }
+    }
     const result = await api(base + "?page=" + page);
     if (!active(node)) return;
     node.querySelector("[data-recent]").innerHTML = result.batches.length || page > 1

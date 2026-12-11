@@ -30,15 +30,18 @@ function checklistPanel(items) {
     }).join("");
     const add = kind === "task" ? tr("Añadir tarea") : tr("Añadir al equipaje");
     return `<section><div class="section-head"><h3>${heading}</h3>${
-      writable ? button("new-check", add, "", kind) : ""
+      writable ? button("new-check", add, "primary", kind) : ""
     }</div>${
       rows
         ? '<ul class="checklist-items">' + rows + "</ul>"
         : '<p class="empty">' + tr("La lista está vacía en esta vista.") + "</p>"
     }</section>`;
   }).join("");
-  return sections + passengerGuideLink + button("templates", tr("Mis plantillas")) +
-    (writable ? button("import-check", tr("Importar cambios sin conexión")) : "");
+  return sections + `<details class="options"><summary>${tr("Plantillas y recuperación")}</summary>
+    <p>${tr("Reutiliza una lista guardada o revisa los cambios en JSON de tu copia HTML.")}</p>
+    <div class="actions">${button("templates", tr("Mis plantillas"))}${
+      writable ? button("import-check", tr("Importar cambios sin conexión")) : ""
+    }</div></details>` + passengerGuideLink;
 }
 
 async function templatesDialog() {
@@ -72,16 +75,7 @@ async function templateDialog(key) {
 }
 
 function checklistDialog(kind, item) {
-  const choice = !item?.shared
-    ? "private"
-    : item.assignee
-    ? "member/" + item.assignee
-    : "group";
-  const options = [
-    ["private", tr("Solo yo")],
-    ["group", tr("Grupo · sin asignar")],
-    ...trip.members.map((p) => ["member/" + p.id, tr("Grupo · {name}", { name: p.name })]),
-  ];
+  const options = [["", tr("Sin asignar")], ...trip.members.map(p => [p.id, p.name])];
   const newTitle = kind === "task" ? tr("Nueva tarea") : tr("Añadir al equipaje");
   const key = item?.id || crypto.randomUUID();
   modal(
@@ -101,26 +95,32 @@ function checklistDialog(kind, item) {
           'maxlength="160"',
         ) +
         control("day", tr("Fecha (opcional)"), "date", item?.day ?? planDay) +
-        '<label class="full">' + tr("Visibilidad y responsable") + '<select name="responsibility">' +
-        options.map(([value, label]) =>
-          `<option value="${esc(value)}" ${
-            value === choice ? "selected" : ""
-          }>${esc(label)}</option>`
-        ).join("") +
-        "</select></label>",
+        `<label>${tr("Visibilidad")}<select name="visibility">
+          <option value="private">${tr("Solo tú")}</option>
+          <option value="group" ${item?.shared ? "selected" : ""}>${tr("Grupo")}</option>
+        </select></label><label ${item?.shared ? "" : "hidden"}>${tr("Responsable")}
+        <select name="assignee" ${item?.shared ? "" : "disabled"}>${
+          options.map(([value, label]) => `<option value="${esc(value)}" ${
+            value === item?.assignee ? "selected" : ""
+          }>${esc(label)}</option>`).join("")
+        }</select></label>`,
       tr("Guardar preparativo"),
     ) +
       (item
         ? button("remove-check", tr("Eliminar preparativo"), "text-btn", item.id)
         : ""),
   );
+  const visibility = dialog.querySelector('[name="visibility"]');
+  const assignee = dialog.querySelector('[name="assignee"]');
+  visibility.addEventListener("change", () => {
+    assignee.disabled = visibility.value === "private";
+    assignee.closest("label").hidden = assignee.disabled;
+  });
 }
 
 async function saveChecklist(data) {
-  const assignee = data.responsibility.startsWith("member/")
-    ? data.responsibility.slice(7)
-    : "";
-  const shared = data.responsibility !== "private";
+  const shared = data.visibility === "group";
+  const assignee = shared ? data.assignee : "";
   await api(route("/checklist/" + data.id), {
     kind: data.kind,
     name: data.name,

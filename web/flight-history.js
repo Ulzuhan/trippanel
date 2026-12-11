@@ -38,7 +38,7 @@ async function openFlightHistory(filters = { year: "", state: "", page: 1 }) {
         <small>${esc([r.number, r.day, r.departure, r.zone].filter(Boolean).join(" · "))}</small>
         <small>${esc(r.title)}</small>
         ${r.review ? "<small>" + tr("La reserva cambió desde tu última marca. Revisa el horario.") + "</small>" : ""}
-        <div class="actions"><label>${tr("Mi estado")}<select data-mark="${i}">${options(r.state)}</select></label>
+        <div class="actions"><label>${tr("Estado en mi historial")}<select data-mark="${i}">${options(r.state)}</select></label>
         <button type="button" data-booking="${i}">${tr("Ver reserva")}</button></div></li>`
       ).join("") + '</ul>' : "<p>" + (s.total ? tr("Ningún vuelo coincide con el estado elegido.") :
         tr("Todavía no hay vuelos con salida pasada para este período.")) + "</p>"}

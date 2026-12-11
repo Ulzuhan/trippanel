@@ -28,7 +28,7 @@ async function check(base) {
       await page.goto(owner.url());
       await button(page, "Viaje").click();
       await button(page, "Ideas").click();
-      await button(page, "Todo el grupo").click();
+      await button(page, "Todas las ideas visibles").click();
       return page;
     }
 

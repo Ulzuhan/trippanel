@@ -16,6 +16,7 @@ async function check(base) {
     await page.goto(base);
     await button("Abrir viaje de ejemplo").click();
     await button("Añadir reserva").click();
+    await button("Importar reservas").click();
     await button("Pegar texto o enlace").click();
     const original = "Ferry\nOrigen: Bohol\nDestino: Leyte\n2027-02-09\nSalida: 10:35\n" +
       "Muelle de salida: Norte\nArrival pier: Sur\nEquipaje incluido: Mochila\n" + provider;
@@ -26,11 +27,15 @@ async function check(base) {
     assert.equal(await modal.getByLabel("Muelle de llegada").inputValue(), "Sur");
     assert.equal(await modal.getByRole("checkbox", { checked: true }).count(), 0);
     assert.match(await modal.getByRole("status").innerText(), /Viajeros/);
+    await modal.getByLabel("Destino").fill("Leyte Sur");
+    await modal.getByLabel("Muelle de salida").fill("Norte 3");
+    await button("Volver a la importación").click();
+    assert.equal(await modal.getByLabel("Texto de la reserva").inputValue(), original);
     await button("Cerrar").click();
     await button("Cambios").click();
     await button("Revisar").click();
-    await modal.getByLabel("Destino").fill("Leyte Sur");
-    await modal.getByLabel("Muelle de salida").fill("Norte 3");
+    assert.equal(await modal.getByLabel("Destino").inputValue(), "Leyte Sur");
+    assert.equal(await modal.getByLabel("Muelle de salida").inputValue(), "Norte 3");
     await modal.getByRole("checkbox", { name: "Alex" }).check();
     assert.equal(await modal.getByRole("status").count(), 0);
     await button("Confirmar y guardar reserva").click();
@@ -48,6 +53,7 @@ async function check(base) {
     await button("Cerrar").click();
 
     await button("Añadir reserva").click();
+    await button("Importar reservas").click();
     await button("Pegar texto o enlace").click();
     await modal.getByLabel("Enlace de la reserva").fill(provider);
     await button("Preparar borrador").click();
