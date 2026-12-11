@@ -95,6 +95,8 @@ async function checkCalendarMail({ owner, second, reader, trip, api }) {
   assert.equal(await publicFlight("20270206T050000Z", "TP202"), uid);
   // A credential for every trip starts on the start screen and is collected there on return.
   await owner.getByRole("combobox", { name: "Mis viajes", exact: true }).selectOption("");
+  await owner.getByRole("heading", { name: "Mis viajes", exact: true }).waitFor();
+  await owner.locator(".trip-menu summary").click();
   await button(owner, "Asistentes").click();
   await dialog.getByLabel("Nombre del asistente").fill("Todos mis viajes");
   const accountPickup = owner.waitForResponse(response =>
