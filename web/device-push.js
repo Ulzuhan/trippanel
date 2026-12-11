@@ -14,9 +14,12 @@ function pushDeviceId() {
   return id;
 }
 
+function supportsPush() {
+  return window.isSecureContext && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+}
 async function pushDialog() {
   const title = tr("Avisos en este dispositivo");
-  if (!window.isSecureContext || !("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
+  if (!supportsPush()) {
     modal(title, "<p>" + tr("Abre el viaje en un navegador con Web Push. En iPhone y iPad, añade TripPanel a la pantalla de inicio y ábrelo desde allí.") + "</p>");
     return;
   }

@@ -161,7 +161,7 @@ def house_links(page, lang):
         )
         + '<span class="house-sep" aria-hidden="true">·</span>'
         f'<a href="https://account.kaicorplabs.com/">{ESC(i18n.tr(lang, "Cuenta"))}</a>'
-        f'<a href="https://kaicorplabs.com/privacy/">{ESC(i18n.tr(lang, "Privacidad"))}</a></nav>'
+        f'<a class="house-privacy" href="https://kaicorplabs.com/privacy/">{ESC(i18n.tr(lang, "Privacidad"))}</a></nav>'
     )
     return page.replace(HOUSE_BRAND, switcher + HOUSE_BRAND).replace(HOUSE_LANGUAGES, services + HOUSE_LANGUAGES)
 
@@ -904,9 +904,10 @@ class Handler(BaseHTTPRequestHandler):
                 return session_info
         if bootstrap:
             trips = [
-                dict(r)
+                dict(r, owner=bool(r["owner"]))
                 for r in db.execute(
-                    "SELECT t.id,t.title FROM trips t JOIN members m ON m.trip=t.id WHERE m.session=? ORDER BY t.rowid DESC",
+                    """SELECT t.id,t.title,t.day AS date,t.zone AS timezone,t.owner=m.id AS owner,m.role
+                    FROM trips t JOIN members m ON m.trip=t.id WHERE m.session=? ORDER BY t.rowid DESC""",
                     (sid,),
                 )
             ]
@@ -947,7 +948,7 @@ class Handler(BaseHTTPRequestHandler):
         if action[:1] == ["notes"]:
             if len(action) == 1 and not write:
                 query = parse_qs(urlsplit(self.path).query)
-                return notes.page(db, trip, member, query.get("before", [None])[0])
+                return notes.page(db, trip, member, query.get("before", [None])[0], query.get("day", [None])[0])
             if len(action) == 2:
                 if write:
                     return notes.save(db, trip, member, action[1], data)
@@ -1090,11 +1091,18 @@ class Handler(BaseHTTPRequestHandler):
                     "imports": i18n.server_texts(self.lang, view["imports"]),
                     "planned": trip_copy.planned(db, trip),
                     "gaps": planning.itinerary_gaps(view["bookings"]),
+                    "bookingInstants": store.booking_instants(view["bookings"], member["id"], view["timezone"]),
                     "connections": i18n.server_texts(self.lang, planning.connections(db, view, member)),
                     "checklist": checklist.visible(db, trip, member),
                     "costs": costs.view(db, trip, member),
                     "routingAvailable": getattr(self.server, "router", None) is not None,
                     "streetMap": getattr(self.server, "street_map", None),
+                    "channels": {
+                        "email": bool(getattr(self.server, "smtp", None)),
+                        "push": bool(getattr(self.server, "push", None)),
+                        "forwarding": bool(inbound.domain()),
+                        "imap": bool(getattr(self.server, "imap", None)),
+                    },
                     **planning.member_view(db, trip, member),
                 }
             if len(action) == 4 and action[0] == "connections" and action[3] == "driving":
@@ -1199,6 +1207,9 @@ class Handler(BaseHTTPRequestHandler):
             return router.duration_table(points)
         elif action == ["connection-estimate"]:
             return planning.save_estimate(db, trip, member, data)
+        elif action == ["ticket-times"]:
+            planning.check_writer(member)
+            return store.convert_ticket_times(db, trip, data)
         elif action == ["bookings"]:
             first = store.new_booking(db, trip, member, data)
             return {"id": first, "legIds": store.leg_ids(db, trip, first)} if data.get("additionalLegs") else {"id": first}

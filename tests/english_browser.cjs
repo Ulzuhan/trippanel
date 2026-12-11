@@ -81,7 +81,7 @@ async function run(base) {
     await inDialog(() => button(english["Compartir"]).click(), "Compartir");
     await inDialog(() => button(english["Ajustes"]).click(), "Ajustes");
     await tabs.getByRole("button", { name: english["Viaje"], exact: true }).click();
-    await inDialog(() => button(english["Ver"]).first().click(), "Reserva");
+    await inDialog(() => page.getByRole("button", { name: /^View booking · / }).first().click(), "Reserva");
 
     // El pie queda por encima de las vistas fijas y vuelve al español en el mismo viaje.
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));

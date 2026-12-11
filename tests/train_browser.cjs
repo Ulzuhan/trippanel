@@ -11,6 +11,7 @@ async function check(base) {
     await button("Abrir viaje de ejemplo").click();
     await button("Añadir reserva").click();
     await dialog.getByLabel("Tipo de reserva").selectOption("train");
+    await dialog.getByText("Detalles del trayecto", { exact: true }).click();
     for (const [label, value] of [
       ["Fecha", "2027-02-06"], ["Estación de origen", "Estación de prueba"], ["Estación de destino", "Estación final"],
       ["Hora de salida", "23:10"], ["Hora de llegada", "06:20"], ["Fecha de llegada (si cambia el día)", "2027-02-07"],

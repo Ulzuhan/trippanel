@@ -7,17 +7,17 @@ function legLabel(booking) {
   return booking.kind === "cruise" ? tr("Etapa {n} de {total}", values) : tr("Tramo {n} de {total}", values);
 }
 
-function relatedLegs(booking) {
+function relatedLegs(booking, fromDirectory = false) {
   if (!booking.multiLeg) return "";
   const legs = trip.bookings.filter(b => b.multiLeg?.id === booking.multiLeg.id)
     .sort((a, b) => a.multiLeg.position - b.multiLeg.position);
   const heading = legs.every(b => b.kind === "cruise") ? tr("Etapas del crucero") : tr("Tramos de esta reserva");
   return '<section class="tall"><h3>' + heading + '</h3><ol>' + legs.map(b => {
-    const label = legLabel(b) + " · " + titleOf(b) + " · " + b.date;
+    const label = legLabel(b) + " · " + titleOf(b) + " · " + shortDate(b.date, true);
     const call = b.portCall;
-    const stop = call ? `<p>${tr("Escala en {place}", { place: esc(b.to) })} · ${esc(b.arriveDate || b.date)} ${esc(b.arrive)} → ${esc(call.date)} ${esc(call.depart)}
+    const stop = call ? `<p>${tr("Escala en {place}", { place: esc(b.to) })} · ${esc(shortDate(b.arriveDate || b.date, true))} ${esc(b.arrive)} → ${esc(shortDate(call.date, true))} ${esc(call.depart)}
       ${call.overlap ? " · " + tr("Los horarios de las dos etapas se solapan.") : ""}</p>` : "";
-    return "<li>" + (b.id === booking.id ? esc(label) : button("detail", label, "text-btn", b.id)) + stop + "</li>";
+    return "<li>" + (b.id === booking.id ? esc(label) : button(fromDirectory ? "directory-leg" : "detail", label, "text-btn", b.id)) + stop + "</li>";
   }).join("") + "</ol></section>";
 }
 
@@ -54,7 +54,7 @@ function setupBookingLegs(form, suggestions = [], commonLocator = "") {
     row.className = "full";
     row.dataset.leg = "";
     row.innerHTML = `<legend></legend><div class="form-grid">
-      <label>${tr("Tipo de tramo")}<select data-leg-field="kind" required><option value="">${tr("Elige el tipo")}</option>${
+      <label>${tr("Tipo de tramo")}<select aria-label="${esc(tr("Tipo de tramo"))}" data-leg-field="kind" required><option value="">${tr("Elige el tipo")}</option>${
         Object.entries(types).map(([key, label]) => `<option value="${key}">${esc(label)}</option>`).join("")
       }</select></label>${control("date", tr("Fecha del tramo"), "date", "", true)}
       <div class="form-grid full" data-leg-details></div>
@@ -66,14 +66,11 @@ function setupBookingLegs(form, suggestions = [], commonLocator = "") {
       <button type="button" data-remove-leg>${tr("Quitar tramo")}</button></div>`;
     const kind = row.querySelector("select");
     kind.value = values.kind || "";
-    function renderFields(defaults) {
-      const details = row.querySelector("[data-leg-details]");
-      details.innerHTML = kind.value ? bookingFields(kind.value) : "";
-      legInputs(details, defaults);
-    }
+    const details = row.querySelector("[data-leg-details]");
     legInputs(row, values);
-    renderFields(values);
-    kind.addEventListener("change", () => { renderFields({}); updateBookingReview(form); });
+    details.innerHTML = kind.value ? bookingFields(kind.value) : "";
+    legInputs(details, values);
+    keepBookingFields(kind, details, () => values, legInputs);
     row.querySelector("[data-remove-leg]").addEventListener("click", () => { row.remove(); renumber(); });
     list.append(row);
     renumber();

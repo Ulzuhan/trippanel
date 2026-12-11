@@ -43,6 +43,7 @@ async function run(base, directory) {
       assert.match(rows[1], /Museo occidental/);
       assert.match(rows[2], /Mercado oriental/);
     }
+    await button("Mostrar mapa").click();
     await button("Ordenar paradas").click();
     await configure(dialog);
     await checkOrder(dialog);
@@ -64,7 +65,8 @@ async function run(base, directory) {
     await (await download).saveAs(filename);
     assert.match(await readFile(filename, "utf8"), /2\. Museo occidental[\s\S]*3\. Mercado oriental/);
     await button("Cerrar").click();
-    await button("Guardar para consultar offline").click();
+    await button("Guardar copia").click();
+    await dialog.getByText("Opciones de la copia y otros formatos", { exact: true }).click();
     await dialog.getByLabel("Ideas para la copia HTML").selectOption("personal");
     await dialog.getByLabel("Incluir coordenadas y el mapa de la copia HTML").check();
     const copyEvent = page.waitForEvent("download");
@@ -97,6 +99,7 @@ async function run(base, directory) {
     });
     await page.reload();
     await button("Viaje").click();
+    await button("Mostrar mapa").click();
     await button("Ordenar paradas").click();
     await configure(dialog);
     for (const reply of [

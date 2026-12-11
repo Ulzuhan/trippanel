@@ -66,6 +66,8 @@ async function run(base) {
     const tabs = page.getByRole("navigation", { name: "Vistas del viaje" });
     await tabs.waitFor();
     await fits(page, "viaje");
+    const footerLinks = page.getByRole("navigation", { name: "Servicios de KaiCorp Labs" });
+    assert.deepEqual(await footerLinks.getByRole("link").allTextContents(), ["Privacidad"]);
     await switcher(page, "Aplicaciones de KaiCorp Labs", "Actual", "Tu cuenta");
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     const bar = await tabs.boundingBox();
@@ -73,8 +75,30 @@ async function run(base) {
       Math.max(...[...house.querySelectorAll("a, [aria-current]")].map((el) => el.getBoundingClientRect().bottom)));
     assert.ok(lowest <= bar.y, "el pie queda tapado por las vistas");
     await page.getByRole("navigation", { name: "Idioma" }).getByRole("link", { name: "English" }).waitFor();
+    await page.getByRole("link", { name: "TripPanel, mis viajes", exact: true }).click();
+    const list = page.getByRole("list").filter({ has: page.getByRole("link", { name: "Filipinas", exact: true }) });
+    await list.getByText(/Inicio del viaje/).waitFor();
+    await fits(page, "mis viajes");
+    await list.getByRole("link", { name: "Filipinas", exact: true }).click();
+    await tabs.waitFor();
+    await page.getByRole("combobox", { name: "Mis viajes" }).selectOption("");
+    await page.getByRole("heading", { name: "Mis viajes", exact: true }).waitFor();
+    const longTitle = "Preparativos de un viaje con un nombre muy largo para comprobar que se lee completo en una pantalla estrecha";
+    const created = await page.request.post(base + "/api/trips", {
+      data: { title: longTitle, name: "Alex", date: "2027-06-09", timezone: "Europe/Madrid" },
+    });
+    assert.equal(created.status(), 200);
+    await page.reload();
+    await page.getByRole("link", { name: longTitle, exact: true }).waitFor();
+    assert.equal(await page.locator(".my-trip-list li").count(), 2);
+    await fits(page, "varios viajes con un título largo");
+    const empty = await open(await browser.newContext(), "/?vista=mis-viajes");
+    await empty.getByText("Todavía no tienes viajes.", { exact: true }).waitFor();
+    await empty.getByRole("button", { name: "Crear viaje", exact: true }).waitFor();
+    await empty.close();
 
-    const english = await open(phone, "/?lang=en");
+    const englishPhone = await browser.newContext({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true });
+    const english = await open(englishPhone, "/?lang=en");
     await english.locator('html[lang="en"]').waitFor({ state: "attached" });
     await fits(english, "inglés");
     await switcher(english, "KaiCorp Labs apps", "Current", "Your account");
