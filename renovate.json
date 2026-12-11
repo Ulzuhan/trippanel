@@ -46,6 +46,10 @@
       "automerge": true
     },
     {
+      "matchPackageNames": ["actions/create-github-app-token"],
+      "automerge": false
+    },
+    {
       "matchCurrentVersion": "/^\\D*0\\./",
       "matchPackageNames": ["!golang.org/x/**", "!aquasecurity/trivy", "!aquasecurity/trivy-action"],
       "matchUpdateTypes": ["minor", "patch"],
