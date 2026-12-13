@@ -47,7 +47,7 @@ def run(*scripts):
                 # El selector y el pie de KaiCorp Labs, solo en su recorrido: el resto corre como una instalación propia.
                 app.house_links = script == "house_browser.cjs"
                 app.mcp_clients = ({"lector": f"http://127.0.0.1:{app.server_port}/test-client"}
-                                   if script == "mcp_oauth_browser.cjs" else {})
+                                   if script in ("mcp_oauth_browser.cjs", "accessibility_browser.cjs") else {})
                 with environment:
                     subprocess.run(command, check=True)
         finally:

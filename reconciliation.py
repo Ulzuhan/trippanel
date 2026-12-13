@@ -68,11 +68,20 @@ ORIGINAL_LABELS = {
 }
 
 
+def original_value(key, value):
+    value = value.strip().casefold()
+    if key == "flightNumber":
+        # Do not collapse arbitrary words or numbers when identifying an original flight.
+        if FLIGHT_CODE.fullmatch(value):
+            return "".join(value.split())
+    return value
+
+
 def original_fields(body):
     supplied = {}
     for key, label in ORIGINAL_LABELS.items():
         for value in re.findall(r"^[ \t]*(?:" + label + r")[ \t]*:[ \t]*([^\r\n]*)", body, re.I | re.M):
-            value = value.strip().casefold()
+            value = original_value(key, value)
             if key in ("from", "to") and "@" in value:
                 continue  # A forwarded email header identifies a mailbox, not an airport.
             if key in ("date", "arriveDate"):
@@ -80,12 +89,20 @@ def original_fields(body):
             elif key in ("depart", "arrive"):
                 value = clock_value(CLOCK.fullmatch(value))
             supplied.setdefault(key, set()).add(value)
+    # A numbered leg is useful only within one reservation. Contradictory references
+    # (including an incorrect total) must prevent a proposal, even for a unique locator.
+    for value in re.findall(r"^[ \t]*(?:tramo|leg)[ \t]*:[ \t]*([^\r\n]*)", body, re.I | re.M):
+        leg = re.fullmatch(r"([1-9][0-9]{0,2})(?:(?:\s+(?:de|of)\s+|\s*/\s*)([1-9][0-9]{0,2}))?", value.strip(), re.I)
+        supplied.setdefault("position", set()).add(leg[1] if leg else None)
+        if leg and leg[2]:
+            supplied.setdefault("count", set()).add(leg[2])
     return supplied
 
 
 def matches_original(booking, fields):
-    actual = {**booking, "arriveDate": booking.get("arriveDate") or (booking["date"] if booking.get("arrive") else "")}
-    return all(values == {str(actual.get(key, "")).casefold()} for key, values in fields.items())
+    actual = {**booking, **booking.get("multiLeg", {}),
+              "arriveDate": booking.get("arriveDate") or (booking["date"] if booking.get("arrive") else "")}
+    return all(values == {original_value(key, str(actual.get(key, "")))} for key, values in fields.items())
 
 
 def identify_leg(rows, candidates, body):
@@ -181,7 +198,7 @@ def classify(booking, subject, body, same_document=False):
     if CONFIRMED.search(evidence):
         if booking["kind"] != "flight":
             return "conflict", {}
-        if not matches_original(booking, original_fields(body)):
+        if not matches_original(booking, original_fields(evidence)):
             return "conflict", {}
         patch = new_schedule(evidence)
         if not patch or not ("depart" in patch or "arrive" in patch):
@@ -230,7 +247,7 @@ def classify(booking, subject, body, same_document=False):
             return "duplicate", {}
         return "proposal", patch
     if same_document:
-        if not matches_original(booking, original_fields(body)):
+        if not matches_original(booking, original_fields(evidence)):
             return "conflict", {}
         reported = new_schedule(evidence)
         if reported is None or any(booking.get(k) != v for k, v in reported.items()):

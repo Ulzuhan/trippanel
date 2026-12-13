@@ -301,7 +301,7 @@ def receipt_view(db, row):
     }
 
 
-def record_change(db, trip, id, row, kind, subject, body, source, received, patch):
+def record_change(db, trip, id, row, kind, subject, body, verified, received, patch):
     # The mailbox owns the original. Other assigned travelers get only relevant schedule evidence.
     titles = {
         "proposal": "Reprogramación recibida",
@@ -315,6 +315,7 @@ def record_change(db, trip, id, row, kind, subject, body, source, received, patc
         if times
         else "La fuente no indica una hora inequívoca."
     )
+    source = "Correo · verificado" if verified else "Correo · sin verificar"
     store.save_change(
         db, trip, id, row, kind, titles[kind], excerpt, source, received, patch
     )
@@ -326,7 +327,7 @@ def mail_change(db, trip, sha, booking):
                      (trip, original, original + "-revised")).fetchone()
     if not row:
         return original, None
-    return row["id"], "applied" if row["status"] == "applied" else row["kind"]
+    return row["id"], row["status"] if row["status"] in ("applied", "closed") else row["kind"]
 
 
 def reconcile_mail(db, trip, member, mail, sha, received, verified):
@@ -357,7 +358,8 @@ def reconcile_mail(db, trip, member, mail, sha, received, verified):
             if attached and hashlib.sha256(attached[0]).hexdigest() in docs:
                 matching_documents.add(bid)
         exact = {bid for bid, source in original.items() if source in matching_documents}
-    candidates = reconciliation.identify_leg(all_rows, {r["id"] for r in found} | exact, mail["body"])
+    candidates = reconciliation.identify_leg(all_rows, {r["id"] for r in found} | exact,
+                                              mail["subject"] + "\n" + mail["body"])
     booking_id = change_id = None
     unidentified = "review" if mail["complete"] and not conflict_id else "ambiguous"
     state = unidentified if len(candidates) <= 1 else "ambiguous"
@@ -377,9 +379,6 @@ def reconcile_mail(db, trip, member, mail, sha, received, verified):
         change_id, state = mail_change(db, trip, sha, booking_id)
         if state is None:
             state = kind
-            source = (mail["sender"] or "Remitente desconocido") + (
-                " · verificado" if verified else " · sin verificar"
-            )
             record_change(
                 db,
                 trip,
@@ -388,7 +387,7 @@ def reconcile_mail(db, trip, member, mail, sha, received, verified):
                 kind,
                 mail["subject"] or "Correo recibido",
                 mail["body"],
-                source,
+                verified,
                 received,
                 patch,
             )
@@ -525,7 +524,7 @@ def link(db, trip, member, mail, booking_id):
     if state is None:
         state = kind
         record_change(db, trip, change_id, row, kind, mail["subject"] or "Correo recibido", mail["body"],
-                      mail["sender"] or "Remitente desconocido", mail["received"], patch)
+                      mail["verified"], mail["received"], patch)
     db.execute(
         "UPDATE mail_receipts SET booking=?,change_id=?,state=? WHERE id=?",
         (booking_id, change_id, state, mail["id"]),

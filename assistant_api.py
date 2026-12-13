@@ -46,42 +46,59 @@ def requested(data, allowed):
     return label, sorted(set(scopes))
 
 
-def describe(row, binding):
+def describe(row, binding, clients, resource, *, in_trip=False):
+    """Mostrar el acceso efectivo sin fiarnos del nombre elegido para una clave manual."""
+    scopes = json.loads(row["scopes"])
+    allowed = GRANTS.get(row["role"], set())
+    if in_trip and row["owner"] and not row["trip"]:
+        allowed = allowed | ACCOUNT_SCOPES
+    effective = [s for s in scopes if s in allowed] if row["trip"] or in_trip else scopes
+    oauth = row["client"] is not None
+    recovery = None
+    if row["trip"] and not row["role"]:
+        recovery = "membership"
+    elif oauth and (clients.get(row["client"]) != row["redirect"] or resource != row["resource"]):
+        recovery = "registration"
+    status = "active"
+    if row["expired"]:
+        status = "expired"
+    elif row["suspended"] or row["binding"] != binding or recovery:
+        status = "suspended"
+    elif effective != scopes:
+        status = "limited"
     return {
-        "id": row["id"],
-        "label": row["label"],
-        "scopes": json.loads(row["scopes"]),
-        "expires": row["expires"],
-        "used": row["used"],
-        "status": "suspended" if row["suspended"] or row["binding"] != binding else "active",
+        "id": row["id"], "label": row["label"], "scopes": scopes,
+        "effectiveScopes": effective if status in ("active", "limited") else [],
+        "expires": row["expires"], "used": row["used"], "status": status,
+        "kind": "oauth" if oauth else "manual",
+        **({"recovery": recovery} if recovery else {}),
     }
 
 
-def credentials(db, trip, member, binding="local"):
-    """Credenciales de este viaje. Las de todos los viajes se gestionan desde el inicio."""
-    return [
-        describe(r, binding)
-        for r in db.execute(
-            """SELECT * FROM assistant_credentials WHERE trip=? AND principal=? AND secret IS NOT NULL
-               AND id NOT IN (SELECT credential FROM mcp_grants WHERE code IS NOT NULL)
-               AND expires>unixepoch() ORDER BY created DESC, rowid DESC""",
-            (trip, member["session"]),
-        )
-    ]
-
-
-def account_credentials(db, principal, binding="local"):
-    """Todas las credenciales de la persona, con el viaje al que se limitan, si es uno."""
-    return [
-        {**describe(r, binding), "trip": r["trip"], "tripTitle": r["title"]}
-        for r in db.execute(
-            """SELECT c.*,t.title FROM assistant_credentials c LEFT JOIN trips t ON t.id=c.trip
-               WHERE c.principal=? AND c.secret IS NOT NULL AND c.expires>unixepoch()
-               AND c.id NOT IN (SELECT credential FROM mcp_grants WHERE code IS NOT NULL)
-               ORDER BY c.trip IS NOT NULL, c.created DESC, c.rowid DESC""",
-            (principal,),
-        )
-    ]
+def connections(db, principal, binding, *, trip=None, clients=None, resource=None):
+    """Omitir códigos sin canjear, claves sin recoger y títulos de viajes sin acceso."""
+    rows = db.execute(
+        """SELECT c.id,c.label,c.scopes,c.trip,c.used,c.expires,c.binding,c.suspended,
+                  c.expires<=unixepoch() AS expired, m.role,t.title,m.id=t.owner AS owner,
+                  g.client,g.redirect,g.resource
+           FROM assistant_credentials c
+           LEFT JOIN mcp_grants g ON g.credential=c.id
+           LEFT JOIN members m ON m.trip=coalesce(c.trip,?) AND m.session=c.principal
+           LEFT JOIN trips t ON t.id=m.trip
+           WHERE c.principal=? AND c.secret IS NOT NULL AND g.code IS NULL
+             AND (? IS NULL OR c.trip=? OR c.trip IS NULL) AND c.expires>unixepoch()-86400
+           ORDER BY expired, c.trip IS NOT NULL, c.created DESC, c.rowid DESC""",
+        (trip, principal, trip, trip),
+    )
+    result = []
+    for row in rows:
+        item = describe(row, binding, clients or {}, resource, in_trip=trip is not None)
+        if trip is None:
+            item.update(trip=row["trip"], tripTitle=row["title"])
+        elif row["trip"] is None:
+            item["accountWide"] = True
+        result.append(item)
+    return result
 
 
 def issue(db, principal, trip, label, scopes):

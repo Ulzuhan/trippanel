@@ -1806,3 +1806,84 @@ body:has(nav.tabs) .house-services > :not(.house-privacy) {
 .boarding-row small { display: block; margin: .2rem 0 .5rem; }
 .airport-button, .airport :is(a.button, button) { min-height: 2.75rem; }
 a[data-boarding] { overflow-wrap: anywhere; max-width: 100%; }
+
+/* El consentimiento también se muestra fuera del diálogo de la aplicación. */
+main.mcp-consent {
+  max-width: 32rem;
+  margin: clamp(.6rem, 3vh, 2rem) auto;
+  overflow-wrap: anywhere;
+}
+main.mcp-consent, .mcp-consent form {
+  grid-template-columns: minmax(0, 1fr);
+  gap: .85rem;
+}
+.mcp-consent h1 { font-size: 1.75rem; }
+.mcp-consent fieldset { min-width: 0; margin: 0; }
+.mcp-consent :is(label, legend, select) { font-size: 1rem; }
+.mcp-consent .actions button { flex: 1 0 auto; max-width: 100%; }
+.mcp-consent .check:has(input:disabled) { color: var(--sub); }
+.mcp-consent [role="alert"] { color: var(--alert); }
+.mcp-consent [role="alert"]:empty { display: none; }
+:is(.assistant-center, .mcp-consent) label.check {
+  display: flex;
+  min-height: 44px;
+  gap: .65rem;
+  margin-inline: 0;
+}
+:is(.assistant-center, .mcp-consent) input[type="checkbox"] {
+  flex: 0 0 1.2rem;
+  height: 1.2rem;
+  margin: 0;
+}
+:is(.assistant-center, .mcp-consent) :is(button, select, input:not([type="checkbox"])) {
+  min-height: 44px;
+  font-size: 1rem;
+}
+.mcp-consent :is(form, select), .assistant-center > *, .assistant-center .copy-link textarea {
+  min-width: 0;
+  max-width: 100%;
+}
+.mcp-consent ul { margin: 0; padding-inline-start: 1.25rem; }
+.mcp-consent li + li { margin-block-start: .4rem; }
+.assistant-center {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  overflow-wrap: anywhere;
+}
+.assistant-center h3 + p, .manual-setup p { margin-top: .45rem; }
+.assistant-center .connection { align-items: start; flex-wrap: wrap; gap: .6rem; }
+.assistant-center .connection .row-body { flex-basis: 15rem; }
+.assistant-center .connection small { font-size: .94rem; line-height: 1.35; }
+.assistant-center .connection:last-child { padding-bottom: 0; }
+.assistant-center .pill:not(.amber) { background: #d9f4e9; color: #145537; }
+.oauth-setup { background: var(--paper); padding: 1rem; border-radius: .65rem; }
+.oauth-setup textarea {
+  field-sizing: content;
+  min-height: 44px;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+  resize: vertical;
+}
+.oauth-setup > * + * { margin-top: .65rem; }
+.oauth-setup [role="status"]:empty { display: none; }
+.manual-setup { border-top: 1px solid var(--line); padding-top: .55rem; }
+.manual-setup summary { padding-block: .65rem; }
+
+/* Estado de la copia local, también dentro del diálogo de descarga. */
+.copy-summary { overflow-wrap: anywhere; }
+.copy-summary > * + * { margin-top: .4rem; }
+.copy-summary summary { padding-block: .6rem; }
+.copy-summary ul { margin: .1rem 0 .6rem; padding-inline-start: 1.15rem; }
+.copy-summary .copy-stale { padding: .6rem .75rem; border-left: .25rem solid var(--signal); background: #fff6d3; }
+[data-copy-summary]:not(:empty) { margin-bottom: 1rem; padding: .75rem; background: var(--paper); border-radius: .5rem; }
+
+/* Revisión de reservas y tramos en pantallas pequeñas. */
+@media (max-width: 600px) {
+  .change-group button, [data-form="booking"] button, [data-save-distinct] { min-height: 44px; }
+  :is([data-form="booking"], [data-form="booking-change"], [data-form="mail-link"])
+    :is(input:not([type="checkbox"]), select, textarea) {
+    min-height: 44px;
+    font-size: max(16px, 1rem);
+  }
+}

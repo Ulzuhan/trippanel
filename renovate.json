@@ -34,6 +34,14 @@
       "groupName": "Herramientas de pruebas"
     },
     {
+      "description": "Conservar el ensayo del SDK MCP 1.x junto al de 2.x",
+      "matchManagers": ["custom.regex"],
+      "matchPackageNames": ["mcp"],
+      "matchCurrentVersion": "/^1\\./",
+      "matchUpdateTypes": ["major"],
+      "enabled": false
+    },
+    {
       "matchUpdateTypes": ["minor", "patch", "digest"],
       "automerge": true
     },

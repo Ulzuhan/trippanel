@@ -1,8 +1,11 @@
 """Ensayo aislado contra GoTrue. Requiere PostgreSQL local y un binario de Supabase Auth."""
 
 import argparse
+import base64
+import hashlib
 import json
 import os
+import re
 import secrets
 import socket
 import subprocess
@@ -13,7 +16,7 @@ from contextlib import ExitStack, closing
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, quote, urlsplit
+from urllib.parse import parse_qs, quote, urlencode, urlsplit
 
 import jwt
 from cryptography.hazmat.primitives.asymmetric import ec
@@ -263,8 +266,40 @@ def run(binary):
             target = parse_qs(urlsplit(member.headers["Location"]).query)
             return member.request(path + "/credentials/" + target["asistente"][0] + "/token", {})
 
+        def oauth():
+            # Cliente público sin cookies. La persona confirma solo lectura con Account.
+            client = Client(app)
+            callback_uri = cfg.origin + "/test-client"
+            app.mcp_clients = {"lector": callback_uri}
+            registration = client.request("/oauth/register", {"redirect_uris": [callback_uri]}, status=201)
+            verifier = secrets.token_urlsafe(48)
+            challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
+            params = {"client_id": registration["client_id"], "redirect_uri": callback_uri, "resource": cfg.origin + "/mcp"}
+            state = secrets.token_urlsafe(16)
+            auth = "/oauth/authorize?" + urlencode(params | {
+                "response_type": "code", "scope": "read contribute review", "state": state,
+                "code_challenge_method": "S256", "code_challenge": challenge,
+            })
+            page = member.request(auth).decode()
+            confirm = re.search(r'data-confirm="(.*?)"', page)[1]
+            web = member.cookies[cfg.cookie("account")]
+            start = member.request(auth, {"trip": trip, "allow": "yes", "confirm": confirm, "scopes": ["read"]})
+            member.request(approve(start["url"], member.user), status=303)
+            assert member.cookies[cfg.cookie("account")] == web
+            location = member.headers["Location"]
+            assert location.startswith(callback_uri + "?")
+            result = parse_qs(urlsplit(location).query)
+            assert result["state"] == [state] and result["iss"] == [cfg.origin]
+            token = client.request("/oauth/token", form=params | {
+                "grant_type": "authorization_code", "code": result["code"][0], "code_verifier": verifier,
+            })
+            assert token["scope"] == "read" and "refresh_token" not in token and token["expires_in"] == 3600
+            grant, = member.request(path + "/credentials")["credentials"]
+            assert grant["kind"] == "oauth" and grant["effectiveScopes"] == ["read"]
+            return {"id": grant["id"], "token": token["access_token"]}
+
         def tools(token, status=200):
-            member.request(
+            return Client(app).request(
                 "/mcp",
                 {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}},
                 status=status,
@@ -289,28 +324,32 @@ def run(binary):
             )
             return status
 
-        key = delegate()
-        tools(key["token"])
-        first = stale(key)
-        tools(key["token"])
-        current = stale(key)
-        assert first and current and current != first
-        member.request(path + "/credentials/" + key["id"] + "/revoke", {})
-        tools(key["token"], 401)
-        assert refresh_status(current) == 400
-        assert member.request("/api/session", {})["authenticated"]
-        print("GoTrue · credencial de asistente acreditada, renovada con rotación y revocada con cierre local.")
+        for issue, prefix, label in [(oauth, "/api", "OAuth MCP con PKCE"), (delegate, path, "clave manual")]:
+            key = issue()
+            result = tools(key["token"])
+            assert {tool["name"] for tool in result["result"]["tools"]} == {"list_trips", "get_changes", "get_itinerary"}
+            first = stale(key)
+            tools(key["token"])
+            current = stale(key)
+            assert first and current and current != first
+            member.request(prefix + "/credentials/" + key["id"] + "/revoke", {})
+            tools(key["token"], 401)
+            assert refresh_status(current) == 400
+            assert member.request("/api/session", {})["authenticated"]
+            print(f"GoTrue · {label}, lectura, rotación interna y revocación sin cerrar la sesión web.")
 
-        key = delegate()
-        tools(key["token"])
-        current = stale(key)
-        psql(folder, GROUP_HOOK % "nadie@example.com")
-        tools(key["token"], 401)
-        listed = member.request(path + "/credentials")["credentials"]
-        assert [c["status"] for c in listed] == ["suspended"]
-        assert refresh_status(current) == 400
-        psql(folder, GROUP_HOOK % "miembro@example.com")
-        print("GoTrue · la baja del grupo suspende la credencial y cierra su sesión.")
+            key = issue()
+            tools(key["token"])
+            current = stale(key)
+            psql(folder, GROUP_HOOK % "nadie@example.com")
+            tools(key["token"], 401)
+            listed = member.request(path + "/credentials")["credentials"]
+            assert [c["status"] for c in listed] == ["suspended"]
+            assert refresh_status(current) == 400
+            psql(folder, GROUP_HOOK % "miembro@example.com")
+            tools(key["token"], 401)
+            member.request(prefix + "/credentials/" + key["id"] + "/revoke", {})
+            print(f"GoTrue · {label}, se suspende al perder el grupo y no se reactiva al recuperarlo.")
 
         guest = signin("lector@example.com", 403)
         guest.request("/api/demo", {}, status=401)

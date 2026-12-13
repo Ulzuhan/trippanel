@@ -1122,9 +1122,9 @@ def new_booking(db, trip, member, data, *, source="manual", attachment=None, pla
                 raise Problem(409, "La solicitud ya guardó otra reserva.")
             if saved:
                 return saved["booking"]
-        if check_existing and not extra and not planned_group and first["private"]["locator"]:
+        if check_existing and not planned_group and any(b["private"]["locator"] for b in bookings):
             import reservation_review
-            reservation_review.check_existing(db, trip, member, first, data.get("confirmDistinct"))
+            reservation_review.check_existing(db, trip, member, bookings, data.get("confirmDistinct"))
         for position, booking in enumerate(bookings, 1):
             if booking["kind"] == "flight" and not (booking["flightNumber"] or booking["private"]["locator"]):
                 raise Problem(400, "Indica el número de vuelo o el localizador privado de la reserva.")
@@ -1455,6 +1455,16 @@ def airport_departure_day(booking, trip_zone):
     return None
 
 
+def change_source(change):
+    if not change["id"].startswith("mail-"):
+        return change["source"]
+    # Older versions stored the sender's private address in the shared source.
+    for suffix in (" · verificado", " · sin verificar"):
+        if change["source"].endswith(suffix):
+            return "Correo" + suffix
+    return "Correo"
+
+
 def trip_view(db, trip, member=None, *, include_travelers=False, first_drafts=False):
     info = db.execute("SELECT * FROM trips WHERE id=?", (trip,)).fetchone()
     bookings = []
@@ -1513,6 +1523,18 @@ def trip_view(db, trip, member=None, *, include_travelers=False, first_drafts=Fa
     }
     if not member:
         return result
+    # Only the personal review screen gets shortcuts into the mailbox. No subject,
+    # sender, raw body or attachment metadata goes into the trip or a portable copy.
+    originals = {}
+    if first_drafts and member["role"] != "viewer":
+        mail = db.execute("""SELECT id,state,received FROM mail_receipts
+                             WHERE trip=? AND member=? AND state IN ('review','ambiguous')
+                             ORDER BY rowid DESC LIMIT 6""", (trip, member["id"])).fetchall()
+        result["pendingMail"] = [dict(r) for r in mail[:5]]
+        result["moreMail"] = len(mail) > 5
+        originals = {r["change_id"]: r["id"] for r in db.execute(
+            """SELECT id, change_id FROM mail_receipts WHERE trip=? AND member=? AND change_id IS NOT NULL""",
+            (trip, member["id"]))}
     changes = []
     for r in db.execute(
         """SELECT c.*, EXISTS(SELECT 1 FROM mail_receipts m WHERE m.trip=c.trip AND m.change_id=c.id AND m.state='automatic') AS automatic FROM changes c WHERE c.trip=? ORDER BY c.rowid DESC""",
@@ -1530,13 +1552,14 @@ def trip_view(db, trip, member=None, *, include_travelers=False, first_drafts=Fa
                             "booking",
                             "subject",
                             "body",
-                            "source",
                             "received",
                             "base",
                             "status",
                             "actor",
                         )
                     },
+                    "source": change_source(r),
+                    **({"receipt": originals[r["id"]]} if r["id"] in originals else {}),
                     "automatic": bool(r["automatic"]),
                     "kind": "proposal" if r["kind"] == "revision" else r["kind"],
                     "patch": unpack_cutoff(json.loads(r["patch"])),

@@ -2,10 +2,11 @@ const assert = require("node:assert/strict");
 const { readFile } = require("node:fs/promises");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
-const { chromium } = require("playwright");
+const { chromium, webkit } = require("playwright");
 
 async function run(base, directory) {
-  const browser = await chromium.launch();
+  const engine = process.env.TRIPPANEL_BROWSER === "webkit" ? webkit : chromium;
+  const browser = await engine.launch();
   try {
     const mobile = { viewport: { width: 360, height: 800 }, isMobile: true };
     const page = await browser.newPage(mobile);
@@ -54,9 +55,9 @@ async function run(base, directory) {
     }
     await change("10:00");
     await button("Cambios").click();
-    async function review() {
+    async function review(input = filename) {
       await button("Aplicar horario de una copia sin conexión").click();
-      await dialog.getByLabel("Archivo del horario sin conexión").setInputFiles(filename);
+      await dialog.getByLabel("Archivo del horario sin conexión").setInputFiles(input);
       await button("Comparar horarios").click();
       await dialog.getByRole("heading", { name: "Revisar horario" }).waitFor();
     }
@@ -81,7 +82,22 @@ async function run(base, directory) {
     const state = await (await page.request.get(api)).json();
     const leg = state.bookings.find(b => b.id === "ferry-a");
     assert.deepEqual([leg.depart, leg.arriveDate, leg.arrive], ["10:10", "2027-02-07", "08:10"]);
-    console.log("Chromium móvil · horario nocturno sin red, revisión de conflictos, reimportación y aprobación.");
+    await button("Cerrar").click();
+    const alternative = { name: "otra-salida.json", mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify({ ...patch, reason: "Nueva alternativa", edits: { ...patch.edits,
+        start: ["2027-02-06", "09:40"] } })) };
+    await review(alternative);
+    await dialog.getByLabel("Elegir valor de Salida").selectOption("file");
+    await button("Guardar propuesta revisada").click();
+    await row.getByRole("button", { name: "Rechazar propuesta" }).click();
+    await row.getByText("Cerrada", { exact: true }).waitFor();
+    await review(alternative);
+    await dialog.getByText("Propuesta cerrada.", { exact: true }).waitFor();
+    const after = await (await page.request.get(api)).json();
+    assert.deepEqual(after.bookings, state.bookings);
+    assert.deepEqual(after.notices, state.notices);
+    assert.equal(after.changes.length, state.changes.length + 1);
+    console.log(engine.name() + " móvil · horario nocturno sin red, conflictos y reimportación tras aprobar o rechazar.");
   } finally {
     await browser.close();
   }

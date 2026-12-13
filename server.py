@@ -293,6 +293,17 @@ def iter_itinerary_html(view, *, places=None, connections=(), extra_sections="",
     visible = {b["id"] for b in view["bookings"]}
     remaining = set(selected)
     embedded = set()
+
+    def ticket_order(document):
+        # Como en Hoy, una revisión reciente prevalece sobre la audiencia.
+        if not document.get("name"):
+            rank = 2
+        elif "travelers" not in document:
+            rank = 1
+        else:
+            rank = 3 if document["travelers"] else 0
+        return bool(document["previous"]), rank
+
     has_flight_plans = False
     has_flight_status = False
     for b in sorted(
@@ -359,7 +370,7 @@ def iter_itinerary_html(view, *, places=None, connections=(), extra_sections="",
             yield booking_changes.edit_button(b)
         if any(doc["id"] in remaining for doc in available_documents(b)):
             yield f'<div id="adjuntos-{ESC(b["id"])}"></div>'
-        for document in available_documents(b):
+        for document in sorted(available_documents(b), key=ticket_order):
             choice = document["id"]
             if choice not in remaining:
                 continue
@@ -367,7 +378,10 @@ def iter_itinerary_html(view, *, places=None, connections=(), extra_sections="",
             original = document["original"]
             anchor = "billete-" + ESC(original)
             if document.get("name"):
-                yield f'<p><strong>{ESC(document["name"])}</strong></p>'
+                # No guardar la lista de personas con las que se compartió el archivo.
+                audience = (i18n.t("Compartido contigo") if "travelers" not in document else
+                            i18n.t("Compartido por ti") if document["travelers"] else i18n.t("Solo tú"))
+                yield f'<p><strong>{ESC(document["name"])}</strong> · {audience}</p>'
             if document_paths is not None:
                 path = ESC(document_paths[choice])
                 caption = i18n.t("Billete anterior al cambio") if document["previous"] else i18n.t("Billete")
@@ -442,17 +456,29 @@ def attachment_html(original, revision, name=None):
     yield f'" download="{ESC(filename)}">{caption}</a></p>'
 
 
+def offline_agenda(db, trip, member, view):
+    """La misma huella para Hoy y el archivo, calculada solo sobre la vista autorizada."""
+    agenda = {"planned": trip_copy.planned(db, trip), "connections": planning.connections(db, view, member),
+              "checklist": checklist.visible(db, trip, member)}
+    owner = store.digest(json.dumps([trip, member["id"]]))
+    # Las versiones de los documentos cambian incluso cuando se conserva el nombre.
+    snapshot = [owner, view["title"], view["date"], view["timezone"], view["bookings"], agenda]
+    agenda["offlineCopy"] = {"owner": owner, "version": store.digest(json.dumps(snapshot, sort_keys=True))}
+    return agenda
+
+
 def write_trip_html(output, db, trip, member, selected, include_places, cost_data, note_scope="none", idea_scope="none",
                     edit_schedule=False, include_guide=False, as_folder=False, instructions=False):
     places = planning.member_places(db, trip, member) if include_places else None
     view = store.trip_view(db, trip, member)
-    extra = checklist.offline_html(view, checklist.visible(db, trip, member), member["role"] != "viewer")
+    agenda = offline_agenda(db, trip, member, view)
+    extra = checklist.offline_html(view, agenda["checklist"], member["role"] != "viewer")
     if include_guide:
         guide = (ROOT / "web" / "passenger-guide.js").read_text(encoding="utf-8")
         style = (ROOT / "web" / "passenger-guide.css").read_text(encoding="utf-8")
         extra += (f'<style>{style}</style><details><summary>{i18n.t("Visados y derechos en Filipinas")}</summary><div data-passenger-guide></div>'
                   f'<script>{guide}</script></details>')
-    planned = sorted(trip_copy.planned(db, trip), key=lambda b: (b["date"], hour(b)))
+    planned = sorted(agenda["planned"], key=lambda b: (b["date"], hour(b)))
     if planned:
         rows = "".join(f"<li>{ESC(b['date'])} · {ESC(hour(b) or i18n.t('Hora pendiente'))} · {ESC(title(b))}</li>" for b in planned)
         extra += "<section><h2>" + i18n.t("Itinerario por confirmar") + "</h2><ul>" + rows + "</ul></section>"
@@ -464,10 +490,10 @@ def write_trip_html(output, db, trip, member, selected, include_places, cost_dat
             archive = stack.enter_context(zipfile.ZipFile(output, "w"))
             files = write_zip_documents(archive, db, trip, member, view["bookings"], selected, metadata=False)
             paths = {f.get("documentId", f["bookingId"]): f["path"] for f in files}
-            entry = zipfile.ZipInfo(i18n.t("viaje.html"))
+            entry = zipfile.ZipInfo(i18n.t("viaje.html"), datetime.now().timetuple()[:6])
             entry.compress_type = zipfile.ZIP_DEFLATED
             output = stack.enter_context(archive.open(entry, "w", force_zip64=True))
-        parts = iter_itinerary_html(view, places=places, connections=planning.connections(db, view, member),
+        parts = iter_itinerary_html(view, places=places, connections=agenda["connections"],
                                     extra_sections=extra, selected=selected, edit_schedule=edit_schedule, document_paths=paths,
                                     instructions=instructions,
                                     sections=chain(
@@ -477,6 +503,7 @@ def write_trip_html(output, db, trip, member, selected, include_places, cost_dat
                                     load_document=lambda bid: store.document(db, trip, member, bid))
         for part in parts:
             output.write(part.encode())
+    return agenda["offlineCopy"]["version"]
 
 
 def write_zip_documents(archive, db, trip, member, bookings, selected, *, metadata):
@@ -537,7 +564,7 @@ def write_trip_zip(output, db, trip, member, selected, include_places, cost_data
     with zipfile.ZipFile(output, "w") as archive:
         if note_scope != "none":
             manifest["notesFile"] = "notas.json"
-            info = zipfile.ZipInfo(manifest["notesFile"])
+            info = zipfile.ZipInfo(manifest["notesFile"], datetime.now().timetuple()[:6])
             info.compress_type = zipfile.ZIP_DEFLATED
             with archive.open(info, "w", force_zip64=True) as output_notes:
                 notes.write_json(output_notes, db, trip, member, note_scope)
@@ -1152,16 +1179,18 @@ class Handler(BaseHTTPRequestHandler):
             if not action:
                 first_drafts = parse_qs(urlsplit(self.path).query).get("drafts") == ["first"]
                 view = store.trip_view(db, trip, member, first_drafts=first_drafts)
+                agenda = offline_agenda(db, trip, member, view)
                 return {
                     **view,
                     # Same key, so the order of the JSON does not change.
                     "imports": i18n.server_texts(self.lang, view["imports"]),
-                    "planned": trip_copy.planned(db, trip),
+                    "planned": agenda["planned"],
+                    "offlineCopy": agenda["offlineCopy"],
                     "gaps": planning.itinerary_gaps(view["bookings"]),
                     "bookingInstants": store.booking_instants(view["bookings"], member["id"], view["timezone"]),
                     "proposalInstants": store.proposal_instants(view),
-                    "connections": i18n.server_texts(self.lang, planning.connections(db, view, member)),
-                    "checklist": checklist.visible(db, trip, member),
+                    "connections": i18n.server_texts(self.lang, agenda["connections"]),
+                    "checklist": agenda["checklist"],
                     "costs": costs.view(db, trip, member),
                     "routingAvailable": getattr(self.server, "router", None) is not None,
                     "streetMap": getattr(self.server, "street_map", None),
@@ -1194,9 +1223,7 @@ class Handler(BaseHTTPRequestHandler):
                 store.owner_only(db, trip, member)
                 return shared_summary(db, trip)
             if action == ["credentials"]:
-                binding = self.provider.cfg.binding if self.provider else "local"
-                return {"credentials": assistant_api.credentials(db, trip, member, binding),
-                    **({"oauth": True} if getattr(self.server, "mcp_clients", None) else {})}
+                return self.list_credentials(db, member["session"], member)
             if len(action) == 2 and action[0] == "imports":
                 return capture.draft_view(
                     capture.get_draft(db, trip, member, action[1])
@@ -1264,10 +1291,20 @@ class Handler(BaseHTTPRequestHandler):
                         else:
                             output = downloads.enter_context(tempfile.SpooledTemporaryFile(max_size=128 * 1024, dir=directory))
                             mime, filename = "text/html; charset=utf-8", i18n.t("viaje.html")
-                        write_trip_html(output, db, trip, member, selected, include_places, cost_data, note_scope[0],
-                                        ideas[0], edit_schedule=schedule == ["1"], include_guide=guide == ["1"], as_folder=as_folder,
-                                        instructions=query.get("instructions") == ["1"])
+                        version = write_trip_html(output, db, trip, member, selected, include_places, cost_data, note_scope[0],
+                                                  ideas[0], edit_schedule=schedule == ["1"], include_guide=guide == ["1"],
+                                                  as_folder=as_folder, instructions=query.get("instructions") == ["1"])
                     output.flush()
+                    # La descarga nativa puede ser grande. Se acusa la generación, nunca el guardado en disco.
+                    receipt = query.get("receipt", [""])[0]
+                    if action != ["export.zip"] and re.fullmatch("[a-f0-9]{32}", receipt):
+                        generated = datetime.now(timezone.utc)
+                        stamp = int(generated.timestamp() * 1000)
+                        if action == ["offline.zip"]:
+                            filename = filename.removesuffix(".zip") + generated.strftime("-%Y%m%d-%H%M%SZ.zip")
+                        secure = "; Secure" if self.provider and self.provider.cfg.origin.startswith("https://") else ""
+                        self.response_headers.append(("Set-Cookie",
+                            f"tp_copy={receipt}.{stamp}.{version}; Path=/; Max-Age=60; SameSite=Strict{secure}"))
                     return output, mime, filename
                 except OSError as exc:
                     if exc.errno in (errno.ENOSPC, errno.EDQUOT):
@@ -1354,12 +1391,25 @@ class Handler(BaseHTTPRequestHandler):
         self.account_cookie("login", browser, 600)
         return {"url": url}
 
+    def list_credentials(self, db, principal, member=None):
+        trip = member["trip"] if member else None
+        clients = getattr(self.server, "mcp_clients", None) or {}
+        binding = self.provider.cfg.binding if self.provider else "local"
+        items = assistant_api.connections(db, principal, binding, trip=trip, clients=clients,
+                                          resource=mcp_oauth.origin(self) + "/mcp" if clients else None)
+        response = {"credentials": items, **({"oauth": True, "clients": sorted(clients)} if clients else {})}
+        if member:
+            # Conserva la lista histórica de claves exclusivas de este viaje.
+            response["credentials"] = [item for item in items if not item.get("accountWide")]
+            response["accountCredentials"] = [item for item in items if item.get("accountWide")]
+            response["tripTitle"] = db.execute("SELECT title FROM trips WHERE id=?", (trip,)).fetchone()[0]
+            response["role"] = member["role"]
+        return response
+
     def credential_route(self, db, principal, action, data):
         """Credenciales de la persona: las de todos sus viajes y las de cada viaje."""
         if data is None and not action:
-            binding = self.provider.cfg.binding if self.provider else "local"
-            return {"credentials": assistant_api.account_credentials(db, principal, binding),
-                    **({"oauth": True} if getattr(self.server, "mcp_clients", None) else {})}
+            return self.list_credentials(db, principal)
         if data is not None and not action:
             label, scopes = assistant_api.requested(data, assistant_api.SCOPES)
             return self.issue_credential(db, principal, None, label, scopes)

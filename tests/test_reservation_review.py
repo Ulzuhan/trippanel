@@ -135,6 +135,9 @@ class ReservationReview(unittest.TestCase):
         changes = self.rpc(token, "get_changes", {})["structuredContent"]["changes"]
         self.assertEqual({c["id"]: c["status"] for c in changes}, states)
         self.owner.post(self.path + "/changes/" + first["id"] + "/approve", {}, 409)
+        for change in (accepted["id"], first["id"], receipt["change_id"]):
+            self.owner.post(self.path + "/changes/" + change + "/decline", {}, 409)
+        self.assertEqual(self.owner.get(self.path)["changes"], view["changes"])
 
     def test_startup_closes_obsolete_proposals_from_older_server(self):
         self.owner.post(self.path + "/proposals", {"booking": self.bid, "time": "13:00", "reason": "Anterior"})
@@ -236,6 +239,68 @@ class ReservationReview(unittest.TestCase):
         msg.set_content("Locator: SECRETO33\nPrevious flight: BC101\nNew departure: 13:00\nNew flight: BC102")
         return {"file": base64.b64encode(msg.as_bytes()).decode()}
 
+    def test_decline_schedule_closes_only_selected_mail_and_preserves_privacy(self):
+        inbox = self.path + "/mail"
+        data = self.schedule_email()
+        mail = self.owner.post(inbox + "/import", data)
+        self.assertEqual(mail["state"], "proposal")
+        change = mail["change_id"]
+        url = self.path + "/changes/" + change
+        token = self.owner.post(self.path + "/credentials", {
+            "label": "Horarios", "scopes": ["contribute", "read"]})["token"]
+        proposal = {"booking": self.bid, "requestId": "hora", "time": "14:00", "reason": "Otra opción"}
+        other = self.rpc(token, "propose_time", proposal)["structuredContent"]
+        before = self.owner.get(self.path)
+        for person, status in ((self.reader, 403), (self.contributor, 403), (self.outside, 404)):
+            person.post(url + "/decline", status=status)
+        self.assertEqual(self.owner.get(self.path)["changes"], before["changes"])
+        with ThreadPoolExecutor(2) as pool:
+            replies = list(pool.map(lambda _: self.owner.post(url + "/decline"), range(2)))
+        self.assertEqual(replies, [{"id": change, "status": "closed"}] * 2)
+        self.owner.post(url + "/approve", status=409)
+        self.contributor.post(url + "/decline", status=403)
+        self.assertEqual(self.owner.get(inbox)["receipts"][0]["state"], "closed")
+        self.assertEqual(self.owner.get(inbox + "/" + mail["id"])["state"], "closed")
+        self.contributor.get(inbox + "/" + mail["id"], 404)
+        self.assertEqual(self.outside.get(self.path)["changes"], [])
+        for person in (self.contributor, self.reader):
+            visible = person.get(self.path + "?drafts=first")
+            self.assertEqual(visible["notices"], [])
+            for hidden in (mail["id"], "notice@example.invalid", "Confirmed schedule change", "SECRETO33"):
+                self.assertNotIn(hidden, json.dumps(visible["changes"]))
+        for person in (self.owner, self.contributor):
+            replay = person.post(inbox + "/import", data)
+            self.assertEqual((replay["change_id"], replay["state"]), (change, "closed"))
+            self.assertEqual(replay["id"] == mail["id"], person is self.owner)
+        current = self.owner.get(self.path)
+        pending, closed = before["changes"]
+        self.assertEqual(current["changes"], [pending, {**closed, "status": "closed", "actor": self.me}])
+        for field in ("bookings", "notices", "offlineCopy"):
+            self.assertEqual(current[field], before[field])
+        self.owner.post(self.path + "/changes/" + other["id"] + "/decline")
+        self.assertEqual(self.rpc(token, "propose_time", proposal)["structuredContent"], {**other, "status": "closed"})
+        self.assertEqual(self.owner.get(self.path)["notices"], [])
+
+    def test_declined_offline_schedule_cannot_reopen_after_another_approval(self):
+        patch = {"format": "trippanel-schedule-v1", "trip": self.trip, "member": self.me, "booking": self.bid,
+                 "version": 0, "reason": "Cambio", "base": {"start": ["2021-01-01", "12:00"]},
+                 "edits": {"start": ["2021-01-01", "12:50"]}}
+        schedule = self.path + "/proposals"
+        request = {"patch": patch, "reviewVersion": 0}
+        change = self.owner.post(schedule + "/submit", request)["proposal"]
+        self.owner.post(self.path + "/changes/" + change + "/decline")
+        self.owner.post(schedule, {"booking": self.bid, "time": "13:00", "reason": "Nuevo horario"})
+        latest = self.owner.get(self.path)["changes"][0]["id"]
+        self.owner.post(self.path + "/changes/" + latest + "/approve")
+        for action in ("/review", "/submit"):
+            replay = self.owner.post(schedule + action, {**request, "reviewVersion": 1})
+            self.assertEqual(replay, {"proposal": change, "status": "closed"})
+        self.assertEqual(self.owner.post(self.path + "/changes/" + change + "/decline")["status"], "closed")
+        view = self.owner.get(self.path)
+        self.assertEqual([(c["id"], c["status"]) for c in view["changes"]], [(latest, "applied"), (change, "closed")])
+        self.assertEqual(view["notices"], [latest])
+        self.assertEqual(view["bookings"][0]["depart"], "13:00")
+
     def test_decline_never_applies_and_replayed_mail_does_not_reactivate(self):
         change = self.owner.post(self.url, self.cancel)["id"]
         url = self.path + "/changes/" + change
@@ -317,12 +382,105 @@ class ReservationReview(unittest.TestCase):
     def test_distinct_confirmed_numbers_share_route_and_locator(self):
         path = self.path + "/bookings"
         self.owner.post(path, {**self.args, "flightNumber": "BC102", "requestId": "segunda"})
+        self.owner.post(path, {**self.args, "flightNumber": "TPF204", "requestId": "tercera"})
+        self.owner.post(path, {**self.args, "flightNumber": "TPF205", "requestId": "cuarta"})
+        known = self.owner.post(path, {**self.args, "flightNumber": "TPF 205", "requestId": "otra"}, 409)
+        self.assertEqual(len(known["review"]["bookings"]), 1)
         train = {**self.args, "kind": "train"}
         del train["flightNumber"]
         for number in ("IC 8", "IC 9"):
             self.owner.post(path, {**train, "trainNumber": number, "requestId": number.replace(" ", "")})
         self.owner.post(path, {**train, "trainNumber": "ic8", "requestId": "repetido"}, 409)
         self.owner.post(path, {**train, "requestId": "pendiente"}, 409)
+
+    def test_partial_multileg_match_is_atomic_and_confirmation_is_bound_to_the_itinerary(self):
+        path = self.path + "/bookings"
+        second = {k: v for k, v in self.args.items() if k not in ("pdf", "requestId", "note")}
+        second["from"] = "puerto   azul"
+        first = {"kind": "train", "date": self.args["date"], "from": "Norte", "to": "Estación",
+                 "depart": "07:00", "travelers": [self.me], "requestId": "varios", "additionalLegs": [second]}
+        review = self.owner.post(path, first, 409)["review"]
+        self.assertEqual((review["bookings"], review["legPositions"]), ([self.bid], [2]))
+        self.assertEqual(len(self.owner.get(self.path)["bookings"]), 1)
+        confirmed = {**first, "confirmDistinct": review["confirmDistinct"]}
+        self.owner.post(path, {**confirmed, "depart": "08:00"}, 409)
+        saved = self.owner.post(path, confirmed)
+        self.assertEqual(self.owner.post(path, confirmed), saved)
+        self.assertEqual(len(self.owner.get(self.path)["bookings"]), 3)
+        # Different references, different travellers or no private access do not imply a duplicate.
+        for i, (person, change) in enumerate(((self.owner, {"locator": "OTRA"}),
+                                              (self.owner, {"travelers": [self.me]}), (self.outside, {}))):
+            person.post(path, {**first, "requestId": f"otro-{i}", "additionalLegs": [{**second, **change}]})
+
+    def upload(self, body, subject="Confirmed schedule change", person=None):
+        msg = EmailMessage()
+        msg["From"] = "personal@example.invalid"
+        msg["Subject"] = subject
+        msg.set_content(body)
+        return (person or self.owner).post(self.path + "/mail/import",
+                                           {"file": base64.b64encode(msg.as_bytes()).decode()})
+
+    def test_mail_leg_must_match_reference_position_total_and_previous_flight(self):
+        leg = {"kind": "flight", "date": "2021-01-02", "from": "A", "to": "B",
+               "flightNumber": "BC711", "depart": "07:00", "travelers": [self.me]}
+        itinerary = {**leg, "locator": "IDA", "commonLocator": "GRUPO77", "additionalLegs": [
+            {**leg, "from": "B", "to": "C", "locator": "VUELTA", "flightNumber": "BC712", "depart": "15:00"}]}
+        first, second = self.owner.post(self.path + "/bookings", itinerary)["legIds"]
+        for label in ("Leg: 2 of 2", "Tramo: 2 de 2", "Previous flight: BC 712"):
+            result = self.upload(f"GRUPO77\n{label}\nNew departure: 15:40")
+            self.assertEqual((result["state"], result["booking"]), ("proposal", second))
+        for label in ("Leg: 3", "Leg: 2/3", "Tramo: 2\nLeg: 1", "Leg: 2\nPrevious flight: BC711",
+                      "Leg: 2 or 1\nPrevious flight: BC712"):
+            result = self.upload(f"GRUPO77\n{label}\nNew departure: 16:00")
+            self.assertEqual((result["state"], result["booking"]), ("ambiguous", None))
+        self.assertEqual(self.upload("VUELTA\nLeg: 1\nNew departure: 16:30")["state"], "conflict")
+        self.assertEqual(self.upload("IDA\nLeg: 2\nNew departure: 07:30")["booking"], first)
+        self.assertFalse(any(b["revision"] for b in self.owner.get(self.path)["bookings"]))
+
+    def test_private_review_shortcuts_and_discrepancy_closure(self):
+        overview = self.path + "?drafts=first"
+        mails = [self.upload(f"Secreto del correo {n}", "Asunto personal") for n in range(6)]
+        view = self.owner.get(overview)
+        self.assertTrue(view["moreMail"])
+        self.assertEqual([m["id"] for m in view["pendingMail"]], [m["id"] for m in mails[:0:-1]])
+        self.assertEqual(set(view["pendingMail"][0]), {"id", "state", "received"})
+        for text in ("Secreto del correo", "Asunto personal", "personal@example.invalid"):
+            self.assertNotIn(text, json.dumps(view))
+        self.owner.post(self.path + "/mail/" + mails[-1]["id"] + "/discard")
+        self.assertFalse(self.owner.get(overview)["moreMail"])
+        self.assertNotIn("pendingMail", self.reader.get(overview))
+        self.assertEqual(self.contributor.get(overview)["pendingMail"], [])
+        message = "SECRETO33\nPrevious flight: BC999\nNew departure: 13:30"
+        conflict = self.upload(message)
+        self.assertEqual(conflict["state"], "conflict")
+        change, = self.owner.get(overview)["changes"]
+        self.assertEqual(change["receipt"], conflict["id"])
+        self.assertEqual(change["source"], "Correo · sin verificar")
+        # A trip from the previous version can still contain the source's address in its history.
+        with closing(store.connect(self.http.db_path)) as db:
+            db.execute("UPDATE changes SET source='personal@example.invalid · verificado' WHERE trip=? AND id=?",
+                       (self.trip, conflict["change_id"]))
+            db.commit()
+        self.assertNotIn("receipt", self.owner.get(self.path)["changes"][0])
+        for person in (self.contributor, self.reader):
+            public = person.get(overview)
+            self.assertNotIn(conflict["id"], json.dumps(public))
+            self.assertNotIn("personal@example.invalid", json.dumps(public))
+            self.assertNotIn("receipt", public["changes"][0])
+            self.assertEqual(public["changes"][0]["source"], "Correo · verificado")
+        with zipfile.ZipFile(io.BytesIO(self.owner.get(self.path + "/export.zip"))) as archive:
+            self.assertNotIn(conflict["id"].encode(), archive.read("viaje.json"))
+        path = self.path + "/changes/" + conflict["change_id"] + "/decline"
+        self.contributor.post(path, {}, 403)
+        self.outside.post(path, {}, 404)
+        for _ in range(2):
+            self.assertEqual(self.owner.post(path)["status"], "closed")
+        self.assertEqual(self.upload(message)["state"], "closed")
+        self.assertEqual(self.upload(message, person=self.contributor)["state"], "closed")
+        view = self.owner.get(overview)
+        self.assertEqual(view["bookings"][0]["revision"], 0)
+        self.assertEqual(view["notices"], [])
+        self.assertEqual(view["changes"][0]["actor"], self.me)
 
     def test_mcp_matching_does_not_confirm_a_guessed_locator(self):
         token = self.owner.post(self.path + "/credentials", {
@@ -337,6 +495,22 @@ class ReservationReview(unittest.TestCase):
         created = self.rpc(token, "add_booking", other)["structuredContent"]
         self.assertEqual(created["status"], "created")
         self.assertEqual(self.rpc(token, "add_booking", other)["structuredContent"], created)
+
+    def test_mcp_multileg_review_returns_only_authorized_candidate_ids(self):
+        token = self.owner.post(self.path + "/credentials", {
+            "label": "Escalas", "scopes": ["read", "contribute"]})["token"]
+        first = {"kind": "flight", "from": "Aeropuerto", "to": "Puerto Azul", "date": "2021-01-01",
+                 "depart": "08:30", "flightNumber": "BC001", "travelers": [self.me], "requestId": "tramos"}
+        second = {k: v for k, v in self.args.items() if k not in ("pdf", "requestId", "note")}
+        for reference in ("SECRETO33", "UNRELATED"):
+            attempt = {**first, "additionalLegs": [{**second, "locator": reference}]}
+            result = self.rpc(token, "add_booking", attempt)["structuredContent"]
+            self.assertEqual((result["status"], result["legPositions"], result["bookings"]),
+                             ("review", [2], [self.bid]))
+            self.assertNotIn(reference, json.dumps(result))
+        self.assertEqual(len(self.owner.get(self.path)["bookings"]), 1)
+        accepted = self.rpc(token, "add_booking", {**attempt, "confirmDistinct": result["confirmDistinct"]})
+        self.assertEqual(len(accepted["structuredContent"]["legIds"]), 2)
 
 
 if __name__ == "__main__":

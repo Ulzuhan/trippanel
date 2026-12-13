@@ -138,6 +138,35 @@ class AccountAssistant(unittest.TestCase):
         listed = alex.get("/api/credentials")["credentials"]
         self.assertEqual([(c["label"], c["trip"]) for c in listed], [("Lector", None), ("Asistente", None)])
 
+    def test_trip_connections_distinguish_account_and_restrict_current_permissions(self):
+        alex = self.browser()
+        _, own = self.new_trip(alex)
+        sam = self.browser()
+        _, shared = self.new_trip(sam, "Viaje de Sam", "Sam")
+        self.invite(sam, shared, "viewer", "Alex", alex)
+        scopes = ["read", "contribute", "review", "manage", "delete"]
+        key = alex.post("/api/credentials", {"label": "Agenda", "scopes": scopes})
+        alex.post(own + "/credentials", {"label": "Solo Lisboa", "scopes": ["read"]})
+        mine = alex.get(own + "/credentials")
+        self.assertEqual([k["label"] for k in mine["credentials"]], ["Solo Lisboa"])
+        self.assertEqual(mine["accountCredentials"][0]["effectiveScopes"], sorted(scopes))
+        self.assertEqual(sam.get(shared + "/credentials")["accountCredentials"], [])
+        other = alex.get(shared + "/credentials")
+        self.assertEqual((other["tripTitle"], other["role"]), ("Viaje de Sam", "viewer"))
+        self.assertEqual(other["credentials"], [])
+        global_key, = other["accountCredentials"]
+        self.assertTrue(global_key["accountWide"])
+        self.assertEqual(global_key["effectiveScopes"], ["read"])
+        self.assertEqual(global_key["status"], "limited")
+        self.assertNotIn(key["token"], str(other))
+        self.assertNotIn("Solo Lisboa", str(other))
+        # Revocar por viaje es idempotente y no afecta a una clave de cuenta.
+        alex.post(shared + "/credentials/" + key["id"] + "/revoke", {})
+        self.assertIn("create_trip", self.tools(alex, key["token"]))
+        alex.post("/api/credentials/" + key["id"] + "/revoke", {})
+        self.rpc(alex, key["token"], "tools/list", status=401)
+        self.assertEqual(alex.get(own + "/credentials")["accountCredentials"], [])
+
     def test_trip_credential_stays_in_its_trip(self):
         alex = self.browser()
         trip, path = self.new_trip(alex)
