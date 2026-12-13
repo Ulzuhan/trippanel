@@ -95,6 +95,7 @@ const systemSubjects = {
 };
 const subjectText = (subject) => (Object.hasOwn(systemSubjects, subject) ? systemSubjects[subject] : subject);
 const sourceText = (source) => String(source ?? "")
+  .replace(/^Correo(?= · |$)/, () => tr("Correo"))
   .replace(/^Remitente desconocido(?= · )/, () => tr("Remitente desconocido"))
   .replace(/ · verificado$/, () => " · " + tr("verificado"))
   .replace(/ · sin verificar$/, () => " · " + tr("sin verificar"));
@@ -132,19 +133,17 @@ const nameOf = (id) =>
   trip.members.find((member) => member.id === id)?.name ?? "";
 const titleOf = (b) => b.location || `${b.from} → ${b.to}`;
 const hourOf = (b) => b.depart || b.checkIn || "";
-const longDate = (day) =>
-  new Date(`${day}T12:00:00Z`).toLocaleDateString(TripI18n.locale(), {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  });
+// El idioma se fija al cargar la página. La agenda y el buscador comparten los formatos.
+const longDayFormat = new Intl.DateTimeFormat(TripI18n.locale(), {
+  weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC",
+});
+const shortDayFormat = new Intl.DateTimeFormat(TripI18n.locale(), {
+  weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC",
+});
+const longDate = (day) => longDayFormat.format(new Date(`${day}T12:00:00Z`));
 const shortDate = (day, year = false) => {
   const parts = Object.fromEntries(
-    new Intl.DateTimeFormat(TripI18n.locale(), {
-      weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC",
-    }).formatToParts(new Date(`${day}T12:00:00Z`)).map((p) => [p.type, p.value.replace(".", "")]),
+    shortDayFormat.formatToParts(new Date(`${day}T12:00:00Z`)).map((p) => [p.type, p.value.replace(".", "")]),
   );
   return `${parts.weekday} ${parts.day} ${parts.month}${year ? " " + parts.year : ""}`;
 };
@@ -166,10 +165,10 @@ const countdown = (from, to, instant, now) => {
     ? tr("En {time}", { time: spanText(minutes) })
     : tr("El {date}", { date: shortDate(to.slice(0, 10)) });
 };
-const button = (action, label, css = "", id = "", { name, pressed } = {}) =>
+const button = (action, label, css = "", id = "", { name, pressed, description } = {}) =>
   `<button type="button" class="${css}" data-action="${action}" data-id="${
     esc(id)
-  }"${name ? ' aria-label="' + esc(name) + '"' : ""}${pressed !== undefined ? ' aria-pressed="' + pressed + '"' : ""}>${esc(label)}</button>`;
+  }"${name ? ' aria-label="' + esc(name) + '"' : ""}${description ? ' aria-describedby="' + esc(description) + '"' : ""}${pressed !== undefined ? ' aria-pressed="' + pressed + '"' : ""}>${esc(label)}</button>`;
 const bookingActionName = (title, day) => tr("Ver reserva · {title} · {date}", { title, date: shortDate(day) });
 
 async function api(path, data) {
@@ -566,7 +565,10 @@ function peopleCard() {
   }</div><p class="metadata tall">${
     esc(trip.members.map((p) => p.name).join(", "))
   }</p>${
-    trip.owner ? button("invite", tr("Invitar a una persona")) : ""
+    `<details class="options"><summary>${tr("Permisos del grupo")}</summary>
+      <ul>${trip.members.map(p => `<li><strong>${esc(p.name)}</strong> · ${invitationRoles[p.role]}</li>`).join("")}</ul>
+      <p class="metadata">${tr("Los billetes personales solo están disponibles para quien los aporta y los viajeros autorizados.")}</p></details>` +
+    (trip.owner ? button("invite", tr("Invitar a una persona")) : "")
   }</section>`;
 }
 function todayStatus(stamp) {
@@ -605,18 +607,35 @@ function todayNotices(bookings) {
 }
 // Las vistas rápidas abren el documento autorizado en el visor del dispositivo.
 // La ficha mantiene la descarga explícita y el acceso a la gestión de documentos.
-function boardingLinks(b, prominent = false) {
+function boardingDocuments(b) {
   const docs = b.private?.documents || [];
   const original = b.private?.attachment ? [{ id: b.id, previous: Boolean(b.ticketChanged || b.revision) }] : [];
-  // Una sustitución vigente siempre se ofrece antes que el original desactualizado.
-  return [...original, ...docs].sort((a, b) => Number(a.previous) - Number(b.previous)).map((doc, index) => {
+  // Misma prioridad que en la copia. Los permisos describen acceso, no titularidad.
+  const rank = doc => doc.id === b.id ? 2 : !doc.travelers ? 1 : doc.travelers.length ? 3 : 0;
+  return [...original, ...docs].sort((a, b) => Number(a.previous) - Number(b.previous) || rank(a) - rank(b));
+}
+function documentAudience(doc) {
+  if (!doc.name) return "";
+  if (!doc.travelers) return tr("Compartido contigo");
+  if (doc.travelers.length > 2) return tr("Lo veis tú y {n} personas más", { n: doc.travelers.length });
+  return doc.travelers.length ? tr("Lo veis tú y {people}", { people: listText(doc.travelers.map(nameOf)) }) : tr("Solo tú");
+}
+function boardingLinks(b, prominent = false) {
+  return boardingDocuments(b).map((doc, index) => {
     const label = doc.id === b.id ? (doc.previous ? tr("Abrir billete anterior") : tr("Abrir billete")) :
       doc.previous ? tr("Anterior al cambio · {name}", { name: doc.name }) : doc.name;
-    const description = [label, titleOf(b), shortDate(b.date, true)].join(" · ");
+    const visibility = documentAudience(doc);
+    const description = [label, visibility, titleOf(b), shortDate(b.date, true)].filter(Boolean).join(" · ");
     return `<a class="button${prominent && index === 0 && !doc.previous ? " primary" : ""}" data-boarding
       href="${esc(route("/documents/" + encodeURIComponent(doc.id) + "?open=1"))}"
-      target="_blank" rel="noopener noreferrer" aria-label="${esc(description)}">${esc(label)}</a>`;
+      target="_blank" rel="noopener noreferrer" aria-label="${esc(description)}">${esc(label)}${visibility ? " · " + esc(visibility) : ""}</a>`;
   }).join("");
+}
+function boardingTravelers(b) {
+  const first = b.travelers.includes(trip.me) ? trip.me : b.travelers[0];
+  const names = b.travelers.length > 3 ? tr("{name} y {n} personas más", { name: nameOf(first), n: b.travelers.length - 1 }) :
+    listText(b.travelers.map(nameOf));
+  return esc(tr("Viajeros del tramo · {names}", { names }));
 }
 function boardingInfo(b, arrival) {
   const point = boardingPoints[b.kind]?.[arrival ? 1 : 0];
@@ -628,6 +647,7 @@ function clockLine(stamp) {
   return `<p class="metadata today-clock" data-today-clock="${esc(stamp)}">${esc(todayStatus(stamp))}</p>`;
 }
 function airportView(events, stamp, now) {
+  const copy = lastCopy();
   const next = events.find(event => ["flight", "ferry", "train", "cruise"].includes(event.b.kind)) || events[0];
   const others = trip.bookings.filter(b => b.id !== next?.b.id && (b.private?.attachment || b.private?.documents?.length))
     .sort((a, b) => {
@@ -638,19 +658,20 @@ function airportView(events, stamp, now) {
   return `<section class="airport stack"><div class="section-head"><h1>${tr("Modo aeropuerto")}</h1>
       ${button("airport", tr("Volver a Hoy"))}</div>
     ${todayTicket(next, stamp, now)}${clockLine(stamp)}
+    ${copy?.stale ? offlineCard(copy) : ""}
     ${others.length ? `<section class="panel"><h2>${tr("Otros billetes")}</h2>
       ${others.map(b => `<div class="boarding-row"><strong>${esc(titleOf(b))}</strong>
         <small>${esc([shortDate(b.date, true), hourOf(b), b.flightNumber || b.trainNumber].filter(Boolean).join(" · "))}</small>
+        <small>${boardingTravelers(b)}</small>
         <div class="actions">${boardingLinks(b)}</div></div>`).join("")}</section>` : ""}
-    <section class="panel stack"><h2>${tr("Sin conexión")}</h2>
-      <p>${tr("Antes de salir, descarga y abre la copia con tus billetes. Si pierdes cobertura, abre los archivos guardados en tu dispositivo.")}</p>
-      <div>${button("offline", tr("Guardar copia"))}</div></section></section>`;
+    ${copy?.stale ? "" : offlineCard(copy)}</section>`;
 }
 function todayTicket(next, stamp, now) {
   if (!trip.bookings.length && me().role !== "viewer" && !trip.planned?.length) {
     return `<section class="panel stack"><h2>${tr("Tu primera reserva")}</h2>
-      <p>${tr("Importa una confirmación o usa «Añadir reserva» para escribir los datos. Podrás revisarlos antes de guardar.")}</p>
-      <div>${button("booking-import", tr("Importar mi primera reserva"))}</div></section>`;
+      <p>${tr("Usa el correo, PDF o imagen de tu reserva. Revisa el horario y elige quién viaja antes de guardar.")}</p>
+      <div class="actions">${button("booking-import", tr("Importar mi primera reserva"), "primary")}
+      ${button("add", tr("Añadir reserva"))}</div></section>`;
   }
   if (!next) return `<div class="panel"><h2>${tr("Sin tramos próximos")}</h2><p class="empty">${tr("Consulta el itinerario completo en Viaje.")}</p></div>`;
   const b = next.b;
@@ -673,7 +694,8 @@ function todayTicket(next, stamp, now) {
         day === next.day ? b[key] : tr("{date} a las {time}", { date: shortDate(day), time: b[key] }),
       )}</time></dd></div>`
     ).join("")}</dl>` : ""
-  }<div class="actions">${ticket}${button("detail", tr("Ver reserva"), ticket ? "text-btn" : "primary", b.id)}${stop && !airportMode ? directions(stop) : ""}</div></article>`;
+  }${ticket ? `<p class="boarding-info">${boardingTravelers(b)}</p>` : ""}
+  <div class="actions">${ticket}${button("detail", tr("Ver reserva"), ticket ? "text-btn" : "primary", b.id)}${stop && !airportMode ? directions(stop) : ""}</div></article>`;
 }
 function today() {
   const personal = trip.bookings.filter((b) => b.travelers.includes(trip.me));
@@ -706,16 +728,16 @@ function today() {
   const quick = trip.bookings.some(b => b.private?.attachment || b.private?.documents?.length ||
     (b.travelers.includes(trip.me) && ["flight", "ferry", "train", "cruise"].includes(b.kind)))
     ? button("airport", tr("Modo aeropuerto"), "airport-button") : "";
-  if (!trip.bookings.length && !trip.planned?.length && me().role !== "viewer") {
+  const copy = lastCopy();
+  if (!trip.bookings.length && !trip.planned?.length && me().role !== "viewer" && !copy) {
     return `<div class="layout"><div class="stack">${todayTicket(next, stamp, now)}${clockLine(stamp)}</div>${peopleCard()}</div>`;
   }
-  return `<div class="layout"><div class="stack">${todayTicket(next, stamp, now)}${review}<section class="panel"><div class="section-head"><h2>${tr("Mi itinerario")}</h2>${
+  return `<div class="layout"><div class="stack">${todayTicket(next, stamp, now)}${review}
+  ${copy?.stale ? offlineCard(copy) : ""}<section class="panel"><div class="section-head"><h2>${tr("Mi itinerario")}</h2>${
     '<div class="actions">' + button("directory", tr("Reservas y billetes"), "text-btn") +
       quick + "</div>"
   }</div>${agenda(personal, day, (rows) => dayRail(rows, day, stamp))}</section>${notice}${clockLine(stamp)}</div>
-    <aside class="stack">${peopleCard()}<div class="panel"><h2>${tr("Sin conexión")}</h2><p class="muted tall">${tr("Lleva una copia de la agenda y los billetes que elijas.")}</p>${
-    button("offline", tr("Guardar copia"))
-  }</div></aside></div>`;
+    <aside class="stack">${copy?.stale ? "" : offlineCard(copy)}${peopleCard()}</aside></div>`;
 }
 const listText = (items) => new Intl.ListFormat(TripI18n.locale(), { type: "conjunction" }).format(items);
 function changeFields(c, booking, localDates = false) {
@@ -782,29 +804,44 @@ function changeMargins(c, booking) {
   return (trip.connections || []).flatMap((link) => {
     const leaves = link.departing === booking.id;
     if (!leaves && link.arriving !== booking.id) return [];
-    const place = trip.bookings.find((b) => b.id === link.departing).from;
+    const departing = trip.bookings.find((b) => b.id === link.departing);
+    const place = departing.from;
+    if (c.patch.cancelled) {
+      return [{ worse: true, text: tr("Si retiras este tramo, revisa la conexión en {place}.", { place }) }];
+    }
+    const points = leaves ? ["from", "departureTerminal", "departurePier"] : ["to", "arrivalTerminal", "arrivalPier"];
+    if (points.some(key => key in c.patch)) {
+      return [{ text: tr("Cambia el punto de conexión en {place}. Vuelve a estimar el traslado.", { place }) }];
+    }
     if ("date" in c.patch || "arriveDate" in c.patch) {
       return [{ text: tr("Cambia de día: tu conexión en {place} se recalcula al aprobar.", { place }) }];
     }
     const milestone = b => leaves ? (b.bagDropCloses ? "bagDropCloses" : "depart") : "arrive";
     const was = trip.bookingInstants?.[booking.id]?.[milestone(booking)];
     const now = trip.proposalInstants?.[c.id]?.[milestone(after)];
-    if (was == null || now == null || was === now) return [];
+    if (was == null || was === now) return [];
+    if (now == null) return [{ text: tr("Falta una hora para calcular el margen en {place}. Confírmala con el operador.", { place }) }];
     const gross = link.gross + (leaves ? now - was : was - now) / 60;
     if (gross > 1440) return [];
-    const short = link.maximum !== null && gross >= 0 && gross <= link.maximum
-      ? " " + tr("El traslado puede tardar hasta {minutes} min. Revisa la ruta.", { minutes: link.maximum }) : "";
     if (gross < 0) {
-      return [{ worse: true, text: tr("Con este cambio te faltarían {time} para la conexión en {place}.", { place, time: spanText(-gross) }) }];
+      const values = { place, time: spanText(-gross) };
+      return [{ worse: true, text: (leaves ? after : departing).bagDropCloses
+        ? tr("Llegarías {time} después del cierre de equipaje en {place}. Consulta alternativas.", values)
+        : tr("Llegarías {time} después de la salida en {place}. Consulta alternativas.", values) }];
     }
-    if (link.gross < 0) {
-      return [{ text: tr("Con este cambio tendrías {time} en {place} antes de descontar el traslado.", { place, time: spanText(gross) }) + short }];
-    }
+    const risk = gross === 0 || (link.maximum != null && gross <= link.maximum);
+    const next = gross === 0 ? tr("Sin margen para el traslado. Consulta alternativas.")
+      : link.maximum == null ? tr("Falta descontar el traslado. Comprueba la ruta.")
+      : gross < link.minimum ? tr("El traslado requiere al menos {minutes} min. Consulta alternativas.", { minutes: link.minimum })
+      : risk ? tr("El traslado puede tardar hasta {minutes} min. Revisa la ruta.", { minutes: link.maximum })
+      : tr("Tras el traslado quedarían al menos {time} según la estimación.", { time: spanText(gross - link.maximum) });
     const margin = { place, from: spanText(link.gross), to: spanText(gross) };
+    const delta = link.gross < 0 ? tr("Con este cambio tendrías {time} en {place} antes de descontar el traslado.", { place, time: spanText(gross) })
+      : gross < link.gross ? tr("Tu margen en {place} baja de {from} a {to}.", margin)
+      : tr("Tu margen en {place} sube de {from} a {to}.", margin);
     return [{
-      worse: gross < link.gross,
-      text: (gross < link.gross ? tr("Tu margen en {place} baja de {from} a {to}.", margin)
-        : tr("Tu margen en {place} sube de {from} a {to}.", margin)) + short,
+      worse: risk || gross < link.gross,
+      text: delta + " " + next,
     }];
   });
 }
@@ -817,6 +854,7 @@ function changeCard(c, allowApproval = true, contextual = false) {
   const stale = booking && c.base !== booking.revision && !applied;
   const open = booking && c.kind === "proposal" && c.status === "pending" && !stale;
   const canApprove = allowApproval && open && me().role === "reviewer";
+  const conflict = allowApproval && c.kind === "conflict" && c.status === "recorded" && booking && !stale && !booking.cancelled;
   const heads = applied ? [tr("Antes"), tr("Ahora")] : [stale ? tr("Al proponerlo") : tr("Vigente"), tr("Propuesto")];
   // En la ficha de la reserva el cambio va en una línea: la ficha ya enseña los valores
   // vigentes y los viajeros.
@@ -824,9 +862,12 @@ function changeCard(c, allowApproval = true, contextual = false) {
   const table = allowApproval ? changeTable(c, booking, heads, applied) : line && `<p class="diff">${line}</p>`;
   const reach = allowApproval ? changeReach(c, booking, applied, open) : "";
   const stamp = receivedStamp(c.received);
-  const service = open && c.id.startsWith("review-")
-    ? [booking.flightNumber || booking.trainNumber || booking.ship, shortDate(booking.date, true),
+  const service = allowApproval && (open || conflict)
+    ? [legLabel(booking), booking.flightNumber || booking.trainNumber || booking.ship, shortDate(booking.date, true),
       hourOf(booking) || tr("Hora pendiente")].filter(Boolean).join(" · ") : "";
+  const next = conflict ? tr("Contrasta el aviso con el billete antes de corregir la reserva.")
+    : allowApproval && open && !canApprove ? tr("Pendiente de aprobación por una persona con permiso de revisión.")
+    : canApprove && c.patch.cancelled ? tr("Solo se retirará de TripPanel. El proveedor conservará la reserva.") : "";
   return `<article class="change${open ? " pending" : ""}"><div class="card-top"><span class="pill ${
     closed ? "gray" : applied ? "" : c.kind === "duplicate" ? "gray" : c.kind === "offer" ? "line"
       : c.kind === "conflict" || stale ? "red" : "amber"
@@ -844,7 +885,14 @@ function changeCard(c, allowApproval = true, contextual = false) {
   }${service ? " · " + esc(service) : ""} · ${esc(sourceText(c.source))}</small>
     ${table}${reach ? `<p class="reach">${esc(reach)}</p>` : ""}${
     open ? marginLines(c, booking) : ""
-  }<details><summary>${tr("Ver fuente")}</summary><p>${esc(bodyText(c.body))}</p></details>
+  }${next ? `<p class="reach">${esc(next)}</p>` : ""}
+  <details><summary>${tr("Ver fuente")}</summary><p>${esc(bodyText(c.body))}</p>${
+    c.receipt ? button("mail-receipt", tr("Abrir mi correo original"), "", c.receipt) : ""
+  }</details>
+    ${conflict ? button("detail", tr("Ver reserva"), "", booking.id, { name: bookingActionName(titleOf(booking), booking.date) }) +
+      (me().role === "reviewer" ? button("resolve-conflict", tr("Cerrar sin cambiar la reserva"), "text-btn", c.id) : "") : ""}
+    ${c.status === "closed" && c.actor
+      ? `<small>${esc(tr("Revisada por {name}. La reserva se mantuvo.", { name: nameOf(c.actor) }))}</small>` : ""}
     ${
     applied
       ? `<small>${c.automatic
@@ -856,7 +904,7 @@ function changeCard(c, allowApproval = true, contextual = false) {
     ${
     canApprove ? (c.patch.cancelled ? button("review-cancellation", tr("Revisar cancelación"), "primary", c.id)
       : button("approve", tr("Aprobar cambio"), "primary", c.id)) : ""
-  }${allowApproval && c.id.startsWith("review-") && c.status === "pending" && me().role === "reviewer"
+  }${canApprove
       ? button("decline", tr("Rechazar propuesta"), "text-btn", c.id) : ""
   }</article>`;
 }
@@ -865,8 +913,9 @@ async function reviewSchedule(patch) {
   const review = await api(route("/proposals/review"), { patch });
   if (trip?.id !== tripId || !dialog.open || !source?.isConnected) return;
   if (review.proposal) {
-    modal(tr("Revisar horario"), review.status === "applied" ? "<p>" + tr("Esta propuesta ya está aprobada.") + "</p>" :
-      "<p>" + tr("Esta propuesta ya está pendiente de aprobación.") + "</p>");
+    const status = review.status === "applied" ? tr("Esta propuesta ya está aprobada.")
+      : review.status === "closed" ? tr("Propuesta cerrada.") : tr("Esta propuesta ya está pendiente de aprobación.");
+    modal(tr("Revisar horario"), "<p>" + status + "</p>");
     return;
   }
   const labels = TripSchedule.labels(review.kind);
@@ -898,9 +947,24 @@ function pendingRows(entries) {
     }</span>${button(pasted ? "review-paste" : "review-import", tr("Revisar"), "", d.id)}</div>`;
   }).join("");
 }
-function changes() {
-  const drafts = pendingRows(trip.imports || []);
+function reviewQueue() {
   const proposals = trip.changes.filter(c => c.kind === "proposal" && c.status === "pending");
+  const revisions = new Map(trip.bookings.map(b => [b.id, b.revision]));
+  const conflicts = trip.changes.filter(c => c.kind === "conflict" && c.status === "recorded"
+    && c.booking && revisions.get(c.booking) === c.base);
+  const mail = trip.pendingMail || [];
+  const total = proposals.length + conflicts.length + mail.length + (trip.imports || []).length;
+  return { proposals, conflicts, mail, total, more: trip.moreMail || trip.moreImports };
+}
+function changes({ proposals, conflicts, mail, total }) {
+  const drafts = pendingRows(trip.imports || []);
+  const messages = mail.map((r, index) => {
+    const stamp = receivedStamp(r.received);
+    return `<div class="row"><div class="row-body">${esc(mailStates[r.state])}<small>${esc(stamp)}</small></div>${
+      button("mail-receipt", tr("Revisar correo"), "", r.id,
+        { name: tr("Revisar correo {n} · {date}", { n: index + 1, date: stamp }) })
+    }</div>`;
+  }).join("");
   const applied = new Map();
   for (const change of trip.changes) {
     if (change.status !== "applied") continue;
@@ -908,21 +972,28 @@ function changes() {
     group.push(change);
     applied.set(change.booking, group);
   }
-  const notices = trip.changes.filter(c => c.status !== "pending" && c.status !== "applied");
+  const active = new Set(conflicts);
+  const notices = trip.changes.filter(c => c.status !== "pending" && c.status !== "applied" && !active.has(c));
   const card = c => changeCard(c, true, true);
   const group = (title, content) => content ? `<section class="change-group"><h3>${title}</h3>${content}</section>` : "";
   const previous = Array.from(applied.values(), items => card(items[0]) + (items.length === 1 ? ""
     : `<details class="past-changes"><summary>${tr("Ver cambios anteriores de esta reserva")}</summary>${items.slice(1).map(card).join("")}</details>`)).join("");
   const writable = me().role !== "viewer";
-  return `<div class="layout"><section class="panel"><div class="section-head"><h2>${tr("Historial de cambios")}</h2></div>
-    ${group(tr("Cambios por revisar"), proposals.map(card).join(""))}${
+  return `<div class="layout"><section class="panel"><div class="section-head"><h2>${
+    total ? tr("Pendientes del viaje") : tr("Historial de cambios")
+  }</h2></div>
+    ${group(tr("Cambios por revisar"), proposals.map(card).join(""))}
+    ${group(tr("Discrepancias por contrastar"), conflicts.map(card).join(""))}
+    ${group(tr("Correos privados por identificar"), messages + (trip.moreMail ? button("mail", tr("Ver todos mis correos")) : ""))}
+    ${
     drafts
       ? group(tr("Importaciones por revisar"), drafts + (trip.moreImports ? button("pending-page", tr("Ver más borradores"), "", "2") : ""))
       : ""
   }
+    ${total && (previous || notices.length) ? `<h2 class="tall">${tr("Historial de cambios")}</h2>` : ""}
     ${group(tr("Cambios confirmados"), previous)}
     ${group(tr("Avisos, ofertas y discrepancias"), notices.map(card).join(""))}
-    ${!trip.changes.length && !drafts ? '<p class="empty">' + tr("Aquí aparecerán las propuestas y los cambios de tus reservas.") + "</p>" : ""}
+    ${!trip.changes.length && !total ? '<p class="empty">' + tr("Aquí aparecerán las propuestas y los cambios de tus reservas.") + "</p>" : ""}
   </section><aside class="stack">
     ${writable ? '<section class="panel stack"><h2>' + tr("Archivos del viaje") + "</h2>" + button("booking-import", tr("Importar reservas")) +
       button("import-schedule", tr("Aplicar horario de una copia sin conexión"), "text-btn") + "</section>" : ""}
@@ -964,7 +1035,7 @@ function tripTools(list) {
     : "";
   let actions = trip ? button("new-trip", tr("Crear viaje")) : "";
   if (trips.length && !trip && !list) actions += button("flight-history", tr("Mis vuelos"));
-  if (!trip && (!accountMode || signedIn)) actions += button("assistants", tr("Asistentes"));
+  if (!accountMode || signedIn) actions += button(trip ? "assistant" : "assistants", tr("Asistentes"));
   if (accountMode) {
     actions += signedIn
       ? (accountUrl ? `<a class="button" href="${esc(accountUrl)}" rel="noreferrer">${tr("Mi cuenta")}</a>` : "") +
@@ -1018,11 +1089,14 @@ function render() {
   }
   document.title = `${trip.title} · TripPanel`;
   // El aviso va fuera del botón: las pruebas buscan la pestaña por su nombre exacto.
-  const waiting = trip.changes.filter((c) => c.kind === "proposal" && c.status === "pending").length;
-  const waitingText = trn(waiting, "1 cambio por revisar", "{n} cambios por revisar");
+  const queue = reviewQueue();
+  const waiting = queue.more ? queue.total + "+" : queue.total;
+  const waitingText = queue.more ? tr("Al menos {n} elementos por revisar", { n: queue.total })
+    : queue.total === queue.proposals.length ? trn(waiting, "1 cambio por revisar", "{n} cambios por revisar")
+    : trn(waiting, "1 elemento por revisar", "{n} elementos por revisar");
   if (tab !== "Hoy") airportMode = false;
   const url = tripUrl(trip.id, tab);
-  const view = tab === "Hoy" ? today() : tab === "Viaje" ? journey() : changes();
+  const view = tab === "Hoy" ? today() : tab === "Viaje" ? journey() : changes(queue);
   const state = { trip: trip.id, mode: planMode, day: planDay, mine, airport: airportMode };
   if (airportMode && history.state?.fromToday) state.fromToday = true;
   if (location.pathname + location.search + location.hash !== url || JSON.stringify(history.state) !== JSON.stringify(state)) {
@@ -1041,7 +1115,8 @@ function render() {
       : tr("Inicio del viaje · {date}", { date: shortDate(trip.date, true) }))
   }</span><span title="${esc(trip.timezone)}">${esc(zoneCity(trip.timezone))}</span></div></div>
     <div class="actions">${
-    me().role !== "viewer" ? button("add", tr("Añadir reserva"), "primary") : ""
+    me().role !== "viewer" && (tab !== "Hoy" || trip.bookings.length || trip.planned?.length)
+      ? button("add", tr("Añadir reserva"), "primary") : ""
   }${trip.owner ? button("share", tr("Compartir")) + button("trip-settings", tr("Ajustes")) : ""}</div></div>
     <nav class="tabs" aria-label="${tr("Vistas del viaje")}">${
     ["Hoy", "Viaje", "Cambios"].map((name) =>
@@ -1210,6 +1285,7 @@ function renderWallet(id, state) {
 
 function newTrip() {
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  const zones = new Set([zone, "UTC", ...(Intl.supportedValuesOf?.("timeZone") || [])]);
   modal(
     tr("Crear un viaje"),
     form(
@@ -1222,7 +1298,10 @@ function newTrip() {
           "date",
           new Date().toLocaleDateString("sv-SE"),
           true,
-        ) + control("timezone", tr("Zona horaria"), "text", zone, true),
+        ) + control("timezone", tr("Zona horaria"), "text", zone, true,
+          'list="trip-zones" aria-describedby="zone-hint" autocomplete="off"') +
+        `<datalist id="trip-zones">${[...zones].map(z => `<option value="${esc(z)}"></option>`).join("")}</datalist>
+        <small class="full" id="zone-hint">${tr("Busca la ciudad de destino. Usaremos su hora para la agenda y los avisos.")}</small>`,
       tr("Crear viaje"),
     ),
   );
@@ -1594,27 +1673,87 @@ function receivedStamp(value) {
     timeZone: trip.timezone, dateStyle: "medium", timeStyle: "short",
   });
 }
-function mailComparison(receipt, booking) {
-  if (!booking?.private) return "";
-  const reference = [sources[booking.source], nameOf(booking.contributor), shortDate(booking.date, true),
-    hourOf(booking) || tr("Hora pendiente"), booking.flightNumber || booking.trainNumber];
+function mailHeadcounts(receipt) {
   // Compara solo cantidades explícitas de esta fuente privada. No deduce quién viaja.
   const text = receipt.subject + "\n" + receipt.body;
   const counts = new Set();
-  for (const match of text.matchAll(/(?:^|\n)\s*(?:viajeros|pasajeros|ocupantes|huéspedes|personas|passengers|guests|travell?ers)\s*[:=]\s*([1-9]\d{0,2})\s*(?=\n|$)/giu)) {
-    counts.add(Number(match[1]));
+  const headcount = /^(?:(?:número de|n[º°.] de|number of|total de|total)\s+)?(?:viajeros|pasajeros|ocupantes|huéspedes|personas|passengers|guests|travell?ers)\s*[:=]\s*([1-9]\d{0,2})$/iu;
+  for (const line of text.split(/\r?\n/)) {
+    const match = line.trim().match(headcount);
+    if (match) counts.add(Number(match[1]));
   }
+  return [...counts].sort((a, b) => a - b).map(String);
+}
+function mailComparison(receipt, booking) {
+  if (!booking?.private) return "";
+  const reference = [sources[booking.source], nameOf(booking.contributor), legLabel(booking), shortDate(booking.date, true),
+    hourOf(booking) || tr("Hora pendiente"), booking.flightNumber || booking.trainNumber];
+  const counts = mailHeadcounts(receipt);
   const people = booking.travelers.length;
-  const discrepancy = [...counts].some(n => n !== people);
+  const seats = booking.private.partySize;
+  const discrepancy = counts.some(n => Number(n) !== (seats || people));
   return `<section class="notice${discrepancy ? " alert" : ""}">
     <h3>${tr("En la agenda")} · ${esc(titleOf(booking))}</h3>
     <p>${esc(reference.filter(Boolean).join(" · "))}</p>
+    <p>${tr("Viajeros")} · ${esc(listText(booking.travelers.map(nameOf)))}</p>
+    ${seats ? `<p>${esc(tr("Plazas en la reserva · {n}", { n: seats }))}</p>` : ""}
     ${discrepancy ? `<p>${esc(tr("Viajeros asignados · {actual}. Personas indicadas en el correo · {reported}.",
-      { actual: people, reported: listText([...counts].map(String)) }))}</p><p>${tr("Revisa a quién cubre cada servicio. Se conservan ambas fuentes.")}</p>` : ""}
+      { actual: people, reported: listText(counts) }))}</p><p>${tr("Revisa a quién cubre cada servicio. Se conservan ambas fuentes.")}</p>` : ""}
   </section>`;
 }
+function comparePrivateMail(panel, receipt, counts) {
+  const tripId = trip.id;
+  const current = () => dialog.open && panel.isConnected && panel.open && trip?.id === tripId;
+  const output = panel.querySelector('[role="status"]');
+  const select = panel.querySelector("select");
+  // La bandeja solo contiene cabeceras. Se lee un segundo mensaje únicamente a petición del titular.
+  let version = 0;
+  panel.addEventListener("toggle", async () => {
+    const request = ++version;
+    select.parentElement.hidden = true;
+    select.replaceChildren();
+    output.textContent = "";
+    if (!current()) return;
+    output.textContent = tr("Cargando correos…");
+    try {
+      const { receipts } = await api(route("/mail"));
+      if (!current() || request !== version) return;
+      const others = receipts.filter(r => r.id !== receipt.id && !["discarded", "price-alert", "seat-alert"].includes(r.state));
+      output.textContent = others.length ? "" : tr("No hay otro correo de reserva en tu bandeja de este viaje.");
+      if (!others.length) return;
+      select.add(new Option(tr("Elige un correo"), ""));
+      for (const mail of others) {
+        select.add(new Option([mail.subject || tr("Correo sin asunto"), receivedStamp(mail.received), mailStates[mail.state]].join(" · "), mail.id));
+      }
+      select.parentElement.hidden = false;
+    } catch (error) {
+      if (current() && request === version) output.textContent = error.message;
+    }
+  });
+  select.addEventListener("change", async () => {
+    const request = ++version;
+    output.textContent = "";
+    if (!select.value || !current()) return;
+    output.textContent = tr("Cargando correos…");
+    try {
+      const other = await api(route("/mail/" + select.value));
+      if (!current() || request !== version) return;
+      const compared = mailHeadcounts(other);
+      output.textContent = compared.length
+        ? tr("Personas en este correo · {first}. En el otro · {second}.", { first: listText(counts), second: listText(compared) })
+        : tr("El otro correo no indica una cantidad que podamos comparar.");
+      if (compared.length && counts.join() !== compared.join()) {
+        output.textContent += " " + tr("Revisa a quién cubre cada servicio. Se conservan ambas fuentes.");
+      }
+    } catch (error) {
+      if (current() && request === version) output.textContent = error.message;
+    }
+  });
+}
 async function mailDialog() {
+  const tripId = trip.id;
   const inbox = await api(route("/mail"));
+  if (trip?.id !== tripId) return;
   const address = inbox.address
     ? `<label>${tr("Dirección personal de este viaje")}<input readonly value="${
       esc(inbox.address)
@@ -1677,8 +1816,9 @@ async function changeImap(data) {
 }
 
 async function mailReceiptDialog(id, isCurrent = () => true) {
+  const tripId = trip.id;
   const r = await api(route("/mail/" + id));
-  if (!isCurrent()) return false;
+  if (trip?.id !== tripId || !isCurrent()) return false;
   const open = ["review", "ambiguous"].includes(r.state);
   const hidden = `<input type="hidden" name="id" value="${esc(id)}">`;
   const files = r.files.map((f) =>
@@ -1686,7 +1826,7 @@ async function mailReceiptDialog(id, isCurrent = () => true) {
   ).join("");
   const choices = trip.bookings.filter((b) => b.private).map((b) =>
     `<option value="${esc(b.id)}">${
-      esc([titleOf(b), b.date, b.private.locator].filter(Boolean).join(" · "))
+      esc([titleOf(b), legLabel(b), b.date, hourOf(b), b.flightNumber || b.trainNumber, b.private.locator].filter(Boolean).join(" · "))
     }</option>`
   ).join("");
   const select = r.files.length
@@ -1695,12 +1835,20 @@ async function mailReceiptDialog(id, isCurrent = () => true) {
         .join("")
     }</select></label>`
     : "";
+  const comparison = `<div class="full" data-mail-comparison role="status" aria-atomic="true">${
+    mailComparison(r, trip.bookings.find(b => b.id === r.booking))
+  }</div>`;
+  const counts = mailHeadcounts(r);
+  const compare = counts.length && !["price-alert", "seat-alert"].includes(r.state)
+    ? `<details data-private-counts><summary>${tr("Comparar viajeros con otro correo")}</summary>
+       <label hidden>${tr("Otro correo de este viaje")}<select></select></label>
+       <p role="status" aria-atomic="true"></p></details>` : "";
   const review = open
     ? form("mail-draft", hidden + select, tr("Preparar reserva nueva")) + (choices
       ? form(
         "mail-link",
         hidden +
-          `<label>${tr("Reserva existente")}<select name="booking" required><option value="">${tr("Elige una reserva")}</option>${choices}</select></label>`,
+          `<label class="full">${tr("Reserva existente")}<select name="booking" required><option value="">${tr("Elige una reserva")}</option>${choices}</select></label>` + comparison,
         tr("Vincular a esta reserva"),
       )
       : "")
@@ -1708,7 +1856,7 @@ async function mailReceiptDialog(id, isCurrent = () => true) {
   modal(
     r.subject || tr("Correo sin asunto"),
     `<p><strong>${esc(mailStates[r.state])}</strong> · ${esc(receivedStamp(r.received))}</p>
-    <div data-mail-comparison>${mailComparison(r, trip.bookings.find(b => b.id === r.booking))}</div>${
+    ${open ? "" : comparison}${
       r.sender
         ? `<p>${esc(r.sender)} · ${
           r.verified
@@ -1718,12 +1866,13 @@ async function mailReceiptDialog(id, isCurrent = () => true) {
         : ""
     }<section class="evidence"><pre>${
       esc(r.body)
-    }</pre>${files}</section>${review}${
+    }</pre>${files}</section>${compare}${review}${
       open || ["price-alert", "seat-alert"].includes(r.state) ? button("mail-discard", tr("Descartar correo"), "text-btn", id) : ""
     }${
       r.booking ? button("detail", r.state === "cancelled" ? tr("Ver historial") : tr("Ver reserva"), "", r.booking) : ""
     }${button("mail", tr("Volver a la bandeja"))}`,
   );
+  if (compare) comparePrivateMail(dialog.querySelector("[data-private-counts]"), r, counts);
   const link = dialog.querySelector('[data-form="mail-link"] select');
   link?.addEventListener("change", () => {
     dialog.querySelector("[data-mail-comparison]").innerHTML = mailComparison(r, trip.bookings.find(b => b.id === link.value));
@@ -1801,25 +1950,49 @@ async function reviewCapturedBooking(source, draft) {
     }
   }, tr("Volver a la importación"), source.querySelector("button.primary"));
 }
-function credentialRows(credentials, action, withScope) {
+function assistantList(credentials, single, tripTitle) {
   const day = (stamp) => new Date(stamp * 1000).toLocaleString(TripI18n.locale(), { dateStyle: "short", timeStyle: "short" });
   const permission = {read: tr("Lectura"), contribute: tr("Aportación"), review: tr("Revisión"),
-    manage: tr("Crear viajes y editar los tuyos"), delete: tr("Borrar tus viajes, siempre con confirmación")};
+    manage: tr("Crear viajes y editar los tuyos"), delete: tr("Borrar en dos pasos los viajes que has creado")};
+  const here = {...permission, manage: tr("Editar este viaje"), delete: tr("Borrar este viaje en dos pasos")};
+  const states = {active: tr("Activa"), expired: tr("Caducada"), suspended: tr("Suspendida"), limited: tr("Acceso limitado")};
   return credentials.map((k) => {
-    const suspended = k.status === "suspended";
-    const scope = [withScope && (k.trip ? k.tripTitle || tr("Viaje borrado") : tr("Todos tus viajes")),
-      ...k.scopes.map(key => permission[key])].filter(Boolean).join(" · ");
-    const used = k.used ? " · " + tr("Último uso el {date}", { date: day(k.used) }) : "";
-    return `<div class="row"><div><strong>${esc(k.label)}</strong> ${
-      suspended ? '<span class="pill amber">' + tr("Suspendida") + "</span>" : ""
-    }<small>· ${esc(scope)} · ${esc(tr("Caduca el {date}", { date: day(k.expires) }))}${esc(used)}</small></div>${
-      button(action, suspended ? tr("Quitar") : tr("Revocar"), "", k.id)
-    }</div>`;
-  }).join("");
+    // La hora del dispositivo puede diferir de la que valida los accesos.
+    const status = k.status;
+    const inactive = status === "suspended" || status === "expired";
+    const oauth = k.kind === "oauth";
+    const global = single ? k.accountWide : !k.trip;
+    const scope = global ? tr("Todos tus viajes") : single ? tripTitle : k.tripTitle || tr("Viaje no disponible");
+    const contextual = single && global && !inactive;
+    const rights = (inactive ? k.scopes : k.effectiveScopes || k.scopes).map(key => (contextual ? here : permission)[key]).join(" · ");
+    const rightsTitle = inactive ? tr("Permisos anteriores") : contextual ? tr("Permisos en este viaje") : tr("Permisos actuales");
+    const expiry = status === "expired" ? tr("Caducó el {date}", { date: day(k.expires) }) : tr("Caduca el {date}", { date: day(k.expires) });
+    const used = k.used ? tr("Último uso el {date}", { date: day(k.used) }) : tr("Sin uso registrado");
+    const recovery = k.recovery === "membership" ? tr("Pide una invitación para recuperar el acceso al viaje.") :
+      k.recovery === "registration" ? tr("Pide al administrador que revise el registro de este asistente.") :
+      oauth ? tr("Para reconectar, vuelve a autorizar desde tu asistente.") : tr("Para reconectar, crea una clave nueva.");
+    const remove = status === "expired" ? tr("Quitar") : global && single ? tr("Revocar en todos los viajes") : tr("Revocar");
+    const action = single && !global ? "revoke-assistant" : "revoke-account-assistant";
+    return `<div class="row connection"><div class="row-body" id="access-${esc(k.id)}">
+      <strong>${esc(k.label)}</strong> <span class="pill ${status === "active" ? "" : "amber"}">${states[status]}</span>
+      <small>${oauth ? "OAuth" : tr("Clave manual")} · ${esc(scope)}</small>
+      <small>${rightsTitle} · ${esc(rights || tr("Sin permisos"))}</small>
+      <small>${esc(expiry)} · ${esc(used)}</small>
+      ${status === "limited" ? `<small>${tr("Tu papel en el viaje limita los permisos concedidos.")}</small>` : ""}
+      ${inactive ? `<small>${recovery}</small>` : ""}
+      ${status === "suspended" && k.recovery ? `<small>${tr("Revoca esta conexión si quieres impedir que vuelva a activarse.")}</small>` : ""}
+    </div><div class="actions">${oauth && inactive && !k.recovery
+      ? button("reconnect-oauth", tr("Reconectar"), "", k.id, { description: "access-" + k.id }) : ""}
+    ${button(action, remove, "", k.id, { description: "access-" + k.id })}</div></div>`;
+  }).join("") || `<p class="metadata">${tr("Aún no hay conexiones.")}</p>`;
 }
-function credentialForm(name, choices) {
+function credentialForm(single) {
+  const choices = [["read", single ? tr("Consultar viajeros, horarios y cambios") : tr("Consultar tus viajes, viajeros, horarios y cambios")],
+    ["contribute", tr("Añadir reservas, importar correos, proponer cambios o cancelaciones y añadir o sustituir tus documentos eligiendo con qué viajeros compartirlos")],
+    ["review", tr("Aprobar cambios y cancelaciones en TripPanel")]];
+  if (!single) choices.push(["manage", tr("Crear viajes y editar los tuyos")], ["delete", tr("Borrar en dos pasos los viajes que has creado")]);
   return form(
-    name,
+    single ? "credential" : "account-credential",
     control("label", tr("Nombre del asistente"), "text", "", true, 'maxlength="80"') +
       `<fieldset class="full"><legend>${tr("Permisos")}</legend>${
         choices.map(([scope, label]) =>
@@ -1827,47 +2000,129 @@ function credentialForm(name, choices) {
             scope === "read" ? "checked" : ""
           }>${esc(label)}</label>`
         ).join("")
-      }</fieldset>`,
+      }${single ? "" : `<p class="metadata">${tr("Si permites borrar, el asistente puede completar ambos pasos sin otra confirmación en la web.")}</p>`}
+      <p role="alert" data-permissions-error></p></fieldset>`,
     tr("Crear credencial"),
   );
 }
-const accountNotice =
-  "<p>" + tr("Al crearla, Account te pedirá que confirmes el acceso. Se suspende si sales del grupo de TripPanel o si Account cierra esa sesión; entonces hay que crear otra.") + "</p>";
-function oauthNotice(enabled) {
-  return enabled ? `<div class="notice"><p>${tr("Con un cliente OAuth registrado, conecta un solo viaje durante una hora desde tu asistente. Usa esta URL sin copiar una clave.")}</p>
-    <code>${esc(location.origin + "/mcp")}</code></div><h3 class="tall">${tr("Credenciales manuales")}</h3>` : "";
-}
-async function assistantDialog() {
-  const { credentials, oauth } = await api(route("/credentials"));
-  const choices = [["read", tr("Consultar viajeros, horarios y cambios")]];
-  if (me().role !== "viewer") {
-    choices.push(["contribute", tr("Añadir reservas, subir o sustituir documentos propios, importar correos y proponer cambios o cancelaciones")]);
+function updateManualPermissions(center, role, title) {
+  center.tripTitle = title;
+  center.querySelector("[data-manual-scope]").textContent = tr("Solo para {title} · 30 días", { title });
+  for (const input of center.querySelectorAll('input[name="scopes"]')) {
+    const allowed = input.value === "read" || role === "reviewer" || (input.value === "contribute" && role === "contributor");
+    if (!allowed) {
+      if (input === document.activeElement) center.querySelector('input[value="read"]').focus();
+      input.checked = false;
+    }
+    input.disabled = !allowed;
+    input.closest("label").hidden = !allowed;
   }
-  if (me().role === "reviewer") choices.push(["review", tr("Aprobar cambios y cancelaciones en TripPanel")]);
-  modal(
-    tr("Asistentes de este viaje"),
-    oauthNotice(oauth) + `<p>${tr("La credencial representa tu cuenta en este viaje y caduca a los 30 días. Para que un asistente vea todos tus viajes, o cree y borre viajes, crea la credencial desde «Asistentes».")}</p>${
-      button("assistants", tr("Asistentes de todos tus viajes"))
-    }${accountMode ? accountNotice : ""}${credentialRows(credentials, "revoke-assistant", false)}` +
-      credentialForm("credential", choices),
-  );
 }
-async function accountAssistantsDialog() {
-  const { credentials, oauth } = await api("/api/credentials");
-  const choices = [
-    ["read", tr("Consultar tus viajes, viajeros, horarios y cambios")],
-    ["contribute", tr("Añadir reservas, subir o sustituir documentos propios, importar correos y proponer cambios o cancelaciones")],
-    ["review", tr("Aprobar cambios y cancelaciones en TripPanel")],
-    ["manage", tr("Crear viajes y editar los tuyos")],
-    ["delete", tr("Borrar tus viajes, siempre con confirmación")],
-  ];
+function oauthNotice(enabled, clients) {
+  if (!enabled) return `<section class="oauth-setup"><h3>${tr("OAuth sin configurar")}</h3>
+    <p>${tr("El administrador debe registrar tu asistente y su dirección de retorno. Mientras tanto, puedes usar una clave manual.")}</p>
+    <details><summary>${tr("Información para el administrador")}</summary>
+    <p>${tr("Configura TRIPPANEL_MCP_CLIENTS en el servidor con el identificador del cliente y su URL de retorno exacta.")}</p>
+    <code>${esc(location.origin + "/mcp")}</code></details></section>`;
+  return `<section class="oauth-setup"><h3>${tr("Conectar con OAuth")}</h3>
+    ${clients?.length ? `<p class="metadata">${tr("Clientes registrados")} · ${esc(clients.join(", "))}</p>` : ""}
+    <p>${tr("Añade esta URL en tu asistente como servidor MCP y elige OAuth.")}</p>
+    ${copyLinkField(tr("URL del servidor"), tr("Copiar URL"), "mcp", location.origin + "/mcp")}
+    <p role="status" data-copy-status></p>
+    <p>${tr("Elige un viaje y revisa los permisos en TripPanel. El acceso dura una hora. Para renovarlo, vuelve a conectar desde el asistente.")}</p>
+    ${!trips.length ? `<p><strong>${tr("Primero crea un viaje o acepta una invitación.")}</strong></p>` : ""}</section>`;
+}
+function connectionWarning(message) {
+  const center = dialog.open && dialog.querySelector(".assistant-center");
+  if (!center) return;
+  ++center.connectionVersion;
+  center.querySelector("[data-connections-warning]").textContent = message;
+}
+async function updateConnections(center, removeId) {
+  const path = center.dataset.path;
+  const single = path !== "/api/credentials";
+  const list = center.querySelector("[data-connections]");
+  const status = center.querySelector("[data-connections-status]");
+  if (removeId) {
+    const account = center.credentials.find(k => k.id === removeId)?.accountWide;
+    await api((account ? "/api/credentials" : path) + "/" + removeId + "/revoke", {});
+    if (!dialog.open || !center.isConnected) return;
+    // El POST ya confirmó la baja. Descartar lecturas en vuelo y no depender
+    // de una segunda petición para retirar la conexión de la pantalla.
+    ++center.connectionVersion;
+    center.credentials = center.credentials.filter(k => k.id !== removeId);
+    status.textContent = tr("Conexión eliminada.");
+  } else {
+    const version = ++center.connectionVersion;
+    let response;
+    try {
+      response = await api(path);
+    } catch (error) {
+      if (!dialog.open || !center.isConnected || version !== center.connectionVersion) return;
+      if (single && error.status === 404) {
+        modal(tr("Viaje no disponible"), button("assistants", tr("Asistentes de todos tus viajes")));
+        return;
+      }
+      connectionWarning(tr("No se ha podido actualizar el estado de las conexiones."));
+      return;
+    }
+    if (!dialog.open || !center.isConnected || version !== center.connectionVersion) return;
+    const { credentials, accountCredentials = [], oauth, clients, tripTitle, role } = response;
+    center.querySelector("[data-connections-warning]").textContent = "";
+    center.credentials = credentials.concat(accountCredentials);
+    if (single) updateManualPermissions(center, role ?? me().role, tripTitle ?? trip.title);
+    const setup = oauthNotice(oauth, clients);
+    if (setup !== center.setup) {
+      const old = center.querySelector(".oauth-setup");
+      const focused = old.contains(document.activeElement);
+      center.setup = setup;
+      old.outerHTML = setup;
+      if (focused) center.querySelector(".oauth-setup :is(summary, [data-link])").focus({ preventScroll: true });
+    }
+  }
+  const focus = list.contains(document.activeElement) && document.activeElement.dataset.id;
+  const rows = assistantList(center.credentials, single, center.tripTitle);
+  if (rows !== center.connectionRows) {
+    center.connectionRows = rows;
+    list.innerHTML = rows;
+    if (focus || removeId) {
+      const next = [...list.querySelectorAll("button")].find(el => el.dataset.id === focus);
+      (next || status).focus({ preventScroll: true });
+    }
+  }
+}
+async function assistantsCenter(single) {
+  const generation = loadGeneration, context = trip?.id;
+  const previous = dialog.open ? dialog.querySelector("#dialog-title") : null;
+  const path = single ? route("/credentials") : "/api/credentials";
+  const { credentials: local, accountCredentials = [], oauth, clients, tripTitle, role } = await api(path);
+  const credentials = local.concat(accountCredentials);
+  if (trip?.id !== context || loadGeneration !== generation || previous !== (dialog.open ? dialog.querySelector("#dialog-title") : null)) return;
+  const title = tripTitle ?? trip?.title;
+  const rows = assistantList(credentials, single, title);
+  const existing = `<section><h3>${tr("Tus conexiones")}</h3>
+    <p role="status" data-connections-warning></p>
+    <p role="status" tabindex="-1" data-connections-status></p>
+    <div data-connections>${rows}</div></section>`;
+  const setup = oauthNotice(oauth, clients);
   modal(
-    tr("Asistentes"),
-    oauthNotice(oauth) + `<p>${tr("Una credencial para todos tus viajes actúa con el papel que tienes en cada uno: si en un viaje solo puedes consultar, el asistente tampoco podrá cambiar nada. Caduca a los 30 días.")}</p>${
-      accountMode ? accountNotice : ""
-    }${credentialRows(credentials, "revoke-account-assistant", true)}` +
-      credentialForm("account-credential", choices),
+    single ? tr("Asistentes de este viaje") : tr("Asistentes"),
+    `<div class="assistant-center" data-path="${esc(path)}">
+      ${credentials.length ? existing + setup : setup + existing}
+      <details class="manual-setup"><summary>${tr("Opciones avanzadas · Crear clave manual")}</summary>
+        <p><strong data-manual-scope>${single ? "" : tr("Todos tus viajes actuales y futuros · 30 días")}</strong></p>
+        <p>${tr("El asistente actúa con tu papel en cada viaje. Marca solo lo que necesite.")}</p>
+        ${accountMode ? `<p>${tr("Account te pedirá confirmación. Si se cierra esa sesión o pierdes acceso al grupo, tendrás que crear otra clave.")}</p>` : ""}
+        ${credentialForm(single)}
+      </details>
+      ${single ? button("assistants", tr("Asistentes de todos tus viajes"), "text-btn") : ""}
+    </div>`,
   );
+  const center = dialog.querySelector(".assistant-center");
+  Object.assign(center, { credentials, setup, connectionRows: rows, connectionVersion: 0 });
+  if (single) updateManualPermissions(center, role ?? me().role, title);
+  const manual = center.querySelector(".manual-setup");
+  manual.addEventListener("change", () => manual.querySelector("[data-permissions-error]").textContent = "");
 }
 function connectDialog(token) {
   modal(
@@ -1961,11 +2216,14 @@ async function notificationDialog() {
   );
 }
 function copyLinkField(label, actionLabel, id, link) {
-  return `<div class="copy-link"><label>${esc(label)}<input readonly data-link="${esc(id)}" value="${esc(link)}"></label>
+  const field = id === "mcp"
+    ? `<textarea readonly rows="3" data-link="mcp">${esc(link)}</textarea>`
+    : `<input readonly data-link="${esc(id)}" value="${esc(link)}">`;
+  return `<div class="copy-link"><label>${esc(label)}${field}</label>
     ${button("copy-link", actionLabel, "", id)}</div>`;
 }
 async function copyDialogLink(id) {
-  const input = Array.from(dialog.querySelectorAll("input[data-link]")).find(el => el.dataset.link === id);
+  const input = Array.from(dialog.querySelectorAll("[data-link]")).find(el => el.dataset.link === id);
   const status = dialog.querySelector("[data-copy-status]");
   try {
     await navigator.clipboard.writeText(input.value);
@@ -2034,23 +2292,111 @@ function sharingOptions(masculine) {
     ["all", masculine ? tr("Personales y compartidos") : tr("Personales y compartidas")],
   ].map(([value, label]) => `<option value="${value}">${label}</option>`).join("");
 }
+function offlineDocuments(selected) {
+  let position = 0;
+  return trip.bookings.flatMap(b => boardingDocuments(b).filter(() => !selected || selected.has(position++)).map(doc => {
+    const title = [titleOf(b), shortDate(b.date, true), hourOf(b), b.flightNumber || b.trainNumber,
+      doc.name, documentAudience(doc)].filter(Boolean).join(" · ");
+    return { id: doc.id, label: doc.previous ? tr("Anterior al cambio · {name}", { name: title }) : title };
+  }));
+}
+// Guardamos posiciones, nunca nombres, archivos, identificadores de billete ni datos de reserva.
+// Si la agenda cambia no se pueden asociar esas posiciones a los documentos actuales.
+const copyKey = owner => "trippanel.copy.v1." + owner;
+function lastCopy() {
+  try {
+    if (!trip.offlineCopy) return null;
+    const copy = JSON.parse(localStorage.getItem(copyKey(trip.offlineCopy.owner)));
+    if (!copy || !Number.isFinite(copy.time) || !Number.isFinite(new Date(copy.time).getTime()) ||
+        !["ZIP", "HTML"].includes(copy.format) || !Array.isArray(copy.selected) ||
+        !copy.selected.every(Number.isSafeInteger)) return null;
+    return { ...copy, stale: copy.version !== trip.offlineCopy.version };
+  } catch {
+    return null;
+  }
+}
+function copySummary(copy) {
+  if (!copy) return "";
+  const date = new Date(copy.time).toLocaleString(TripI18n.locale(), {
+    timeZone: trip.timezone, dateStyle: "medium", timeStyle: "short",
+  });
+  const docs = copy.stale || !copy.selected.length ? [] : offlineDocuments(new Set(copy.selected));
+  const count = tr("Billetes incluidos · {n}", { n: copy.selected.length });
+  return `<div class="copy-summary">
+    <p>${esc(tr("Última copia generada en este navegador · {format}", { format: copy.format }))}</p>
+    <p class="metadata">${esc(date)} · ${esc(trip.timezone)}</p>
+    ${copy.stale ? `<p class="copy-stale"><strong>${tr("La agenda o los billetes han cambiado. Descarga una copia nueva.")}</strong></p>` : ""}
+    ${docs.length ? `<details><summary>${esc(count)}</summary><ul>${docs.map(doc => "<li>" + esc(doc.label) + "</li>").join("")}</ul></details>` : `<p>${esc(count)}</p>`}
+    <p class="metadata">${tr("Comprueba en Archivos que la descarga terminó y que puedes abrir los billetes sin conexión.")}</p></div>`;
+}
+function offlineCard(copy = lastCopy()) {
+  const hint = airportMode ? tr("Antes de salir, descarga y abre la copia con tus billetes. Si pierdes cobertura, abre los archivos guardados en tu dispositivo.") :
+    tr("Lleva una copia de la agenda y los billetes que elijas.");
+  return `<section class="panel stack" data-copy-card><h2>${tr("Sin conexión")}</h2>
+    ${copySummary(copy) || `<p class="muted">${hint}</p>`}
+    <div>${button("offline", copy?.stale ? tr("Actualizar copia") : tr("Guardar copia"))}</div></section>`;
+}
+function refreshCopySummary() {
+  const card = app.querySelector("[data-copy-card]");
+  if (card) {
+    const focused = card.contains(document.activeElement);
+    const returnHere = card.contains(dialogOrigin);
+    card.outerHTML = offlineCard();
+    const button = app.querySelector("[data-copy-card] button");
+    if (returnHere) dialogOrigin = button;
+    if (focused) button.focus({ preventScroll: true });
+  }
+  const summary = dialog.querySelector("[data-copy-summary]");
+  if (summary) summary.innerHTML = copySummary(lastCopy());
+}
+window.addEventListener("storage", event => {
+  if (trip?.offlineCopy && (event.key === null || event.key === copyKey(trip.offlineCopy.owner))) refreshCopySummary();
+});
+function trackCopy(form, docs, submitter) {
+  const action = submitter?.getAttribute("formaction") || form.action;
+  if (!navigator.onLine || !trip.offlineCopy || action.endsWith("/export.zip")) return;
+  const { owner, version } = trip.offlineCopy;
+  const nonce = Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, "0")).join("");
+  form.elements.receipt.value = nonce;
+  const ids = new Set(new FormData(form).getAll("doc"));
+  const selected = docs.flatMap((doc, index) => ids.has(doc.id) ? [index] : []);
+  const format = action.endsWith("/offline") ? "HTML" : "ZIP";
+  // El navegador gestiona el fichero directamente, sin cargar el ZIP entero en memoria.
+  // El acuse temporal solo confirma que el servidor terminó de generarlo.
+  let attempts = 0;
+  const timer = setInterval(() => {
+    if (++attempts >= 200 || trip?.offlineCopy?.owner !== owner) {
+      clearInterval(timer);
+      return;
+    }
+    try {
+      const ack = document.cookie.split("; ").find(value => value.startsWith("tp_copy=" + nonce + "."));
+      if (!ack) return;
+      clearInterval(timer);
+      document.cookie = "tp_copy=; Path=/; Max-Age=0; SameSite=Strict";
+      const [, stamp, generated] = ack.split(".");
+      const time = Number(stamp);
+      if (lastCopy()?.time > time) return;
+      // Una edición concurrente puede haber cambiado los índices entre la selección y el envío.
+      const record = { time, format, selected, version: generated === version ? version : null };
+      localStorage.setItem(copyKey(owner), JSON.stringify(record));
+      refreshCopySummary();
+    } catch {
+      clearInterval(timer); // El bloqueo del almacenamiento no debe impedir descargar la agenda.
+    }
+  }, 300);
+}
 function offlineDialog() {
+  const summary = `<div data-copy-summary aria-live="polite">${copySummary(lastCopy())}</div>`;
   if (!navigator.onLine) {
-    modal(tr("Sin conexión"), "<p>" + tr("Abre la copia que descargaste en Archivos. Para guardar una copia nueva necesitas conexión.") + "</p>");
+    modal(tr("Sin conexión"), summary + "<p>" + tr("Abre la copia que descargaste en Archivos. Para guardar una copia nueva necesitas conexión.") + "</p>");
     return;
   }
-  const describe = b => [titleOf(b), shortDate(b.date, true), hourOf(b), b.flightNumber || b.trainNumber].filter(Boolean).join(" · ");
-  const docs = trip.bookings.flatMap(b => [
-    ...(b.private?.attachment ? [{ id: b.id, label: b.ticketChanged || b.revision
-      ? tr("Anterior al cambio · {name}", { name: describe(b) }) : describe(b) }] : []),
-    ...(b.private?.documents || []).map(doc => ({
-      id: doc.id,
-      label: describe(b) + " · " + (doc.previous ? tr("Anterior al cambio · {name}", { name: doc.name }) : doc.name),
-    })),
-  ]);
+  const docs = offlineDocuments();
   modal(
     tr("Guardar copia del viaje"),
-    `<form class="offline-form" method="get" action="${esc(route("/offline.zip"))}">
+    `${summary}<form class="offline-form" method="get" action="${esc(route("/offline.zip"))}">
+    <input type="hidden" name="receipt">
     <section class="stack"><div><h3>${tr("Agenda y billetes")}</h3>
     <p>${tr("Incluye los horarios, conexiones y preparativos que puedes consultar, además de los billetes que selecciones.")}</p></div>
     ${docs.length ? `<fieldset><legend>${tr("Billetes")}</legend>${docs.map(b =>
@@ -2061,6 +2407,7 @@ function offlineDialog() {
     <p class="metadata">${tr("Si cambia un horario, descarga una copia nueva.")}</p></div>
     <div><button type="submit" class="primary">${tr("Guardar agenda y billetes (ZIP)")}</button></div></section>
     <details class="offline-options"><summary>${tr("Opciones de la copia y otros formatos")}</summary>
+    <p>${tr("Los avisos de cambios cubren la agenda, los billetes y los preparativos. Si modificas los extras, descarga otra copia.")}</p>
     ${trip.bookings.some(b => b.canPropose) ? '<label class="check tall"><input type="checkbox" name="schedule" value="1">' + tr("Preparar cambios de horario en la copia HTML") + "</label>" : ""}
     ${trip.bookings.some(b => b.private?.pickupInstructions || b.private?.returnInstructions)
       ? '<label class="check tall"><input type="checkbox" name="instructions" value="1">' + tr("Incluir instrucciones privadas de recogida y devolución en el HTML") + '</label>' : ""}
@@ -2081,6 +2428,7 @@ function offlineDialog() {
     <button type="submit">${tr("Descargar itinerario PDF")}</button></fieldset></form>`,
   );
   const form = dialog.querySelector(".offline-form");
+  form.addEventListener("submit", event => trackCopy(form, docs, event.submitter));
   const count = form.querySelector("[data-ticket-count]");
   if (count) {
     const summary = () => {
@@ -2385,6 +2733,7 @@ async function runAction(action, id, trigger) {
       return mailDialog();
     case "mail-discard":
       await api(route("/mail/" + id + "/discard"), {});
+      await refresh();
       return back ? back() : mailDialog();
     case "bulk-import":
       return openBatchImports();
@@ -2447,6 +2796,11 @@ async function runAction(action, id, trigger) {
       return ReservationReview.edit(id, trigger, true);
     case "review-cancellation":
       return ReservationReview.confirm(id);
+    case "resolve-conflict":
+      await api(route(`/changes/${id}/decline`), {});
+      await refresh();
+      feedback(tr("Discrepancia cerrada. Se conserva la reserva."));
+      break;
     case "decline":
       await api(route(`/changes/${id}/decline`), {});
       await refresh();
@@ -2492,18 +2846,22 @@ async function runAction(action, id, trigger) {
       return notificationDialog();
     }
     case "assistant":
-      await assistantDialog();
-      break;
-    case "revoke-assistant":
-      await api(route("/credentials/" + id + "/revoke"), {});
-      await assistantDialog();
+      await assistantsCenter(true);
       break;
     case "assistants":
-      await accountAssistantsDialog();
+      await assistantsCenter(false);
       break;
+    case "reconnect-oauth": {
+      const setup = dialog.querySelector(".oauth-setup");
+      const target = setup.querySelector("[data-link]") || setup.querySelector("summary");
+      if (target.tagName === "SUMMARY") target.closest("details").open = true;
+      target.focus({ preventScroll: true });
+      setup.scrollIntoView({ block: "center" });
+      break;
+    }
+    case "revoke-assistant":
     case "revoke-account-assistant":
-      await api("/api/credentials/" + id + "/revoke", {});
-      await accountAssistantsDialog();
+      await updateConnections(dialog.querySelector(".assistant-center"), id);
       break;
     case "share":
       shareDialog();
@@ -2695,6 +3053,11 @@ async function submitForm(formElement) {
       return;
     case "credential":
     case "account-credential": {
+      if (!fields.has("scopes")) {
+        formElement.querySelector("[data-permissions-error]").textContent = tr("Selecciona al menos un permiso.");
+        formElement.querySelector('input[name="scopes"]:enabled').focus();
+        return;
+      }
       const issued = await api(formElement.dataset.form === "credential" ? route("/credentials") : "/api/credentials", {
         label: data.label,
         scopes: fields.getAll("scopes"),
@@ -3134,6 +3497,7 @@ function renderKeepingFocus(active = document.activeElement) {
 async function syncVisibleTrip(checkSession = false) {
   if (document.hidden) return;
   if (!navigator.onLine) {
+    connectionWarning(tr("Sin conexión. El estado de los asistentes puede haber cambiado."));
     refreshCachedToday();
     return;
   }
@@ -3147,12 +3511,17 @@ async function syncVisibleTrip(checkSession = false) {
         return;
       }
     } catch {
+      if (generation === loadGeneration) connectionWarning(tr("No se ha podido actualizar el estado de las conexiones."));
       if (trip && generation === loadGeneration) {
         syncFailed = true;
         refreshCachedToday();
       }
       return;
     }
+  }
+  const center = dialog.open && dialog.querySelector(".assistant-center");
+  if (center) {
+    return updateConnections(center);
   }
   if (!trip || dialog.open) return;
   const id = trip.id, generation = loadGeneration;
@@ -3190,7 +3559,10 @@ toolsBar.addEventListener("keydown", (event) => {
   }
 });
 window.addEventListener("online", syncVisibleTrip);
-window.addEventListener("offline", refreshCachedToday);
+window.addEventListener("offline", () => {
+  connectionWarning(tr("Sin conexión. El estado de los asistentes puede haber cambiado."));
+  refreshCachedToday();
+});
 dialog.addEventListener("close", () => {
   if (dialog.open) return;
   notesDay = "";

@@ -79,11 +79,12 @@ def reconcile(db, trip, member, data, *, submit):
         raise store.Problem(409, "El horario de origen del archivo no coincide con esa revisión.")
     canonical = {**patch, "base": fingerprint_fields(base), "edits": fingerprint_fields(edits), "reason": reason}
     fingerprint = store.digest(json.dumps(canonical, sort_keys=True, separators=(",", ":")))
-    # Each revision can receive this file once. Native proposals remain visible to older servers.
+    # Only an automatic closure allows a fresh comparison on a newer revision.
     prefix = "offline-" + fingerprint + "-"
-    prior = db.execute("SELECT id,status,base FROM changes WHERE trip=? AND id GLOB ? ORDER BY base DESC LIMIT 1",
+    prior = db.execute("SELECT id,status,base,actor FROM changes WHERE trip=? AND id GLOB ? ORDER BY base DESC LIMIT 1",
                        (trip, prefix + "*")).fetchone()
-    if prior and (prior["status"] == "applied" or prior["base"] == revision):
+    if prior and (prior["status"] == "applied" or prior["base"] == revision
+                  or (prior["status"] == "closed" and prior["actor"] is not None)):
         return {"proposal": prior["id"], "status": prior["status"]}
 
     changes = [{"field": k, "original": base[k], "current": current[k], "edited": edits[k],

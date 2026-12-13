@@ -4,7 +4,7 @@ const english = require("../web/i18n-en.js");
 
 async function exercise(browser, base, lang) {
   const tr = text => lang === "en" ? english[text] : text;
-  const page = await browser.newPage({ viewport: { width: 320, height: 720 }, isMobile: true });
+  const page = await browser.newPage({ viewport: { width: 320, height: 720 }, isMobile: true, hasTouch: true });
   page.setDefaultTimeout(7000);
   const errors = [];
   page.on("pageerror", e => errors.push(e.message));
@@ -136,6 +136,28 @@ async function exercise(browser, base, lang) {
   await button("Es otra reserva, guardar ambas").click();
   await dialog.waitFor({ state: "hidden" });
   assert.equal((await view()).bookings.length, final.bookings.length + 2);
+  // Only the second leg already exists. The first cannot leak into the itinerary before confirmation.
+  await button("Añadir reserva").click();
+  await dialog.getByLabel(tr("Origen"), { exact: true }).fill("Inicio");
+  await dialog.getByLabel(tr("Destino"), { exact: true }).fill(booking.from);
+  await dialog.getByLabel(tr("Hora de salida"), { exact: true }).fill("07:15");
+  await dialog.getByLabel(tr("Localizador privado"), { exact: true }).fill("FICT-PRIMERO");
+  assert.ok((await button("Añadir otro tramo").boundingBox()).height >= 44);
+  await button("Añadir otro tramo").tap();
+  const last = dialog.locator("[data-leg]");
+  await last.getByLabel(tr("Origen"), { exact: true }).fill(booking.from);
+  await last.getByLabel(tr("Destino"), { exact: true }).fill(booking.to);
+  await last.getByLabel(tr("Hora de salida"), { exact: true }).fill("13:40");
+  await last.getByLabel(tr("Localizador de este tramo"), { exact: true }).fill(booking.locator);
+  await last.getByLabel("Alex").check();
+  await button("Guardar reserva").click();
+  await dialog.getByRole("heading", { name: tr("Posible duplicado") }).waitFor();
+  await dialog.getByText(/Tramo 2 de 2|Leg 2 of 2/).waitFor();
+  assert.equal((await view()).bookings.length, final.bookings.length + 2);
+  await fits();
+  await dialog.locator("[data-save-distinct]").click();
+  await dialog.waitFor({ state: "hidden" });
+  assert.equal((await view()).bookings.length, final.bookings.length + 4);
   assert.deepEqual(errors, []);
   await fits();
   await page.close();

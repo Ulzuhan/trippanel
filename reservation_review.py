@@ -1,5 +1,6 @@
 """Correcciones y cancelaciones locales. Las fuentes y los permisos originales se conservan."""
 
+from collections import defaultdict
 import json
 
 import store
@@ -11,40 +12,61 @@ class DuplicateBooking(store.Problem):
         self.review = review
 
 
-def check_existing(db, trip, member, booking, confirmation):
-    """Suggest a match without guessing whether a second ticket is intentional."""
-    locator = booking["private"].get("locator", "").casefold()
-    if not locator:
-        return
-
+def check_existing(db, trip, member, bookings, confirmation):
+    """Check every submitted leg before inserting any of them. Never merge on a guess."""
     def key(item):
-        return [item["kind"], item["date"], sorted(item["travelers"]),
-                *(item.get(k, "").casefold() for k in ("from", "to", "location"))]
+        return (item["kind"], item["date"], tuple(sorted(item["travelers"])),
+                *(" ".join(item.get(k, "").casefold().split()) for k in ("from", "to", "location")))
 
     def service(item):
         if item["kind"] == "flight":
-            return store.public_flight_number(item)
+            # The tracking provider only accepts two-letter airlines. Other explicit
+            # service numbers still distinguish flights on the same route.
+            private = item.get("private", {})
+            code = store.itinerary_flight_number(item.get("flightNumber"), private.get("locator"), private.get("groupLocator"))
+            return "".join(code.upper().split()).replace("-", "")
         if item["kind"] == "train":
             return "".join((item.get("trainNumber") or "").upper().split())
+        if item["kind"] == "cruise":
+            return " ".join((item.get("ship") or "").casefold().split())
 
-    identity = key(booking)
-    number = service(booking)
+    incoming = defaultdict(list)
+    identities = []
+    for position, booking in enumerate(bookings, 1):
+        locator = booking["private"]["locator"].casefold()
+        identity, number = key(booking), service(booking)
+        identities.append((identity, number, locator, booking.get("depart"), booking.get("checkIn")))
+        if locator:
+            incoming[identity].append((position, number, locator))
+    days = sorted({identity[1] for identity in incoming})
+    if not days:
+        return
+    assistant = bookings[0]["source"] == "assistant"
     matches = []
+    positions = set()
     for row in db.execute("""SELECT id,data,revision FROM bookings
-                             WHERE trip=? AND json_extract(data,'$.date')=? ORDER BY id""", (trip, booking["date"])):
+                             WHERE trip=? AND json_extract(data,'$.date') IN (SELECT value FROM json_each(?))
+                             ORDER BY id""", (trip, json.dumps(days))):
         other = store.read_booking(row["data"])
-        # An assistant cannot read private references. Even an incorrect guess must
-        # produce exactly the same answer for the same public itinerary.
-        if (store.can_read(other, member["id"]) and key(other) == identity
-                and (not number or not service(other) or service(other) == number)
-                and (booking["source"] == "assistant"
-                     or (other.get("private", {}).get("locator") or "").casefold() == locator)):
+        if not store.can_read(other, member["id"]):
+            continue
+        existing_number = service(other)
+        # The result for MCP must be independent of the stored private references.
+        # A group reference alone cannot distinguish two different tickets for one service.
+        found = [pos for pos, number, locator in incoming.get(key(other), ())
+                 if (not number or not existing_number or existing_number == number)
+                 and (assistant or (other.get("private", {}).get("locator") or "").casefold() == locator)]
+        if found:
             matches.append((row["id"], row["revision"]))
+            positions.update(found)
     if not matches:
         return
-    signature = store.digest(json.dumps([trip, member["id"], locator, identity, number, matches]))
+    signature = store.digest(json.dumps([trip, member["id"], identities, matches]))
     if confirmation != signature:
-        raise DuplicateBooking({"bookings": [bid for bid, _ in matches], "confirmDistinct": signature})
+        review = {"bookings": [bid for bid, _ in matches], "confirmDistinct": signature}
+        if len(bookings) > 1:
+            review["legPositions"] = sorted(positions)
+        raise DuplicateBooking(review)
 
 
 def correction(db, trip, booking, edits):
@@ -115,18 +137,27 @@ def propose(db, trip, member, data):
 
 
 def decline(db, trip, member, change_id):
-    row = db.execute("""SELECT b.data, c.status FROM changes c JOIN booking_records b
-                        ON c.trip=b.trip AND c.booking=b.id WHERE c.trip=? AND c.id=? AND c.kind='revision'""",
+    row = db.execute("""SELECT b.data, b.cancelled, b.revision, c.kind, c.status, c.base, c.actor
+                        FROM changes c JOIN booking_records b ON c.trip=b.trip AND c.booking=b.id
+                        WHERE c.trip=? AND c.id=? AND c.kind IN ('revision','conflict','proposal')""",
                      (trip, change_id)).fetchone()
     if not row or not store.can_read(json.loads(row["data"]), member["id"]):
         raise store.Problem(404, "Propuesta no disponible.")
     if member["role"] != "reviewer":
         raise store.Problem(403, "Necesitas permiso de revisión sobre esta reserva.")
-    if row["status"] not in ("pending", "declined"):
+    expected = "recorded" if row["kind"] == "conflict" else "pending"
+    target = "declined" if row["kind"] == "revision" else "closed"
+    # An automatic closure after a competing approval has no reviewer and is not a retry.
+    if row["status"] == target and row["actor"] is not None:
+        return {"id": change_id, "status": target}
+    if row["status"] != expected or row["cancelled"] or row["revision"] != row["base"]:
         raise store.Problem(409, "La reserva ha cambiado. Revisa los datos actuales antes de continuar.")
-    db.execute("UPDATE changes SET status='declined',actor=? WHERE trip=? AND id=? AND status='pending'",
-               (member["id"], trip, change_id))
-    return {"id": change_id, "status": "declined"}
+    db.execute("UPDATE changes SET status=?,actor=? WHERE trip=? AND id=? AND status=?",
+               (target, member["id"], trip, change_id, expected))
+    if target == "closed":
+        db.execute("UPDATE mail_receipts SET state='closed' WHERE trip=? AND change_id=? AND state=?",
+                   (trip, change_id, row["kind"]))
+    return {"id": change_id, "status": target}
 
 
 def reconcile(db, trip, bid, patch):

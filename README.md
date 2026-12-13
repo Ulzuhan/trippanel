@@ -18,10 +18,10 @@ Abre [TripPanel en tu equipo](http://127.0.0.1:8765). Puedes elegir otro puerto 
 
 ## Ejecutar con Podman o Docker
 
-La imagen de `v0.8.0` incluye la web y SQLite para ARM64 y AMD64. Este ejemplo arranca la imagen por su digest verificado, con un volumen persistente, 384 MiB de RAM y el puerto 8766 en loopback. [Código de la versión publicada](https://github.com/Ulzuhan/trippanel/tree/v0.8.0)
+La imagen de `v0.9.1` incluye la web y SQLite para ARM64 y AMD64. Este ejemplo arranca la imagen por su digest verificado, con un volumen persistente, 384 MiB de RAM y el puerto 8766 en loopback. [Código de la versión publicada](https://github.com/Ulzuhan/trippanel/tree/v0.9.1)
 
 ```sh
-imagen=ghcr.io/ulzuhan/trippanel@sha256:04b96981edcebba7343e97f7c17d8566d0dd68d3b6aa998719d049616828ebb3
+imagen=ghcr.io/ulzuhan/trippanel@sha256:6d6bbc99cafd448f7457780cc70a6bf833beee790b4ef0d340445431224476ff
 podman volume create trippanel-data
 podman run --name trippanel --read-only --cap-drop=ALL --security-opt=no-new-privileges \
   --memory=384m --memory-swap=384m --pids-limit=120 \
@@ -49,7 +49,7 @@ El buzón de ejemplo permite repetir el ensayo con los cuatro mensajes ficticios
 
 Al crear un viaje, pulsa **Importar mi primera reserva** para revisar el archivo o **Añadir reserva** para escribir los datos. Para el alta manual se propone el día elegido en la agenda, el inicio del viaje si aún no ha empezado o la fecha actual en la zona del viaje. Los documentos mantienen su propia fecha. Con reservas asignadas, **Hoy** muestra el siguiente hito en la hora del viaje. Abre el billete directamente en la tarjeta. Si necesitas otro, pulsa **Modo aeropuerto** y elige el documento por tramo, hora y nombre. Si indica que es anterior al cambio, confirma su validez con el operador. El visor lo proporciona el dispositivo.
 
-**Guardar copia** prepara un archivo personal. Antes de viajar, comprueba la fecha y los documentos seleccionados. Después de un cambio, descarga una copia nueva. [Qué se ha probado en TripPanel 0.9.0](docs/aceptacion-v0.9.0.md)
+**Guardar copia** prepara un archivo personal. Antes de viajar, comprueba la fecha y los documentos seleccionados. Después de un cambio, descarga una copia nueva. [Qué se ha probado en TripPanel 0.10.0](docs/aceptacion-v0.10.0.md)
 
 ## Usar TripPanel en inglés
 
@@ -71,7 +71,7 @@ Abre **Reservas y billetes**, elige el tramo y pulsa **Corregir o cancelar**. Pu
 
 Para retirar el tramo, elige **Proponer cancelación**. El revisor comprueba la fecha, el servicio y los viajeros y pulsa **Cancelar solo en TripPanel**. El tramo sale de la agenda, de los recordatorios y de las próximas descargas. El historial queda en **Cambios**. Las copias ya descargadas conservan la información anterior. Contacta con el proveedor para cualquier gestión real de la reserva o del reembolso.
 
-Al guardar una reserva de un único tramo, si coincide con otra visible en localizador, tipo, fecha, trayecto y viajeros, puedes revisar la existente. Dos vuelos o trenes con números confirmados distintos se guardan por separado. Elige **Es otra reserva, guardar ambas** solo si son distintas. [Pruebas y retorno de versión](docs/reversion-reservas.md)
+Al guardar una reserva, TripPanel compara cada tramo con los que puedes consultar en privado. Si coinciden el localizador, el tipo, la fecha, el trayecto y los viajeros, puedes revisar la reserva existente. Dos vuelos o trenes con números confirmados distintos se guardan por separado. Si hay una coincidencia, todos los tramos nuevos quedan pendientes de tu decisión. Vuelve al formulario para corregirlos o confirma que se trata de otra reserva para guardarlos juntos. [Pruebas y retorno de versión](docs/reversion-reservas.md)
 
 ## Agenda, mapa e ideas
 
@@ -107,7 +107,7 @@ En la instalación de KaiCorp, la cabecera lleva el selector de aplicaciones de 
 
 El perfil inicial de KaiCorp usa la aplicación con un límite de 384 MiB, el mapa incrustado y los intervalos de traslado manuales. OSRM queda apagado. La construcción del grafo nacional corresponde a una máquina de preparación separada. [Perfil del Mac mini](deploy/kaicorp-routing.env.example) · [Presupuesto de memoria](docs/despliegue-kaicorp.md#presupuesto-de-memoria-del-mac-mini)
 
-**Hoy** muestra el próximo tramo y la hora en la zona del viaje, y debajo una línea de tiempo del día con el margen entre tramos. En el móvil, **Hoy**, **Viaje** y **Cambios** quedan al pie de la pantalla, y **Cambios** indica cuántas propuestas esperan revisión. Si pierdes cobertura con la pestaña abierta, el reloj y la agenda siguen avanzando, incluso al pasar la medianoche. La fecha y la hora de la última sincronización te dicen hasta cuándo están actualizadas las reservas. Cuando vuelve la conexión, aparecen los cambios que el grupo haya aprobado. [Ensayo con un ferry nocturno](docs/prueba-de-aceptacion.md#ferry-de-medianoche-sin-cobertura)
+**Hoy** muestra el próximo tramo y la hora en la zona del viaje, y debajo una línea de tiempo del día con el margen entre tramos. En el móvil, **Hoy**, **Viaje** y **Cambios** quedan al pie de la pantalla. El contador de **Cambios** incluye propuestas, discrepancias vigentes, borradores y tus correos pendientes de identificar. El signo + indica que hay más elementos en la bandeja o en la página siguiente. Si pierdes cobertura con la pestaña abierta, el reloj y la agenda siguen avanzando, incluso al pasar la medianoche. La fecha y la hora de la última sincronización te dicen hasta cuándo están actualizadas las reservas. Cuando vuelve la conexión, aparecen los cambios que el grupo haya aprobado. [Ensayo con un ferry nocturno](docs/prueba-de-aceptacion.md#ferry-de-medianoche-sin-cobertura)
 
 **Cómo llegar** abre Google Maps con el destino cuando pulsas el enlace. Para reabrir un viaje sin red, usa antes **Guardar copia** y marca **Incluir mapa**. El HTML lleva el fondo y los puntos autorizados dentro del archivo. [Formato del enlace de indicaciones](https://developers.google.com/maps/documentation/urls/get-started#directions_action)
 
@@ -186,6 +186,8 @@ Compartir un coste lo hace visible en el viaje de TripPanel. El reparto de gasto
 ### Llevar la agenda y los billetes en el móvil
 
 Para llevar el viaje en **Archivos de iPhone**, abre **Guardar copia**, marca los billetes y pulsa **Guardar agenda y billetes (ZIP)**. Antes de salir, toca el ZIP en Archivos para descomprimirlo. Abre `viaje.html` para leer la agenda y la hora de actualización. Cada reserva indica su archivo, por ejemplo `adjuntos/0001.pdf`. Puedes abrirlo directamente en la carpeta `adjuntos` sin conexión. En Android, extrae el ZIP en el almacenamiento local y conserva juntos el HTML y la carpeta de adjuntos. Si el visor admite JavaScript verás el siguiente hito y la cuenta atrás. Si bloquea los enlaces locales o los scripts, la agenda sigue indicando la ruta de cada archivo. En las opciones puedes incluir las instrucciones privadas de recogida y devolución.
+
+**Hoy** muestra cuándo se generó la última copia en este navegador y ofrece **Actualizar copia** si ha cambiado la agenda o un billete. Comprueba que has guardado los archivos en el dispositivo. [Cómo funciona el aviso](docs/copia-sin-conexion.md)
 
 La copia es una instantánea. Los cambios de hora, sustituciones y revocaciones posteriores no actualizan los archivos que ya guardaste. Elimina las copias antiguas y usa un dispositivo de confianza. [Comprobación en modo avión](docs/aceptacion-v0.9.0.md#pruebas-externas-pendientes)
 
@@ -384,6 +386,16 @@ El destinatario procede del sobre SMTP que recibió el MTA. El código de salida
 
 La aprobación automática de un vuelo requiere que un revisor habilite **Regla de correo** en esa reserva y autorice un remitente. El MTA puede pasar `--verified-sender` únicamente cuando su propia verificación acredita esa dirección. Derivar ese argumento de cabeceras aportadas por el usuario anularía la verificación. Un correo reenviado dentro de otro o subido como EML se revisa manualmente. La regla actual reconoce el asunto **Reprogramación confirmada** con cuerpo de texto plano y los campos `Localizador`, `Fecha`, `Vuelo anterior`, `Salida anterior` y `Nueva salida`, cada uno en su propia línea. Puede incluir `Nuevo vuelo` y `Cierre de equipaje`. El horario y la reserva anteriores deben coincidir. El dominio MX y el proveedor de recepción de reservas de KaiCorp están pendientes de elección y alta.
 
+### Contrastar un aviso con la reserva
+
+En **Cambios**, abre **Revisar correo** para elegir una reserva existente o preparar una nueva. Una indicación como `Number of guests: 2` permite contrastar la cantidad con las plazas reservadas o, si faltan, con los viajeros asignados. Tú decides a quién cubre el servicio. Si importaste el aviso, **Ver fuente → Abrir mi correo original** abre tu copia privada. Los demás viajeros con acceso al tramo pueden ver el resumen del cambio sin la dirección del remitente ni el mensaje original.
+
+Si hay una cantidad explícita, abre **Comparar viajeros con otro correo** y elige otra confirmación de tu bandeja para el mismo viaje. Una recogida para tres y una estancia para dos pueden ser correctas. Verás las dos cantidades sin cambiar las reservas ni compartir los mensajes.
+
+Cuando el localizador corresponde a varios tramos de la misma reserva, indica en una línea `Tramo: 2 de 3` o `Leg: 2 of 3`. Si el vuelo anterior o el número de tramos se contradicen, el horario se conserva. Un revisor con acceso al tramo puede contrastar el aviso con el billete y elegir **Cerrar sin cambiar la reserva**. El historial conserva quién hizo la revisión.
+
+Ante una propuesta de horario el revisor también puede elegir **Rechazar propuesta**. Se cierra únicamente esa propuesta. El horario y el resto de pendientes se conservan. El grupo no recibe un aviso y volver a importar el mismo correo o archivo de horario no reabre la propuesta.
+
 ### Cuando el vuelo cambia de día
 
 Desde **Cambios → Abrir bandeja**, importa el aviso del operador. TripPanel reconoce los campos de salida y llegada en español e inglés. Por ejemplo, una nueva salida el 7 de febrero a las 23:30 puede tener una nueva llegada el 8 a la 01:10. La propuesta muestra ambas fechas, las horas, el número de vuelo y el cierre de equipaje que indique el aviso. El calendario y los avisos personales se actualizan al aprobar la propuesta.
@@ -394,16 +406,21 @@ Usa la zona horaria del viaje. Las fechas pueden escribirse como `2027-02-07`, `
 
 ### Acceso por OAuth a un viaje
 
-Si tu instalación admite OAuth, conecta el cliente MCP a la URL de TripPanel terminada en `/mcp`. Verifica el nombre del cliente, su dirección de retorno y los permisos solicitados. Elige un viaje y autoriza el acceso durante una hora o pulsa **Denegar**. Con Account se pide confirmación adicional. Puedes revocar el acceso desde **Asistentes**. Cada persona tiene sus propias conexiones.
+Abre **Asistentes** en la cabecera o en **Menú** en el móvil. Dentro de un viaje ves sus conexiones y tus claves de cuenta, con los permisos que tienen allí. **Revocar en todos los viajes** invalida esa clave de cuenta en toda la aplicación. En **Mis viajes → Asistentes** puedes consultar todas tus conexiones.
 
-El operador registra por adelantado los clientes públicos con `TRIPPANEL_MCP_CLIENTS`. Por ejemplo, `{"agenda":"https://cliente.example/retorno"}` vincula el identificador `agenda` a esa dirección exacta. Usa HTTPS salvo en pruebas locales de bucle invertido. Si se omite la variable, solo se ofrecen las credenciales manuales. Se admiten el código de autorización con PKCE S256 y los permisos `read`, `contribute` y `review` dentro del papel del viajero. El código se canjea una sola vez en 90 segundos para el recurso `/mcp`. La renovación requiere volver a autorizar. Los clientes que dependen exclusivamente del registro dinámico necesitan otra forma de conexión. [Autorización MCP](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization) · [Prueba con el SDK de Python](tests/mcp_client_smoke.py)
+1. Pulsa **Copiar URL**. Añade esa dirección en tu asistente como servidor MCP con transporte Streamable HTTP y elige OAuth.
+2. En TripPanel comprueba el identificador del cliente y la dirección de retorno. Elige un viaje y marca solo los permisos que necesites. Si el asistente pide lectura, estará seleccionada al principio. La aportación y la revisión se autorizan por separado.
+3. Pulsa **Permitir durante una hora** o **Denegar**. En una instalación con Account se confirma también la identidad. Para renovar el acceso, vuelve a conectar desde el asistente.
+4. Consulta el viaje, los permisos actuales, la caducidad y el último uso. Pulsa **Revocar** para retirar el acceso. Una conexión puede quedar limitada si cambia tu papel en el grupo. Con el permiso de aportación el asistente puede elegir con quién comparte los documentos que añade dentro de la reserva.
+
+Si aparece **OAuth sin configurar**, el operador debe registrar los clientes mediante `TRIPPANEL_MCP_CLIENTS`. El cliente puede usar el identificador conocido o recuperarlo mediante registro asistido con un retorno previamente autorizado. [Configuración, clientes probados y límites](docs/oauth-mcp.md)
 
 ### Credenciales manuales
 
-Un asistente con cliente MCP puede consultar tus viajes y aportar en tu nombre. Su credencial vale para **todos tus viajes** o para **uno solo**:
+Desde **Asistentes** abre **Opciones avanzadas → Crear clave manual**. El alcance depende del lugar donde la crees.
 
-- **Todos tus viajes:** en la pantalla de inicio, pulsa **Asistentes**. Llegas a ella eligiendo **Mis viajes** sin seleccionar ninguno, o desde **Asistentes de todos tus viajes** en el diálogo de un viaje. Solo esta credencial puede crear, editar y borrar viajes.
-- **Este viaje:** dentro del viaje, en **Viaje → Preferencias e integraciones → Conectar un asistente**. Cualquier otro viaje le responde que no está disponible.
+- **Todos tus viajes** desde **Mis viajes → Asistentes** o **Asistentes de todos tus viajes**. Solo esta credencial puede crear, editar y borrar viajes.
+- **Este viaje** desde la cabecera del viaje o **Viaje → Preferencias e integraciones → Conectar un asistente**. Cualquier otro viaje le responde que no está disponible.
 
 Asigna un nombre y los permisos. Copia la URL y la cabecera `Authorization` en un cliente MCP con transporte Streamable HTTP y cabeceras personalizadas. En la instalación local el endpoint es `http://127.0.0.1:8765/mcp` y el cliente debe poder llegar a ese equipo. La credencial se muestra una vez y caduca en 30 días. **Asistentes** lista todas tus credenciales con el viaje al que llegan y su último uso, y permite revocarlas.
 
@@ -413,7 +430,7 @@ Asigna un nombre y los permisos. Copia la URL y la cabecera `Authorization` en u
 | Aportación | `add_booking`, `import_email`, `propose_time`, `propose_booking_change`, `put_document`, `list_own_documents` | Crea una reserva, importa un correo, propone cambios, añade o sustituye documentos y consulta los identificadores y versiones de los que aportaste. La reserva, y cada uno de sus tramos, puede llevar sus enlaces privados en `links`: `booking`, `checkin`, `directions` y `source`, uno de cada como máximo; `url` equivale a `booking`. Los ven quien aporta la reserva y sus viajeros, salvo `source`, que solo ve quien la aporta. Un enlace a un buzón o a una cuenta personal se guarda siempre como `source`, y la respuesta lo cuenta en `sourceLinks`. El asistente proporciona un `requestId` estable para que el mismo reintento devuelva el identificador ya creado. |
 | Revisión | `approve_change` | Aplica una propuesta visible al revisor, con las mismas garantías de versión y avisos que en la web. |
 | Gestión, solo para todos los viajes | `create_trip`, `update_trip` | Crea un viaje en tu nombre, con un `requestId` estable para que el reintento no lo duplique. Cambia el nombre, la fecha o la zona de los viajes que creaste, con las mismas reglas que **Ajustes**. |
-| Borrado, solo para todos los viajes | `delete_trip` | Borra un viaje que creaste en dos pasos. La primera llamada devuelve el nombre, el número de reservas, quién pierde el acceso y un código que caduca a los 10 minutos. La segunda, con ese código, lo borra. Viene desmarcado. |
+| Borrado, solo para todos los viajes | `delete_trip` | Borra un viaje que creaste en dos pasos. La primera llamada devuelve el nombre, el número de reservas, quién pierde el acceso y un código que caduca a los 10 minutos. La segunda, con ese código, lo borra. El asistente puede completar ambos pasos sin confirmación en la web. Viene desmarcado. |
 
 Con una credencial de todos tus viajes, las herramientas de un viaje piden su identificador, que el asistente obtiene con `list_trips`. Cada llamada se limita al papel que tienes en ese viaje: si en uno solo puedes consultar, el asistente tampoco puede cambiar nada allí. El borrado por MCP tiene el mismo alcance que en **Ajustes**, y las copias de seguridad también conservan el viaje hasta que rotan.
 
@@ -451,7 +468,7 @@ En un relevo de producción, detén el servicio web y la entrega de correo antes
 python3 -m unittest discover -s tests -v
 ```
 
-Para verificar interoperabilidad con dos clientes independientes, ejecuta `uv run --python 3.12 --with mcp==1.30.0 tests/mcp_client_smoke.py`. El SDK se utiliza en esta prueba. Para probar también el modo Account, instala PyJWT con soporte criptográfico en un entorno virtual (`python -m pip install 'PyJWT[crypto]>=2.7,<3'`) y ejecuta la suite con ese intérprete. La imagen ya incluye estas dependencias.
+Para verificar la integración, ejecuta `uv run --python 3.12 --with mcp==2.3.0 tests/mcp_client_smoke.py`. La CI también comprueba la rama 1.x. El SDK se utiliza en esta prueba. Para probar también el modo Account, instala PyJWT con soporte criptográfico en un entorno virtual (`python -m pip install 'PyJWT[crypto]>=2.7,<3'`) y ejecuta la suite con ese intérprete. La imagen ya incluye estas dependencias.
 
 Las pruebas usan una base temporal y HTTP local. Comprueban la persistencia de las reservas, las aprobaciones simultáneas, la privacidad de los documentos y la revocación del enlace y el calendario.
 

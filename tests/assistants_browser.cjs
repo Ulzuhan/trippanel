@@ -1,10 +1,11 @@
 const assert = require("node:assert/strict");
-const { chromium } = require("playwright");
+const { chromium, webkit } = require("playwright");
 
 async function run(base) {
-  const browser = await chromium.launch();
+  const browser = await (process.env.TRIPPANEL_BROWSER === "webkit" ? webkit : chromium).launch();
   try {
     const page = await browser.newPage({ viewport: { width: 360, height: 800 }, isMobile: true });
+    page.setDefaultTimeout(8000);
     const dialog = page.getByRole("dialog");
     const button = (name, scope = page) => scope.getByRole("button", { name, exact: true });
     async function mcp(token, name, args) {
@@ -30,9 +31,19 @@ async function run(base) {
     // With no trip open, the start screen offers a credential for every trip.
     await button("Asistentes").click();
     await dialog.getByRole("heading", { name: "Asistentes", exact: true }).waitFor();
+    await dialog.getByText("OAuth sin configurar").waitFor();
+    assert.equal(await dialog.getByLabel("Nombre del asistente").isVisible(), false);
+    await dialog.locator(".manual-setup summary").click();
     assert.ok(await dialog.getByLabel("Consultar tus viajes, viajeros, horarios y cambios").isChecked());
-    assert.ok(!(await dialog.getByLabel("Borrar tus viajes, siempre con confirmación").isChecked()));
+    assert.ok(!(await dialog.getByLabel("Borrar en dos pasos los viajes que has creado").isChecked()));
     assert.ok(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+    const read = dialog.getByLabel("Consultar tus viajes, viajeros, horarios y cambios");
+    await read.uncheck();
+    await dialog.getByLabel("Nombre del asistente").fill("Agenda");
+    await button("Crear credencial", dialog).click();
+    await dialog.getByText("Selecciona al menos un permiso.").waitFor();
+    assert.ok(await read.evaluate(el => el === document.activeElement));
+    await read.check();
     const token = await create("Agenda", ["Crear viajes y editar los tuyos"]);
     const created = await mcp(token, "create_trip", {
       requestId: "web", title: "Oporto", date: "2027-07-01", timezone: "Europe/Lisbon", name: "Mar",
@@ -47,20 +58,75 @@ async function run(base) {
     await button("Conectar un asistente").click();
     await dialog.getByRole("heading", { name: "Asistentes de este viaje" }).waitFor();
     assert.equal(await dialog.getByLabel("Crear viajes y editar los tuyos").count(), 0);
+    await dialog.locator(".manual-setup summary").click();
+    const endpoint = base + "/api/trips/" + trip + "/credentials";
+    const original = (await (await page.request.get(endpoint)).json());
+    assert.match(await dialog.innerText(), /Permisos en este viaje · Editar este viaje · Lectura/);
+    assert.equal(await dialog.getByText("Aún no hay conexiones.").count(), 0);
+    const review = dialog.getByLabel(/Aprobar cambios/);
+    await review.check();
+    const input = dialog.getByLabel("Nombre del asistente");
+    await input.fill("Conservar este borrador");
+    await page.context().setOffline(true);
+    await dialog.getByText(/Sin conexión. El estado de los asistentes/).waitFor();
+    assert.ok(await input.evaluate(el => el === document.activeElement));
+    await page.route(endpoint, route => route.fulfill({json:{...original, role:"viewer", tripTitle:"Oporto y Braga"}}), {times:1});
+    await page.context().setOffline(false);
+    await dialog.getByText("Solo para Oporto y Braga · 30 días").waitFor();
+    assert.ok(await review.isDisabled() && !(await review.isChecked()));
+    assert.equal(await input.inputValue(), "Conservar este borrador");
+    assert.equal(await dialog.locator("[data-connections-warning]").textContent(), "");
+    await page.route(endpoint, route => route.abort(), {times:1});
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await dialog.getByText(/No se ha podido actualizar el estado/).waitFor();
+    assert.ok(await input.evaluate(el => el === document.activeElement));
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await review.waitFor();
+    assert.equal(await review.isChecked(), false);
     await create("Solo Oporto");
     if (!(await button("Conectar un asistente").isVisible())) await page.getByText("Preferencias e integraciones", { exact: true }).click();
     await button("Conectar un asistente").click();
     await button("Asistentes de todos tus viajes").click();
     await dialog.getByRole("heading", { name: "Asistentes", exact: true }).waitFor();
     const rows = dialog.locator(".row");
-    assert.deepEqual(
-      (await rows.allTextContents()).map((text) => text.replace(/\s+/g, " ").replace(/ · Caduca.*/, "")),
-      ["Agenda · Todos tus viajes · Crear viajes y editar los tuyos · Lectura", "Solo Oporto · Oporto · Lectura"],
-    );
-    await button("Revocar", rows.filter({ hasText: "Agenda" })).click();
+    assert.equal(await rows.count(), 2);
+    assert.match(await rows.nth(0).textContent(), /Clave manual · Todos tus viajes/);
+    assert.match(await rows.nth(0).textContent(), /Crear viajes y editar los tuyos · Lectura/);
+    assert.match(await rows.nth(1).textContent(), /Clave manual · Oporto/);
+    assert.match(await rows.nth(1).textContent(), /Permisos actuales · Lectura/);
+    await page.keyboard.press("Escape");
+    await page.locator(".trip-menu summary").click();
+    await button("Asistentes").click();
+    await button("Revocar en todos los viajes", rows.filter({ hasText: "Agenda" })).click();
     await rows.filter({ hasText: "Agenda" }).waitFor({ state: "detached" });
     assert.equal((await mcp(token, "list_trips", {})).status, 401);
-    console.log("Chromium móvil · asistentes de todos tus viajes desde el inicio y desde un viaje, crear viaje por MCP y revocar.");
+    assert.ok(await rows.filter({hasText:"Solo Oporto"}).isVisible());
+    await button("Asistentes de todos tus viajes").click();
+    await dialog.locator(".manual-setup summary").click();
+    await dialog.getByLabel("Nombre del asistente").fill("Sin perder");
+    const pending = page.waitForResponse(r => r.url() === base + "/api/credentials");
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await pending;
+    assert.equal(await dialog.getByLabel("Nombre del asistente").inputValue(), "Sin perder");
+    await button("Cerrar").click();
+
+    const other = (await (await page.request.post(base + "/api/demo", {data:{}})).json()).id;
+    await page.goto(base + "/?viaje=" + trip);
+    let finish;
+    const blocked = new Promise(resolve => {finish = resolve;});
+    await page.route(endpoint, async route => { await blocked; await route.continue(); });
+    const started = page.waitForRequest(endpoint);
+    await page.locator(".trip-menu summary").click();
+    await button("Asistentes").click();
+    await started;
+    await page.getByRole("combobox", {name:"Mis viajes"}).selectOption(other);
+    await page.waitForURL("**/?viaje=" + other);
+    const completed = page.waitForResponse(endpoint);
+    finish();
+    await (await completed).finished();
+    await page.waitForFunction(() => !document.querySelector('[data-action="assistant"]:disabled'));
+    assert.equal(await dialog.isVisible(), false);
+    console.log(browser.browserType().name(), "móvil · asistentes de todos tus viajes desde el inicio y desde un viaje, crear viaje por MCP y revocar.");
   } finally {
     await browser.close();
   }

@@ -33,11 +33,13 @@
       action.hidden = true;
       return;
     }
-    const files = next.row.querySelectorAll("a[download], a[href^='adjuntos/'], a[href^='#billete-']");
-    const direct = files.length === 1 && files[0].getAttribute("href").startsWith("adjuntos/");
-    action.href = direct ? files[0].getAttribute("href") :
+    const files = [...next.row.querySelectorAll("a[download], a[href^='adjuntos/'], a[href^='#billete-']")];
+    const current = files.filter(file => !file.closest("[data-previous]"));
+    const only = current.length === 1 ? current[0] : files.length === 1 ? files[0] : null;
+    const direct = only?.getAttribute("href").startsWith("adjuntos/");
+    action.href = direct ? only.getAttribute("href") :
       "#" + (files.length ? next.row.querySelector('[id^="adjuntos-"]').id : next.row.id);
-    action.textContent = direct && files[0].closest("[data-previous]") ?
+    action.textContent = direct && only.closest("[data-previous]") ?
       (en ? "Open ticket from before the change" : "Abrir billete anterior al cambio") :
       direct ? (en ? "Open saved ticket" : "Abrir billete guardado") :
       files.length ? (en ? "Go to saved tickets" : "Ir a los billetes guardados") :

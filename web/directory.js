@@ -73,6 +73,7 @@ function bookingDirectory(filters = {}) {
     );
     return { booking, travelers, search };
   });
+  let shown;
   function results() {
     const words = searchableText(query.value).trim().split(/\s+/).filter(
       Boolean,
@@ -86,6 +87,9 @@ function bookingDirectory(filters = {}) {
     );
     clear.hidden = !query.value && !type.value && !person.value &&
       !tickets.checked;
+    // Las filas son inmutables mientras está abierto este directorio.
+    if (shown?.length === found.length && found.every((row, i) => row === shown[i])) return;
+    shown = found;
     root.querySelector('[role="status"]').textContent = trn(found.length, "1 reserva", "{n} reservas");
     root.querySelector("ul").innerHTML = found.map(({ booking, travelers }) => {
       const info = [

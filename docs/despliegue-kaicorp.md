@@ -209,6 +209,7 @@ El grupo de Account da acceso a la aplicación. Cada invitación concede un rol 
 | `TRIPPANEL_OIDC_REQUIRED_GROUP` | Nombre exacto del grupo autorizado. El grupo elegido para el alta en KaiCorp es `trippanel` |
 | `TRIPPANEL_SESSION_TTL_HOURS` | Máximo local, de 1 a 24 horas. El valor por defecto es 2 |
 | `TRIPPANEL_ACCOUNT_URL` | Enlace opcional para «Mi cuenta». Si apunta a `account.kaicorplabs.com`, activa además el selector de aplicaciones y los enlaces del pie de KaiCorp Labs |
+| `TRIPPANEL_MCP_CLIENTS` | Opcional. Objeto JSON de clientes públicos de asistentes y sus retornos exactos en el fichero de entorno del contenedor web. Sin clientes, OAuth para MCP está desactivado. [Alta y comprobación](oauth-mcp.md) |
 
 El alta de identidad en el Mac mini requiere aprobación manual. El operador registra el cliente de TripPanel, vincula el grupo y añade `TRIPPANEL_OIDC_REQUIRED_GROUP` al entorno del servicio y del agente de correo. El proxy conserva el `Host` público en las peticiones al origen. La sonda privada usa `/healthz` en loopback. La configuración incompleta impide el arranque. [Procedimiento de identidad para CD en el Mac mini](https://github.com/Ulzuhan/kaicorplabs-infra/blob/23ac3dcefa5938e7a4871daf5d1457ea908421ae/runbooks/cd-identidad.md)
 
@@ -223,7 +224,7 @@ El job de CI `Consentimiento y sesiones con GoTrue` compila la revisión de KaiC
 ```sh
 lab=$(mktemp -d)
 git clone --depth 1 --branch v2.197.0 https://github.com/supabase/auth.git "$lab/auth"
-git -C "$lab/auth" rev-parse HEAD
+test "$(git -C "$lab/auth" rev-parse HEAD)" = 4eee58f296d9698a1c2c0ae14d7a0b379c7622d3
 (cd "$lab/auth" && go build -trimpath -o "$lab/gotrue" .)
 PYTHONPATH=. python3 tests/gotrue_smoke.py --auth-bin "$lab/gotrue"
 ```

@@ -1,4 +1,6 @@
 const { chromium, webkit } = require("playwright");
+const assert = require("node:assert/strict");
+const { createHash, randomBytes } = require("node:crypto");
 const { source } = require("axe-core");
 const base = process.argv[2];
 const tags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
@@ -31,8 +33,10 @@ const enlargedText = () => {
   const result = [
     Math.max(0, document.documentElement.scrollWidth - innerWidth),
     dialog ? Math.max(0, dialog.scrollWidth - dialog.clientWidth) : 0,
-    [...(dialog || document).querySelectorAll("h1,h2,h3,button,a.button,input,select")].filter(el =>
-      el.getClientRects().length && el.scrollWidth > el.clientWidth + 1).slice(0, 7).map(el => el.textContent.trim() || el.name)
+    [...(dialog || document).querySelectorAll("h1,h2,h3,button,a.button,input,select,textarea[data-link]")].filter(el =>
+      el.getClientRects().length && (el.scrollWidth > el.clientWidth + 1 ||
+        (el.matches("textarea[data-link]") && el.scrollHeight > el.clientHeight + 1))
+    ).slice(0, 7).map(el => el.name || el.dataset.link || el.textContent.trim())
   ];
   for (const [el, size, priority] of previous) {
     if (size) el.style.setProperty("font-size", size, priority);
@@ -71,6 +75,20 @@ async function check(engine) {
         await page.locator(`html[lang="${lang}"]`).waitFor({ state: "attached" });
         await button(0).waitFor();
         await scan("portada");
+        const assistants = page.getByRole("button", { name: lang === "en" ? "Assistants" : "Asistentes", exact: true });
+        await page.route(base + "/api/credentials", route => route.fulfill({json:{credentials:[]}}), {times:1});
+        await assistants.click();
+        await page.locator(".oauth-setup summary").click();
+        await scan("asistentes sin configurar");
+        await page.keyboard.press("Escape");
+        await page.locator("dialog").waitFor({state:"hidden"});
+        await assistants.click();
+        await page.locator(".oauth-setup [data-link]").waitFor();
+        await scan("asistentes");
+        await page.locator(".manual-setup summary").click();
+        await scan("permisos");
+        await page.keyboard.press("Escape");
+        await page.locator("dialog").waitFor({state:"hidden"});
         await button(0).click();
         await button(1).waitFor();
         await scan("hoy");
@@ -100,6 +118,44 @@ async function check(engine) {
         await button(2).click();
         await button(8).click();
         await scan("copia");
+        const trip = new URL(page.url()).searchParams.get("viaje");
+        // El mismo viajero administra su ejemplo y solo puede leer el segundo viaje.
+        const owner = await browser.newContext();
+        const post = async (request, path, data) => {
+          const response = await request.post(base + path, { data, failOnStatusCode: true });
+          return response.json();
+        };
+        await post(owner.request, "/api/session", {});
+        const other = await post(owner.request, "/api/trips", {
+          title:"Cebú", name:"Alex", timezone:"Asia/Manila", date:"2027-03-25",
+        });
+        const invite = await post(owner.request, "/api/trips/" + other.id + "/invite", {name:"Sam", role:"viewer"});
+        await post(page.request, "/api/join", invite);
+        await owner.close();
+        const params = new URLSearchParams({
+          client_id:"lector", redirect_uri:base + "/test-client", resource:base + "/mcp",
+          response_type:"code", state:"prueba", scope:"read contribute review",
+          code_challenge_method:"S256", code_challenge:createHash("sha256").update(randomBytes(48)).digest("base64url"),
+        });
+        await page.goto(base + "/oauth/authorize?" + params);
+        const choice = page.locator("select[name=trip]");
+        await choice.selectOption(trip);
+        await scan("consentimiento OAuth");
+        const review = page.locator("input[value=review]");
+        await review.check();
+        await choice.selectOption(other.id);
+        assert.ok(await review.isDisabled() && !(await review.isChecked()));
+        assert.ok(await page.locator("input[value=contribute]").isDisabled());
+        await scan("consentimiento de solo lectura");
+        await choice.selectOption(trip);
+        assert.ok(await review.isEnabled() && !(await review.isChecked()));
+        const read = page.locator("input[value=read]");
+        await read.uncheck();
+        await page.locator("button[value=yes]").focus();
+        await page.keyboard.press("Enter");
+        await page.getByRole("alert").waitFor();
+        assert.ok(await read.evaluate(el => el === document.activeElement));
+        await scan("error de permisos");
         await page.close();
       }
     }

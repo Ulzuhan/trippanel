@@ -14,25 +14,60 @@ import identity
 import store
 
 RESOURCE = "/.well-known/oauth-protected-resource/mcp"
+RESOURCE_ROOT = "/.well-known/oauth-protected-resource"
 METADATA = "/.well-known/oauth-authorization-server"
 AUTHORIZE = "/oauth/authorize"
 TOKEN = "/oauth/token"
-PATHS = {RESOURCE, METADATA, AUTHORIZE, TOKEN}
+REGISTER = "/oauth/register"
+PATHS = {RESOURCE, RESOURCE_ROOT, METADATA, AUTHORIZE, TOKEN, REGISTER}
 SCOPE = ("read", "contribute", "review")
 TTL = 3600
 PREFIX = "mcp-consent:"
 
 
+def unique_fields(pairs):
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise ValueError("Campo repetido en la configuración del cliente MCP.")
+    return obj
+
+
 def registrations():
     """No se descargan metadatos ni se aceptan redirecciones elegidas por el visitante."""
-    clients = json.loads(os.environ.get("TRIPPANEL_MCP_CLIENTS", "{}"))
+    clients = json.loads(os.environ.get("TRIPPANEL_MCP_CLIENTS", "{}"), object_pairs_hook=unique_fields)
     if not isinstance(clients, dict):
         raise ValueError("TRIPPANEL_MCP_CLIENTS debe ser un objeto JSON.")
     for name, uri in clients.items():
         if (not re.fullmatch(r"[a-zA-Z0-9._-]{1,60}", name) or not isinstance(uri, str)
-                or not uri.isascii() or "?" in uri or "#" in uri or not identity.valid_url(uri).path):
+                or not uri.isascii() or any(c in uri for c in "?#*") or not identity.valid_url(uri).path):
             raise ValueError("Comprueba el nombre y el retorno de cada cliente MCP.")
     return clients
+
+
+def registered_client(data, clients):
+    """El cliente puede descubrir su registro público sin modificar la lista del operador."""
+    if not isinstance(data, dict):
+        return {"error": "invalid_client_metadata"}
+    redirects = data.get("redirect_uris")
+    if not isinstance(redirects, list) or len(redirects) != 1:
+        return {"error": "invalid_redirect_uri"}
+    matches = [name for name, uri in clients.items() if uri == redirects[0]]
+    if len(matches) != 1:
+        return {"error": "invalid_redirect_uri"}
+    scope = data.get("scope", "read")
+    grants = data.get("grant_types", ["authorization_code"])
+    if (data.keys() & {"client_id", "client_secret", "client_assertion", "software_statement"}
+            or data.get("token_endpoint_auth_method", "none") != "none"
+            or data.get("response_types", ["code"]) != ["code"]
+            or grants not in (["authorization_code"], ["authorization_code", "refresh_token"],
+                              ["refresh_token", "authorization_code"])
+            or not isinstance(scope, str) or not scope.split() or not set(scope.split()) <= set(SCOPE)):
+        return {"error": "invalid_client_metadata"}
+    # Algunos SDK solicitan también refresh_token por defecto. El registro indica el
+    # único tipo concedido y nunca devuelve nombres o enlaces enviados por el cliente.
+    return {"client_id": matches[0], "redirect_uris": [clients[matches[0]]],
+            "token_endpoint_auth_method": "none", "response_types": ["code"],
+            "grant_types": ["authorization_code"], "scope": " ".join(sorted(set(scope.split())))}
 
 
 def origin(handler):
@@ -40,10 +75,11 @@ def origin(handler):
 
 
 def metadata(base, path):
-    if path == RESOURCE:
+    if path in (RESOURCE, RESOURCE_ROOT):
         return {"resource": base + "/mcp", "authorization_servers": [base],
                 "bearer_methods_supported": ["header"], "scopes_supported": SCOPE}
     return {"issuer": base, "authorization_endpoint": base + AUTHORIZE, "token_endpoint": base + TOKEN,
+            "registration_endpoint": base + REGISTER,
             "response_types_supported": ["code"], "grant_types_supported": ["authorization_code"],
             "token_endpoint_auth_methods_supported": ["none"], "code_challenge_methods_supported": ["S256"],
             "scopes_supported": SCOPE, "authorization_response_iss_parameter_supported": True}
@@ -68,7 +104,7 @@ def valid_request(query, clients, base):
             and query.get("code_challenge_method") == "S256"
             and re.fullmatch(r"[\w-]{43}", query.get("code_challenge", ""), re.ASCII)
             and 0 < len(query.get("state", "")) <= 1024
-            and set(query.get("scope", "read").split()) <= set(SCOPE))
+            and set() < set(query.get("scope", "read").split()) <= set(SCOPE))
 
 
 def redirect(query, **values):
@@ -103,7 +139,7 @@ def redeem(db, values, clients, base, binding):
     client = values.get("client_id")
     if values.get("grant_type") != "authorization_code":
         return {"error": "unsupported_grant_type"}
-    if client not in clients or "client_secret" in values:
+    if client not in clients or values.keys() & {"client_secret", "client_assertion", "client_assertion_type"}:
         return {"error": "invalid_client"}
     verifier = values.get("code_verifier", "")
     if not re.fullmatch(r"[a-zA-Z0-9._~-]{43,128}", verifier):
@@ -139,24 +175,43 @@ def check_resource(db, handler, credential):
 def consent_page(handler, db, query, principal, scopes):
     en = handler.lang == "en"
     title = "Connect assistant" if en else "Conectar asistente"
+    limit = ("One trip for one hour. Revoke in My trips → Assistants." if en else
+             "Un viaje durante una hora. Revoca el acceso en Mis viajes → Asistentes.")
     labels = {
         "read": "Read traveller names, schedules and changes" if en else "Consultar nombres de viajeros, horarios y cambios",
-        "contribute": "Add bookings, add or replace your documents, import email and propose corrections or cancellations" if en else
-                      "Añadir reservas, añadir o sustituir documentos propios, importar correos y proponer correcciones o cancelaciones",
+        "contribute": "Add bookings, import emails, propose changes or cancellations and add or replace your documents, choosing which travellers to share them with" if en else
+                      "Añadir reservas, importar correos, proponer cambios o cancelaciones y añadir o sustituir tus documentos eligiendo con qué viajeros compartirlos",
         "review": "Approve changes and cancellations in TripPanel" if en else "Aprobar cambios y cancelaciones en TripPanel",
     }
-    permissions = "".join(f"<li>{labels[s]}</li>" for s in scopes)
+    choices = [s for s in SCOPE if s in scopes]
+    permissions = "<ul>" + "".join(f"<li>{labels[s]}</li>" for s in choices) + "</ul>"
     demo = " · " + ("Example" if en else "Ejemplo")
-    trips = [f'<option value="{escape(r["id"])}">{escape(r["title"])} · {escape(r["day"])} · {escape(r["name"])}{demo if r["demo"] else ""}</option>'
+    trips = [f'<option data-allowed="{" ".join(sorted(assistant_api.GRANTS[r["role"]]))}" value="{escape(r["id"])}">{escape(r["title"])} · {escape(r["day"])} · {escape(r["name"])}{demo if r["demo"] else ""}</option>'
              for r in db.execute("""SELECT t.id,t.title,t.day,t.demo,m.role,m.name FROM trips t JOIN members m
                                    ON m.trip=t.id WHERE m.session=? ORDER BY t.rowid DESC""", (principal,))
-             if set(scopes) <= assistant_api.GRANTS[r["role"]]]
+             if set(scopes) & assistant_api.GRANTS[r["role"]]]
+    decision = ""
     if principal and trips:
+        decision = ('<button class="primary" name="allow" value="yes">' +
+                    ("Allow for one hour" if en else "Permitir durante una hora") + "</button>")
+        permissions = ""
+        checks = "".join(
+            f'<label class="check"><input type="checkbox" name="scopes" value="{s}"'
+            + (" checked" if s == "read" else "") + f">{labels[s]}</label>" for s in choices
+        )
+        explanation = ("Choose only what you need." if en else "Marca solo lo que necesites.")
+        confirmation = ""
+        if handler.provider:
+            confirmation = ("<p>" + ("You’ll confirm your identity in Account before connecting." if en else
+                            "Antes de conectar, confirmarás tu identidad en Account.") + "</p>")
         controls = f"""<div><label for="trip">{'Trip' if en else 'Viaje'}</label><select id="trip" name="trip" required>
         <option value="">{'Choose one trip' if en else 'Elige un viaje'}</option>{''.join(trips)}</select></div>
-        <button class="primary" name="allow" value="yes">{'Allow for one hour' if en else 'Permitir durante una hora'}</button>"""
+        <fieldset><legend>{'Permissions requested' if en else 'Permisos solicitados'}</legend>
+        <p class="metadata">{explanation}</p>{checks}</fieldset>
+        {confirmation}"""
     elif principal:
-        controls = "<p>" + ("No trips with these permissions." if en else "No tienes viajes con estos permisos.") + "</p>"
+        controls = "<p>" + ("No eligible trips. Create a trip or request fewer permissions in your assistant." if en else
+                            "No tienes viajes con estos permisos. Crea un viaje o solicita menos permisos en tu asistente.") + "</p>"
     elif handler.provider:
         controls = '<button name="allow" value="login">' + ("Sign in with Account" if en else "Entrar con Account") + "</button>"
     elif "retry" in query:
@@ -169,11 +224,13 @@ def consent_page(handler, db, query, principal, scopes):
     return f"""<!doctype html><html lang="{handler.lang}"><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1"><title>{title} · TripPanel</title>
     <link rel="stylesheet" href="/style.css"><script src="/mcp-consent.js" defer></script>
-    <main class="panel stack" style="max-width:32rem;margin:2rem auto;overflow-wrap:anywhere;grid-template-columns:minmax(0,1fr)"><strong>TripPanel</strong>
-    <h1>{title}</h1><p><strong>{escape(query['client_id'])}</strong> · {escape(query['redirect_uri'])}</p>
-    <ul>{permissions}</ul><p>{'You can revoke access in Assistants.' if en else 'Puedes revocar el acceso en Asistentes.'}</p>
+    <main class="panel stack mcp-consent"><div class="brand"><span class="mark" aria-hidden="true"></span> TripPanel</div>
+    <h1>{title}</h1><div><strong>{escape(query['client_id'])}</strong>
+    <p class="metadata">{'Return address' if en else 'Dirección de retorno'} · <bdi dir="ltr">{escape(query['redirect_uri'])}</bdi></p></div>
+    {permissions}<p>{limit}</p>
     <form class="stack" data-confirm="{nonce}">{controls}
-    <button name="allow" value="no" formnovalidate>{'Decline' if en else 'Denegar'}</button></form>
+    <div class="actions">{decision}
+    <button name="allow" value="no" formnovalidate>{'Decline' if en else 'Denegar'}</button></div></form>
     <p role="alert"></p></main></html>"""
 
 
@@ -188,15 +245,24 @@ def route(handler, db, path, write):
     def respond(data, status=200):
         handler.send(status, json.dumps(data), "application/json")
 
-    if path in (METADATA, RESOURCE) and not write:
+    if path in (METADATA, RESOURCE, RESOURCE_ROOT) and not write:
         return respond(metadata(base, path))
-    if path == TOKEN and write:
+    if path in (REGISTER, TOKEN) and write:
+        if "Authorization" in handler.headers:
+            return respond({"error": "invalid_client"}, 400)
+        expected = "application/json" if path == REGISTER else "application/x-www-form-urlencoded"
         try:
             size = int(handler.headers.get("Content-Length", "0"))
-            if not 0 < size <= 8192 or handler.headers.get_content_type() != "application/x-www-form-urlencoded":
+            if not 0 < size <= 8192 or handler.headers.get_content_type() != expected:
                 raise ValueError()
-            values = params(handler.rfile.read(size).decode("ascii"))
-        except ValueError:
+            body = handler.rfile.read(size)
+            if path == REGISTER:
+                data = registered_client(json.loads(body.decode("utf-8"), object_pairs_hook=unique_fields), clients)
+                return respond(data, 400 if "error" in data else 201)
+            values = params(body.decode("ascii"))
+            if not values:
+                raise ValueError()
+        except (ValueError, RecursionError):
             return respond({"error": "invalid_request"}, 400)
         db.execute("BEGIN IMMEDIATE")
         data = redeem(db, values, clients, base, handler.provider.cfg.binding if handler.provider else "local")
@@ -228,7 +294,8 @@ def route(handler, db, path, write):
         trip = store.field(data, "trip", required=True)
         member = store.get_member(db, trip, principal)
         label, scopes = assistant_api.requested(
-            {"label": "OAuth · " + query["client_id"], "scopes": scopes}, assistant_api.GRANTS[member["role"]])
+            {"label": "OAuth · " + query["client_id"], "scopes": data.get("scopes", ["read"])},
+            assistant_api.GRANTS[member["role"]] & set(scopes))
         db.execute("DELETE FROM assistant_credentials WHERE id IN (SELECT credential FROM mcp_grants) AND expires<=unixepoch()")
         if handler.provider:
             db.commit()
