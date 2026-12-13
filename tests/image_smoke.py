@@ -264,8 +264,12 @@ def offline_folder(base, cookie, trip, documents):
             assert sorted(archive.namelist()) == sorted(["viaje.html", *paths])
             html = archive.read("viaje.html")
             assert b"data:application/pdf" not in html
+            # Un visor content: no puede resolver las rutas relativas del ZIP.
+            # El navegador activa los enlaces al abrir el HTML extraído con file:.
+            assert b'href="adjuntos/' not in html
+            assert b"carpeta adjuntos" in html
             for path, digest in zip(paths, documents.values()):
-                assert f'href="{path}"'.encode() in html
+                assert f'data-file="{path}">{path}</a>'.encode() in html
                 assert hashlib.sha256(archive.read(path)).digest() == digest
     return size
 
