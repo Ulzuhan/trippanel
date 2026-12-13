@@ -11,7 +11,11 @@ async function run(base) {
     await page.route(callback + "**", route => route.fulfill({ contentType:"text/plain", body:"ok" }));
     await page.goto(base + "/?lang=es");
     const account = await page.locator("#kc-app-switcher").count() > 0;
-    if (account) await page.getByRole("button", {name:"Entrar con Account"}).click();
+    if (account) {
+      await page.getByRole("button", {name:"Entrar con Account"}).click();
+      // Antes de iniciar sesión, «Abrir viaje de ejemplo» lleva a la demo pública.
+      await page.getByRole("button", {name:"Cerrar sesión", exact:true}).waitFor();
+    }
     await page.getByRole("button", {name:"Abrir viaje de ejemplo"}).click();
     await page.waitForURL(/viaje=/);
     const trip = new URL(page.url()).searchParams.get("viaje");
