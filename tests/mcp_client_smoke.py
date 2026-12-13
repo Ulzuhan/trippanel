@@ -3,6 +3,8 @@
 import asyncio
 import base64
 import os
+import re
+from urllib.parse import parse_qs, urlsplit
 import subprocess
 import sys
 import tempfile
@@ -12,7 +14,59 @@ from pathlib import Path
 
 import httpx
 from mcp import ClientSession
+from mcp.client.auth import OAuthClientProvider
+from mcp.shared.auth import OAuthClientInformationFull
 from mcp.client.streamable_http import streamable_http_client
+
+
+CALLBACK = "https://client.example/return"
+
+
+async def delegated_read(base, browser, trip):
+    """El SDK realiza descubrimiento, PKCE, canje y la llamada contra el recurso protegido."""
+    client = OAuthClientInformationFull(client_id="test-sdk", redirect_uris=[CALLBACK],
+                                        grant_types=["authorization_code"], token_endpoint_auth_method="none", scope="read")
+
+    class Storage:
+        tokens = None
+
+        async def get_client_info(self):
+            return client
+
+        async def set_client_info(self, info):
+            raise AssertionError("Cliente ya registrado")
+
+        async def get_tokens(self):
+            return self.tokens
+
+        async def set_tokens(self, value):
+            self.tokens = value
+
+    result = {}
+
+    async def redirect(url):
+        assert url.startswith(base + "/oauth/authorize?")
+        page = (await browser.get(url)).raise_for_status().text
+        confirmation = re.search(r'data-confirm="(.*?)"', page)[1]
+        target = (await browser.post(url, headers={"Origin": base},
+                  json={"trip": trip, "allow": "yes", "confirm": confirmation})).raise_for_status().json()["url"]
+        assert target.startswith(CALLBACK + "?")
+        result.update(parse_qs(urlsplit(target).query))
+
+    async def callback():
+        return result["code"][0], result["state"][0]
+
+    auth = OAuthClientProvider(base + "/mcp", client, Storage(), redirect, callback)
+    async with (
+        httpx.AsyncClient(auth=auth) as delegated,
+        streamable_http_client(base + "/mcp", http_client=delegated) as (receive, send, _),
+        ClientSession(receive, send) as session,
+    ):
+        await session.initialize()
+        tools = {tool.name for tool in (await session.list_tools()).tools}
+        assert "get_itinerary" in tools and "add_booking" not in tools
+        assert [t["id"] for t in (await session.call_tool("list_trips", {})).structuredContent["trips"]] == [trip]
+    print("OAuth MCP · descubrimiento, autorización y lectura de un único viaje con el SDK oficial.")
 
 
 @asynccontextmanager
@@ -133,6 +187,7 @@ async def check(base):
                 .json()["token"]
             )
 
+        await delegated_read(base, alex, trip)
         one = await key_for(alex, ["read", "contribute"])
         two = await key_for(sam, ["read", "review"])
         async with assistant(base, one) as author, assistant(base, two) as reviewer:
@@ -252,6 +307,7 @@ def main():
                 os.path.join(tmp, "trip.db"),
             ],
             cwd=Path(__file__).resolve().parents[1],
+            env={**os.environ, "TRIPPANEL_MCP_CLIENTS": '{"test-sdk":"https://client.example/return"}'},
             stdout=subprocess.PIPE,
             text=True,
         )

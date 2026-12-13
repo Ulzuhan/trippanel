@@ -2,6 +2,8 @@
 
 ¿Puede el grupo saber qué vuelo tomar, cuánto margen le queda y quién puede abrir el billete? Ejecuta el recorrido en TripPanel y conserva los resultados de cada versión. El [lote de entrada](../fixtures/replay-viaje.json) contiene las reservas iniciales y los cuatro mensajes tal como se reciben. Esta página contiene los resultados esperados y queda en manos de quien evalúa.
 
+Consulta también la [matriz de la candidata 0.9.0](aceptacion-v0.9.0.md) para ver las últimas mediciones y las comprobaciones pendientes en dispositivos físicos.
+
 ## Preparar el viaje
 
 1. Crea un viaje vacío para el 6 de febrero de 2027 con la zona `Asia/Manila` y los miembros del lote. Alex y Sam tienen permiso para revisar la reserva compartida. Noa puede consultar el horario del grupo. Los permisos para leer los campos privados de cada reserva figuran en `private.allowedMembers`.
@@ -36,7 +38,7 @@ El 3 de diciembre de 2026 se comprobó en WebKit 26.6 sobre macOS ARM64. WebKit 
 
 En un iPhone 17 simulado con iOS 26.5, Archivos mostró el horario y la fecha de actualización del HTML de `v0.1.0`. Al tocar **Guardar billete PDF**, la vista previa siguió mostrando la agenda. Con esa versión, antes de salir se puede descargar el itinerario en PDF y elegir el ferry en **Descargar ZIP con JSON**. Archivos permite descomprimir el ZIP y abrir el original en `adjuntos`.
 
-En la candidata, Sam marca el ferry y pulsa **Descargar carpeta con billetes (ZIP)**. Para repetir el ensayo, guarda la descarga en Archivos y toca el ZIP. Cierra TripPanel y, sin conexión, abre `viaje.html` en la carpeta descomprimida. Comprueba el vuelo de las 13:00, la hora de actualización y la ruta del billete junto al ferry. Vuelve a la carpeta y abre `adjuntos/0001.pdf`. La primera página debe mostrar Tagbilaran, Cebú y `DOC-FERRY-28`.
+En la candidata, Sam marca el ferry y pulsa **Guardar agenda y billetes (ZIP)**. Para repetir el ensayo, guarda la descarga en Archivos y toca el ZIP. Cierra TripPanel y, sin conexión, abre `viaje.html` en la carpeta descomprimida. Comprueba el vuelo de las 13:00, la hora de actualización y la ruta del billete junto al ferry. Vuelve a la carpeta y abre `adjuntos/0001.pdf`. La primera página debe mostrar Tagbilaran, Cebú y `DOC-FERRY-28`.
 
 El 3 de diciembre de 2026 se usaron el HTML y el ZIP generados por la API con los permisos de Sam. Con el servidor de pruebas apagado, Archivos descomprimió la carpeta y el visor del simulador mostró el marcador del PDF. En Chromium y WebKit se comprueban la descarga desde el formulario, el enlace relativo de la agenda y los bytes del original. La prueba en un iPhone físico en modo avión queda pendiente. [Recorrido web](../tests/acceptance_browser.cjs) · [Pruebas de permisos y billetes compartidos](../tests/test_trip.py)
 
@@ -70,7 +72,7 @@ Comprueba los contadores **después de la carrera y después del reintento**. Re
 
 ## Ejecutarlo en el prototipo local
 
-Abre **Abrir viaje de ejemplo**. La demo carga las cinco reservas iniciales con sus billetes y atribuciones. En **Cambios**, pulsa **Recibir siguiente mensaje** tres veces. Abre la fuente y aprueba la reprogramación. Recibe el cuarto mensaje y consulta **Hoy** para verificar el margen. En **Viaje → Todo el grupo** aparecen los dos vuelos.
+Pulsa **Abrir viaje de ejemplo**. La demo carga las cinco reservas iniciales con sus billetes y atribuciones. En **Cambios**, pulsa **Recibir siguiente mensaje** tres veces. Abre la fuente y aprueba la reprogramación. Recibe el cuarto mensaje y consulta **Hoy** para verificar el margen. En **Viaje → Todo el grupo** aparecen los dos vuelos.
 
 Para probar la carrera con dos personas, inicia otra demo desde **Mis viajes**, invita a Sam desde **Grupo de viaje** y abre el enlace de un solo uso en un perfil de navegador independiente. En **Compartir → Ver qué se compartirá**, comprueba los horarios antes de crear el enlace. Al crearlo, abre el resumen desde otro perfil y compara las reservas con la vista previa. Revoca el acceso y comprueba que tanto el resumen como el calendario dejan de abrirse desde ese perfil. La descarga de **Guardar copia** produce un HTML autónomo e incluye únicamente los billetes seleccionados.
 
@@ -80,7 +82,7 @@ Tras aprobar `m03`, Alex puede abrir **Guardar copia**, seleccionar el ferry y d
 
 En **Guardar copia → Itinerario en PDF**, Alex descarga **Todo el grupo** con las horas 13:00 y 15:40 y sin localizadores. Al elegir **Para mí** y marcar la casilla de detalles privados, el PDF de Alex incluye su vuelo a las 13:00, el cierre de equipaje a las 12:15, los 25 minutos de margen bruto y `FICT-A7`. Noa puede descargar el horario del grupo. Aunque marque esa casilla, su PDF omite los localizadores de Alex y Luz. Cada página del PDF indica su número y el total. [Descargar el itinerario](../README.md#descargar-el-itinerario-en-pdf)
 
-Para comprobar la extracción, abre un viaje vacío, añade a las personas de prueba y sube el PDF de ferry por **Añadir reserva → Importar PDF o captura**. Antes de confirmar, verifica el origen Tagbilaran, el destino Cebú, la salida 09:50, la llegada 11:50 y la fecha 2027-02-06. Cierra la revisión y comprueba que la agenda sigue vacía. Sube de nuevo el mismo archivo, corrige un campo, selecciona los viajeros y confirma. Debe quedar una única reserva atribuida a la persona que lo subió, con fuente PDF y el billete original. Repite el recorrido con una captura para verificar que es posible corregir errores de OCR.
+Para comprobar la extracción, abre un viaje vacío, añade a las personas de prueba y sube el PDF de ferry por **Añadir reserva → Importar reservas**. Antes de confirmar, verifica el origen Tagbilaran, el destino Cebú, la salida 09:50, la llegada 11:50 y la fecha 2027-02-06. Cierra la revisión y comprueba que la agenda sigue vacía. Sube de nuevo el mismo archivo, corrige un campo, selecciona los viajeros y confirma. Debe quedar una única reserva atribuida a la persona que lo subió, con fuente PDF y el billete original. Repite el recorrido con una captura para verificar que es posible corregir errores de OCR.
 
 Para comprobar el canal de asistente con dos personas, crea una credencial de aportación para Alex y otra de lectura y revisión para Sam desde sus respectivas sesiones. Comprueba que Alex puede aportar un vuelo que incluye a Sam y un cambio de hora, y que Sam puede revisarlo y aprobarlo. Repite la aportación con el mismo `requestId` y verifica que la reserva y el aviso siguen siendo únicos. La prueba `tests/mcp_client_smoke.py` recorre ese flujo con dos clientes del SDK oficial y una base temporal. El aviso comprobado en esta versión es el que se guarda dentro de la aplicación. Conserva para cada versión la agenda antes y después, los dos eventos ICS y los contadores de historial y avisos.
 
@@ -288,13 +290,13 @@ Para probar una migración, carga el CSV de ejemplo de la guía, revisa el horar
 
 ## Interrumpir y retomar una carga de archivos
 
-En el viaje de Filipinas abre **Añadir reserva → Importar varios archivos**. Selecciona una tabla de ferries con una fila válida y otra incompleta, y un correo EML. Pausa el lote durante el primer archivo. Recarga la web, entra por **Cambios**, abre tu recibo y selecciona el correo pendiente. Si eliges otro correo con el mismo nombre, la web te pide el original.
+En el viaje de Filipinas abre **Añadir reserva → Importar reservas**. Selecciona una tabla de ferries con una fila válida y otra incompleta, y un correo EML. Pausa el lote durante el primer archivo. Recarga la web, entra por **Cambios**, abre tu recibo y selecciona el correo pendiente. Si eliges otro correo con el mismo nombre, la web te pide el original.
 
 Abre el archivo CSV en el recibo. Comprueba que puedes guardar la fila válida para Alex y seguir viendo el error de la otra. Vuelve al lote y abre el correo para comprobar el remitente y los datos antes de asignar viajeros. Desde otra cuenta, comprueba que el recibo solo está disponible para quien lo creó. [Recorrido en Chromium](../tests/batch_import_browser.cjs) · [Permisos, caducidad y reintentos](../tests/test_import_batches.py)
 
 ## Confirmación pegada y enlace del proveedor
 
-Desde **Añadir reserva → Pegar texto o enlace**, pega una confirmación de ferry con origen Bohol, destino Leyte, salida a las 10:35 y un enlace ficticio en una línea separada. Cierra el borrador y recupéralo desde **Cambios**. Corrige el destino a Leyte Sur, marca a Alex y confirma. En el detalle debe aparecer el destino corregido y **Ver aportación original** debe conservar el texto de Leyte. Una segunda prueba con solo un enlace debe abrir la revisión con tipo y fecha vacíos. El navegador solo contacta al proveedor si la persona abre el enlace. [Recorrido móvil](../tests/paste_browser.cjs)
+Desde **Añadir reserva → Importar reservas → Pegar texto o enlace**, pega una confirmación de ferry con origen Bohol, destino Leyte, salida a las 10:35 y un enlace ficticio en una línea separada. Cierra el borrador y recupéralo desde **Cambios**. Corrige el destino a Leyte Sur, marca a Alex y confirma. En el detalle debe aparecer el destino corregido y **Ver aportación original** debe conservar el texto de Leyte. Una segunda prueba con solo un enlace debe abrir la revisión con tipo y fecha vacíos. El navegador solo contacta al proveedor si la persona abre el enlace. [Recorrido móvil](../tests/paste_browser.cjs)
 
 La prueba HTTP repite dos confirmaciones simultáneas, comprueba el acceso del aportante y del viajero asignado y verifica la ausencia de la referencia privada en el enlace de lectura y el calendario. También prueba el descarte y la caducidad. El ensayo de imagen guarda una reserva y un borrador, vuelve a la imagen anterior y reactiva la candidata sobre el mismo volumen para recuperar ambos y sus permisos. [Pruebas HTTP](../tests/test_trip.py) · [Ensayo de actualización y retorno](../tests/image_smoke.py)
 
@@ -321,6 +323,13 @@ La suite HTTP construye mensajes MIME con las entradas del lote y adjunta el PDF
 En un viaje vacío, importa un EML con el PDF del ferry. Selecciona ese adjunto, corrige el destino y confirma dos veces en paralelo. El viaje debe contener un único ferry, con la fuente **Correo**, el destino corregido y el PDF original. Repite la entrega después de descartar otro mensaje para comprobar que permanece descartado.
 
 La prueba de entrega local genera una dirección ficticia y pasa el mensaje por la entrada estándar de `inbound.py`. Con una regla autorizada, verifica que una reprogramación estructurada de remitente acreditado aplica una sola revisión. Prueba también un remitente declarado por el navegador, una hora anterior incorrecta, un reenvío y dos contenidos distintos con el mismo Message-ID. Revoca la dirección y comprueba que la siguiente entrega devuelve el código 67. Para reproducir las tres pruebas de correo ejecuta `python3 -m unittest discover -s tests -k mail -v`.
+
+## Estancias sin hora y cierres el día anterior
+
+1. En un viaje con zona `Europe/Madrid`, guarda una estancia para el 6 de febrero de 2027 sin hora de entrada. La agenda y las copias muestran **Hora pendiente**. El calendario registra la fecha y TripPanel omite el recordatorio. Confirma después la entrada a medianoche. Ahora debe aparecer **00:00**.
+2. Añade un tren con llegada el día 6 a las 23:40. Crea un vuelo para el día 7 a las 00:15 con cierre de equipaje el 6 a las 23:25. La vista **Hoy** del día 6 muestra el cierre y avisa de que la llegada se produce 15 minutos tarde. El día 7 la agenda conserva la salida y la fecha original del cierre.
+3. Prueba las horas del vuelo en `Asia/Manila` con salida el 7 a las 07:15 y cierre a las 06:25. La conversión debe producir las dos fechas anteriores en Madrid. Un cierre a las 02:10 del 28 de marzo o del 31 de octubre de 2027 en Madrid requiere revisión.
+4. Cambia el cierre desde una copia sin conexión. La revisión compara fecha y hora juntas. Repite la carga tras aprobar y comprueba que se conserva una única revisión. [Pruebas de horarios, avisos y calendario](../tests/test_itinerary_clocks.py) · [Pruebas de Hoy en español e inglés](../tests/today_offline_browser.cjs)
 
 ## Margen de una conexión
 
@@ -387,7 +396,7 @@ La suite HTTP comprueba permisos, reintentos, ediciones concurrentes, elementos 
 ## Cambio de horario del ferry sin cobertura
 
 1. Como Alex, guarda el HTML del viaje de Filipinas con **Preparar cambios de horario en la copia HTML**. Abre la copia en modo avión y cambia el ferry Tagbilaran–Cebú del día 6. Propón salir a las 09:20 y llegar a las 08:10 del día 7. Si omites el nuevo día, el formulario debe pedirte que revises el fin del trayecto. Escribe el motivo y guarda el archivo.
-2. Desde otra sesión, aprueba una salida a las 10:00. En **Cambios → Importar horario**, abre el archivo y compara la salida original de las 09:50 con la vigente y la propuesta. Aprueba una segunda corrección a las 10:10 mientras está abierta la revisión. Al guardar, debe volver a mostrar la comparación con las 10:10.
+2. Desde otra sesión, aprueba una salida a las 10:00. En **Cambios → Aplicar horario de una copia sin conexión**, abre el archivo y compara la salida original de las 09:50 con la vigente y la propuesta. Aprueba una segunda corrección a las 10:10 mientras está abierta la revisión. Al guardar, debe volver a mostrar la comparación con las 10:10.
 3. Conserva la salida del viaje y propone la llegada del archivo. Reimpórtalo y comprueba que hay una sola propuesta pendiente. El calendario debe conservar la llegada original hasta la aprobación. Aprueba el cambio, comprueba que el mismo evento termina el día 7 y que el aviso llega a los viajeros afectados. Una nueva importación debe mostrar la propuesta aprobada. [Pruebas HTTP y de permisos](../tests/test_trip.py) · [Recorrido móvil en modo avión](../tests/offline_schedule_browser.cjs)
 
 ## Dos vuelos en un billete

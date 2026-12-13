@@ -16,7 +16,7 @@ def snapshot(booking):
     else:
         schedule["end"] = [booking.get("arriveDate") or "", booking.get("arrive") or ""]
     if booking["kind"] == "flight":
-        schedule["bagDrop"] = booking.get("bagDropCloses") or ""
+        schedule["bagDrop"] = [booking.get("bagDropDate") or "", booking.get("bagDropCloses") or ""]
     return schedule
 
 
@@ -30,15 +30,23 @@ def edit_button(booking):
 def normalized(group, value, kind):
     if group == "checkout":
         return store.schedule_day({"value": value}, "value")
-    if group == "bagDrop":
-        return store.time_field({"value": value}, "value")
+    if group == "bagDrop" and isinstance(value, str):
+        # Standalone copies before v0.9 only supported same-day deadlines.
+        value = ["", value]
     if not isinstance(value, list) or len(value) != 2:
         raise store.Problem(400, "Indica la fecha y la hora del tramo.")
     start = group == "start"
     day = store.schedule_day({"date": value[0]}, "date", required=start)
-    clock = store.time_field({"time": value[1]}, "time", required=(start and kind != "transfer") or
+    clock = store.time_field({"time": value[1]}, "time", required=(start and kind not in ("transfer", "stay")) or
                              (not start and (kind in ("car", "cruise") or bool(day))))
     return [day, clock]
+
+
+def fingerprint_fields(schedule):
+    # Keep v0.8 proposal ids when reimporting a same-day deadline.
+    if "bagDrop" in schedule and not schedule["bagDrop"][0]:
+        return {**schedule, "bagDrop": schedule["bagDrop"][1]}
+    return schedule
 
 
 def reconcile(db, trip, member, data, *, submit):
@@ -69,8 +77,8 @@ def reconcile(db, trip, member, data, *, submit):
         raise store.Problem(400, "El archivo incluye un horario sin modificar.")
     if original_version == revision and any(base[k] != current[k] for k in edits):
         raise store.Problem(409, "El horario de origen del archivo no coincide con esa revisión.")
-    fingerprint = store.digest(json.dumps({**patch, "base": base, "edits": edits, "reason": reason},
-                                          sort_keys=True, separators=(",", ":")))
+    canonical = {**patch, "base": fingerprint_fields(base), "edits": fingerprint_fields(edits), "reason": reason}
+    fingerprint = store.digest(json.dumps(canonical, sort_keys=True, separators=(",", ":")))
     # Each revision can receive this file once. Native proposals remain visible to older servers.
     prefix = "offline-" + fingerprint + "-"
     prior = db.execute("SELECT id,status,base FROM changes WHERE trip=? AND id GLOB ? ORDER BY base DESC LIMIT 1",
@@ -103,6 +111,6 @@ def reconcile(db, trip, member, data, *, submit):
     if "checkout" in schedule:
         args["checkOutDate"] = schedule["checkout"]
     if "bagDrop" in schedule:
-        args["bagDropCloses"] = schedule["bagDrop"]
+        args["bagDropDate"], args["bagDropCloses"] = schedule["bagDrop"]
     change = store.propose(db, trip, member, args, proposal_id=prefix + str(revision))
     return {"proposal": change, "status": "pending"}

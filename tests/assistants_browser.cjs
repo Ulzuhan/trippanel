@@ -30,7 +30,7 @@ async function run(base) {
     // With no trip open, the start screen offers a credential for every trip.
     await button("Asistentes").click();
     await dialog.getByRole("heading", { name: "Asistentes", exact: true }).waitFor();
-    assert.ok(await dialog.getByLabel("Consultar tus viajes, horarios y cambios").isChecked());
+    assert.ok(await dialog.getByLabel("Consultar tus viajes, viajeros, horarios y cambios").isChecked());
     assert.ok(!(await dialog.getByLabel("Borrar tus viajes, siempre con confirmación").isChecked()));
     assert.ok(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
     const token = await create("Agenda", ["Crear viajes y editar los tuyos"]);
@@ -55,7 +55,7 @@ async function run(base) {
     const rows = dialog.locator(".row");
     assert.deepEqual(
       (await rows.allTextContents()).map((text) => text.replace(/\s+/g, " ").replace(/ · Caduca.*/, "")),
-      ["Agenda · Todos tus viajes", "Solo Oporto · Oporto"],
+      ["Agenda · Todos tus viajes · Crear viajes y editar los tuyos · Lectura", "Solo Oporto · Oporto · Lectura"],
     );
     await button("Revocar", rows.filter({ hasText: "Agenda" })).click();
     await rows.filter({ hasText: "Agenda" }).waitFor({ state: "detached" });

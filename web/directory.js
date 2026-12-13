@@ -68,6 +68,7 @@ function bookingDirectory(filters = {}) {
         booking.private?.pickupInstructions,
         booking.private?.returnInstructions,
         booking.private?.attachment,
+        ...(booking.private?.documents || []).map(doc => doc.name),
       ].filter(Boolean).join(" "),
     );
     return { booking, travelers, search };
@@ -79,7 +80,7 @@ function bookingDirectory(filters = {}) {
     const found = rows.filter(({ booking, search }) =>
       (!type.value || type.value === booking.kind) &&
       (!person.value || booking.travelers.includes(person.value)) &&
-      (!tickets.checked || booking.private?.attachment) && words.every((word) =>
+      (!tickets.checked || booking.private?.attachment || booking.private?.documents?.length) && words.every((word) =>
         search.includes(word)
       )
     );
@@ -92,7 +93,7 @@ function bookingDirectory(filters = {}) {
         booking.flightNumber || booking.trainNumber || booking.ship,
         booking.multiLeg && legLabel(booking),
         shortDate(booking.date, true),
-        hourOf(booking),
+        hourOf(booking) || tr("Hora pendiente"),
       ].filter(Boolean);
       return `<li><strong>${esc(titleOf(booking))}</strong><small>${
         esc(info.join(" · "))
@@ -100,7 +101,7 @@ function bookingDirectory(filters = {}) {
         <small>${esc(travelers)}</small><div class="actions">${
         button("directory-detail", tr("Ver reserva"), "", booking.id, { name: bookingActionName(titleOf(booking), booking.date) })
       }
-        ${ticketLink(booking)}</div></li>`;
+        ${ticketLink(booking)}${additionalTicketLinks(booking)}</div></li>`;
     }).join("");
   }
   root.addEventListener("input", results);

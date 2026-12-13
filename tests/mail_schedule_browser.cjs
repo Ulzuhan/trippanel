@@ -24,14 +24,18 @@ async function run(base) {
       });
       await button("Importar correo").click();
       await dialog.getByRole("heading", { name: sample.subject }).waitFor();
+      if (body.includes("Pasajeros: 2")) {
+        await dialog.locator("[data-mail-comparison]").getByText(/Viajeros asignados · 3.*correo · 2/).waitFor();
+        await dialog.getByText("Revisa a quién cubre cada servicio. Se conservan ambas fuentes.").waitFor();
+      }
       await button("Cerrar").click();
     }
     await importNotice(sample.body + "\n" + sample.offer);
     await page.getByText("Oferta de cambio recibida").waitFor();
     assert.equal(await button("Aprobar cambio").count(), 0);
-    await importNotice(sample.body);
+    await importNotice(sample.body + "\nPasajeros: 2");
     const change = page.locator("article.change").filter({ hasText: "Reprogramación recibida" });
-    const diff = await change.locator(".diff").innerText();
+    const diff = (await change.locator(".diff").innerText()).replace(/\s+/g, " ");
     for (const expected of ["Fecha 2027-02-06 → 2027-02-07", "Fecha de llegada — → 2027-02-08",
                              "Salida 15:40 → 23:30", "Llegada — → 01:10", "Vuelo TPF204 → Q7202"]) {
       assert.ok(diff.includes(expected), diff);

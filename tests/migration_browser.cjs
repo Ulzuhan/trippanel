@@ -43,10 +43,12 @@ async function check(base) {
       "END:VEVENT", "END:VCALENDAR"].join("\r\n");
     await upload("vuelo-medianoche.ics", priorDay);
     await dialog.getByRole("button", { name: "Revisar" }).click();
-    await dialog.getByText(/La hora completa queda en la nota privada/).waitFor();
     assert.equal(await dialog.getByLabel("Hora de salida", { exact: true }).inputValue(), "00:15");
-    assert.equal(await dialog.getByLabel("Cierre de equipaje", { exact: true }).inputValue(), "");
-    assert.match(await dialog.getByLabel("Nota privada").inputValue(), /2027-02-06 23:45\+08:00/);
+    assert.equal(await dialog.getByLabel("Fecha", { exact: true }).inputValue(), "2027-02-07");
+    assert.equal(await dialog.getByLabel("Cierre de equipaje", { exact: true }).inputValue(), "23:45");
+    assert.equal(await dialog.getByLabel("Fecha del cierre si es el día anterior").inputValue(), "2027-02-06");
+    assert.equal(await dialog.getByText(/La hora completa queda en la nota privada/).count(), 0);
+    assert.doesNotMatch(await dialog.getByLabel("Nota privada").inputValue(), /2027-02-06 23:45\+08:00/);
     await dialog.getByRole("checkbox", { name: "Alex" }).check();
     await button("Confirmar y guardar reserva").click();
     await dialog.waitFor({ state: "hidden" });

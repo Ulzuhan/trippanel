@@ -153,9 +153,7 @@ def scheduled_field(key, value):
         if not day and (re.search(r"\d[-/]\d", after) or travel_date(after)):
             return {}
     if day:
-        if key == "bagDropCloses":
-            return {}  # The model attaches the cut-off to the flight's departure day.
-        result["date" if key == "depart" else "arriveDate"] = day
+        result[{"depart": "date", "arrive": "arriveDate", "bagDropCloses": "bagDropDate"}[key]] = day
     return result
 
 
@@ -194,7 +192,10 @@ def classify(booking, subject, body, same_document=False):
         if moved and ((booking.get("arrive") and not {"arrive", "arriveDate"} <= patch.keys())
                       or (booking.get("bagDropCloses") and "bagDropCloses" not in patch)):
             return "conflict", {}
-        known_days = {booking["date"], booking.get("arriveDate"), patch.get("date"), patch.get("arriveDate")} - {None}
+        if booking.get("bagDropDate") and "bagDropCloses" in patch and not patch.get("bagDropDate"):
+            return "conflict", {}  # A bare clock is ambiguous after a prior-day deadline.
+        known_days = {booking["date"], booking.get("arriveDate"), booking.get("bagDropDate"), patch.get("date"),
+                      patch.get("arriveDate"), patch.get("bagDropDate")} - {None}
         for pattern in (ISO_DAY, DAY_FIRST, MONTH_FIRST):
             if any(travel_date(m[0], exact=True) not in known_days for m in pattern.finditer(evidence)):
                 return "conflict", {}
@@ -214,8 +215,14 @@ def classify(booking, subject, body, same_document=False):
         if numbers:
             patch["flightNumber"] = numbers.pop()
         updated = {**booking, **patch}
-        if (updated.get("bagDropCloses") or "") > updated["depart"]:
+        cutoff_day = updated.get("bagDropDate") or updated["date"]
+        if (cutoff_day, updated.get("bagDropCloses") or "") > (updated["date"], updated["depart"]):
             return "conflict", {}
+        if patch.get("bagDropDate") == updated["date"]:
+            if booking.get("bagDropDate"):
+                patch["bagDropDate"] = ""
+            else:
+                del patch["bagDropDate"]
         if updated.get("arrive") and (updated.get("arriveDate") or updated["date"], updated["arrive"]) < (
                 updated["date"], updated["depart"]):
             return "conflict", {}

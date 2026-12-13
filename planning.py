@@ -108,10 +108,14 @@ def route_points(db, trip, member, data):
                 raise store.Problem(409, "El horario de una reserva ha cambiado. Vuelve a abrir el viaje.")
             booking = store.read_booking(row["data"])
             coordinate_slot = "location" if slot in ("checkout", "end") else slot
+            if slot == "bagDrop":
+                coordinate_slot = "from"
             point = places[key].get(coordinate_slot)
             current_day = booking["date"]
             if slot == "to":
                 current_day = booking.get("arriveDate") or current_day
+            elif slot == "bagDrop":
+                current_day = booking.get("bagDropDate")
             elif slot == "checkout":
                 current_day = booking.get("checkOutDate")
             elif slot == "end":
@@ -256,6 +260,21 @@ def itinerary_gaps(bookings):
     return sorted(groups.values(), key=lambda g: (g["start"], g["kind"], g["end"]))
 
 
+def connection_impact(gross, low, high, bag_drop):
+    """Separate an actual overlap from a risk based on the transfer estimate."""
+    if gross < 0:
+        if bag_drop:
+            return i18n.mark("Llegas {minutes} min después del cierre de equipaje. Revisa tus alternativas.").format(minutes=-gross)
+        return i18n.mark("Llegas {minutes} min después de la salida. Revisa tus alternativas.").format(minutes=-gross)
+    if gross == 0:
+        return i18n.mark("Sin margen para el traslado. Revisa tus alternativas.")
+    if low is not None and gross < low:
+        return i18n.mark("Ni el traslado más rápido de la estimación llega a tiempo. Revisa tus alternativas.")
+    if high is not None and gross <= high:
+        return i18n.mark("El traslado podría dejarte sin margen. Comprueba la ruta.")
+    return ""
+
+
 def connections(db, view, member):
     segments = sorted(
         (b for b in view["bookings"] if b["kind"] in ("ferry", "flight", "train", "cruise")
@@ -277,11 +296,12 @@ def connections(db, view, member):
         if not a.get("arrive") or any(departures[(leg["date"], leg["depart"])] > 1 for leg in (a, b)):
             continue
         day = a.get("arriveDate") or a["date"]
-        if not 0 <= (date.fromisoformat(b["date"]) - date.fromisoformat(day)).days <= 1:
+        if day > b["date"]:
             continue
         deadline = b.get("bagDropCloses") or b["depart"]
+        cutoff_day = store.milestone_day(b, "bagDropCloses")
         start = store.local_instant(day, a["arrive"], zone)
-        end = store.local_instant(b["date"], deadline, zone)
+        end = store.local_instant(cutoff_day, deadline, zone)
         if start is None or end is None:
             continue
         gross = int((end - start).total_seconds() // 60)
@@ -294,8 +314,9 @@ def connections(db, view, member):
             margin = (i18n.mark("Margen estimado de {low} a {high} min").format(low=gross - high, high=gross - low)
                       if high != low else i18n.mark("Margen estimado de {minutes} min").format(minutes=gross - low))
         result.append({
-            "arriving": a["id"], "departing": b["id"], "day": b["date"],
+            "arriving": a["id"], "departing": b["id"], "day": cutoff_day,
             "gross": gross, "minimum": low, "maximum": high, "margin": margin,
+            "impact": connection_impact(gross, low, high, b.get("bagDropCloses")),
             "source": estimate.get("source"), "version": estimate.get("version", 0),
         })
     return result
@@ -378,7 +399,7 @@ def transfer_gaps(bookings):
     )
     transfers = [b for b in bookings if b["kind"] == "transfer"]
     for a, b in pairwise(anchors):
-        end = b["date"]
+        end = store.milestone_day(b, "bagDropCloses")
         start = a.get("arriveDate") or a["date"]
         if a["kind"] == "stay" and a.get("checkOutDate"):
             start = min(a["checkOutDate"], end)

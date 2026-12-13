@@ -44,7 +44,7 @@ function planFilter() {
     ? trip.ideas.filter((i) => i.owner === trip.me)
     : trip.ideas;
   const preparations = (trip.checklist || []).filter((i) => !mine || i.assignee === trip.me);
-  let dates = bookings.flatMap((b) => [b.date, b.arriveDate, b.checkOutDate].filter(Boolean));
+  let dates = bookings.flatMap((b) => [b.date, b.arriveDate, b.bagDropDate, b.checkOutDate].filter(Boolean));
   if (planMode === "ideas") dates = ideas.map((i) => i.day);
   if (planMode === "checklist") dates = preparations.map((i) => i.day).filter(Boolean);
   if (planMode === "planned") dates = trip.planned.flatMap(b => [b.date, b.arriveDate, b.checkOutDate].filter(Boolean));
@@ -241,7 +241,7 @@ function mapPanel() {
           "edit-place",
           s.number === null ? tr("Ubicar") : tr("Editar punto"),
           "text-btn",
-          s.key,
+          s.editKey || s.key,
         )
         : ""
     }</div></li>`
@@ -328,16 +328,18 @@ function connectionDetail(c) {
 function connectionGap(c) {
   const b = trip.bookings.find((item) => item.id === c.departing);
   const time = esc(spanText(c.gross < 0 ? -c.gross : c.gross));
-  return `<strong>${
+  const duration = c.impact && c.gross <= 0 ? "" :
     c.gross < 0
       ? (b.bagDropCloses
-        ? tr("Faltan {time} para llegar a el cierre de equipaje", { time })
-        : tr("Faltan {time} para llegar a la salida", { time }))
+        ? tr("Llegas {time} después del cierre de equipaje", { time })
+        : tr("Llegas {time} después de la salida", { time }))
       : (b.bagDropCloses
         ? tr("{time} de margen hasta el cierre de equipaje", { time })
-        : tr("{time} de margen hasta la salida", { time }))
-  }</strong><small>${esc(connectionDetail(c))}${c.margin ? " " + esc(c.margin) + "." : ""}</small>${
-    me().role === "viewer" ? "" : button(
+        : tr("{time} de margen hasta la salida", { time }));
+  const impact = c.impact ? `<strong class="impact worse">${esc(c.impact)}</strong>` : "";
+  return `${impact}${duration ? "<strong>" + duration + "</strong>" : ""}
+  <small>${esc(connectionDetail(c))}${c.margin ? " " + esc(c.margin) + "." : ""}</small>${
+    me().role === "viewer" || (c.gross <= 0 && c.minimum === null) ? "" : button(
       "estimate",
       c.minimum === null ? tr("Estimar traslado") : tr("Editar estimación"),
       "text-btn",
@@ -353,7 +355,11 @@ function connectionCards(bookingId) {
     const cutoff = b.bagDropCloses
       ? tr("Cierre de equipaje el {date} a las {time}.", when)
       : tr("Salida el {date} a las {time}.", when);
-    const detail = connectionDetail(c);
+    const travelers = a.travelers.filter(id => b.travelers.includes(id)).map(nameOf);
+    const sameTicket = a.multiLeg?.id && a.multiLeg.id === b.multiLeg?.id;
+    const recorded = sameTicket
+      ? tr("Tramos guardados en un mismo billete.")
+      : tr("Tramos guardados en reservas distintas.");
     return `<section class="notice"><h3>${tr("Mi conexión")} · ${esc(b.from)}</h3>
       <p>${tr("Llegada a {place} el {date} a las {time}.", {
       place: esc(a.to),
@@ -361,16 +367,9 @@ function connectionCards(bookingId) {
       time: esc(a.arrive),
     })}
       ${cutoff}</p>
-      <strong>${tr("{minutes} min de margen bruto", { minutes: c.gross })}</strong><p>${esc(detail)}</p>
-      ${c.margin ? "<p><strong>" + esc(c.margin) + "</strong></p>" : ""}
-      ${
-      me().role === "viewer" ? "" : button(
-        "estimate",
-        c.minimum === null ? tr("Estimar traslado") : tr("Editar estimación"),
-        "text-btn",
-        b.id,
-      )
-    }
+      <p>${esc(tr("Viajeros"))} · ${esc(listText(travelers))}</p>
+      <div class="plan-gap">${connectionGap(c)}</div>
+      <p>${recorded} ${tr("Pregunta al operador si te ofrece otra salida en caso de perder la conexión.")}</p>
       </section>`;
   }).join("");
 }
@@ -474,7 +473,7 @@ function planRows(rows) {
       const day = last !== r.day ? `<p class="days">${esc(longDate(r.day))}</p>` : "";
       last = r.day;
       const link = !r.arrival && !r.ongoing &&
-        trip.connections.find((c) => c.departing === r.b.id && c.day === r.day);
+        trip.connections.find((c) => c.departing === r.b.id && (!planDay || c.day === r.day));
       const gap = link
         ? `<div class="plan-gap"><span>${tr("Tu conexión en {place}", { place: esc(r.b.from) })}</span>${connectionGap(link)}</div>`
         : "";
@@ -506,7 +505,7 @@ function planRows(rows) {
   }</div>`;
 }
 function unresolved() {
-  const onDay = (b) => !planDay || b.date === planDay || b.arriveDate === planDay;
+  const onDay = (b) => !planDay || b.date === planDay || b.arriveDate === planDay || b.bagDropDate === planDay;
   const waiting = trip.changes.map((c) => [c, trip.bookings.find((b) => b.id === c.booking)])
     .filter(([c, b]) =>
       c.kind === "proposal" && c.status === "pending" && b &&
