@@ -469,6 +469,7 @@ const TripPanelEnglish = {
   "Guardar archivo del horario": "Save schedule file",
   "Guardar cambios": "Save changes",
   "Guardar como": "Save as",
+  "viaje.html": "trip.html",
   "Guardar copia": "Save a copy",
   "Guardar copia del viaje": "Save a copy of the trip",
   "Guardar coste": "Save cost",
