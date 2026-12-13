@@ -7,6 +7,11 @@ import re
 import subprocess
 from pathlib import Path
 
+if __package__:
+    from .release_sources import publication_commit
+else:
+    from release_sources import publication_commit
+
 VERSION = re.compile(r"v(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})")
 IMAGE = "ghcr.io/ulzuhan/trippanel"
 REPOSITORY = "Ulzuhan/trippanel"
@@ -22,7 +27,7 @@ def release_version(tag):
 
 def last_published(earlier, git):
     for tag in sorted(earlier, key=release_version, reverse=True):
-        commit = git("rev-parse", tag + "^{commit}")
+        commit = publication_commit(tag, git("rev-parse", tag + "^{commit}"))
         endpoint = f"repos/{REPOSITORY}/actions/workflows/docker.yml/runs?head_sha={commit}&event=push&per_page=100"
         pages = json.loads(subprocess.check_output(["gh", "api", "--paginate", "--slurp", endpoint]))
         runs = [run for page in pages for run in page["workflow_runs"]

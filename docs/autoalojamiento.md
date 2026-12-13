@@ -35,3 +35,9 @@ Las versiones con Web Push requieren una clave privada P-256 en `TRIPPANEL_PUSH_
 El fondo local funciona sin proveedor de calles. Antes de habilitar `TRIPPANEL_STREET_TILES`, revisa las condiciones del proveedor elegido. Al pedir el mapa el navegador le comunica la dirección IP y la zona consultada.
 
 Para calcular tiempos de conducción, configura juntos `TRIPPANEL_OSRM_URL` y `TRIPPANEL_OSRM_DATASET` con el origen privado del motor OSRM y la edición de sus datos. Comprueba una ruta dentro de la cobertura. Deja ambas variables vacías para trabajar con estimaciones manuales.
+
+## Comprobar la procedencia de las imágenes
+
+Las imágenes publicadas hasta v0.10.0 conservan sus digests y atestaciones originales. Para esas versiones, [la tabla de publicaciones](../scripts/release_sources.py) permite verificar qué ejecución compiló cada etiqueta. Los controles de publicación comprueban la identidad de la ejecución y usan la revisión original para validar la procedencia de la imagen de retorno. Las versiones posteriores usan directamente el commit de su etiqueta.
+
+Para conectar asistentes en la v0.10.0, sigue la [guía de OAuth para MCP](oauth-mcp.md).

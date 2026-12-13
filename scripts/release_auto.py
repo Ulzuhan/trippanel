@@ -37,6 +37,11 @@ import subprocess
 import sys
 import time
 
+if __package__:
+    from .release_sources import publication_commit
+else:
+    from release_sources import publication_commit
+
 ROOT = Path(__file__).resolve().parents[1]
 REPO = "Ulzuhan/trippanel"
 IMAGE = "ghcr.io/ulzuhan/trippanel"
@@ -280,6 +285,7 @@ def ci_state(api, commit):
 def publication_state(api, tag, commit):
     """success, failure o pending: si docker.yml publicó este tag. El control del tag toma como
     vuelta atrás la última release publicada, así que un tag sin publicar no sirve de base."""
+    commit = publication_commit(tag, commit)
     runs = [r for r in _runs(api, PUBLISHER, commit) if r.get("head_branch") == tag]
     if any(r.get("conclusion") == "success" for r in runs):
         return "success"
