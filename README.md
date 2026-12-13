@@ -2,7 +2,7 @@
 
 **Cada persona reserva por su cuenta. Todo el grupo consulta el mismo plan.**
 
-TripPanel es una aplicación propia para reunir reservas y revisar cambios de horario. Puedes ejecutarla en local o autoalojarla con inicio de sesión mediante Account. Guarda viajes, billetes, permisos e historial en SQLite. La interfaz web y el servidor se distribuyen juntos.
+TripPanel es una aplicación propia para reunir reservas y revisar cambios de horario. Puedes ejecutarla en local o autoalojarla con inicio de sesión mediante Account. Guarda viajes, billetes, permisos e historial en SQLite. La interfaz web y el servidor se distribuyen juntos. [Abrir TripPanel en KaiCorp Labs](https://trippanel.kaicorplabs.com/).
 
 KaiCorp Labs distribuye el código propio de TripPanel bajo la licencia MIT. La imagen incluye su texto en `/app/LICENSE`. Leaflet conserva su propia licencia. Las tipografías Sofia Sans y Sofia Sans Extra Condensed se sirven desde la propia aplicación con la licencia SIL Open Font 1.1. El extracto de terminales y sus contornos proceden de OpenStreetMap y se distribuyen con ODbL 1.0. [Licencia MIT de TripPanel](LICENSE) · [Licencia de Leaflet](web/vendor/leaflet/LICENSE) · [Licencia de las tipografías](web/fonts/OFL.txt) · [Datos y atribución de OpenStreetMap](https://www.openstreetmap.org/copyright)
 
@@ -18,10 +18,10 @@ Abre [TripPanel en tu equipo](http://127.0.0.1:8765). Puedes elegir otro puerto 
 
 ## Ejecutar con Podman o Docker
 
-La imagen de `v0.6.2` incluye la web y SQLite para ARM64 y AMD64. Este ejemplo arranca la imagen por su digest verificado, con un volumen persistente, 384 MiB de RAM y el puerto 8766 en loopback. [Publicación y procedencia](https://github.com/Ulzuhan/trippanel/actions/runs/48409251119)
+La imagen de `v0.8.0` incluye la web y SQLite para ARM64 y AMD64. Este ejemplo arranca la imagen por su digest verificado, con un volumen persistente, 384 MiB de RAM y el puerto 8766 en loopback. [Código de la versión publicada](https://github.com/Ulzuhan/trippanel/tree/v0.8.0)
 
 ```sh
-imagen=ghcr.io/ulzuhan/trippanel@sha256:44668e33aa117ad534513621b7689dae0c48de225b479152db9d19bd21f7f8b1
+imagen=ghcr.io/ulzuhan/trippanel@sha256:04b96981edcebba7343e97f7c17d8566d0dd68d3b6aa998719d049616828ebb3
 podman volume create trippanel-data
 podman run --name trippanel --read-only --cap-drop=ALL --security-opt=no-new-privileges \
   --memory=384m --memory-swap=384m --pids-limit=120 \
@@ -37,13 +37,19 @@ Tras el primer arranque, una instalación con datos persistentes puede fijar `TR
 
 ## Probarlo en cinco minutos
 
-1. Abre **Viaje de ejemplo** para cargar Filipinas. **Hoy** muestra tu siguiente tramo y **Viaje** permite alternar entre tus reservas y las del grupo.
+1. Pulsa **Abrir viaje de ejemplo** para cargar Filipinas. **Hoy** muestra tu siguiente tramo y **Viaje** permite alternar entre tus reservas y las del grupo.
 2. En **Cambios**, recibe los tres primeros mensajes y aprueba el cambio confirmado por la compañía. Alex, Sam y Rai pasan a las 13:00 y Luz conserva las 15:40. Recibe el cuarto mensaje para revisar el horario contradictorio.
-3. En **Compartir → Ver qué se compartirá**, revisa los horarios que verá un invitado. Solo tú puedes abrir esa vista previa. **Crear enlace de lectura** activa el resumen y el calendario ICS. Ambos se pueden revocar. Para llevar el viaje sin conexión, usa **Guardar copia** y elige los PDF que incluirá el archivo descargado.
-4. En **Añadir reserva → Importar PDF o captura**, elige un PDF, PNG o JPEG y pulsa **Extraer y revisar**. Contrasta el texto con los campos sugeridos, corrige lo que falte y elige los viajeros antes de confirmar. El original queda accesible al aportante y a los viajeros seleccionados.
-5. Con **Crear viaje** puedes empezar desde cero, invitar personas con distintos permisos, añadir transporte, estancias, restaurantes y actividades, adjuntar un PDF a cada reserva y proponer cambios de horario.
+3. En **Compartir → Ver qué se compartirá**, revisa los horarios que verá un invitado. Solo tú puedes abrir esa vista previa. **Crear enlace de lectura** activa el resumen y el calendario ICS. Ambos se pueden revocar. Para llevar el viaje sin conexión, usa **Guardar copia** y elige los billetes que incluirá el archivo descargado.
+4. En **Añadir reserva → Importar reservas**, elige un PDF, PNG o JPEG y pulsa **Preparar importación**. Contrasta el texto con los campos sugeridos, corrige lo que falte y elige los viajeros antes de confirmar. El original queda accesible al aportante y a los viajeros seleccionados.
+5. Con **Crear viaje** puedes empezar desde cero, invitar personas con distintos permisos, añadir transporte, estancias, restaurantes y actividades, añadir documentos individuales o compartidos y proponer correcciones o cancelaciones.
 
 El buzón de ejemplo permite repetir el ensayo con los cuatro mensajes ficticios. Para aportar tus propios mensajes, abre **Cambios → Abrir bandeja**. En una instalación con Account, **Crear viaje** inicia el acceso y devuelve al formulario. Una invitación continúa en el mismo navegador después del consentimiento. La demo pública de lectura en `/demo` recorre los cuatro mensajes de Filipinas sin abrir una cuenta.
+
+### Encontrar un billete desde Hoy
+
+Al crear un viaje, pulsa **Importar mi primera reserva** para revisar el archivo o **Añadir reserva** para escribir los datos. Para el alta manual se propone el día elegido en la agenda, el inicio del viaje si aún no ha empezado o la fecha actual en la zona del viaje. Los documentos mantienen su propia fecha. Con reservas asignadas, **Hoy** muestra el siguiente hito en la hora del viaje. Abre el billete directamente en la tarjeta. Si necesitas otro, pulsa **Modo aeropuerto** y elige el documento por tramo, hora y nombre. Si indica que es anterior al cambio, confirma su validez con el operador. El visor lo proporciona el dispositivo.
+
+**Guardar copia** prepara un archivo personal. Antes de viajar, comprueba la fecha y los documentos seleccionados. Después de un cambio, descarga una copia nueva. [Qué se ha probado en TripPanel 0.9.0](docs/aceptacion-v0.9.0.md)
 
 ## Usar TripPanel en inglés
 
@@ -59,6 +65,14 @@ En **Estimar traslado**, el viajero puede guardar un intervalo con su fuente. Si
 
 La imagen de rutas es opcional. Comprueba su versión y la edición del mapa antes de habilitarla.
 
+## Corregir o cancelar una reserva
+
+Abre **Reservas y billetes**, elige el tramo y pulsa **Corregir o cancelar**. Puedes proponer un cambio de lugar, horario, número de vuelo o tren, andén, terminal, muelle o barco. Indica el motivo y pulsa **Guardar propuesta**. En **Cambios**, un revisor con acceso a la reserva compara los datos y ve a quién afectará la corrección. Puede aprobarla o rechazarla.
+
+Para retirar el tramo, elige **Proponer cancelación**. El revisor comprueba la fecha, el servicio y los viajeros y pulsa **Cancelar solo en TripPanel**. El tramo sale de la agenda, de los recordatorios y de las próximas descargas. El historial queda en **Cambios**. Las copias ya descargadas conservan la información anterior. Contacta con el proveedor para cualquier gestión real de la reserva o del reembolso.
+
+Al guardar una reserva de un único tramo, si coincide con otra visible en localizador, tipo, fecha, trayecto y viajeros, puedes revisar la existente. Dos vuelos o trenes con números confirmados distintos se guardan por separado. Elige **Es otra reserva, guardar ambas** solo si son distintas. [Pruebas y retorno de versión](docs/reversion-reservas.md)
+
 ## Agenda, mapa e ideas
 
 En **Viaje → Confirmado → Reservas y billetes**, busca por destino, viajero, proveedor, número de vuelo o tren, andén o localizador. Puedes combinar la búsqueda con un tipo de reserva, un viajero y **Solo con billete disponible**. La lista cubre todo el viaje. El navegador filtra la información autorizada y conserva la búsqueda al volver del detalle. Desde cada reserva puedes descargar el original permitido y consultar sus cambios. Si el horario ya cambió, el enlace identifica el billete anterior.
@@ -71,7 +85,7 @@ En **Viaje → Ideas → Todo el grupo**, cada persona con permiso de aportació
 
 En el detalle de un vuelo, abre **Plano de salida** o **Plano de llegada** para consultar las terminales de Mactán-Cebú (CEB), Busuanga (USU) o Manila-Ninoy Aquino (MNL). En Cebú y Manila, **Vista del plano** permite elegir una planta para localizar los aseos o mostradores de información cartografiados. En la copia HTML marca **Incluir coordenadas y el mapa** para consultarlos sin cobertura. Cebú ofrece además el plano interactivo de Living Map y Manila enlaza los planos de llegadas y salidas de la T3 de ANA. [Cobertura y reproducción](docs/prueba-de-aceptacion.md#planos-de-terminales-en-filipinas)
 
-Si tienes el localizador y los datos del trayecto, puedes guardar el vuelo dejando vacío **Número de vuelo**. Escribe la referencia en **Localizador privado**. Recupera el número comercial en tu billete o en la web de la aerolínea. En la reserva, elige **Completar vuelo o proponer horario** y envía el número a revisión. Al aprobarlo, el grupo lo verá en la agenda y los viajeros podrán abrir el seguimiento por número y fecha. [Gestión de reservas en Philippine Airlines](https://www.philippineairlines.com/us/en/faq/manage-booking-faqs.html) · [Consultar la reserva en Cebu Pacific](https://help.cebupacificair.com/article/how-to-add-or-link-a-booking-to-120798)
+Si tienes el localizador y los datos del trayecto, puedes guardar el vuelo dejando vacío **Número de vuelo**. Escribe la referencia en **Localizador privado**. Recupera el número comercial en tu billete o en la web de la aerolínea. En la reserva, elige **Corregir o cancelar** y envía el número a revisión. Al aprobarlo, el grupo lo verá en la agenda y los viajeros podrán abrir el seguimiento por número y fecha. [Gestión de reservas en Philippine Airlines](https://www.philippineairlines.com/us/en/faq/manage-booking-faqs.html) · [Consultar la reserva en Cebu Pacific](https://help.cebupacificair.com/article/how-to-add-or-link-a-booking-to-120798)
 
 Si la reserva solo tiene localizador y has recibido un pase `.pkpass`, abre **Mi cartera → Consultar datos de embarque**. TripPanel coteja en privado la referencia y la salida prevista, o los dos aeropuertos y la salida cuando falta una de las referencias. Si coinciden, puedes abrir el rastreador con el número comercial del pase. Indica el día de salida que figura en el billete si falta la zona horaria del aeropuerto. El número del pase sigue en tu cartera personal.
 
@@ -101,13 +115,13 @@ El fondo regional se distribuye con TripPanel. Usa los polígonos terrestres de 
 
 ### Crear y editar ideas sin cobertura
 
-En **Viaje → Guardar para consultar offline**, elige las ideas personales, compartidas o ambas para la copia HTML. Marca **Incluir coordenadas** si quieres llevar los puntos y editarlos. Abre el archivo en el móvil. Puedes leer las ideas seleccionadas, editar las tuyas y crear ideas personales incluso con el teléfono en modo avión. Pulsa **Guardar archivo de la idea** antes de cerrar la copia.
+En **Viaje → Guardar copia → Opciones de la copia y otros formatos**, elige las ideas personales, compartidas o ambas para la copia HTML. Marca **Incluir coordenadas** si quieres llevar los puntos y editarlos. Abre el archivo en el móvil. Puedes leer las ideas seleccionadas, editar las tuyas y crear ideas personales incluso con el teléfono en modo avión. Pulsa **Guardar archivo de la idea** antes de cerrar la copia.
 
 Al volver a tener red, entra con el mismo perfil en **Viaje → Ideas → Importar idea editada**. Verás los cambios de nombre, día, nota o coordenadas antes de aplicarlos. Si también cambiaste ese dato desde otra sesión, elige qué valor conservar. La posición se revisa como un par de coordenadas. Los demás campos y la visibilidad vigente se conservan. Al cambiar una idea compartida, el grupo puede volver a votar. [Prueba de aceptación](docs/prueba-de-aceptacion.md#ideas-editadas-en-modo-avión)
 
 ### Ordenar las paradas de un día
 
-En **Viaje → Herramientas del viaje → Ordenar paradas**, elige el día, el punto de partida y el destino. Puedes salir del puerto al bajar del ferry, visitar hasta ocho ideas con coordenadas y terminar en el aeropuerto. Para hacer un circuito, elige el mismo punto como partida y destino. Los filtros **Para mí** y **Todo el grupo** determinan qué reservas e ideas puedes elegir. El recorrido conserva los extremos y las reservas confirmadas mantienen sus horarios.
+En **Viaje → Ordenar paradas**, elige el día, el punto de partida y el destino. Puedes salir del puerto al bajar del ferry, visitar hasta ocho ideas con coordenadas y terminar en el aeropuerto. Para hacer un circuito, elige el mismo punto como partida y destino. Los filtros **Para mí** y **Todo el grupo** determinan qué reservas e ideas puedes elegir. El recorrido conserva los extremos y las reservas confirmadas mantienen sus horarios.
 
 **Distancia en línea recta** busca el orden de menor distancia geográfica en tu navegador. Si el operador habilita el motor de rutas, quienes tengan permiso de aportación también pueden elegir **Tiempo de conducción**. TripPanel muestra el orden de menor tiempo estimado en coche, los minutos de cada tramo y el mapa utilizado. Si las dos reservas forman una conexión tuya, contrasta el recorrido con el margen hasta el cierre de equipaje o la siguiente salida. **Guardar recorrido en texto** descarga el resultado en tu dispositivo.
 
@@ -117,9 +131,9 @@ Para usarlo en modo avión, descarga la copia HTML con **Incluir coordenadas y e
 
 ### Proponer cambios de horario sin cobertura
 
-En **Viaje → Guardar para consultar offline**, marca **Preparar cambios de horario en la copia HTML**. Abre el archivo en el móvil y pulsa **Preparar cambio de horario** en la reserva. Puedes cambiar la salida y la llegada de un trayecto, las fechas de una estancia o el cierre de equipaje de un vuelo. Si el trayecto termina después de medianoche, indica la fecha de llegada. Añade el motivo y pulsa **Guardar archivo del horario**.
+En **Viaje → Guardar copia → Opciones de la copia y otros formatos**, marca **Preparar cambios de horario en la copia HTML**. Abre el archivo en el móvil y pulsa **Preparar cambio de horario** en la reserva. Puedes cambiar la salida y la llegada de un trayecto, las fechas de una estancia o el cierre de equipaje de un vuelo. Si el trayecto termina después de medianoche, indica la fecha de llegada. Añade el motivo y pulsa **Guardar archivo del horario**.
 
-Cuando recuperes la conexión, abre **Cambios → Importar horario** con el mismo perfil. Si otra persona ha modificado la salida o la llegada, verás el horario original, el vigente y el de tu archivo. Elige la fecha y la hora que quieres conservar para cada conflicto y guarda la propuesta. Solo la aprobación actualiza la agenda, el calendario compartido y los avisos. Si vuelves a importar el archivo, verás el estado de la propuesta. Si sigue pendiente y el grupo ha aprobado otra revisión del horario, podrás compararla de nuevo. [Prueba del ferry nocturno](docs/prueba-de-aceptacion.md#cambio-de-horario-del-ferry-sin-cobertura)
+Cuando recuperes la conexión, abre **Cambios → Aplicar horario de una copia sin conexión** con el mismo perfil. Si otra persona ha modificado la salida o la llegada, verás el horario original, el vigente y el de tu archivo. Elige la fecha y la hora que quieres conservar para cada conflicto y guarda la propuesta. Solo la aprobación actualiza la agenda, el calendario compartido y los avisos. Si vuelves a importar el archivo, verás el estado de la propuesta. Si sigue pendiente y el grupo ha aprobado otra revisión del horario, podrás compararla de nuevo. [Prueba del ferry nocturno](docs/prueba-de-aceptacion.md#cambio-de-horario-del-ferry-sin-cobertura)
 
 ### Descargar el itinerario en PDF
 
@@ -129,9 +143,9 @@ Los localizadores y notas privadas solo se añaden si marcas la casilla y tienes
 
 ### Notas del viaje
 
-En **Viaje → Herramientas del viaje → Notas del viaje**, escribe las indicaciones para llegar al muelle o guarda una referencia personal. Cada nota tiene título, texto y una fecha opcional. Empieza como personal. Si marcas **Compartir con el grupo del viaje**, también podrán leerla quienes tengan acceso de lectura al viaje. Solo su autor puede editarla o eliminarla. El enlace de lectura público y el calendario muestran las reservas confirmadas.
+En **Viaje → Preparación del viaje → Notas del viaje**, escribe las indicaciones para llegar al muelle o guarda una referencia personal. Cada nota tiene título, texto y una fecha opcional. Empieza como personal. Si marcas **Compartir con el grupo del viaje**, también podrán leerla quienes tengan acceso de lectura al viaje. Solo su autor puede editarla o eliminarla. El enlace de lectura público y el calendario muestran las reservas confirmadas.
 
-En **Guardar copia → Notas del viaje que incluir**, elige personales, compartidas o ambas. En el HTML puedes editar el texto de cada nota propia y pulsar **Guardar cambio de esta nota** antes de cerrar el archivo. Cuando recuperes la conexión, abre **Notas del viaje → Importar nota editada** con el mismo perfil. Compara el texto con la versión del servidor y guarda la redacción que quieras conservar. La revisión muestra quién puede leerla en ese momento.
+En **Guardar copia → Opciones de la copia y otros formatos → Notas del viaje que incluir**, elige personales, compartidas o ambas. En el HTML puedes editar el texto de cada nota propia y pulsar **Guardar cambio de esta nota** antes de cerrar el archivo. Cuando recuperes la conexión, abre **Notas del viaje → Importar nota editada** con el mismo perfil. Compara el texto con la versión del servidor y guarda la redacción que quieras conservar. La revisión muestra quién puede leerla en ese momento.
 
 En el ZIP, `viaje.json` identifica el archivo opcional `notas.json` mediante `notesFile`. Cada nota conserva su texto, autor, fecha, visibilidad y versión. También puedes marcar **Notas visibles** al duplicar un viaje si quieres reutilizarlas en el nuevo grupo.
 
@@ -149,7 +163,7 @@ En **Preparativos → Mis plantillas**, guarda una selección de hasta 200 tarea
 
 ### Duplicar un viaje
 
-En **Viaje → Herramientas del viaje → Duplicar viaje**, elige un nombre y la nueva fecha de inicio. Puedes copiar el itinerario, las ideas visibles y los preparativos por separado. El nuevo viaje conserva la zona horaria y desplaza las fechas, incluidas las llegadas nocturnas y las salidas de alojamientos. Empiezas como único miembro y puedes invitar al nuevo grupo.
+Si creaste el viaje, abre **Ajustes → Duplicar viaje**. Los demás miembros pueden abrir **Viaje → Preparación del viaje → Duplicar viaje**. Elige un nombre y la nueva fecha de inicio. Puedes copiar el itinerario, las ideas visibles y los preparativos por separado. El nuevo viaje conserva la zona horaria y desplaza las fechas, incluidas las llegadas nocturnas y las salidas de alojamientos. Empiezas como único miembro y puedes invitar al nuevo grupo.
 
 Los tramos aparecen en **Por confirmar**. Abre uno, revisa el horario, selecciona a quienes viajan y añade el nuevo localizador o billete si lo tienes. Al confirmar se incorpora a la agenda y al calendario compartido. Los billetes, localizadores, costes, enlaces de acceso y datos del grupo anterior quedan en el viaje original. Las ideas copiadas empiezan con cero votos y los preparativos vuelven a estar por hacer.
 
@@ -169,9 +183,11 @@ En **Guardar copia**, la opción **Costes que incluir** empieza en **Ninguno**. 
 
 Compartir un coste lo hace visible en el viaje. El reparto de gastos y la liquidación de saldos se realizan fuera de TripPanel.
 
-### Llevar la agenda y los billetes en el iPhone
+### Llevar la agenda y los billetes en el móvil
 
-Para llevar el viaje en **Archivos de iPhone**, abre **Guardar copia**, marca los billetes y pulsa **Descargar carpeta con billetes (ZIP)**. Antes de salir, toca el ZIP en Archivos para descomprimirlo. Abre `viaje.html` para leer la agenda y la hora de actualización. Cada reserva indica su archivo, por ejemplo `adjuntos/0001.pdf`. Puedes abrirlo directamente en la carpeta `adjuntos` sin conexión. La carpeta puede contener billetes privados. Guárdala en un dispositivo de confianza.
+Para llevar el viaje en **Archivos de iPhone**, abre **Guardar copia**, marca los billetes y pulsa **Guardar agenda y billetes (ZIP)**. Antes de salir, toca el ZIP en Archivos para descomprimirlo. Abre `viaje.html` para leer la agenda y la hora de actualización. Cada reserva indica su archivo, por ejemplo `adjuntos/0001.pdf`. Puedes abrirlo directamente en la carpeta `adjuntos` sin conexión. En Android, extrae el ZIP en el almacenamiento local y conserva juntos el HTML y la carpeta de adjuntos. Si el visor admite JavaScript verás el siguiente hito y la cuenta atrás. Si bloquea los enlaces locales o los scripts, la agenda sigue indicando la ruta de cada archivo. En las opciones puedes incluir las instrucciones privadas de recogida y devolución.
+
+La copia es una instantánea. Los cambios de hora, sustituciones y revocaciones posteriores no actualizan los archivos que ya guardaste. Elimina las copias antiguas y usa un dispositivo de confianza. [Comprobación en modo avión](docs/aceptacion-v0.9.0.md#pruebas-externas-pendientes)
 
 ### Exportar la agenda en JSON y los billetes originales
 
@@ -183,7 +199,7 @@ El campo opcional `checklist` de `viaje.json` contiene las tareas y los artícul
 
 ### Noches y traslados por resolver
 
-En **Viaje → Confirmado**, **Por resolver** reúne los cambios que esperan revisión y lo que falta en el itinerario. Para esto último compara las reservas asignadas a cada viajero. Busca las noches entre su primera y última reserva fechada. Un alojamiento cubre hasta la fecha de salida y un trayecto nocturno cubre las noches a bordo. Para una estancia antigua que solo tiene entrada cuenta la primera noche. Puedes completar la fecha desde **Ver → Proponer horario** y aprobar el cambio en **Cambios**.
+En **Viaje → Confirmado**, **Por resolver** reúne los cambios que esperan revisión y lo que falta en el itinerario. Para esto último compara las reservas asignadas a cada viajero. Busca las noches entre su primera y última reserva fechada. Un alojamiento cubre hasta la fecha de salida y un trayecto nocturno cubre las noches a bordo. Para una estancia antigua que solo tiene entrada cuenta la primera noche. Puedes completar la fecha desde **Ver → Corregir o cancelar** y aprobar el cambio en **Cambios**.
 
 Entre dos reservas con lugares distintos, TripPanel busca traslados de esa persona que enlacen origen y destino. Admite varias etapas y comprueba las horas registradas, incluido el cierre de equipaje. Un traslado sin hora puede acreditar el recorrido, aunque su margen sigue pendiente. La comparación usa los nombres compartidos de los lugares. Si dos nombres designan el mismo lugar o pensáis ir andando, corresponde al grupo interpretar la sugerencia. **Añadir estancia** y **Añadir traslado** abren el formulario con las fechas y los viajeros del filtro. El viajero revisa los campos antes de guardar.
 
@@ -285,7 +301,7 @@ Un enlace a un buzón o a una cuenta personal (Gmail, Outlook, Yahoo, iCloud Mai
 
 ## Pegar una confirmación o un enlace
 
-En **Añadir reserva → Pegar texto o enlace**, pega la confirmación, su enlace web o ambos. TripPanel sugiere los campos que reconoce en el texto. Si tienes solo el enlace, completa el tipo, la fecha y los datos de la reserva. Puedes consultar la web del proveedor pulsando **Consultar enlace original**. La revisión funciona en local y cargar el borrador no abre esa página.
+En **Añadir reserva → Importar reservas → Pegar texto o enlace**, pega la confirmación, su enlace web o ambos. TripPanel sugiere los campos que reconoce en el texto. Si tienes solo el enlace, completa el tipo, la fecha y los datos de la reserva. Puedes consultar la web del proveedor pulsando **Consultar enlace original**. La revisión funciona en local y cargar el borrador no abre esa página.
 
 La revisión indica qué campos faltan para el tipo de reserva elegido. Corrige los datos y marca a quienes viajan. Puedes cerrar el borrador y recuperarlo durante 24 horas desde **Cambios → Importaciones por revisar**. En una reserva de un solo tramo, quien la aportó y sus viajeros pueden consultar **Ver aportación original** en el detalle. Si la confirmación abarca varios tramos, el texto completo queda en el detalle del primero para quien lo pegó. Si corriges el enlace, **Abrir enlace de la reserva** usa el nuevo y la aportación conserva el original. Volver a pegar la misma confirmación en el mismo viaje y con la misma cuenta abre la reserva guardada. El formulario manual también admite un enlace privado.
 
@@ -293,17 +309,17 @@ Las confirmaciones en español e inglés admiten horas en formato de 24 horas y 
 
 ## Importar varios archivos de un viaje
 
-Abre **Añadir reserva → Importar varios archivos**. Puedes mezclar hasta 50 billetes PDF, capturas JPG o PNG, correos EML, calendarios ICS y tablas CSV. Los documentos y correos admiten hasta 4 MiB por archivo. Para calendarios y tablas, el límite es de 512 KiB y 200 entradas en UTF-8.
+Abre **Añadir reserva → Importar reservas**. Puedes mezclar hasta 50 billetes PDF, capturas JPG o PNG, correos EML, calendarios ICS y tablas CSV. Los documentos y correos admiten hasta 4 MiB por archivo. Para calendarios y tablas, el límite es de 512 KiB y 200 entradas en UTF-8.
 
-Pulsa **Preparar lote**. El navegador envía un archivo cada vez. Puedes pausar el envío, cerrar la web y volver desde **Cambios → Importar varios archivos**. Tu recibo está disponible durante 24 horas desde la creación del lote. Al volver, selecciona los archivos pendientes. TripPanel comprueba el nombre, el tamaño y la huella del contenido y continúa desde el último archivo preparado.
+Pulsa **Preparar importación**. El navegador envía un archivo cada vez. Puedes pausar el envío, cerrar la web y volver desde **Cambios → Importar reservas → Ver mis lotes**. Tu recibo está disponible durante 24 horas desde la creación del lote. Al volver, selecciona los archivos pendientes. TripPanel comprueba el nombre, el tamaño y la huella del contenido y continúa desde el último archivo preparado.
 
 En **Ver entradas** puedes revisar cada reserva, corregir sus datos y elegir a los viajeros. Las filas con errores aparecen junto a las válidas. Un correo EML se abre en tu bandeja de revisión. Si una fuente ya está guardada, el recibo permite abrir su reserva. Si descartaste el borrador, el recibo lo indica. Para prepararlo de nuevo durante esas 24 horas puedes usar la importación individual.
 
 ## Importar un calendario ICS o un CSV
 
-Abre **Añadir reserva → Importar ICS o CSV** y selecciona un archivo UTF-8 de hasta 512 KiB y 200 entradas. El resultado identifica cada fila o evento y permite abrir su borrador. En **Cambios** puedes retomar los borradores durante 24 horas. Corrige los campos y marca a quienes viajan antes de confirmar. El original de la entrada queda disponible en el detalle para el aportante y los viajeros asignados.
+Abre **Añadir reserva → Importar reservas** y selecciona un archivo UTF-8 de hasta 512 KiB y 200 entradas. El resultado identifica cada fila o evento y permite abrir su borrador. En **Cambios** puedes retomar los borradores durante 24 horas. Corrige los campos y marca a quienes viajan antes de confirmar. El original de la entrada queda disponible en el detalle para el aportante y los viajeros asignados.
 
-Si compartes un vuelo entre dos viajes de TripPanel con zonas horarias distintas, el calendario lleva la fecha y el desfase UTC del cierre de equipaje. El borrador convierte el plazo a la hora del viaje de destino. Si el cierre cae el día anterior o en una hora que se repite por el cambio de reloj, encontrarás la fecha, la hora y el desfase en la nota privada. En ese caso, los avisos automáticos de la reserva toman como referencia la salida. Con un calendario antiguo que solo indique una hora de cierre, revisa el billete antes de completarla.
+Si compartes un vuelo entre viajes de TripPanel con zonas distintas, el calendario lleva la fecha y el desfase UTC del cierre de equipaje. El borrador convierte el plazo a la zona de destino. Si cae el día anterior, conserva esa fecha para la agenda, los avisos y el cálculo de las conexiones. También puedes indicarla en **Detalles del trayecto** o usar **Convertir horas del billete** al crear el vuelo. Si la hora se repite por el cambio de reloj, revisa el dato original en la nota privada. Mientras falte una hora de cierre inequívoca, los avisos toman como referencia la salida.
 
 En Tripsy, abre el itinerario, pulsa los tres puntos y elige **Export CSV**. Carga ese archivo en TripPanel. En un vuelo, el borrador toma los aeropuertos de `Departure` y `Arrival`, el número de vuelo de `Transport Number` y los horarios de `Starts` y `Ends`. Convierte las horas a la zona del viaje. Si una fecha admite dos interpretaciones, puedes leer el valor original antes de completarla. El localizador y las notas son privados. Los nombres de invitados del CSV se conservan en la fuente para que elijas a los viajeros de TripPanel al confirmar. [Formato publicado por Tripsy](https://tripsy.help/article/93-exporting-your-itinerary) · [Prueba con un itinerario ficticio](docs/prueba-de-aceptacion.md#csv-de-itinerario-de-tripsy)
 
@@ -311,9 +327,9 @@ Si tienes `tripit-trips.csv` del conversor público de TripWaffle para datos de 
 
 Si tienes un calendario de TripIt, carga el archivo `.ics`. Para un vuelo con título como `TP204 NRT to CEB`, el borrador recupera el número, el origen y el destino. Con las citas de entrada y salida de un mismo hotel, revisa las fechas en el borrador de estancia. Si hay varias parejas posibles, completa la salida manualmente. Asigna los viajeros antes de confirmar. [Prueba de estancias](docs/prueba-de-aceptacion.md#estancias-de-un-calendario-de-tripit) · [Prueba con calendarios de TripIt](docs/prueba-de-aceptacion.md#vuelos-de-un-calendario-de-tripit)
 
-El calendario admite eventos individuales con hora UTC, zona IANA o una hora local sin zona, que se interpreta en la del viaje. Una cita de día completo conserva la fecha y pide completar la hora. Para una estancia de varios días, la fecha final del calendario corresponde a la salida. El recibo señala los eventos cancelados, las series recurrentes y las zonas desconocidas. Los avisos y asistentes del calendario se omiten al preparar los campos de la reserva. [Formato iCalendar](https://www.rfc-editor.org/rfc/rfc5545.html)
+El calendario admite eventos individuales con hora UTC, zona IANA o una hora local sin zona, que se interpreta en la del viaje. Una cita de día completo conserva la fecha. Para estancias y traslados puedes dejar la hora pendiente. Una estancia sin hora de entrada se exporta como evento de día completo y carece de recordatorio hasta que confirmes la hora. La fecha final del calendario corresponde a la salida del alojamiento. El recibo señala los eventos cancelados, las series recurrentes y las zonas desconocidas. Los avisos y asistentes del calendario se omiten al preparar los campos de la reserva. [Formato iCalendar](https://www.rfc-editor.org/rfc/rfc5545.html)
 
-El CSV admite coma, punto y coma o tabulación, comillas dobles y campos multilínea. Usa fechas `AAAA-MM-DD` y horas `HH:MM`. Las cabeceras admitidas incluyen `id`, `tipo`, `fecha`, `origen`, `destino`, `salida`, `llegada`, `fecha de llegada`, `número de vuelo`, `número de tren`, `andén`, `asiento`, `cierre de equipaje`, `lugar`, `entrada`, `fecha de salida del alojamiento`, `proveedor`, `enlace`, `localizador`, `nota` y `resumen`. Los nombres internos en inglés también se admiten. [Equivalencias](migration.py)
+El CSV admite coma, punto y coma o tabulación, comillas dobles y campos multilínea. Usa fechas `AAAA-MM-DD` y horas `HH:MM`. Las cabeceras admitidas incluyen `id`, `tipo`, `fecha`, `origen`, `destino`, `salida`, `llegada`, `fecha de llegada`, `número de vuelo`, `número de tren`, `andén`, `asiento`, `cierre de equipaje`, `fecha de cierre de equipaje`, `lugar`, `entrada`, `fecha de salida del alojamiento`, `proveedor`, `enlace`, `localizador`, `nota` y `resumen`. Los nombres internos en inglés también se admiten. [Equivalencias](migration.py)
 
 ```csv
 id,tipo,fecha,origen,destino,salida
@@ -321,6 +337,17 @@ F1,ferry,2027-02-09,Bohol,Leyte,10:35
 ```
 
 Al volver a cargar el archivo desde la misma cuenta y viaje, TripPanel reconoce el UID de calendario o el identificador de la fila. Para un CSV sin identificador, compara sus columnas y valores. Si cambia una entrada con el mismo identificador, el recibo conserva la versión anterior y te permite revisarla. El calendario exportado por el propio viaje reconoce las reservas existentes. En una instalación con Python directo, instala `icalendar` en el entorno del servidor para leer ICS. La imagen incluye la dependencia y la carga cuando se importa un calendario.
+
+## Billetes personales y compartidos
+
+Para llevar dos tarjetas de embarque individuales y una captura común, guarda la reserva sin adjuntar el PDF general. En **Reservas y billetes**, abre el tramo y pulsa **Añadir documento**. Si ya aportaste uno, encontrarás la acción en **Gestionar documentos**.
+
+- Quien tenga acceso a la reserva y permiso de aportación puede añadir hasta diez archivos por tramo, de uno en uno. Se admiten PDF, PNG y JPEG de hasta 4 MiB, imágenes de hasta 24 megapíxeles y nombres con extensión de hasta 120 caracteres.
+- Al elegir el archivo puedes editar su nombre para distinguirlo de otros billetes. Solo tú y los viajeros que marques podéis abrir cada documento. Deja la selección vacía para que sea privado. Para compartir una captura común, marca a los destinatarios de ese tramo. El resto del grupo puede ver el horario sin ver tus documentos.
+- Para cambiar un archivo que aportaste, pulsa **Sustituir**, revisa los destinatarios y confirma. Quien pierda acceso ya no podrá abrir el enlace. Las copias que haya descargado previamente se conservan. En una reserva de varios tramos, el original común se mantiene intacto. Añade la nueva tarjeta al tramo correspondiente.
+- En **Guardar copia**, selecciona cada documento que quieras llevar. El ZIP guarda una ruta por archivo y `viaje.html` muestra los nombres y enlaces. Los documentos adicionales elegidos para el ZIP con JSON llevan `bookingId` y `documentId`. Los enlaces de lectura y calendarios omiten los documentos.
+
+Con permiso de aportación, el asistente puede usar `put_document` con `requestId`, `booking`, `name`, `file` en base64 y `travelers` con los identificadores de los viajeros autorizados. Una lista vacía conserva el archivo solo para quien lo aporta. Para sustituirlo, usa un nuevo `requestId` e indica `replace` y `version` según la respuesta de `list_own_documents`. Esta consulta devuelve únicamente los identificadores y versiones de tus documentos añadidos al tramo. Al reintentar la misma operación, conserva el `requestId`.
 
 ## Extracción de documentos
 
@@ -332,7 +359,7 @@ El borrador es privado para quien lo subió. Durante 24 horas se puede recuperar
 
 ## Recibir reservas por correo
 
-En **Cambios → Abrir bandeja**, importa un archivo EML de hasta 4 MiB. La bandeja personal muestra remitente, asunto, texto y hasta diez adjuntos PDF, PNG o JPEG. Si el correo se refiere a una reserva nueva, elige el texto o un adjunto, corrige los datos y confirma los viajeros. También puedes vincularlo a una reserva a la que tengas acceso. El texto original y los adjuntos siguen en tu bandeja. La reserva comparte con sus viajeros las horas en discusión y el billete que elegiste al crearla.
+En **Cambios → Abrir bandeja**, importa un archivo EML de hasta 4 MiB. La bandeja personal muestra remitente, asunto, fecha de recepción, estado, texto y hasta diez adjuntos PDF, PNG o JPEG. Al comparar el correo con una reserva, si el texto indica una cantidad como `Ocupantes: 2` o `Guests: 2` en una línea propia y hay tres viajeros asignados, aparecen ambas cifras. Revisa a quién cubre cada servicio. La asignación se conserva. Si el correo se refiere a una reserva nueva, elige el texto o un adjunto, corrige los datos y confirma los viajeros. También puedes vincularlo a una reserva a la que tengas acceso. El texto original y los adjuntos siguen en tu bandeja. La reserva comparte con sus viajeros las horas en discusión y el billete que elegiste al crearla.
 
 Una coincidencia de localizador o de contenido del billete permite identificar una reserva. Las ofertas mantienen el horario vigente. Las reprogramaciones pasan por revisión. Repetir la entrega o recibir la misma evidencia en las bandejas de dos viajeros asignados conserva un único cambio en el historial.
 
@@ -365,22 +392,34 @@ Usa la zona horaria del viaje. Las fechas pueden escribirse como `2027-02-07`, `
 
 ## Conectar un asistente
 
+### Acceso por OAuth a un viaje
+
+Si tu instalación admite OAuth, conecta el cliente MCP a la URL de TripPanel terminada en `/mcp`. Verifica el nombre del cliente, su dirección de retorno y los permisos solicitados. Elige un viaje y autoriza el acceso durante una hora o pulsa **Denegar**. Con Account se pide confirmación adicional. Puedes revocar el acceso desde **Asistentes**. Cada persona tiene sus propias conexiones.
+
+El operador registra por adelantado los clientes públicos con `TRIPPANEL_MCP_CLIENTS`. Por ejemplo, `{"agenda":"https://cliente.example/retorno"}` vincula el identificador `agenda` a esa dirección exacta. Usa HTTPS salvo en pruebas locales de bucle invertido. Si se omite la variable, solo se ofrecen las credenciales manuales. Se admiten el código de autorización con PKCE S256 y los permisos `read`, `contribute` y `review` dentro del papel del viajero. El código se canjea una sola vez en 90 segundos para el recurso `/mcp`. La renovación requiere volver a autorizar. Los clientes que dependen exclusivamente del registro dinámico necesitan otra forma de conexión. [Autorización MCP](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization) · [Prueba con el SDK de Python](tests/mcp_client_smoke.py)
+
+### Credenciales manuales
+
 Un asistente con cliente MCP puede consultar tus viajes y aportar en tu nombre. Su credencial vale para **todos tus viajes** o para **uno solo**:
 
 - **Todos tus viajes:** en la pantalla de inicio, pulsa **Asistentes**. Llegas a ella eligiendo **Mis viajes** sin seleccionar ninguno, o desde **Asistentes de todos tus viajes** en el diálogo de un viaje. Solo esta credencial puede crear, editar y borrar viajes.
-- **Este viaje:** dentro del viaje, en **Añadir reserva → Conectar por MCP**. Cualquier otro viaje le responde que no está disponible.
+- **Este viaje:** dentro del viaje, en **Viaje → Preferencias e integraciones → Conectar un asistente**. Cualquier otro viaje le responde que no está disponible.
 
 Asigna un nombre y los permisos. Copia la URL y la cabecera `Authorization` en un cliente MCP con transporte Streamable HTTP y cabeceras personalizadas. En la instalación local el endpoint es `http://127.0.0.1:8765/mcp` y el cliente debe poder llegar a ese equipo. La credencial se muestra una vez y caduca en 30 días. **Asistentes** lista todas tus credenciales con el viaje al que llegan y su último uso, y permite revocarlas.
 
 | Permiso | Herramientas | Resultado |
 | --- | --- | --- |
 | Lectura | `list_trips`, `get_itinerary`, `get_changes` | Tus viajes con tu papel en cada uno, y los horarios, viajeros y propuestas visibles para ti. La respuesta excluye localizadores, notas privadas, documentos, enlaces privados de las reservas, enlaces compartidos y texto original de los mensajes. |
-| Aportación | `add_booking`, `import_email`, `propose_time` | Crea una reserva, importa un correo o propone un horario pendiente de revisión. La reserva, y cada uno de sus tramos, puede llevar sus enlaces privados en `links`: `booking`, `checkin`, `directions` y `source`, uno de cada como máximo; `url` equivale a `booking`. Los ven quien aporta la reserva y sus viajeros, salvo `source`, que solo ve quien la aporta. Un enlace a un buzón o a una cuenta personal se guarda siempre como `source`, y la respuesta lo cuenta en `sourceLinks`. El asistente proporciona un `requestId` estable para que el mismo reintento devuelva el identificador ya creado. |
+| Aportación | `add_booking`, `import_email`, `propose_time`, `propose_booking_change`, `put_document`, `list_own_documents` | Crea una reserva, importa un correo, propone cambios, añade o sustituye documentos y consulta los identificadores y versiones de los que aportaste. La reserva, y cada uno de sus tramos, puede llevar sus enlaces privados en `links`: `booking`, `checkin`, `directions` y `source`, uno de cada como máximo; `url` equivale a `booking`. Los ven quien aporta la reserva y sus viajeros, salvo `source`, que solo ve quien la aporta. Un enlace a un buzón o a una cuenta personal se guarda siempre como `source`, y la respuesta lo cuenta en `sourceLinks`. El asistente proporciona un `requestId` estable para que el mismo reintento devuelva el identificador ya creado. |
 | Revisión | `approve_change` | Aplica una propuesta visible al revisor, con las mismas garantías de versión y avisos que en la web. |
 | Gestión, solo para todos los viajes | `create_trip`, `update_trip` | Crea un viaje en tu nombre, con un `requestId` estable para que el reintento no lo duplique. Cambia el nombre, la fecha o la zona de los viajes que creaste, con las mismas reglas que **Ajustes**. |
 | Borrado, solo para todos los viajes | `delete_trip` | Borra un viaje que creaste en dos pasos. La primera llamada devuelve el nombre, el número de reservas, quién pierde el acceso y un código que caduca a los 10 minutos. La segunda, con ese código, lo borra. Viene desmarcado. |
 
 Con una credencial de todos tus viajes, las herramientas de un viaje piden su identificador, que el asistente obtiene con `list_trips`. Cada llamada se limita al papel que tienes en ese viaje: si en uno solo puedes consultar, el asistente tampoco puede cambiar nada allí. El borrado por MCP tiene el mismo alcance que en **Ajustes**, y las copias de seguridad también conservan el viaje hasta que rotan.
+
+Para corregir un tramo por MCP, toma su `id` y `revision` de `get_itinerary`. Llama a `propose_booking_change` con `booking`, `revision`, `requestId`, `reason` y `operation`. Usa `correct` con los campos que cambian o `cancel` para retirarlo. Comprueba la comparación de `get_changes` antes de llamar a `approve_change`. Para una cancelación se requiere además `confirmBooking` con el identificador del tramo confirmado por la persona.
+
+Con permiso de lectura, si `add_booking` contiene un localizador y coincide con un tramo por tipo, fecha, trayecto y viajeros, devuelve `status: review` y los identificadores a revisar. La coincidencia es independiente del valor del localizador privado. Solo si la persona confirma que es otra reserva se repite la llamada con el valor de `confirmDistinct` recibido.
 
 Para aportar una confirmación por MCP, selecciona el correo en tu asistente o dale el archivo `.eml`. Si el asistente puede obtener el mensaje original, `import_email` lo envía en base64 al viaje elegido, con un máximo de 4 MiB por mensaje. Recibes el identificador del recibo. En **Cambios → Abrir bandeja** puedes revisar el texto y los adjuntos compatibles igual que con una importación desde la web. La credencial de TripPanel no da acceso a tu correo. Puedes usar este recorrido con el dominio de correo entrante desactivado.
 
@@ -412,7 +451,7 @@ En un relevo de producción, detén el servicio web y la entrega de correo antes
 python3 -m unittest discover -s tests -v
 ```
 
-Para verificar interoperabilidad con dos clientes independientes, ejecuta `uv run --python 3.12 --with mcp==1.29.0 tests/mcp_client_smoke.py`. El SDK se utiliza en esta prueba. Para probar también el modo Account, instala PyJWT con soporte criptográfico en un entorno virtual (`python -m pip install 'PyJWT[crypto]>=2.7,<3'`) y ejecuta la suite con ese intérprete. La imagen ya incluye estas dependencias.
+Para verificar interoperabilidad con dos clientes independientes, ejecuta `uv run --python 3.12 --with mcp==1.30.0 tests/mcp_client_smoke.py`. El SDK se utiliza en esta prueba. Para probar también el modo Account, instala PyJWT con soporte criptográfico en un entorno virtual (`python -m pip install 'PyJWT[crypto]>=2.7,<3'`) y ejecuta la suite con ese intérprete. La imagen ya incluye estas dependencias.
 
 Las pruebas usan una base temporal y HTTP local. Comprueban la persistencia de las reservas, las aprobaciones simultáneas, la privacidad de los documentos y la revocación del enlace y el calendario.
 

@@ -453,6 +453,9 @@ def check(args):
         ):
             _, asset = request(base, "/vendor/leaflet/" + filename)
             assert base64.b64encode(hashlib.sha256(asset).digest()).decode() == expected
+        for relative in ("kaicorp-mark.png", "fonts/sofia-sans-latin.woff2", "fonts/sofia-sans-extra-condensed-latin.woff2",
+                         "mcp-consent.js", "booking-documents.js", "reservation-review.js"):
+            assert request(base, "/" + relative)[1] == (Path(__file__).resolve().parents[1] / "web" / relative).read_bytes()
         _, planner = request(base, "/day-route.js")
         assert planner == (Path(__file__).resolve().parents[1] / "web/day-route.js").read_bytes()
         assert request(base, path, cookie=alex)[1]["routingAvailable"] is False

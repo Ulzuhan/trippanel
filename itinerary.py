@@ -61,7 +61,10 @@ def booking_html(b, members, show_private, connection, visible):
     if b.get("arrive"):
         facts.append(end_label(b["kind"]) + " " + b["arrive"] + " · " + day_label(b.get("arriveDate") or b["date"]))
     if b.get("bagDropCloses"):
-        facts.append(i18n.t("Cierre de equipaje {time}").format(time=b["bagDropCloses"]))
+        cutoff = b["bagDropCloses"]
+        if b.get("bagDropDate"):
+            cutoff = day_label(b["bagDropDate"]) + " · " + cutoff
+        facts.append(i18n.t("Cierre de equipaje {time}").format(time=cutoff))
     if b.get("checkOutDate"):
         facts.append(i18n.t("Salida del alojamiento {date}").format(date=day_label(b["checkOutDate"])))
     if b.get("durationMinutes") is not None:
@@ -82,8 +85,9 @@ def booking_html(b, members, show_private, connection, visible):
     details = "".join(f"<p><b>{key}</b> {escape(value)}</p>" for key, value in rows if value)
     if connection:
         margin = i18n.text(i18n.current(), connection["margin"]) or i18n.t("Duración del traslado pendiente")
+        impact = i18n.text(i18n.current(), connection.get("impact", ""))
         gross = i18n.t("{minutes} min de margen bruto").format(minutes=connection["gross"])
-        details += (f'<p class="connection"><b>{i18n.t("Conexión")}</b> {gross}. '
+        details += (f'<p class="connection"><b>{i18n.t("Conexión")}</b> {escape(impact)} {gross}. '
                     f'{escape(margin)}.</p>')
     time_label = hour(b) or i18n.t("Hora pendiente")
     if b["kind"] == "car":

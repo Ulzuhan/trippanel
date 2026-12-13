@@ -39,6 +39,11 @@ jobs:
         run: |
           /usr/bin/python3 -c 'import jwt, cryptography, http_ece'
           /usr/bin/python3 -m unittest discover -s tests -v
+      - name: Verificar cancelaciones, edición y restauración con la versión 0.8.0
+        run: |
+          mkdir "$RUNNER_TEMP/before-reservation-review"
+          git archive v0.8.0 | tar -x -C "$RUNNER_TEMP/before-reservation-review"
+          /usr/bin/python3 tests/reservation_rollback.py --previous "$RUNNER_TEMP/before-reservation-review"
       - name: Ensayar el retorno de trenes, restaurantes, actividades y alquileres con los datos actuales
         run: |
           mkdir "$RUNNER_TEMP/before-trains"
@@ -109,14 +114,14 @@ jobs:
           node --test tests/atlas.test.cjs tests/day_route.test.cjs tests/i18n.test.cjs
       - name: Instalar Chromium para el viaje de aceptación
         run: |
-          npm install --prefix "$RUNNER_TEMP/map-browser" --ignore-scripts --no-audit --no-fund playwright@1.62.1
+          npm install --prefix "$RUNNER_TEMP/map-browser" --ignore-scripts --no-audit --no-fund playwright@1.63.0
           "$RUNNER_TEMP/map-browser/node_modules/.bin/playwright" install --with-deps chromium
       - name: Verificar el cierre y el retorno de Account entre pestañas
         run: NODE_PATH="$RUNNER_TEMP/map-browser/node_modules" /usr/bin/python3 tests/with_local_account.py node tests/account_tabs.cjs
       - name: Volver a Cambios desde una pestaña abierta antes del retorno de versión
         run: |
           export NODE_PATH="$RUNNER_TEMP/map-browser/node_modules"
-          for version in v0.2.0 v0.2.1 v0.3.0 v0.4.0 v0.5.0 v0.6.0 v0.6.1 v0.6.2; do
+          for version in v0.2.0 v0.2.1 v0.3.0 v0.4.0 v0.5.0 v0.6.0 v0.6.1 v0.6.2 v0.8.0; do
             previous="$RUNNER_TEMP/account-$version"
             mkdir "$previous"
             git archive "$version" | tar -x -C "$previous"
@@ -128,10 +133,19 @@ jobs:
       - name: Medir el viaje de aceptación y probar la interfaz completa en Chromium AMD64
         if: matrix.runner == 'ubuntu-24.04'
         run: NODE_PATH="$RUNNER_TEMP/map-browser/node_modules" /usr/bin/python3 tests/web_browser.py
+      - name: Comprobar accesibilidad, texto al 200 % y recorridos móviles en WebKit
+        if: matrix.runner == 'ubuntu-24.04'
+        run: |
+          npm install --prefix "$RUNNER_TEMP/map-browser" --ignore-scripts --no-audit --no-fund axe-core@4.14.0
+          "$RUNNER_TEMP/map-browser/node_modules/.bin/playwright" install --with-deps webkit
+          export NODE_PATH="$RUNNER_TEMP/map-browser/node_modules"
+          /usr/bin/python3 tests/web_browser.py accessibility_browser.cjs
+          TRIPPANEL_BROWSER=webkit TRIPPANEL_AIRPORT_BROWSER=webkit TRIPPANEL_REVIEW_BROWSER=webkit TRIPPANEL_TODAY_BROWSER=webkit \
+            /usr/bin/python3 tests/web_browser.py airport_browser.cjs booking_documents_browser.cjs reservation_review_browser.cjs mcp_oauth_browser.cjs today_offline_browser.cjs
       - name: Verificar con dos clientes MCP oficiales
         run: |
           python3 -m venv "$RUNNER_TEMP/trippanel-sdk"
-          "$RUNNER_TEMP/trippanel-sdk/bin/pip" install "mcp==1.29.0"
+          "$RUNNER_TEMP/trippanel-sdk/bin/pip" install "mcp==1.30.0"
           "$RUNNER_TEMP/trippanel-sdk/bin/python" tests/mcp_client_smoke.py
   account:
     name: Consentimiento y sesiones con GoTrue
@@ -180,7 +194,7 @@ jobs:
           skopeo --override-os linux --override-arch arm64 copy "oci:$dir/oci" docker-daemon:trippanel:portal
           test "$(docker image inspect --format '{{.Id}}' trippanel:portal)" = "$image_id"
           (cd account-source && go build -trimpath -o "$RUNNER_TEMP/account-bin" ./cmd/account)
-          npm install --prefix "$RUNNER_TEMP/account-browser" --ignore-scripts --no-audit --no-fund playwright@1.62.1
+          npm install --prefix "$RUNNER_TEMP/account-browser" --ignore-scripts --no-audit --no-fund playwright@1.63.0
           "$RUNNER_TEMP/account-browser/node_modules/.bin/playwright" install --with-deps chromium
           export PATH="$(pg_config --bindir):$PATH"
           export NODE_PATH="$RUNNER_TEMP/account-browser/node_modules"
@@ -277,7 +291,7 @@ jobs:
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           input: ${{ runner.temp }}/runtime.tar
-          version: v0.76.2
+          version: v0.77.0
           severity: CRITICAL,HIGH
           ignore-unfixed: true
           exit-code: '1'

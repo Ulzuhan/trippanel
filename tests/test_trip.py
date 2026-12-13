@@ -741,6 +741,13 @@ class TripPanel(unittest.TestCase):
             for secret in private:
                 self.assertNotIn(secret, output)
         for person, allowed in ((self.alex, True), (noa, False)):
+            html = person.get(self.path + "/offline?instructions=1").decode()
+            with zipfile.ZipFile(io.BytesIO(person.get(self.path + "/offline.zip?instructions=1"))) as archive:
+                folder = archive.read("viaje.html").decode()
+            for output in (html, folder):
+                self.assertNotIn(private[2], output)
+                for instruction in private[:2]:
+                    self.assertEqual(instruction in output, allowed)
             document = person.get(self.path + "/itinerary.pdf?scope=group&private=1")
             text = subprocess.run(["pdftotext", "-", "-"], input=document, capture_output=True, check=True).stdout.decode()
             self.assertIn("Devolución", text)
@@ -903,7 +910,7 @@ class TripPanel(unittest.TestCase):
             self.assertCountEqual(archive.namelist(), ["viaje.html", "adjuntos/0001.pdf"])
             self.assertEqual(archive.read("adjuntos/0001.pdf"), pdf)
             agenda = archive.read("viaje.html")
-            self.assertEqual(agenda.count(b'href="adjuntos/0001.pdf"'), 2)
+            self.assertEqual(agenda.count(b'data-file="adjuntos/0001.pdf"'), 2)
             self.assertIn(b"Billete anterior al cambio", agenda)
         for export in ("/offline", "/offline.zip", "/export.zip"):
             sam.get(self.path + export + "?doc=" + last)
@@ -1089,12 +1096,14 @@ class TripPanel(unittest.TestCase):
             row, = self.alex.post(path + "/migrations", {"format": "ics", "text": text})["entries"]
             return self.alex.get(path + "/pastes/" + row["id"])["fields"]
 
-        for start, cutoff, day in (("20270206T231500Z", "2027-02-07 06:45+08:00", "2027-02-06 23:45+01:00"),
-                                   ("20271031T023000Z", "2027-10-31 08:15+08:00", "2027-10-31 02:15+02:00")):
-            fields = review(start, cutoff, "Europe/Madrid")
-            self.assertNotIn("bagDropCloses", fields)
-            self.assertIn(day, fields["note"])
-            self.assertIn(day, fields["bagDropReview"])
+        fields = review("20270206T231500Z", "2027-02-07 06:45+08:00", "Europe/Madrid")
+        self.assertEqual((fields["date"], fields["bagDropDate"], fields["bagDropCloses"]),
+                         ("2027-02-07", "2027-02-06", "23:45"))
+        self.assertNotIn("bagDropReview", fields)
+        fields = review("20271031T023000Z", "2027-10-31 08:15+08:00", "Europe/Madrid")
+        self.assertNotIn("bagDropCloses", fields)
+        self.assertIn("2027-10-31 02:15+02:00", fields["note"])
+        self.assertIn("2027-10-31 02:15+02:00", fields["bagDropReview"])
         for cutoff in ("hora sin confirmar", "2027-02-06 07:55", "2027-02-06 10:55+00:00"):
             fields = review("20270206T074000Z", cutoff, "Europe/Madrid")
             self.assertNotIn("bagDropCloses", fields)
@@ -2504,7 +2513,7 @@ class TripPanel(unittest.TestCase):
             agenda = archive.read("viaje.html")
             self.assertIn(b"13:00", agenda)
             self.assertIn(b"Actualizado el", agenda)
-            self.assertIn(b' href="adjuntos/0001.pdf">adjuntos/0001.pdf</a>', agenda)
+            self.assertIn(b' data-file="adjuntos/0001.pdf">adjuntos/0001.pdf</a>', agenda)
             for private in (b"data:application/pdf", b"Paseo privado", b"FICT-A7"):
                 self.assertNotIn(private, agenda)
         with zipfile.ZipFile(io.BytesIO(noa.get(folder))) as archive:
@@ -2872,6 +2881,8 @@ class TripPanel(unittest.TestCase):
         self.alex.post(action, {"booking": "flight-a", "time": "16:00", "reason": "Nueva salida"})
         latest = self.alex.get(self.path)["changes"][0]["id"]
         self.alex.post(self.path + "/changes/" + latest + "/approve")
+        closed = self.alex.get(self.path)["changes"][1]
+        self.assertEqual((closed["id"], closed["status"], closed["body"]), (first, "closed", patch["reason"]))
         self.alex.post(self.path + "/changes/" + first + "/approve", status=409)
         self.alex.post(action + "/submit", req, 409)
         review = self.alex.post(action + "/review", req)
@@ -2879,9 +2890,12 @@ class TripPanel(unittest.TestCase):
         self.assertFalse(review["changes"][0]["conflict"])
         second = self.alex.post(action + "/submit", {**req, "reviewVersion": 1})["proposal"]
         self.assertNotEqual(first, second)
+        self.assertEqual(self.alex.post(action + "/submit", {**req, "reviewVersion": 1}),
+                         {"proposal": second, "status": "pending"})
         self.alex.post(self.path + "/changes/" + second + "/approve")
         self.assertEqual(self.alex.post(action + "/review", req), {"proposal": second, "status": "applied"})
-        self.assertEqual(len(self.alex.get(self.path)["changes"]), 3)
+        self.assertEqual([(c["id"], c["status"]) for c in self.alex.get(self.path)["changes"]],
+                         [(second, "applied"), (latest, "applied"), (first, "closed")])
 
     def test_offline_schedule_validates_original_and_result(self):
         endpoint = self.path + "/proposals/submit"

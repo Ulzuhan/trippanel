@@ -50,6 +50,7 @@ def copy_database(source, destination, *, restore=False):
                 copy.execute("UPDATE trips SET share=NULL WHERE share IS NOT NULL")
                 copy.execute("UPDATE members SET invite=NULL WHERE invite IS NOT NULL")
                 for table in (
+                    "mcp_grants",
                     "assistant_keys",
                     "assistant_credentials",
                     "assistant_account_requests",

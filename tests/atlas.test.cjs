@@ -27,6 +27,17 @@ test("Asigna una llegada nocturna a su día y conserva coordenadas cero", () => 
   assert.equal(stops[1].lat, null);
   assert.equal(atlas.markers(stops)[1].number, null);
 });
+test("El cierre de la víspera comparte el punto de salida en el mapa", () => {
+  const flight = { id: "red-eye", kind: "flight", from: "Madrid", to: "Roma", date: "2027-02-07",
+    depart: "00:15", bagDropCloses: "23:25", bagDropDate: "2027-02-06" };
+  const stops = atlas.bookingStops([flight], { "red-eye": { from: { lat: 40, lon: -3 } } });
+  const [cutoff] = atlas.stopsOnDay(stops, "2027-02-06");
+  assert.equal(cutoff.type, "Cierre de equipaje");
+  assert.equal(cutoff.editKey, "red-eye/from");
+  assert.equal(cutoff.hour, "23:25");
+  assert.equal(cutoff.lat, stops[1].lat);
+  assert.equal(cutoff.lon, stops[1].lon);
+});
 test("Una actividad nocturna termina en el mismo punto al día siguiente", () => {
   const activity = { id: "tour", kind: "activity", location: "Observatorio", date: "2027-02-08", depart: "23:00",
     arriveDate: "2027-02-09", arrive: "01:15", private: { address: "Puerta 4" } };

@@ -69,10 +69,115 @@ async function check(base) {
     await page.close();
     await verifyClockTransitions(organizer, base);
     await verifyNoticesAndNavigation(organizer, base);
+    await verifyEarlyDeadline(organizer, base);
+    await verifyConnectionTickets(organizer, base);
     console.log("Hoy · reloj de Manila, llegada tras medianoche sin red y nueva hora confirmada al reconectar.");
   } finally {
     await browser.close();
   }
+}
+
+async function verifyConnectionTickets(context, base) {
+  const date = "2027-02-06";
+  const { id } = await post(context, base + "/api/trips", {
+    title: "Conexiones", name: "Alex", date, timezone: "Europe/Madrid",
+  });
+  const trip = base + "/api/trips/" + id;
+  const { me } = await (await context.request.get(trip)).json();
+  const leg = { kind: "train", date, travelers: [me] };
+  await post(context, trip + "/bookings", {
+    ...leg, from: "A", to: "B", depart: "08:00", arrive: "09:00",
+    additionalLegs: [{ ...leg, from: "B", to: "C", depart: "09:25", arrive: "11:00" }],
+  });
+  await post(context, trip + "/bookings", {
+    ...leg, from: "C", to: "D", depart: "11:30", arrive: "12:45",
+  });
+  const page = await context.newPage();
+  page.setDefaultTimeout(6000);
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.clock.install({ time: new Date("2027-02-06T09:12:00+01:00") });
+  for (const [lang, action, grouped, separate, guidance] of [
+    ["es", "Ver reserva", /en un mismo billete/, /en reservas distintas/, /Pregunta al operador/],
+    ["en", "View booking", /under the same ticket/, /as separate bookings/, /Ask the operator/],
+  ]) {
+    await page.goto(base + "/?lang=" + lang + "&viaje=" + id);
+    await page.locator("article.ticket").getByRole("button", { name: action, exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    const connections = dialog.locator("section.notice").filter({ hasText: guidance });
+    await connections.first().getByText(grouped).waitFor();
+    await connections.last().getByText(separate).waitFor();
+    assert.equal(await connections.count(), 2);
+    assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+  }
+  await page.close();
+}
+
+async function verifyEarlyDeadline(context, base) {
+  const { id } = await post(context, base + "/api/trips", {
+    title: "Vuelo de madrugada", name: "Alex", date: "2027-02-06", timezone: "Europe/Madrid",
+  });
+  const trip = base + "/api/trips/" + id;
+  const { me } = await (await context.request.get(trip)).json();
+  await post(context, trip + "/bookings", {
+    kind: "train", date: "2027-02-06", from: "Sevilla", to: "Madrid", depart: "21:00",
+    arrive: "23:40", travelers: [me],
+  });
+  const page = await context.newPage();
+  page.setDefaultTimeout(6500);
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.clock.install({ time: new Date("2027-02-06T23:15:00+01:00") });
+  await page.goto(base + "/?viaje=" + id);
+  const dialog = page.getByRole("dialog");
+  const button = name => page.getByRole("button", { name, exact: true });
+  const fill = (name, value) => dialog.getByLabel(name, { exact: true }).fill(value);
+  await button("Añadir reserva").click();
+  await dialog.getByLabel("Tipo de reserva", { exact: true }).selectOption("stay");
+  await fill("Lugar de estancia", "Casa sin horario");
+  await fill("Fecha", "2027-02-06");
+  assert.equal(await dialog.getByLabel("Hora de entrada", { exact: true }).evaluate(el => el.required), false);
+  await button("Guardar reserva").click();
+  await dialog.waitFor({ state: "hidden" });
+  await page.locator(".row").filter({ hasText: "Casa sin horario" }).getByText(/Hora pendiente/).waitFor();
+  await button("Añadir reserva").click();
+  await fill("Origen", "Madrid");
+  await fill("Destino", "Roma");
+  await fill("Número de vuelo", "TP123");
+  await button("Convertir horas del billete").click();
+  await fill("Fecha local de salida", "2027-02-07");
+  await fill("Hora local de salida", "07:15");
+  await fill("Zona horaria de salida", "Asia/Manila");
+  await fill("Hora local de cierre de equipaje", "06:25");
+  await button("Ver horas en la agenda").click();
+  await dialog.getByText(/6 feb 2027 · 23:25/).waitFor();
+  await button("Aplicar a la reserva").click();
+  assert.equal(await dialog.getByLabel("Fecha del cierre si es el día anterior").inputValue(), "2027-02-06");
+  await fill("Fecha del cierre si es el día anterior", "");
+  await button("Guardar reserva").click();
+  await dialog.getByRole("button", { name: /Si cierra el día anterior, indica la fecha/ }).click();
+  const cutoffDay = dialog.getByLabel("Fecha del cierre si es el día anterior");
+  assert.equal(await cutoffDay.evaluate(input => input === document.activeElement), true);
+  await cutoffDay.fill("2027-02-06");
+  await button("Guardar reserva").click();
+  await dialog.waitFor({ state: "hidden" });
+  const day = page.locator("#plan-day");
+  await day.selectOption("2027-02-06");
+  await page.locator(".plan-gap").getByText(/Llegas 15 min después del cierre/).waitFor();
+  await page.locator(".row").filter({ hasText: "Madrid → Roma" }).getByText("23:25").waitFor();
+  await button("Hoy").click();
+  const ticket = page.locator("article.ticket");
+  await ticket.getByText("Cierre de equipaje", { exact: true }).waitFor();
+  assert.equal(await ticket.locator("time.time").getAttribute("datetime"), "2027-02-06T23:25");
+  await ticket.locator('time[datetime="2027-02-07T00:15"]').waitFor();
+  await ticket.getByRole("button", { name: "Ver reserva" }).click();
+  await dialog.getByText(/6 feb 2027 · 23:25/).waitFor();
+  await dialog.getByText(/Llegas 15 min después del cierre/).waitFor();
+  assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+  await button("Cerrar").click();
+  await page.goto(base + "/?lang=en&viaje=" + id);
+  await page.locator(".rail-gap").getByText(/You arrive 15 min after bag drop closes/).waitFor();
+  await ticket.getByText("Bag drop closes", { exact: true }).waitFor();
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.close();
 }
 
 async function verifyClockTransitions(context, base) {
