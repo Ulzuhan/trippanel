@@ -10,6 +10,7 @@ import unittest
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
+from datetime import datetime, timedelta
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
@@ -87,8 +88,12 @@ class BookingDocuments(unittest.TestCase):
         self.assertIn(encoded(PNG).encode(), html)
         self.assertIn(b"qr &amp; puerta.png", html)
         self.assertNotIn(b"privado-sam", html)
+        # ZIP trunca la hora a múltiplos de dos segundos.
+        earliest = datetime.now() - timedelta(seconds=2)
         with zipfile.ZipFile(io.BytesIO(self.alex.get(self.path + "/offline.zip" + query))) as archive:
             page = archive.read("viaje.html")
+            self.assertLessEqual(earliest, datetime(*archive.getinfo("viaje.html").date_time))
+            self.assertLessEqual(datetime(*archive.getinfo("viaje.html").date_time), datetime.now())
             self.assertEqual(len(archive.namelist()), 4)
             self.assertEqual(archive.read("adjuntos/0003.png"), PNG)
             self.assertIn(b'data-file="adjuntos/0003.png"', page)
@@ -105,6 +110,63 @@ class BookingDocuments(unittest.TestCase):
             self.assertEqual(item["mediaType"], "image/png")
             self.assertEqual(item["sha256"], hashlib.sha256(PNG).hexdigest())
             self.assertEqual(archive.read(item["path"]), PNG)
+
+    def test_offline_same_name_by_revision_then_audience(self):
+        other = (store.FIXTURES / "billete-vuelo.pdf").read_bytes()
+        shared = self.sam.post(self.files, upload("shared", ["alex"], raw=other))["id"]
+        sent = self.alex.post(self.files, upload("sent", ["rai"]))["id"]
+        own = self.alex.post(self.files, upload("own"))["id"]
+        self.sam.get(self.files + "/" + own, 404)
+        query = f"?doc={shared}&doc={sent}&doc={own}"
+        session = self.alex.cookie
+        for lang, name, labels in (("es", "viaje.html", ("Solo tú", "Compartido contigo", "Compartido por ti")),
+                                   ("en", "trip.html", ("Only you", "Shared with you", "Shared by you"))):
+            self.alex.cookie = session + "; tp_lang=" + lang
+            html = self.alex.get(self.path + "/offline" + query).decode()
+            with zipfile.ZipFile(io.BytesIO(self.alex.get(self.path + "/offline.zip" + query))) as archive:
+                page = archive.read(name).decode()
+                self.assertEqual(archive.read("adjuntos/0003.pdf"), PDF)
+                self.assertEqual(archive.read("adjuntos/0001.pdf"), other)
+            for source in (html, page):
+                indices = [source.index("asiento.pdf</strong> · " + label) for label in labels]
+                self.assertEqual(indices, sorted(indices))
+            self.assertLess(page.index("adjuntos/0003.pdf"), page.index("adjuntos/0001.pdf"))
+        self.alex.cookie = session
+        change = self.alex.post(self.path + "/booking-changes", {
+            "booking": "ferry-a", "operation": "correct", "revision": 0, "reason": "Prueba", "time": "10:40"})
+        self.alex.post(self.path + "/changes/" + change["id"] + "/approve")
+        self.sam.post(self.files, upload("new", ["alex"], replace=shared, version=1))
+        with zipfile.ZipFile(io.BytesIO(self.alex.get(self.path + "/offline.zip" + query))) as archive:
+            page = archive.read("viaje.html").decode()
+        self.assertLess(page.index("Compartido contigo"), page.index("Solo tú"))
+        self.assertLess(page.index("adjuntos/0001.pdf"), page.index("Billete anterior al cambio"))
+
+    def test_copy_receipt_is_private_and_only_signals_generated_itineraries(self):
+        state = self.alex.get(self.path)["offlineCopy"]
+        sam = self.sam.get(self.path)["offlineCopy"]
+        self.assertNotEqual(sam["owner"], state["owner"])
+        self.assertNotEqual(sam["version"], state["version"])
+        doc = self.sam.post(self.files, upload("personal"))["id"]
+        self.assertEqual(self.alex.get(self.path)["offlineCopy"], state)
+        self.assertNotEqual(self.sam.get(self.path)["offlineCopy"]["version"], sam["version"])
+        nonce = "1" * 32
+        receipt = "?receipt=" + nonce
+        session = self.alex.cookie
+        self.alex.get(self.path + "/offline.zip" + receipt + "&doc=" + doc, 404)
+        self.alex.get(self.path + "/offline.zip" + receipt + "x")
+        self.alex.get(self.path + "/export.zip" + receipt)
+        self.assertEqual(self.alex.cookie, session)
+        for path in ("/offline.zip", "/offline"):
+            self.alex.get(self.path + path + receipt)
+            self.assertRegex(self.alex.cookie, rf"^tp_copy={nonce}\.\d+\.{state['version']}$")
+            self.alex.cookie = session
+        self.alex.post(self.path + "/proposals", {"booking": "ferry-a", "time": "10:40", "reason": "Prueba"})
+        pending = next(c for c in self.alex.get(self.path)["changes"] if c["status"] == "pending" and c["booking"] == "ferry-a")
+        self.assertEqual(self.alex.get(self.path)["offlineCopy"], state)
+        self.alex.post(self.path + "/changes/" + pending["id"] + "/approve")
+        changed = self.alex.get(self.path)["offlineCopy"]
+        self.assertEqual(changed["owner"], state["owner"])
+        self.assertNotEqual(changed["version"], state["version"])
 
     def test_replace_ownership_idempotency_and_lost_access(self):
         first = upload("save", ["sam"])

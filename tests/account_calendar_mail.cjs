@@ -47,6 +47,7 @@ async function checkCalendarMail({ owner, second, reader, trip, api }) {
   await button(owner, "Viaje").click();
   await owner.getByText("Preferencias e integraciones", { exact: true }).click();
   await button(owner, "Conectar un asistente").click();
+  await dialog.locator(".manual-setup summary").click();
   await dialog.getByLabel("Nombre del asistente").fill("Correo de prueba");
   await dialog.getByRole("checkbox", { name: /Añadir reservas/ }).check();
   const pickup = owner.waitForResponse(response =>
@@ -98,6 +99,7 @@ async function checkCalendarMail({ owner, second, reader, trip, api }) {
   await owner.getByRole("heading", { name: "Mis viajes", exact: true }).waitFor();
   await owner.locator(".trip-menu summary").click();
   await button(owner, "Asistentes").click();
+  await dialog.locator(".manual-setup summary").click();
   await dialog.getByLabel("Nombre del asistente").fill("Todos mis viajes");
   const accountPickup = owner.waitForResponse(response =>
     /^\/api\/credentials\/[\w-]+\/token$/.test(new URL(response.url()).pathname));

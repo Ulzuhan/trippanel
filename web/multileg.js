@@ -86,7 +86,10 @@ function setupBookingLegs(form, suggestions = [], commonLocator = "") {
     const row = append(values);
     row.querySelector("select").focus();
   });
-  form.addEventListener("change", labelAddButton);
+  // En WebKit, reemplazar el texto al salir de un campo puede cancelar el toque ya iniciado.
+  form.addEventListener("change", event => {
+    if (event.target === form.elements.kind || event.target.dataset.legField === "kind") labelAddButton();
+  });
   renumber();
 }
 

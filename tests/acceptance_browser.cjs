@@ -234,7 +234,7 @@ async function run(base, directory, python) {
     const folder = sam.waitForEvent("download");
     await button(dialog, "Guardar agenda y billetes (ZIP)").click();
     const download = await folder;
-    assert.equal(download.suggestedFilename(), "viaje-sin-conexion.zip");
+    assert.match(download.suggestedFilename(), /^viaje-sin-conexion-\d{8}-\d{6}Z\.zip$/);
     const archive = path.join(directory, download.suggestedFilename());
     await download.saveAs(archive);
     const extracted = path.join(directory, "carpeta-viaje");

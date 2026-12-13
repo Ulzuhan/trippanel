@@ -64,7 +64,7 @@ class Migration(unittest.TestCase):
             grant = assistant_api.authenticate(db, "Bearer tp_vigente", write=True)
             self.assertEqual((member["id"], {"read"}), (grant.member["id"], grant.visible))
             db.execute("COMMIT")
-            listed = assistant_api.credentials(db, trip, member)
+            listed = assistant_api.connections(db, member["session"], "local", trip=trip)
             self.assertEqual([("vigente", "active")], [(c["id"], c["status"]) for c in listed])
             db.execute("DELETE FROM assistant_credentials")
             store.initialize(db)

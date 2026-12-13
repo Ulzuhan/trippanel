@@ -15,7 +15,7 @@ const ReservationReview = (() => {
 
   function context(b) {
     const service = b.flightNumber || b.trainNumber || b.ship;
-    const summary = [service, shortDate(b.date, true), hourOf(b) || tr("Hora pendiente")].filter(Boolean);
+    const summary = [legLabel(b), service, shortDate(b.date, true), hourOf(b) || tr("Hora pendiente")].filter(Boolean);
     return '<p><strong>' + esc(titleOf(b)) + '</strong><br>' + esc(summary.join(" · ")) + '</p>' +
       '<p>' + tr("Viajeros") + ' · ' + esc(listText(b.travelers.map(nameOf))) + '</p>';
   }
@@ -79,14 +79,20 @@ const ReservationReview = (() => {
     if (!editor.isConnected || !dialog.open) return;
     const candidates = trip.bookings.filter(b => error.review.bookings.includes(b.id) && b.canPropose);
     if (!candidates.length) throw new Error(tr("La reserva ha cambiado. Vuelve a abrirla."));
+    const legs = [data, ...(data.additionalLegs || [])];
+    const incoming = (error.review.legPositions || [1]).map(position => {
+      const leg = legs[position - 1];
+      return context(legs.length === 1 ? leg : { ...leg, multiLeg: { position, count: legs.length } });
+    }).join("");
     dialogStep(() => {
       modal(tr("Posible duplicado"), '<p class="notice alert">' + esc(error.message) + '</p>' +
-        '<h3>' + tr("Nueva aportación") + '</h3>' + context(data) +
+        '<h3>' + tr("Nueva aportación") + '</h3>' + incoming +
         '<h3>' + tr("Ya en el viaje") + '</h3>' +
         candidates.map(b => context(b) + button("duplicate-detail", tr("Ver reserva"), "", b.id,
           { name: bookingActionName(titleOf(b), b.date) })).join("") +
         '<p>' + tr("Si ha cambiado el horario, abre la reserva existente para corregirla.") + '</p>' +
-        '<button type="button" data-save-distinct>' + tr("Es otra reserva, guardar ambas") + '</button>');
+        '<button type="button" data-save-distinct>' + (legs.length === 1 ? tr("Es otra reserva, guardar ambas")
+          : tr("Es otra reserva, guardar los {n} tramos", { n: legs.length })) + '</button>');
       dialog.querySelector("[data-save-distinct]").onclick = () => {
         editor.confirmDistinct = error.review.confirmDistinct;
         dialog.querySelector("[data-dialog-back]").click();
