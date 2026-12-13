@@ -2057,7 +2057,7 @@ function offlineDialog() {
       `<label class="check"><input type="checkbox" name="doc" value="${esc(b.id)}">${esc(b.label)}</label>`
     ).join("")}<p class="metadata" role="status" data-ticket-count></p></fieldset>
     <p class="metadata">${tr("Los billetes elegidos pueden incluir datos personales.")}</p>` : ""}
-    <div><p>${tr("En Archivos de iPhone, descomprime la carpeta ZIP y abre {page} antes de salir.", { page: "<b>viaje.html</b>" })}</p>
+    <div><p>${tr("En Archivos de iPhone, descomprime la carpeta ZIP y abre {page} antes de salir.", { page: "<b>" + tr("viaje.html") + "</b>" })}</p>
     <p class="metadata">${tr("Si cambia un horario, descarga una copia nueva.")}</p></div>
     <div><button type="submit" class="primary">${tr("Guardar agenda y billetes (ZIP)")}</button></div></section>
     <details class="offline-options"><summary>${tr("Opciones de la copia y otros formatos")}</summary>
