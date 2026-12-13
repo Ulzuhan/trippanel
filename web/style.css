@@ -154,6 +154,10 @@ main {
   width: 32px;
   height: 32px;
 }
+.brand .mark::before {
+  content: "tp";
+  content: "tp" / "";
+}
 #tools,
 .actions,
 .group,
@@ -237,6 +241,10 @@ small,
   margin: 1.4rem 0 1.6rem;
 }
 .tabs button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .25em;
   border: 0;
   border-radius: 0;
   border-bottom: 3px solid transparent;
@@ -456,36 +464,36 @@ small,
 .change p.diff {
   font-weight: 700;
 }
+.diff[role="table"] {
+  container: comparison / inline-size;
+}
 .diff > div {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr 1em 1fr;
+  column-gap: .4rem;
+  align-items: baseline;
   padding: .35rem 0;
   border-bottom: 1px solid var(--soft);
   line-height: 1.15;
 }
-.diff span,
-.diff i {
-  display: inline-block;
-  vertical-align: baseline;
-}
 .diff .k {
-  width: 9.5rem;
   font-weight: 600;
 }
-.diff .v {
-  width: 7.2rem;
+.diff span {
+  min-width: 0;
   overflow-wrap: anywhere;
 }
 .diff .tight {
   white-space: nowrap;
 }
 .diff i {
-  width: 1.5rem;
   color: var(--field);
   font-style: normal;
 }
 .diff .was,
 .diff .now {
   font-family: var(--figures);
-  font-size: 1.6rem;
+  font-size: clamp(1rem, 7cqi, 1.6rem);
   font-variant-numeric: tabular-nums lining-nums;
 }
 .diff .was {
@@ -502,6 +510,23 @@ small,
 .diff-head .v {
   color: var(--sub);
   font-size: .85rem;
+}
+/* Al estrecharse la tarjeta, la etiqueta sube y los dos valores conservan su columna. */
+@container comparison (max-width: 18rem) {
+  .diff > div {
+    grid-template-columns: 1fr 1em 1fr;
+  }
+  .diff .k {
+    grid-column: 1 / -1;
+  }
+}
+@container comparison (max-width: 10rem) {
+  .diff > div {
+    column-gap: .1rem;
+  }
+  .diff-head .v {
+    font: 600 .85rem/1.15 var(--figures);
+  }
 }
 .change .reach,
 .impact {
@@ -521,21 +546,6 @@ small,
   background: var(--white);
   color: var(--alert);
   box-shadow: inset 0 0 0 1px var(--alert);
-}
-@media (max-width: 560px) {
-  .diff .k {
-    width: 6rem;
-  }
-  .diff .v {
-    width: 5.8rem;
-  }
-  .diff i {
-    width: 1.2rem;
-  }
-  .diff .was,
-  .diff .now {
-    font-size: 1.3rem;
-  }
 }
 .welcome {
   margin: clamp(1rem,6vh,5rem) auto;
@@ -664,6 +674,21 @@ textarea {
   background: #fff;
   width: 100%;
   min-width: 0;
+}
+dialog select {
+  min-height: max(44px, 2.75rem);
+}
+/* WebKit limita la altura del desplegable nativo. El control conserva su menú y teclado. */
+@media (forced-colors: none) {
+  dialog select:not([multiple]) {
+    appearance: none;
+    padding-right: 2.3rem;
+    background-image: linear-gradient(45deg, transparent 50%, currentColor 50%),
+      linear-gradient(135deg, currentColor 50%, transparent 50%);
+    background-position: right 1.2rem center, right .8rem center;
+    background-size: .4rem .4rem;
+    background-repeat: no-repeat;
+  }
 }
 input[type=checkbox] {
   width: auto;
@@ -942,6 +967,7 @@ summary {
   margin: .5rem 0 0;
 }
 .today-ticket {
+  container-type: inline-size;
   overflow: visible;
 }
 .today-ticket .ticket-heading,
@@ -962,7 +988,7 @@ summary {
   font-weight: 750;
 }
 .today-ticket .time {
-  font-size: clamp(3.75rem, 14vw, 5.5rem);
+  font-size: min(48cqi, clamp(3.75rem, 14vw, 5.5rem));
 }
 .today-ticket h2 {
   overflow-wrap: anywhere;
@@ -1071,6 +1097,21 @@ summary {
 .planner-controls + .planner-controls, .map-unlocated, .booking-actions {
   margin-bottom: .75rem;
 }
+.booking-actions a, [data-action="booking-document"], .offline-form label.check {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.offline-form fieldset, [data-form="booking-document"] :is(label, fieldset) {
+  min-width: 0;
+}
+.document-management {
+  margin-block: .75rem;
+  overflow-wrap: anywhere;
+}
+.document-management > summary {
+  cursor: pointer;
+  font-weight: 700;
+}
 .map-unlocated > summary, .travel-preferences > summary {
   font-weight: 700;
 }
@@ -1109,6 +1150,9 @@ summary {
 }
 .notice.alert p {
   overflow-wrap: anywhere;
+}
+.panel:has(> .days) {
+  container-type: inline-size;
 }
 .rail {
   margin-top: .7rem;
@@ -1204,6 +1248,30 @@ summary {
 }
 .rail-gap .text-btn {
   padding: .2rem 0;
+}
+/* Con texto grande, hora, trayecto y enlace comparten la columna junto a la línea. */
+@container (max-width: 15rem) {
+  .row:not(.rail-item):has(> time) {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .row:not(.rail-item) > .row-body {
+    flex: auto;
+  }
+  .rail-item {
+    grid-template-columns: 18px minmax(0,1fr);
+    row-gap: .25rem;
+  }
+  .rail-item > i {
+    grid-area: 1 / 1 / span 3;
+  }
+  .rail-item > :not(i) {
+    grid-column: 2;
+    justify-self: start;
+  }
+  .rail-item > .text-btn {
+    padding-left: 0;
+  }
 }
 .rail + .row {
   border-top: 1px solid var(--line);
@@ -1329,21 +1397,20 @@ summary {
   padding: .2rem 0;
 }
 
-/* Pestañas: el aviso de cambios va junto al botón, no dentro. */
+/* El contador comparte el área táctil de Cambios. */
 .tabs .count {
-  align-self: center;
-  margin-left: -1.25rem;
-  padding: 0 .4rem;
-  border-radius: 9px;
+  padding: 0 .4em;
+  border-radius: 1em;
   background: var(--signal);
   color: var(--ink);
-  font-size: .8rem;
+  font-size: .8em;
   font-weight: 800;
   line-height: 1.4;
 }
 
 /* Diálogos: la cabecera se queda arriba mientras se desplaza el contenido. */
 dialog {
+  container: sheet / inline-size;
   padding: 0;
   scroll-padding-top: 4.6rem;
 }
@@ -1401,21 +1468,13 @@ dialog header button {
   }
   .tabs button {
     margin-top: -1px;
-    padding: .75rem 0 .9rem;
+    padding: .75rem .15rem .9rem;
+    flex-wrap: wrap;
     border-top: 3px solid transparent;
     border-bottom: 0;
   }
   .tabs button.active {
     border-top-color: var(--ink);
-  }
-  .tabs button[title] {
-    padding-right: 1.4rem;
-  }
-  .tabs .count {
-    position: absolute;
-    top: .85rem;
-    right: calc(100% / 6 - 3.1rem);
-    margin: 0;
   }
   body:has(nav.tabs) #feedback:not(:empty) {
     bottom: calc(4.4rem + env(safe-area-inset-bottom));
@@ -1439,6 +1498,15 @@ dialog header button {
   }
   dialog .actions-end .primary {
     flex: 1;
+  }
+}
+/* Una cabecera de varias líneas no debe tapar los errores ni los campos enfocados. */
+@container sheet (max-width: 15rem) {
+  dialog header {
+    position: static;
+    flex-wrap: wrap;
+    gap: .4rem;
+    padding-block: .5rem;
   }
 }
 
@@ -1721,3 +1789,20 @@ body:has(nav.tabs) .house-services > :not(.house-privacy) {
 .options > .form-grid {
   margin-top: .5rem;
 }
+
+/* La tarjeta conserva el contraste del billete y la jerarquía de la agenda. */
+.airport {
+  max-width: 42rem;
+  margin: 0 auto;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+.airport .section-head { flex-wrap: wrap; gap: .65rem; }
+.airport h1 { font-size: clamp(1.6rem, 6vw, 2rem); }
+.boarding-info { margin-top: .45rem; font-weight: 700; overflow-wrap: anywhere; }
+.boarding-row { padding: .85rem 0; border-top: 1px solid var(--line); }
+.boarding-row:first-of-type { margin-top: .75rem; }
+.boarding-row:last-child { padding-bottom: 0; }
+.boarding-row small { display: block; margin: .2rem 0 .5rem; }
+.airport-button, .airport :is(a.button, button) { min-height: 2.75rem; }
+a[data-boarding] { overflow-wrap: anywhere; max-width: 100%; }

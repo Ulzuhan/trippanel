@@ -23,7 +23,7 @@ async function run(base) {
     await button("Desactivar lectura automática").click();
     await button("Desconectar carpeta").click();
     await button("Confirmar desconexión").click();
-    await button("Ver correo").click();
+    await page.getByRole("button", {name:/^Ver correo · Confirmación de ferry/}).click();
     await dialog.getByRole("heading", { name: "Confirmación de ferry" }).waitFor();
     assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
     await button("Cerrar").click();
@@ -35,7 +35,7 @@ async function run(base) {
       await route.fulfill({ response, json: inbox });
     });
     await button("Abrir bandeja").click();
-    await button("Ver correo").waitFor();
+    await page.getByRole("button", {name:/^Ver correo · Confirmación de ferry/}).waitFor();
     assert.equal(await button("Carpeta de correo").count(), 0);
     console.log("Chromium móvil · carpeta personal, lectura manual, sincronización opcional y recibo tras desconexión.");
   } finally { await browser.close(); }

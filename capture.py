@@ -312,6 +312,23 @@ def suggest_leg(text, *, kind_hint=None):
         if match:
             fields[name] = match[1].strip()[:160]
     time_labels = TIME_LABELS
+    if fields.get("kind") == "flight":
+        # A dated bag-drop line can precede the departure on a ticket.
+        # Do not use it as the flight date or silently discard its day.
+        rest, deadlines = [], []
+        for line in lines:
+            label = re.match(r"(?:" + TIME_LABELS["bagDropCloses"] + r")\s*:\s*", line, re.I)
+            if label and reconciliation.travel_date(line):
+                value = line[label.end():]
+                deadlines.append({} if reconciliation.RELATIVE_OR_ZONE.search(value)
+                                 else reconciliation.scheduled_field("bagDropCloses", value))
+            else:
+                rest.append(line)
+        if deadlines:
+            if len(deadlines) == 1 and deadlines[0].get("bagDropDate") and deadlines[0].get("bagDropCloses"):
+                fields.update(deadlines[0])
+            lines = rest
+            text = "\n".join(rest)
     if fields.get("kind") == "cruise":
         labels = {"barco": "ship", "ship": "ship", "camarote": "cabin", "cabin": "cabin",
                   "puerto de salida": "from", "departure port": "from", "puerto de llegada": "to", "arrival port": "to"}

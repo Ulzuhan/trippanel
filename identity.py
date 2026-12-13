@@ -550,6 +550,7 @@ class Provider:
                 )
             return {
                 "assistant": dict(assistant),
+                "continuation": row["continuation"],
                 "subject": sub,
                 "sid": sid,
                 "refresh": refresh,

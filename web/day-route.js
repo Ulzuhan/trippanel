@@ -172,7 +172,8 @@ const TripDayRoute = (() => {
           : tr("Distancia geográfica entre puntos. Comprueba carreteras y ferries antes de salir.");
         output.append(element("p", note));
         const list = element("ol"), lines = [day.value, caption, note];
-        const link = connections.find(c => c.arriving + "/to" === keys[0] && c.departing + "/from" === keys.at(-1));
+        const link = connections.find(c => c.arriving + "/to" === keys[0] && (!c.day || c.day === day.value) &&
+          [c.departing + "/from", c.departing + "/bagDrop"].includes(keys.at(-1)));
         if (link) {
           let timing = tr("Margen entre la llegada y la hora límite de la conexión · {minutes} min.", { minutes: link.gross });
           if (road) {

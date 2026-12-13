@@ -43,14 +43,16 @@ const TripSchedule = (() => {
     const caption = captions(kind);
     const fields = [
       input("date", caption.date, "date", schedule.start[0], true),
-      input("time", caption.time, "time", schedule.start[1], kind !== "transfer"),
+      input("time", caption.time, "time", schedule.start[1], !["transfer", "stay"].includes(kind)),
     ];
     if (schedule.end) fields.push(
       input("arrive", caption.arrive, "time", schedule.end[1], kind === "car" || kind === "cruise"),
       input("arriveDate", caption.arriveDate, "date", schedule.end[0], false));
 
     if ("checkout" in schedule) fields.push(input("checkOutDate", text.checkout, "date", schedule.checkout, false));
-    if ("bagDrop" in schedule) fields.push(input("bagDropCloses", text.bagDrop, "time", schedule.bagDrop, false));
+    if ("bagDrop" in schedule) fields.push(
+      input("bagDropCloses", text.bagDrop, "time", schedule.bagDrop[1], false),
+      input("bagDropDate", tr("Fecha del cierre si es el día anterior"), "date", schedule.bagDrop[0], false));
     return fields;
   }
 
@@ -58,7 +60,7 @@ const TripSchedule = (() => {
     const values = { start: [b.date, b.checkIn || b.depart || ""] };
     if (b.kind === "stay") values.checkout = b.checkOutDate || "";
     else values.end = [b.arriveDate || "", b.arrive || ""];
-    if (b.kind === "flight") values.bagDrop = b.bagDropCloses || "";
+    if (b.kind === "flight") values.bagDrop = [b.bagDropDate || "", b.bagDropCloses || ""];
     return values;
   }
 
@@ -92,7 +94,7 @@ const TripSchedule = (() => {
       const updated = { start: [f.date.value, f.time.value] };
       if (original.end) updated.end = [f.arriveDate.value, f.arrive.value];
       if ("checkout" in original) updated.checkout = f.checkOutDate.value;
-      if ("bagDrop" in original) updated.bagDrop = f.bagDropCloses.value;
+      if ("bagDrop" in original) updated.bagDrop = [f.bagDropDate.value, f.bagDropCloses.value];
       if (updated.end) {
         const [endDay, endClock] = updated.end;
         const begin = f.date.value + "T" + f.time.value;
@@ -103,7 +105,10 @@ const TripSchedule = (() => {
           return;
         }
       }
-      if ((updated.checkout && updated.checkout <= f.date.value) || (updated.bagDrop && updated.bagDrop > f.time.value)) {
+      const [cutoffDay, cutoffTime] = updated.bagDrop || [];
+      const daysBefore = cutoffDay ? (Date.parse(f.date.value) - Date.parse(cutoffDay)) / 86400000 : 0;
+      if ((updated.checkout && updated.checkout <= f.date.value) || (cutoffDay && !cutoffTime) ||
+          ![0, 1].includes(daysBefore) || (!daysBefore && cutoffTime && cutoffTime > f.time.value)) {
         info.textContent = tr("Comprueba las fechas de la estancia o el cierre de equipaje.");
         return;
       }

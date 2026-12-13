@@ -267,11 +267,14 @@ def receipt(db, trip, member, id):
 
 def receipt_view(db, row):
     state = row["state"]
-    if state == "proposal":
+    if row["booking"] and not db.execute("SELECT 1 FROM bookings WHERE trip=? AND id=?",
+                                         (row["trip"], row["booking"])).fetchone():
+        state = "cancelled"
+    elif state == "proposal":
         change = db.execute("SELECT status FROM changes WHERE trip=? AND id=?",
                             (row["trip"], row["change_id"])).fetchone()
-        if change and change[0] == "applied":
-            state = "applied"
+        if change and change[0] in ("applied", "closed"):
+            state = change[0]
     return {
         **{
             k: row[k]
@@ -365,7 +368,7 @@ def reconcile_mail(db, trip, member, mail, sha, received, verified):
     if len(candidates) == 1:
         booking_id = candidates.pop()
         row = store.booking_row(db, trip, booking_id)
-        booking = json.loads(row["data"])
+        booking = store.read_booking(row["data"])
         kind, patch = store.classify_notice(
             db, trip, booking, mail["subject"], mail["body"], booking_id in exact
         )
@@ -480,7 +483,12 @@ def inbox(db, trip, member):
     result["receipts"] = [
         dict(r)
         for r in db.execute(
-            "SELECT m.id,m.subject,m.received,CASE WHEN m.state='proposal' AND c.status='applied' THEN 'applied' ELSE m.state END AS state FROM mail_receipts m LEFT JOIN changes c ON c.trip=m.trip AND c.id=m.change_id WHERE m.trip=? AND m.member=? ORDER BY m.rowid DESC",
+            """SELECT m.id,m.subject,m.received,CASE
+                   WHEN m.booking IS NOT NULL AND b.id IS NULL THEN 'cancelled'
+                   WHEN m.state='proposal' AND c.status IN ('applied','closed') THEN c.status ELSE m.state END AS state
+               FROM mail_receipts m LEFT JOIN changes c ON c.trip=m.trip AND c.id=m.change_id
+               LEFT JOIN bookings b ON b.trip=m.trip AND b.id=m.booking
+               WHERE m.trip=? AND m.member=? ORDER BY m.rowid DESC""",
             (trip, member["id"]),
         )
     ]
@@ -506,7 +514,7 @@ def link(db, trip, member, mail, booking_id):
             return receipt_view(db, mail)
         raise store.Problem(409, "Este correo ya está clasificado.")
     row = store.booking_row(db, trip, booking_id)
-    booking = json.loads(row["data"])
+    booking = store.read_booking(row["data"])
     if not store.can_read(booking, member["id"]):
         raise store.Problem(404, "Reserva no disponible.")
     kind, patch = store.classify_notice(db, trip, booking, mail["subject"], mail["body"])

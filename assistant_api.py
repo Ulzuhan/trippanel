@@ -7,8 +7,10 @@ import re
 import time
 from urllib.parse import urlencode
 
+import booking_documents
 import identity
 import inbound
+import reservation_review
 import store
 
 PROTOCOL = "2025-11-25"
@@ -61,6 +63,7 @@ def credentials(db, trip, member, binding="local"):
         describe(r, binding)
         for r in db.execute(
             """SELECT * FROM assistant_credentials WHERE trip=? AND principal=? AND secret IS NOT NULL
+               AND id NOT IN (SELECT credential FROM mcp_grants WHERE code IS NOT NULL)
                AND expires>unixepoch() ORDER BY created DESC, rowid DESC""",
             (trip, member["session"]),
         )
@@ -74,6 +77,7 @@ def account_credentials(db, principal, binding="local"):
         for r in db.execute(
             """SELECT c.*,t.title FROM assistant_credentials c LEFT JOIN trips t ON t.id=c.trip
                WHERE c.principal=? AND c.secret IS NOT NULL AND c.expires>unixepoch()
+               AND c.id NOT IN (SELECT credential FROM mcp_grants WHERE code IS NOT NULL)
                ORDER BY c.trip IS NOT NULL, c.created DESC, c.rowid DESC""",
             (principal,),
         )
@@ -92,7 +96,7 @@ def issue(db, principal, trip, label, scopes):
     return {"id": id, "token": token}
 
 
-def authorized(db, cfg, grant):
+def authorized(db, cfg, grant, *, return_id=False):
     """Modo Account: Account ha acreditado a la misma cuenta. Devuelve adónde ir a recogerla."""
     request = grant["assistant"]
     allowed = SCOPES
@@ -127,6 +131,8 @@ def authorized(db, cfg, grant):
             identity.seal_grant(cfg, id, grant["refresh"]),
         ),
     )
+    if return_id:
+        return id
     if request["trip"]:
         return "/?" + urlencode({"viaje": request["trip"], "asistente": id})
     return "/?" + urlencode({"asistente": id})
@@ -263,7 +269,7 @@ class Grant:
 
 def authenticate(db, authorization, provider=None, *, write=False):
     prefix, _, secret = authorization.partition(" ")
-    if prefix.lower() != "bearer" or not secret.startswith("tp_") or len(secret) > 100:
+    if prefix.lower() != "bearer" or not secret.startswith(("tp_", "tpo_")) or len(secret) > 100:
         raise store.Problem(401, "Se requiere una credencial de asistente vigente.")
     row = db.execute(
         "SELECT * FROM assistant_credentials WHERE secret=? AND expires>unixepoch()",
@@ -330,10 +336,11 @@ BOOKING_FIELDS = {
     "pickupInstructions": string("Instrucciones privadas de recogida del coche"),
     "returnInstructions": string("Instrucciones privadas de devolución del coche"),
     "bagDropCloses": string("Cierre de equipaje HH:MM"),
+    "bagDropDate": string("Fecha del cierre de equipaje YYYY-MM-DD si es el día anterior, en la zona del viaje"),
     "location": string("Nombre compartido del restaurante, actividad o lugar de estancia"),
     "address": string("Dirección o punto de encuentro privado de un restaurante o actividad"),
     "partySize": {"type": "integer", "minimum": 1, "description": "Número privado de plazas reservadas"},
-    "checkIn": string("Hora de entrada HH:MM"),
+    "checkIn": string("Hora de entrada HH:MM. Omitir si está pendiente de confirmar."),
     "checkOutDate": string("Fecha de salida del alojamiento YYYY-MM-DD"),
     "provider": string("Operador"),
     "locator": string("Localizador privado autorizado por la persona"),
@@ -393,10 +400,33 @@ TOOLS = {
     "add_booking": (
         "contribute",
         tool(
-            "Registra una reserva aportada por el viajero. Selecciona los viajeros que podrán ver el billete.",
+            "Registra una reserva aportada por el viajero. Selecciona los viajeros que podrán ver el billete. "
+            "Con lectura, status review indica otros tramos con la misma fecha, ruta y viajeros, sin cotejar "
+            "localizadores privados. Si es un cambio, usa propose_booking_change.",
             {"requestId": REQUEST, **BOOKING_FIELDS, "commonLocator": string("Localizador común si difiere del primero"),
+             "confirmDistinct": string("Valor recibido en review. Úsalo solo si la persona confirma que es otra reserva."),
              "additionalLegs": MORE_LEGS},
             ["requestId", "kind", "date", "travelers"],
+        ),
+    ),
+    "list_own_documents": (
+        "contribute",
+        tool("Consulta identificadores y versiones de los documentos que aportaste a este tramo. "
+             "No incluye archivos ni datos de otros viajeros.", {"booking": BOOKING}, ["booking"]),
+    ),
+    "put_document": (
+        "contribute",
+        tool(
+            "Añade un documento al tramo para ti y los viajeros indicados. Hasta 10 por persona y tramo. "
+            "Para sustituir uno propio, confirma antes el archivo y los destinatarios con la persona.",
+            {"requestId": REQUEST, "booking": BOOKING,
+             "file": string("PDF, PNG o JPEG autorizado en base64. Máximo 4 MiB y 24 megapíxeles."),
+             "name": string("Nombre con extensión, hasta 120 caracteres."),
+             "travelers": {"type": "array", "minItems": 0, "items": {"type": "string"},
+                           "description": "Viajeros del tramo con acceso. Lista vacía para que solo tú lo veas."},
+             "replace": string("Identificador devuelto por list_own_documents."),
+             "version": {"type": "integer", "minimum": 1, "description": "Versión actual si se sustituye."}},
+            ["requestId", "booking", "file", "name", "travelers"],
         ),
     ),
     "import_email": (
@@ -408,6 +438,23 @@ TOOLS = {
             ["requestId", "eml"],
         ),
     ),
+    "propose_booking_change": (
+        "contribute",
+        tool(
+            "Propone corregir o marcar como cancelado un tramo del itinerario. Consulta get_itinerary para "
+            "obtener su revision. Para cancel no envíes campos de reserva. No modifica la reserva del proveedor. "
+            "La agenda no cambia hasta que un revisor aprueba la propuesta.",
+            {"requestId": REQUEST, "booking": BOOKING,
+             "revision": {"type": "integer", "minimum": 0, "description": "Revisión actual del tramo"},
+             "operation": {"type": "string", "enum": ["correct", "cancel"]},
+             "reason": string("Motivo o fuente sin datos privados"),
+             "time": string("Nueva hora de inicio o entrada en la zona del viaje HH:MM"),
+             **{k: BOOKING_FIELDS[k] for k in ("date", "from", "to", "location", "arrive", "arriveDate",
+                "checkOutDate", "flightNumber", "departureTimezone", "bagDropCloses", "bagDropDate", "departureTerminal",
+                "arrivalTerminal", "departurePier", "arrivalPier", "ship", "trainNumber", "platform")}},
+            ["requestId", "booking", "revision", "operation", "reason"],
+        ),
+    ),
     "propose_time": (
         "contribute",
         tool(
@@ -415,13 +462,14 @@ TOOLS = {
             {
                 "requestId": REQUEST,
                 "booking": BOOKING,
-                "time": string("Hora HH:MM"),
+                "time": string("Hora HH:MM o una cadena vacía para una estancia o traslado sin hora confirmada"),
                 "date": string("Nueva fecha de inicio YYYY-MM-DD"),
                 "arrive": string("Nueva hora de llegada, fin o devolución HH:MM"),
                 "arriveDate": string("Fecha de llegada, fin o devolución YYYY-MM-DD"),
                 "checkOutDate": string("Fecha de salida propuesta para un alojamiento YYYY-MM-DD"),
                 "reason": string("Motivo o fuente"),
                 "bagDropCloses": string("Cierre de equipaje HH:MM"),
+                "bagDropDate": string("Fecha del cierre YYYY-MM-DD si es el día anterior, vacía si es el día del vuelo"),
             },
             ["requestId", "booking", "time", "reason"],
         ),
@@ -430,7 +478,9 @@ TOOLS = {
         "review",
         tool(
             "Aplica la propuesta revisada y avisa a los viajeros. Si devuelve review, consulta el nuevo aviso antes de aprobarlo.",
-            {"change": string("Identificador de la propuesta revisada")},
+            {"change": string("Identificador de la propuesta revisada"),
+             "confirmBooking": string("Para cancelaciones, muestra antes el cambio y los viajeros afectados. "
+                                      "Solo si la persona confirma, indica el id de la reserva que se cancela en TripPanel.")},
             ["change"],
         ),
     ),
@@ -474,9 +524,12 @@ ANNOTATIONS = {
     "get_itinerary": {"readOnlyHint": True},
     "get_changes": {"readOnlyHint": True},
     "add_booking": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": True},
+    "list_own_documents": {"readOnlyHint": True},
+    "put_document": {"readOnlyHint": False, "destructiveHint": True, "idempotentHint": True},
     "import_email": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": True},
+    "propose_booking_change": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": True},
     "propose_time": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": True},
-    "approve_change": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False},
+    "approve_change": {"readOnlyHint": False, "destructiveHint": True, "idempotentHint": False},
     "create_trip": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": True},
     "update_trip": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": True},
     "delete_trip": {"readOnlyHint": False, "destructiveHint": True, "idempotentHint": False},
@@ -530,12 +583,16 @@ def check_arguments(schema, args):
         elif k == "travelers":
             if (
                 not isinstance(v, list)
-                or not v
+                or len(v) < schema["properties"][k].get("minItems", 1)
                 or not all(isinstance(p, str) for p in v)
             ):
                 raise store.Problem(400, "Indica los identificadores de los viajeros.")
         elif schema["properties"][k]["type"] == "integer":
-            if type(v) is not int or v < 1:
+            if type(v) is not int or v < schema["properties"][k]["minimum"]:
+                if k == "revision":
+                    raise store.Problem(400, "Falta la versión que estás editando.")
+                if k == "version":
+                    raise store.Problem(400, "Indica la versión del documento que quieres sustituir.")
                 raise store.Problem(400, "Indica un número de plazas positivo.")
         elif not isinstance(v, str) or (
             "enum" in schema["properties"][k]
@@ -678,6 +735,10 @@ def call(db, grant, name, args):
             )
         ]
         return view
+    if name == "list_own_documents":
+        return booking_documents.own(db, trip, member, args["booking"])
+    if name == "put_document":
+        return booking_documents.put(db, trip, member, args)
     if name == "get_changes":
         view = store.trip_view(db, trip, member)
         return {
@@ -698,7 +759,8 @@ def call(db, grant, name, args):
             ]
         }
     if name == "approve_change":
-        return store.approve(db, trip, member, args["change"]) or {"id": args["change"], "status": "applied"}
+        return store.approve(db, trip, member, args["change"], confirm_booking=args.get("confirmBooking")) or {
+            "id": args["change"], "status": "applied"}
     request_id = args["requestId"]
     sha = fingerprint(args)
     identity = (trip, member["id"], name, request_id)
@@ -709,15 +771,28 @@ def call(db, grant, name, args):
     if old:
         if old["sha"] != sha:
             raise store.Problem(409, "El requestId ya corresponde a otros datos.")
-        return json.loads(old["result"])
+        result = json.loads(old["result"])
+        if name in ("propose_time", "propose_booking_change") and "read" in grant.visible:
+            # The receipt identifies the same proposal even if a newer revision closed it.
+            change = db.execute("""SELECT c.status, b.data FROM changes c JOIN booking_records b
+                                   ON b.trip=c.trip AND b.id=c.booking WHERE c.trip=? AND c.id=?""",
+                                (trip, result["id"])).fetchone()
+            if change and store.can_read(json.loads(change["data"]), member["id"]):
+                result["status"] = change["status"]
+        return result
     if name == "add_booking":
-        id = store.new_booking(db, trip, member, args, source="assistant")
+        try:
+            id = store.new_booking(db, trip, member, args, source="assistant", check_existing="read" in grant.visible)
+        except reservation_review.DuplicateBooking as exc:
+            return {"status": "review", **exc.review}
         result = {"id": id, "status": "created", "source": "assistant"}
         if args.get("additionalLegs"):
             result["legIds"] = store.leg_ids(db, trip, id)
         # Tell the assistant how many links only the contributor will see, so it can say so.
         if sources := store.source_link_count(db, trip, result.get("legIds", [id])):
             result["sourceLinks"] = sources
+    elif name == "propose_booking_change":
+        result = reservation_review.propose(db, trip, member, args)
     elif name == "import_email":
         receipt = inbound.upload(db, trip, member, args["eml"])
         result = {"id": receipt["id"], "status": "received"}

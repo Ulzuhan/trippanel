@@ -35,7 +35,10 @@ const TripAtlas = (() => {
           editable: Object.hasOwn(places, b.id),
           ...(isEnd && b.portCall && !b.portCall.overlap && visible.has(b.portCall.next) ? { inPortUntil: b.portCall.date } : {}),
         });
-        if (visits[b.kind] && b.arriveDate && b.arriveDate !== b.date) {
+        if (slot === "from" && b.bagDropDate && b.bagDropCloses) {
+          stops.push({ ...stops.at(-1), key: b.id + "/bagDrop", day: b.bagDropDate, hour: b.bagDropCloses,
+            type: tr("Cierre de equipaje"), editKey: b.id + "/from" });
+        } else if (visits[b.kind] && b.arriveDate && b.arriveDate !== b.date) {
           stops.push({ ...stops.at(-1), key: b.id + "/end", day: b.arriveDate,
             hour: b.arrive, type: tr("Fin"), editable: false });
         } else if (slot === "location" && b.checkOutDate) {

@@ -79,6 +79,7 @@ class AccountAssistant(unittest.TestCase):
         listed = self.tools(alex, token)
         self.assertEqual(set(listed), {
             "list_trips", "get_itinerary", "get_changes", "add_booking", "import_email",
+            "propose_booking_change", "put_document", "list_own_documents",
             "propose_time", "approve_change", "create_trip", "update_trip", "delete_trip",
         })
         self.assertEqual(["trip"], listed["get_itinerary"]["inputSchema"]["required"])

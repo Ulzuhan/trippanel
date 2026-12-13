@@ -2,6 +2,9 @@
 !Dockerfile
 !LICENSE
 !server.py
+!mcp_oauth.py
+!reservation_review.py
+!booking_documents.py
 !i18n.py
 !itinerary.py
 !document_work.py
@@ -35,6 +38,10 @@
 !web/*.html
 !web/app.webmanifest
 !web/app-icon.png
+!web/kaicorp-mark.png
+!web/fonts/
+!web/fonts/*.woff2
+!web/fonts/OFL.txt
 !web/*.js
 !web/*.css
 !web/land.json

@@ -137,9 +137,9 @@ def settings(db, trip, member, scope, grant, config, data):
 
 
 DELIVERY = """SELECT q.*,s.trip,s.member,s.endpoint,s.public_key,s.auth_secret,s.lead,s.changes,s.kinds,
-    1 AS verified,b.data,t.zone,l.lang FROM push_outbox q JOIN push_subscriptions s ON s.id=q.subscription
+    1 AS verified,b.data,b.cancelled,t.zone,l.lang FROM push_outbox q JOIN push_subscriptions s ON s.id=q.subscription
     LEFT JOIN notification_languages l ON l.kind='push' AND l.subscription=s.id
-    JOIN trips t ON t.id=s.trip JOIN bookings b ON b.trip=s.trip AND b.id=q.booking
+    JOIN trips t ON t.id=s.trip JOIN booking_records b ON b.trip=s.trip AND b.id=q.booking
     JOIN members m ON m.trip=s.trip AND m.id=s.member AND m.session=s.principal
     WHERE q.state='queued' AND q.available<=? AND q.deadline>? AND s.binding=? AND s.vapid=?
     AND (s.grant_token IS NULL OR EXISTS (SELECT 1 FROM account_sessions a WHERE a.token=s.grant_token

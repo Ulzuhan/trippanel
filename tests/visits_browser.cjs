@@ -34,7 +34,7 @@ async function check(base) {
     await row.getByRole("button", { name: "Ver reserva" }).click();
     for (const value of ["Puerta violeta", "4"]) await dialog.getByText(value, { exact: true }).waitFor();
     await dialog.getByText(/9 feb.*2027/).waitFor();
-    await button("Proponer horario").click();
+    await button("Corregir o cancelar").click();
     await dialog.getByLabel("Hora de fin", { exact: true }).fill("01:30");
     await dialog.getByLabel("Motivo o fuente").fill("Regreso confirmado");
     await button("Guardar propuesta").click();

@@ -23,7 +23,7 @@
         p.number === null ? tr("Sin coordenadas") : String(p.number),
         p.day,
         p.hour,
-        p.type === tr("Escala") ? p.type : "",
+        p.type === tr("Escala") || p.type === tr("Cierre de equipaje") ? p.type : "",
         p.name,
       ].filter(Boolean).join(" · ");
       table.append(li);

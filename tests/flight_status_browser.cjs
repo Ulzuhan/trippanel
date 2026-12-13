@@ -128,7 +128,7 @@ async function check(base, directory) {
     await button("Reservas y billetes").click();
     await dialog.getByRole("searchbox").fill("AB1234");
     await dialog.getByRole("button", { name: "Ver reserva" }).click();
-    await button("Completar vuelo o proponer horario").click();
+    await button("Corregir o cancelar").click();
     await dialog.getByLabel("Número de vuelo comercial").fill("PR2680");
     await dialog.getByLabel("Motivo o fuente").fill("Número de la confirmación");
     await button("Guardar propuesta").click();

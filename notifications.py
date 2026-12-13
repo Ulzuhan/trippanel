@@ -239,7 +239,7 @@ def milestone(booking, zone):
         ("checkIn", i18n.mark("Entrada")),
     ):
         if booking.get(key):
-            return timed_reminder(booking["date"], booking[key], label, zone)
+            return timed_reminder(store.milestone_day(booking, key), booking[key], label, zone)
     return None
 
 
@@ -320,6 +320,10 @@ def compose(row, now):
     b = store.read_booking(row["data"])
     if row["member"] not in b["travelers"]:
         return None
+    if "cancelled" in row.keys() and row["cancelled"]:
+        if row["kind"] == "change" and row["changes"]:
+            return i18n.t("Una reserva se ha marcado como cancelada solo en TripPanel. Consulta Cambios para ver los detalles.")
+        return None
     if row["kind"] == "change":
         if row["changes"]:
             text = i18n.t("Se ha confirmado un cambio en tu reserva de {type}. Abre Cambios en TripPanel para consultar el horario vigente.")
@@ -334,10 +338,10 @@ def compose(row, now):
     return None
 
 
-DELIVERY = """SELECT q.*,s.address,s.verified,s.member,s.changes,s.kinds,s.lead,m.session,t.zone,b.data,l.lang
+DELIVERY = """SELECT q.*,s.address,s.verified,s.member,s.changes,s.kinds,s.lead,m.session,t.zone,b.data,b.cancelled,l.lang
     FROM email_outbox q JOIN email_subscriptions s ON s.id=q.subscription
     JOIN trips t ON t.id=s.trip JOIN members m ON m.trip=s.trip AND m.id=s.member AND m.session=s.principal
-    LEFT JOIN bookings b ON b.trip=s.trip AND b.id=q.booking
+    LEFT JOIN booking_records b ON b.trip=s.trip AND b.id=q.booking
     LEFT JOIN notification_languages l ON l.kind='email' AND l.subscription=s.id
     WHERE q.state='queued' AND q.available<=? AND q.deadline>? AND s.binding=?"""
 

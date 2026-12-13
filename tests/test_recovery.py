@@ -120,6 +120,9 @@ class Recovery(unittest.TestCase):
                     self.assertEqual(headers["Cache-Control"], "no-store")
                     self.assertIsNone(headers.get("Set-Cookie"))
                     request(url, "/api/session", data={}, status=503)
+                # La interfaz puede explicar la interrupción aunque no pueda leer viajes.
+                self.assertIn(b"TripPanel", request(url, "/")[1])
+                self.assertIn(b"function api(", request(url, "/app.js")[1])
                 self.assertEqual(list(volume.iterdir()), [])
                 database.touch()
                 self.assertEqual(request(url, "/healthz", status=503)[1], {"status": "unavailable"})
