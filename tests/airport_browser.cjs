@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const { chromium, webkit } = require("playwright");
-const { writeFile, readFile } = require("node:fs/promises");
+const { writeFile, readFile, readdir } = require("node:fs/promises");
 const { pathToFileURL } = require("node:url");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
@@ -111,6 +111,12 @@ async function run(browser, lang) {
   execFileSync(process.argv[4] || "python3", ["-m", "zipfile", "-e", folder + ".zip", folder]);
   const itinerary = pathToFileURL(path.join(folder, lang === "en" ? "trip.html" : "viaje.html")).href;
   assert.deepEqual(await readFile(path.join(folder, "adjuntos/0001.pdf")), pdf);
+  await button("Guardar copia").click();
+  const suggestedName = await dialog.locator(".offline-form b").innerText();
+  const savedName = (await readdir(folder)).find(file => file.endsWith(".html"));
+  assert.equal(suggestedName, savedName, "La ayuda debe nombrar la agenda de la copia descargada");
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({state:"hidden"});
   const updated = await page.request.post(api + "/documents", {data:{
     booking:flight, travelers:[], requestId:"new-pass", name:"TPF204-T5.pdf", file:pdf.toString("base64"),
   }});
