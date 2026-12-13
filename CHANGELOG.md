@@ -4,6 +4,10 @@ Qué trae cada versión publicada de TripPanel, con la más reciente arriba. La 
 en curso está en [`VERSION`](VERSION): el tag `vX.Y.Z` que publica una release debe
 nombrarla, y su entrada va aquí.
 
+## 0.9.1 — 2026-12-13
+
+- Al guardar una copia del viaje, las instrucciones indican el nombre de la agenda que contiene el ZIP. En inglés es `trip.html` y en español sigue siendo `viaje.html`.
+
 ## 0.9.0 — 2026-12-13
 
 [Alcance y comprobaciones](docs/aceptacion-v0.9.0.md)
