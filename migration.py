@@ -41,7 +41,8 @@ COLUMNS = {
     "ship": ("barco", "ship"), "cabin": ("camarote", "cabin"),
     "address": ("direccion", "address", "punto de encuentro", "meeting point"),
     "partySize": ("plazas", "comensales", "party size", "partysize"),
-    "bagDropCloses": ("cierre de equipaje", "bagdropcloses"), "location": ("lugar", "location"),
+    "bagDropCloses": ("cierre de equipaje", "bagdropcloses"), "bagDropDate": ("fecha de cierre de equipaje", "bagdropdate"),
+    "location": ("lugar", "location"),
     "checkIn": ("entrada", "checkin"), "checkOutDate": ("fecha de salida del alojamiento", "checkoutdate"),
     "provider": ("proveedor", "provider"), "url": ("enlace", "url"), "locator": ("localizador", "locator"),
     "note": ("nota", "note"), "summary": ("resumen", "summary", "titulo"),
@@ -299,6 +300,7 @@ def calendar_checkout(description):
 def calendar_bag_drop(fields, description, start, zone):
     # Older TripPanel feeds use UTC for DTSTART but a bare trip-local clock in DESCRIPTION.
     legacy = fields.pop("bagDropCloses", None)
+    fields.pop("bagDropDate", None)
     values = [line.removeprefix(label) for line in description.splitlines()
               for label in i18n.variants(BAG_DROP_LABEL) if line.startswith(label)]
     if not values and not legacy:
@@ -310,8 +312,10 @@ def calendar_bag_drop(fields, description, start, zone):
             if cutoff.tzinfo and cutoff <= start.astimezone(timezone.utc):
                 local = cutoff.astimezone(zone)
                 day, clock = local.date().isoformat(), local.strftime("%H:%M")
-                if local.date() == start.date() and store.local_instant(day, clock, zone.key) == cutoff:
+                if (start.date() - local.date()).days in (0, 1) and store.local_instant(day, clock, zone.key) == cutoff:
                     fields["bagDropCloses"] = clock
+                    if local.date() != start.date():
+                        fields["bagDropDate"] = day
                     return
                 note = f"Cierre de equipaje el {local.isoformat(sep=' ', timespec='minutes')} ({zone.key})."
                 fields["note"] = "\n".join(filter(None, (fields.get("note"), note)))
@@ -340,7 +344,7 @@ def review_draft(db, trip, row):
     calendar = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n" + draft["text"] + "\r\nEND:VCALENDAR"
     _, entry, _ = next(ics_entries(calendar, zone))
     if entry:
-        for key in ("bagDropCloses", "bagDropReview", "note"):
+        for key in ("bagDropCloses", "bagDropDate", "bagDropReview", "note"):
             if key in entry[2]:
                 fields[key] = entry[2][key]
     return draft
@@ -616,8 +620,14 @@ def review_file(db, trip, member, data):
             continue
         if fmt == "ics" and key.startswith(trip + ".") and key.endswith("@trippanel"):
             booking = key[len(trip) + 1:-len("@trippanel")]
-            if db.execute("SELECT 1 FROM bookings WHERE trip=? AND id=?", (trip, booking)).fetchone():
-                item.update(state="existing", booking=booking)
+            record = db.execute("SELECT data,cancelled FROM booking_records WHERE trip=? AND id=?", (trip, booking)).fetchone()
+            if record:
+                if not record["cancelled"]:
+                    item.update(state="existing", booking=booking)
+                elif store.can_read(json.loads(record["data"]), member["id"]):
+                    item.update(state="cancelled", booking=booking)
+                else:
+                    item.update(state="existing")
                 continue
         digest = hashlib.sha256((fmt + "\0" + key).encode()).hexdigest()
         identity = (trip, member["id"], digest)

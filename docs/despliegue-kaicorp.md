@@ -246,7 +246,7 @@ Para repetir el recorrido con el servidor local, prepara GoTrue como en el ejemp
 git clone https://github.com/Ulzuhan/kaicorp-account.git "$lab/account-src"
 git -C "$lab/account-src" checkout --detach 318e2fa3a75d6874ae9a7d1e4152c59b5a6b427c
 (cd "$lab/account-src" && go build -trimpath -o "$lab/account" ./cmd/account)
-npm install --prefix "$lab/browser" --ignore-scripts --no-audit --no-fund playwright@1.62.1
+npm install --prefix "$lab/browser" --ignore-scripts --no-audit --no-fund playwright@1.63.0
 "$lab/browser/node_modules/.bin/playwright" install chromium
 NODE_PATH="$lab/browser/node_modules" PYTHONPATH=. python3 tests/account_portal.py \
   --auth-bin "$lab/gotrue" --account-bin "$lab/account" --account-source "$lab/account-src"

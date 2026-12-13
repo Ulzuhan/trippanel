@@ -54,6 +54,14 @@ def local_instant(day, clock, zone):
     return utc
 
 
+def milestone_day(booking, key):
+    if key == "arrive":
+        return booking.get("arriveDate") or booking["date"]
+    if key == "bagDropCloses":
+        return booking.get("bagDropDate") or booking["date"]
+    return booking["date"]
+
+
 def booking_instants(bookings, member, zone):
     """Los hitos personales en UTC para ordenar Hoy y calcular el tiempo restante."""
     instants = {}
@@ -63,11 +71,23 @@ def booking_instants(bookings, member, zone):
         moments = {}
         for key in ("depart", "bagDropCloses", "arrive", "checkIn"):
             if clock := booking.get(key):
-                day = (booking.get("arriveDate") or booking["date"]) if key == "arrive" else booking["date"]
+                day = milestone_day(booking, key)
                 instant = local_instant(day, clock, zone)
                 moments[key] = int(instant.timestamp()) if instant is not None else None
         instants[booking["id"]] = moments
     return instants
+
+
+def proposal_instants(view):
+    """Instantes hipotéticos de las propuestas vigentes que afectan al viajero."""
+    bookings = {item["id"]: item for item in view["bookings"]}
+    proposed = (
+        {**bookings[change["booking"]], **change["patch"], "id": change["id"]}
+        for change in view["changes"]
+        if change["kind"] == "proposal" and change["status"] == "pending" and not change["patch"].get("cancelled")
+        and change["booking"] in bookings and bookings[change["booking"]]["revision"] == change["base"]
+    )
+    return booking_instants(proposed, view["me"], view["timezone"])
 
 
 def now():
@@ -110,6 +130,39 @@ def connect(path, *, existing=False, timeout=10):
     return db
 
 
+def install_booking_archive(db):
+    """The old name remains writable for releases that cannot distinguish archived legs."""
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        if db.execute("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='bookings'").fetchone():
+            # SQLite retargets the existing foreign keys and triggers in the same transaction.
+            db.execute("ALTER TABLE bookings RENAME TO booking_records")
+            db.execute("ALTER TABLE booking_records ADD COLUMN cancelled INTEGER NOT NULL DEFAULT 0")
+        else:
+            db.execute("""CREATE TABLE IF NOT EXISTS booking_records (
+                trip TEXT REFERENCES trips, id TEXT, data TEXT NOT NULL,
+                revision INTEGER NOT NULL DEFAULT 0, updated TEXT NOT NULL,
+                cancelled INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(trip,id))""")
+        # Avoid JSON functions in this view. Recovery opens it with trusted_schema disabled.
+        db.execute("""CREATE VIEW IF NOT EXISTS bookings AS
+                      SELECT trip,id,data,revision,updated,rowid AS rowid FROM booking_records WHERE cancelled=0""")
+        db.execute("""CREATE TRIGGER IF NOT EXISTS legacy_booking_insert INSTEAD OF INSERT ON bookings BEGIN
+                      INSERT INTO booking_records(trip,id,data,revision,updated)
+                      VALUES(NEW.trip,NEW.id,NEW.data,coalesce(NEW.revision,0),NEW.updated);
+                      END""")
+        db.execute("""CREATE TRIGGER IF NOT EXISTS legacy_booking_update INSTEAD OF UPDATE ON bookings BEGIN
+                      UPDATE booking_records SET data=NEW.data,revision=NEW.revision,updated=NEW.updated
+                      WHERE trip=OLD.trip AND id=OLD.id;
+                      END""")
+        db.execute("""CREATE TRIGGER IF NOT EXISTS legacy_booking_delete INSTEAD OF DELETE ON bookings BEGIN
+                      DELETE FROM booking_records WHERE trip=OLD.trip AND id=OLD.id;
+                      END""")
+        # The old delete-trip implementation only sees active bookings.
+        db.execute("""CREATE TRIGGER IF NOT EXISTS delete_booking_archive BEFORE DELETE ON trips BEGIN
+                      DELETE FROM booking_records WHERE trip=OLD.id;
+                      END""")
+
+
 def initialize(db):
     db.executescript("""
         PRAGMA journal_mode=WAL;
@@ -135,34 +188,45 @@ def initialize(db):
             session TEXT REFERENCES sessions, invite TEXT UNIQUE,
             PRIMARY KEY(trip,id), UNIQUE(trip,session));
         CREATE INDEX IF NOT EXISTS joined_trips ON members(session,trip) WHERE session IS NOT NULL;
-        CREATE TABLE IF NOT EXISTS bookings (
-            trip TEXT REFERENCES trips, id TEXT, data TEXT NOT NULL,
-            revision INTEGER NOT NULL DEFAULT 0, updated TEXT NOT NULL, PRIMARY KEY(trip,id));
+    """)
+    install_booking_archive(db)
+    db.executescript("""
         CREATE TABLE IF NOT EXISTS wallet_files (sha TEXT PRIMARY KEY, content BLOB NOT NULL);
         CREATE TABLE IF NOT EXISTS booking_wallets (
             trip TEXT NOT NULL,booking TEXT NOT NULL,principal TEXT NOT NULL REFERENCES sessions,
             version INTEGER NOT NULL,apple TEXT REFERENCES wallet_files,google TEXT,
-            PRIMARY KEY(trip,booking,principal),FOREIGN KEY(trip,booking) REFERENCES bookings);
+            PRIMARY KEY(trip,booking,principal),FOREIGN KEY(trip,booking) REFERENCES booking_records);
         CREATE INDEX IF NOT EXISTS wallet_file_refs ON booking_wallets(apple) WHERE apple IS NOT NULL;
         CREATE TABLE IF NOT EXISTS flight_outcomes (
             trip TEXT NOT NULL, booking TEXT NOT NULL, principal TEXT NOT NULL REFERENCES sessions,
             state TEXT NOT NULL CHECK(state IN ('pending','flown','missed')), revision INTEGER NOT NULL,
             version INTEGER NOT NULL, PRIMARY KEY(trip,booking,principal),
-            FOREIGN KEY(trip,booking) REFERENCES bookings);
+            FOREIGN KEY(trip,booking) REFERENCES booking_records);
         CREATE TABLE IF NOT EXISTS documents (
             trip TEXT, booking TEXT, name TEXT NOT NULL, content BLOB NOT NULL,
-            PRIMARY KEY(trip,booking), FOREIGN KEY(trip,booking) REFERENCES bookings);
+            PRIMARY KEY(trip,booking), FOREIGN KEY(trip,booking) REFERENCES booking_records);
+        CREATE TABLE IF NOT EXISTS booking_documents (
+            trip TEXT NOT NULL, booking TEXT NOT NULL, id TEXT NOT NULL, owner TEXT NOT NULL,
+            name TEXT NOT NULL, content BLOB NOT NULL, readers TEXT NOT NULL,
+            version INTEGER NOT NULL, revision INTEGER NOT NULL, PRIMARY KEY(trip,id),
+            FOREIGN KEY(trip,booking) REFERENCES booking_records ON DELETE CASCADE,
+            FOREIGN KEY(trip,owner) REFERENCES members ON DELETE CASCADE);
+        CREATE INDEX IF NOT EXISTS booking_document_list ON booking_documents(trip,booking,owner);
+        CREATE TABLE IF NOT EXISTS booking_document_requests (
+            trip TEXT NOT NULL, member TEXT NOT NULL, request TEXT NOT NULL, sha TEXT NOT NULL,
+            document TEXT NOT NULL, version INTEGER NOT NULL, PRIMARY KEY(trip,member,request),
+            FOREIGN KEY(trip,document) REFERENCES booking_documents ON DELETE CASCADE);
         CREATE TABLE IF NOT EXISTS booking_submissions (
             trip TEXT NOT NULL, member TEXT NOT NULL, request TEXT NOT NULL, sha TEXT NOT NULL, booking TEXT NOT NULL,
             PRIMARY KEY(trip,member,request), FOREIGN KEY(trip,member) REFERENCES members,
-            FOREIGN KEY(trip,booking) REFERENCES bookings);
+            FOREIGN KEY(trip,booking) REFERENCES booking_records);
         CREATE TABLE IF NOT EXISTS trip_duplicates (
             source TEXT,member TEXT,request TEXT,intent TEXT NOT NULL,destination TEXT NOT NULL REFERENCES trips,
             PRIMARY KEY(source,member,request),FOREIGN KEY(source,member) REFERENCES members);
         CREATE TABLE IF NOT EXISTS planned_bookings (
             trip TEXT REFERENCES trips,id TEXT,fields TEXT NOT NULL,booking TEXT,confirmed_by TEXT,confirmation_sha TEXT,
             discarded INTEGER NOT NULL DEFAULT 0,
-            PRIMARY KEY(trip,id),FOREIGN KEY(trip,booking) REFERENCES bookings);
+            PRIMARY KEY(trip,id),FOREIGN KEY(trip,booking) REFERENCES booking_records);
         CREATE TABLE IF NOT EXISTS checklist_templates (
             principal TEXT REFERENCES sessions,id TEXT,name TEXT NOT NULL,intent TEXT NOT NULL,items TEXT NOT NULL,
             deleted INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(principal,id));
@@ -173,12 +237,12 @@ def initialize(db):
             id TEXT PRIMARY KEY, trip TEXT NOT NULL, member TEXT NOT NULL, sha TEXT NOT NULL,
             ext TEXT NOT NULL, content BLOB, evidence TEXT NOT NULL, fields TEXT NOT NULL,
             booking TEXT, created INTEGER NOT NULL DEFAULT (unixepoch()), UNIQUE(trip,member,sha),
-            FOREIGN KEY(trip,member) REFERENCES members, FOREIGN KEY(trip,booking) REFERENCES bookings);
+            FOREIGN KEY(trip,member) REFERENCES members, FOREIGN KEY(trip,booking) REFERENCES booking_records);
         CREATE TABLE IF NOT EXISTS pasted_sources (
             id TEXT PRIMARY KEY, trip TEXT NOT NULL, member TEXT NOT NULL, sha TEXT NOT NULL,
             original TEXT NOT NULL, url TEXT NOT NULL, booking TEXT, created INTEGER NOT NULL DEFAULT (unixepoch()),
             UNIQUE(trip,member,sha), UNIQUE(trip,booking), FOREIGN KEY(trip,member) REFERENCES members,
-            FOREIGN KEY(trip,booking) REFERENCES bookings);
+            FOREIGN KEY(trip,booking) REFERENCES booking_records);
         CREATE INDEX IF NOT EXISTS pending_pastes_by_date ON pasted_sources(created) WHERE booking IS NULL;
         CREATE TABLE IF NOT EXISTS multileg_paste_text (
             source TEXT PRIMARY KEY REFERENCES pasted_sources(id) ON DELETE CASCADE,
@@ -218,6 +282,10 @@ def initialize(db):
             binding TEXT NOT NULL, subject TEXT, sid TEXT, sealed BLOB, renewed INTEGER, suspended TEXT,
             used INTEGER, created INTEGER NOT NULL DEFAULT (unixepoch()));
         CREATE INDEX IF NOT EXISTS assistant_credentials_principal ON assistant_credentials(principal,trip);
+        CREATE TABLE IF NOT EXISTS mcp_grants (
+            credential TEXT PRIMARY KEY REFERENCES assistant_credentials ON DELETE CASCADE,
+            client TEXT NOT NULL, redirect TEXT NOT NULL, resource TEXT NOT NULL,
+            challenge TEXT NOT NULL, code TEXT UNIQUE, expires INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS assistant_account_requests (
             credential TEXT REFERENCES assistant_credentials ON DELETE CASCADE, tool TEXT, request TEXT,
             sha TEXT NOT NULL, result TEXT NOT NULL, PRIMARY KEY(credential,tool,request));
@@ -239,13 +307,13 @@ def initialize(db):
         CREATE TABLE IF NOT EXISTS mail_rules (
             trip TEXT, member TEXT, booking TEXT, sender TEXT NOT NULL,
             PRIMARY KEY(trip,member,booking), FOREIGN KEY(trip,member) REFERENCES members,
-            FOREIGN KEY(trip,booking) REFERENCES bookings);
+            FOREIGN KEY(trip,booking) REFERENCES booking_records);
         CREATE TABLE IF NOT EXISTS mail_receipts (
             id TEXT PRIMARY KEY, trip TEXT NOT NULL, member TEXT NOT NULL, sha TEXT NOT NULL,
             message_id TEXT NOT NULL, sender TEXT NOT NULL, subject TEXT NOT NULL, body TEXT NOT NULL,
             verified INTEGER NOT NULL, received TEXT NOT NULL, state TEXT NOT NULL,
             booking TEXT, change_id TEXT, UNIQUE(trip,member,sha),
-            FOREIGN KEY(trip,member) REFERENCES members, FOREIGN KEY(trip,booking) REFERENCES bookings);
+            FOREIGN KEY(trip,member) REFERENCES members, FOREIGN KEY(trip,booking) REFERENCES booking_records);
         CREATE INDEX IF NOT EXISTS receipt_by_change ON mail_receipts(trip,change_id) WHERE change_id IS NOT NULL;
         CREATE TABLE IF NOT EXISTS mail_files (
             receipt TEXT REFERENCES mail_receipts ON DELETE CASCADE, idx INTEGER NOT NULL,
@@ -253,11 +321,11 @@ def initialize(db):
             PRIMARY KEY(receipt,idx));
         CREATE TABLE IF NOT EXISTS booking_places (
             trip TEXT, booking TEXT, slot TEXT, lat REAL, lon REAL, version INTEGER NOT NULL,
-            PRIMARY KEY(trip,booking,slot), FOREIGN KEY(trip,booking) REFERENCES bookings);
+            PRIMARY KEY(trip,booking,slot), FOREIGN KEY(trip,booking) REFERENCES booking_records);
         CREATE TABLE IF NOT EXISTS connection_estimates (
             trip TEXT, arriving TEXT, departing TEXT, minimum INTEGER, maximum INTEGER, source TEXT,
             version INTEGER NOT NULL, PRIMARY KEY(trip,arriving,departing),
-            FOREIGN KEY(trip,arriving) REFERENCES bookings, FOREIGN KEY(trip,departing) REFERENCES bookings);
+            FOREIGN KEY(trip,arriving) REFERENCES booking_records, FOREIGN KEY(trip,departing) REFERENCES booking_records);
         CREATE TABLE IF NOT EXISTS ideas (
             trip TEXT, id TEXT, owner TEXT NOT NULL, name TEXT NOT NULL, day TEXT NOT NULL,
             note TEXT NOT NULL, lat REAL, lon REAL, shared INTEGER NOT NULL, version INTEGER NOT NULL,
@@ -281,7 +349,7 @@ def initialize(db):
             day TEXT NOT NULL, booking TEXT, currency TEXT NOT NULL, units INTEGER NOT NULL,
             digits INTEGER NOT NULL, shared INTEGER NOT NULL, version INTEGER NOT NULL,
             deleted INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(trip,id),
-            FOREIGN KEY(trip,owner) REFERENCES members, FOREIGN KEY(trip,booking) REFERENCES bookings);
+            FOREIGN KEY(trip,owner) REFERENCES members, FOREIGN KEY(trip,booking) REFERENCES booking_records);
         CREATE TABLE IF NOT EXISTS trip_notes (
             seq INTEGER PRIMARY KEY, trip TEXT NOT NULL, id TEXT NOT NULL, owner TEXT NOT NULL,
             title TEXT NOT NULL, body TEXT NOT NULL, day TEXT NOT NULL, shared INTEGER NOT NULL,
@@ -402,11 +470,18 @@ def initialize(db):
     """)
     db.execute("DELETE FROM assistant_keys")
     db.execute("COMMIT")
+    # A previous release can leave superseded proposals pending, including after a rollback.
+    db.execute("""
+        UPDATE changes SET status='closed'
+        WHERE status='pending' AND EXISTS (
+            SELECT 1 FROM booking_records b WHERE b.trip=changes.trip AND b.id=changes.booking
+            AND (b.cancelled=1 OR b.revision>changes.base))
+    """)
     # An older release reads flightNumber directly when sharing the itinerary.
     # Repeat on startup in case a rollback allowed new duplicates to be stored.
     db.create_function("itinerary_flight_number", 3, itinerary_flight_number, deterministic=True)
     db.execute("""
-        UPDATE bookings SET data=json_set(data,'$.flightNumber','')
+        UPDATE booking_records SET data=json_set(data,'$.flightNumber','')
         WHERE json_extract(data,'$.kind')='flight' AND json_extract(data,'$.flightNumber')!=''
           AND itinerary_flight_number(json_extract(data,'$.flightNumber'),
                                       json_extract(data,'$.private.locator'),
@@ -416,6 +491,11 @@ def initialize(db):
     # effective across a rollback, including reminders queued before an opt-out.
     for channel in ("email", "push"):
         db.executescript(f"""
+            CREATE TRIGGER IF NOT EXISTS {channel}_skip_cancelled BEFORE INSERT ON {channel}_outbox
+            WHEN NEW.kind='reminder' AND EXISTS (
+                SELECT 1 FROM {channel}_subscriptions s JOIN booking_records b ON b.trip=s.trip AND b.id=NEW.booking
+                WHERE s.id=NEW.subscription AND b.cancelled=1
+            ) BEGIN SELECT RAISE(IGNORE); END;
             CREATE TRIGGER IF NOT EXISTS {channel}_cruise_opt_in BEFORE INSERT ON {channel}_outbox
             WHEN NEW.kind='reminder' AND EXISTS (
                 SELECT 1 FROM {channel}_subscriptions s JOIN bookings b ON b.trip=s.trip AND b.id=NEW.booking
@@ -662,10 +742,11 @@ def update_trip(db, trip, member, data):
 # La prueba de guarda falla si aparece una tabla con viaje que no esté aquí.
 TRIP_TABLES = (
     "assistant_requests", "assistant_keys", "assistant_credentials", "assistant_authorizations", "booking_places", "booking_submissions", "booking_wallets",
+    "booking_document_requests", "booking_documents",
     "flight_outcomes", "connection_estimates", "documents", "notices", "changes", "checklist_template_uses",
     "checklist", "costs", "idea_votes", "ideas", "email_subscriptions", "push_subscriptions", "imap_sources",
     "import_batches", "imports", "mail_receipts", "mail_aliases", "mail_rules", "pasted_sources",
-    "planned_bookings", "trip_notes", "bookings", "members",
+    "planned_bookings", "trip_notes", "booking_records", "members",
 )
 
 
@@ -705,8 +786,29 @@ def separate_flight_number(booking):
         )
 
 
+def stored_cutoff(fields):
+    # v0.8 interprets every bare closing time as occurring on departure day.
+    # Keep an earlier deadline in its own field, including in pending proposals.
+    result = dict(fields)
+    if fields.get("bagDropDate") and fields.get("bagDropCloses"):
+        result.update(previousDayBagDrop=fields["bagDropCloses"], bagDropCloses="")
+    elif "bagDropDate" in fields:
+        result["previousDayBagDrop"] = ""
+    return result
+
+
+def unpack_cutoff(fields):
+    clock = fields.pop("previousDayBagDrop", "")
+    if clock and fields.get("bagDropCloses"):
+        # A server without dated cutoffs supplied a new, same-day deadline.
+        fields.pop("bagDropDate", None)
+    elif clock and fields.get("bagDropDate"):
+        fields["bagDropCloses"] = clock
+    return fields
+
+
 def stored_booking(fields):
-    booking = dict(fields)
+    booking = stored_cutoff(fields)
     separate_flight_number(booking)
     # Previous releases understand transfers and preserve additional fields on edits.
     if booking["kind"] in ("train", "car"):
@@ -722,7 +824,7 @@ def stored_booking(fields):
 def insert_booking(db, trip, booking, day, content=None):
     booking = stored_booking(dict(booking, date=day))
     db.execute(
-        "INSERT INTO bookings(trip,id,data,updated) VALUES(?,?,?,?)",
+        "INSERT INTO booking_records(trip,id,data,updated) VALUES(?,?,?,?)",
         (trip, booking["id"], json.dumps(booking), now()),
     )
     if content is not None:
@@ -733,7 +835,12 @@ def insert_booking(db, trip, booking, day, content=None):
 
 
 def read_booking(data):
-    booking = json.loads(data)
+    booking = unpack_cutoff(json.loads(data))
+    if booking.get("bagDropDate") and (
+            date.fromisoformat(booking["date"]) - date.fromisoformat(booking["bagDropDate"])).days != 1:
+        # A legacy edit moved the flight without confirming the new deadline.
+        booking.pop("bagDropDate")
+        booking["bagDropCloses"] = ""
     separate_flight_number(booking)
     if booking.get("transportMode") in ("rail", "rental") and booking["kind"] == "transfer":
         booking["kind"] = "train" if booking.pop("transportMode") == "rail" else "car"
@@ -778,6 +885,19 @@ def checkout_date(data, day):
                 400, "La salida del alojamiento debe ser posterior a la entrada."
             )
     return value
+
+
+def bag_drop_date(data, day, departure, closes):
+    cutoff = schedule_day(data, "bagDropDate")
+    if cutoff and not closes:
+        raise Problem(400, "Indica la hora de cierre de equipaje o borra su fecha.")
+    if cutoff and cutoff != day:
+        if (date.fromisoformat(day) - date.fromisoformat(cutoff)).days != 1:
+            raise Problem(400, "El cierre de equipaje debe ser el día del vuelo o el anterior.")
+        return cutoff
+    if closes > departure:
+        raise Problem(400, "El equipaje debe cerrar antes de la salida. Si cierra el día anterior, indica la fecha.")
+    return ""
 
 
 def convert_ticket_times(db, trip, data):
@@ -825,10 +945,23 @@ def convert_ticket_times(db, trip, data):
                                             i18n.mark("cierre de equipaje"))
         if cutoff_utc > departure_utc:
             raise Problem(400, "El equipaje debe cerrar antes de la salida.")
-        if cutoff.date() != departure.date():
-            raise Problem(400, "El cierre de equipaje cae en otro día del viaje. Guárdalo como un recordatorio separado.")
         fields["bagDropCloses"] = cutoff.strftime("%H:%M")
+        if cutoff.date() != departure.date():
+            fields["bagDropDate"] = bag_drop_date({"bagDropDate": cutoff.date().isoformat()},
+                                                   fields["date"], fields["depart"], fields["bagDropCloses"])
+    elif field(data, "bagDropDate"):
+        raise Problem(400, "Indica la hora de cierre de equipaje o borra su fecha.")
     return fields
+
+
+def departure_zone(data):
+    zone = field(data, "departureTimezone")
+    if zone:
+        try:
+            ZoneInfo(zone)
+        except (ValueError, ZoneInfoNotFoundError):
+            raise Problem(400, "Comprueba la zona horaria del aeropuerto de salida.")
+    return zone
 
 
 def booking_fields(db, trip, member, people, data, source, attachment):
@@ -871,7 +1004,7 @@ def booking_fields(db, trip, member, people, data, source, attachment):
     if kind == "stay":
         booking.update(
             location=field(data, "location", required=True),
-            checkIn=time_field(data, "checkIn", True),
+            checkIn=time_field(data, "checkIn"),
             checkOutDate=checkout_date(data, day),
         )
     else:
@@ -907,13 +1040,13 @@ def booking_fields(db, trip, member, people, data, source, attachment):
             flightNumber=field(data, "flightNumber"),
             bagDropCloses=time_field(data, "bagDropCloses"),
         )
-        if booking["bagDropCloses"] > booking["depart"]:
-            raise Problem(400, "El equipaje debe cerrar antes de la salida.")
-        if zone := field(data, "departureTimezone"):
-            try:
-                ZoneInfo(zone)
-            except (ValueError, ZoneInfoNotFoundError):
-                raise Problem(400, "Comprueba la zona horaria del aeropuerto de salida.")
+        if cutoff := bag_drop_date(data, day, booking["depart"], booking["bagDropCloses"]):
+            booking["bagDropDate"] = cutoff
+        if booking["bagDropCloses"]:
+            zone = db.execute("SELECT zone FROM trips WHERE id=?", (trip,)).fetchone()[0]
+            if local_instant(cutoff or day, booking["bagDropCloses"], zone) is None:
+                raise Problem(400, "La hora de cierre se repite o no existe en la zona del viaje. Comprueba el billete.")
+        if zone := departure_zone(data):
             booking["departureTimezone"] = zone
     if kind == "cruise":
         booking["ship"] = field(data, "ship")
@@ -941,7 +1074,7 @@ def booking_fields(db, trip, member, people, data, source, attachment):
     return booking, content
 
 
-def new_booking(db, trip, member, data, *, source="manual", attachment=None, planned_group=None):
+def new_booking(db, trip, member, data, *, source="manual", attachment=None, planned_group=None, check_existing=True):
     if member["role"] == "viewer":
         raise Problem(403, "Necesitas permiso de aportación.")
     extra = data.get("additionalLegs", [])
@@ -989,6 +1122,9 @@ def new_booking(db, trip, member, data, *, source="manual", attachment=None, pla
                 raise Problem(409, "La solicitud ya guardó otra reserva.")
             if saved:
                 return saved["booking"]
+        if check_existing and not extra and not planned_group and first["private"]["locator"]:
+            import reservation_review
+            reservation_review.check_existing(db, trip, member, first, data.get("confirmDistinct"))
         for position, booking in enumerate(bookings, 1):
             if booking["kind"] == "flight" and not (booking["flightNumber"] or booking["private"]["locator"]):
                 raise Problem(400, "Indica el número de vuelo o el localizador privado de la reserva.")
@@ -1019,7 +1155,8 @@ def booking_row(db, trip, booking):
 
 
 def leg_ids(db, trip, first):
-    return [row[0] for row in db.execute("""SELECT id FROM bookings WHERE trip=? AND json_extract(data,'$.multiLeg.id')=?
+    # This is the immutable receipt for a creation request, even if a leg was later archived.
+    return [row[0] for row in db.execute("""SELECT id FROM booking_records WHERE trip=? AND json_extract(data,'$.multiLeg.id')=?
                                            ORDER BY json_extract(data,'$.multiLeg.position')""", (trip, first))]
 
 
@@ -1032,6 +1169,9 @@ def can_read(booking, person):
 
 
 def document(db, trip, member, booking):
+    if booking.startswith("doc."):
+        import booking_documents
+        return booking_documents.read(db, trip, member, booking)
     record = json.loads(booking_row(db, trip, booking)["data"])
     if not can_read(record, member["id"]):
         raise Problem(404, "Billete no disponible.")
@@ -1045,8 +1185,11 @@ def document(db, trip, member, booking):
 
 
 def save_change(db, trip, change_id, row, kind, subject, body, source, received, patch):
-    booking = json.loads(row["data"]) if row else {}
-    separate_flight_number(booking)
+    booking = read_booking(row["data"]) if row else {}
+    if ({"bagDropDate", "bagDropCloses"} & patch.keys()) and (patch.get("bagDropDate") or booking.get("bagDropDate")):
+        effective = {**booking, **patch}
+        patch = {**patch, "bagDropDate": effective.get("bagDropDate") or "",
+                 "bagDropCloses": effective.get("bagDropCloses") or ""}
     before = {name: booking.get(name) for name in patch}
     db.execute(
         "INSERT OR IGNORE INTO changes VALUES(?,?,?,?,?,?,?,?,?,?,?,?,NULL)",
@@ -1060,9 +1203,9 @@ def save_change(db, trip, change_id, row, kind, subject, body, source, received,
             source,
             received,
             row["revision"] if row else None,
-            json.dumps(patch),
+            json.dumps(stored_cutoff(patch)),
             json.dumps(before),
-            "pending" if kind == "proposal" else "recorded",
+            "pending" if kind in ("proposal", "revision") else "recorded",
         ),
     )
 
@@ -1084,7 +1227,7 @@ def import_demo_message(db, trip, member, msg_id):
     row = candidates[0] if len(candidates) == 1 else None
     kind, patch = "conflict", {}
     if row:
-        booking = json.loads(row["data"])
+        booking = read_booking(row["data"])
         duplicate = booking.get("private", {}).get("attachment") in msg.get(
             "attachments", []
         )
@@ -1114,7 +1257,7 @@ def schedule_day(data, name, *, required=False):
 def schedule_patch(db, trip, booking, data):
     kind = booking["kind"]
     start = "checkIn" if kind == "stay" else "depart"
-    updated = {start: time_field(data, "time", required=kind != "transfer")}
+    updated = {start: time_field(data, "time", required=kind not in ("transfer", "stay"))}
     if "time" not in data:
         raise Problem(400, "Indica el horario de inicio.")
     if "date" in data:
@@ -1138,15 +1281,15 @@ def schedule_patch(db, trip, booking, data):
             if number:
                 updated["flightNumber"] = number
         closes = time_field(data, "bagDropCloses") if "bagDropCloses" in data else (booking.get("bagDropCloses") or "")
-        if closes > updated[start]:
-            raise Problem(400, "Revisa el cierre de equipaje para la nueva salida.")
+        cutoff = data.get("bagDropDate", booking.get("bagDropDate", "") if closes else "")
+        updated["bagDropDate"] = bag_drop_date({"bagDropDate": cutoff}, day, updated[start], closes)
         updated["bagDropCloses"] = closes
     effective = {**booking, **updated}
     validate_arrival(db, trip, effective)
     changes = {k: v for k, v in updated.items() if v != (booking.get(k) or "")}
     if changes:
         zone = db.execute("SELECT zone FROM trips WHERE id=?", (trip,)).fetchone()[0]
-        for clock, date_field in ((start, "date"), ("arrive", "arriveDate"), ("bagDropCloses", "date")):
+        for clock, date_field in ((start, "date"), ("arrive", "arriveDate"), ("bagDropCloses", "bagDropDate")):
             day_changed = date_field in changes or ("date" in changes and not effective.get(date_field))
             if effective.get(clock) and (day_changed or clock in changes):
                 if local_instant(effective.get(date_field) or day, effective[clock], zone) is None:
@@ -1191,25 +1334,30 @@ def propose(db, trip, member, data, *, proposal_id=None):
     return proposal_id
 
 
-def approve(db, trip, member, change_id):
+def approve(db, trip, member, change_id, *, confirm_booking=None):
     change = db.execute(
         "SELECT * FROM changes WHERE trip=? AND id=?", (trip, change_id)
     ).fetchone()
-    if not change or (change["kind"] != "proposal" and change["status"] != "superseded"):
+    if not change or (change["kind"] not in ("proposal", "revision") and change["status"] != "superseded"):
         raise Problem(404, "Propuesta no disponible.")
-    row = booking_row(db, trip, change["booking"])
-    booking = json.loads(row["data"])
+    # A retry of the same approval must still resolve after the booking was archived.
+    row = db.execute("SELECT * FROM booking_records WHERE trip=? AND id=?", (trip, change["booking"])).fetchone()
+    if not row:
+        raise Problem(404, "Reserva no disponible.")
+    booking = read_booking(row["data"])
     if member["role"] != "reviewer" or not can_read(booking, member["id"]):
         raise Problem(403, "Necesitas permiso de revisión sobre esta reserva.")
     if change["status"] == "superseded":
         return {"status": "review", "id": change_id + "-revised"}
     if change["status"] == "applied":
         return
-    if row["revision"] != change["base"]:
+    if row["cancelled"] or change["status"] != "pending" or row["revision"] != change["base"]:
         raise Problem(
             409, "La reserva ha cambiado. Revisa el horario y crea una propuesta nueva."
         )
-    patch = json.loads(change["patch"])
+    patch = unpack_cutoff(json.loads(change["patch"]))
+    if patch.get("cancelled") and confirm_booking != row["id"]:
+        raise Problem(409, "Confirma qué reserva quieres cancelar solo en TripPanel.")
     if change_id.startswith("mail-"):
         # Older servers could store just the hour from a notice moving a flight
         # to another day. An approval must cover exactly what its reviewer saw.
@@ -1227,18 +1375,27 @@ def approve(db, trip, member, change_id):
                 db.execute("UPDATE mail_receipts SET change_id=?,state=? WHERE trip=? AND change_id=?",
                            (replacement, kind, trip, change_id))
                 return {"status": "review", "id": replacement}
-    booking.update(patch)
-    separate_flight_number(booking)
-    if booking.get("transportMode") == "cruise":
-        validate_arrival(db, trip, {**booking, "kind": "cruise"})
+    cancelled = bool(patch.get("cancelled"))
+    if not cancelled:
+        booking.update(patch)
+        separate_flight_number(booking)
+        if booking["kind"] == "cruise":
+            validate_arrival(db, trip, booking)
     db.execute(
-        "UPDATE bookings SET data=?, revision=revision+1, updated=? WHERE trip=? AND id=?",
-        (json.dumps(booking), now(), trip, row["id"]),
+        "UPDATE booking_records SET data=?, revision=revision+1, updated=?,cancelled=? WHERE trip=? AND id=?",
+        (row["data"] if cancelled else json.dumps(stored_booking(booking)), now(), cancelled, trip, row["id"]),
     )
     db.execute(
         "UPDATE changes SET status='applied', actor=? WHERE trip=? AND id=?",
         (member["id"], trip, change_id),
     )
+    # Keep the history and offline fingerprints, but only the current revision can be approved.
+    db.execute("""UPDATE changes SET status='closed'
+                  WHERE trip=? AND booking=? AND status='pending' AND base<=?""",
+               (trip, row["id"], row["revision"]))
+    if change["kind"] == "revision":
+        import reservation_review
+        reservation_review.reconcile(db, trip, row["id"], patch)
     db.executemany(
         "INSERT INTO notices VALUES(?,?,?)",
         [(trip, change_id, who) for who in booking["travelers"]],
@@ -1301,15 +1458,22 @@ def airport_departure_day(booking, trip_zone):
 def trip_view(db, trip, member=None, *, include_travelers=False, first_drafts=False):
     info = db.execute("SELECT * FROM trips WHERE id=?", (trip,)).fetchone()
     bookings = []
+    cancelled = []
     accessible = set()
     changed_tickets = set()
     for row in db.execute(
-        "SELECT * FROM bookings WHERE trip=? ORDER BY rowid", (trip,)
+        "SELECT * FROM booking_records WHERE trip=? ORDER BY rowid", (trip,)
     ):
         b = read_booking(row["data"])
         details = b.get("private", {})
         if member and row["revision"] and (details.get("attachment") or details.get("sharedTicket")):
             changed_tickets.add(details.get("sharedTicket", {}).get("id", b["id"]))
+        if row["cancelled"]:
+            if member and can_read(b, member["id"]):
+                accessible.add(b["id"])
+                b.pop("private", None)
+                cancelled.append(dict(b, cancelled=True, revision=row["revision"], updated=row["updated"]))
+            continue
         if member and can_read(b, member["id"]):
             accessible.add(b["id"])
             if b["kind"] == "flight":
@@ -1333,6 +1497,9 @@ def trip_view(db, trip, member=None, *, include_travelers=False, first_drafts=Fa
                 b.pop("travelers", None)
         bookings.append(dict(b, revision=row["revision"], updated=row["updated"]))
     add_port_calls(bookings)
+    if accessible:
+        import booking_documents
+        booking_documents.add_visible(db, trip, member, {b["id"]: b for b in bookings if b["id"] in accessible})
     for b in bookings:
         private = b.get("private", {})
         if private.get("attachment") and private.get("documentId", b["id"]) in changed_tickets:
@@ -1361,7 +1528,6 @@ def trip_view(db, trip, member=None, *, include_travelers=False, first_drafts=Fa
                         for k in (
                             "id",
                             "booking",
-                            "kind",
                             "subject",
                             "body",
                             "source",
@@ -1372,7 +1538,8 @@ def trip_view(db, trip, member=None, *, include_travelers=False, first_drafts=Fa
                         )
                     },
                     "automatic": bool(r["automatic"]),
-                    "patch": json.loads(r["patch"]),
+                    "kind": "proposal" if r["kind"] == "revision" else r["kind"],
+                    "patch": unpack_cutoff(json.loads(r["patch"])),
                     "previous": json.loads(r["previous"]),
                 }
             )
@@ -1389,6 +1556,7 @@ def trip_view(db, trip, member=None, *, include_travelers=False, first_drafts=Fa
         owner=member["id"] == info["owner"],
         demo=bool(info["demo"]),
         changes=changes,
+        cancelled=cancelled,
         share=info["share"] if member["id"] == info["owner"] else None,
     )
     result["imports"], more = pending_imports(db, trip, member, 1 if first_drafts else None)

@@ -4,6 +4,17 @@ Qué trae cada versión publicada de TripPanel, con la más reciente arriba. La 
 en curso está en [`VERSION`](VERSION): el tag `vX.Y.Z` que publica una release debe
 nombrarla, y su entrada va aquí.
 
+## 0.9.0 — 2026-12-13
+
+[Alcance y comprobaciones](docs/aceptacion-v0.9.0.md)
+
+- Hoy permite abrir el próximo billete o elegir otro en Modo aeropuerto. La copia personal destaca el siguiente hito y muestra qué archivos se guardaron.
+- Una estancia puede tener la hora pendiente. Los vuelos admiten un cierre de equipaje la víspera y el detalle de conexión diferencia retrasos y riesgos.
+- Las correcciones y cancelaciones se revisan en Cambios. Se conservan las versiones y las discrepancias de las fuentes. Las decisiones solo afectan a TripPanel.
+- Cada viajero puede recibir documentos individuales o compartidos. La web y MCP permiten incorporar y sustituir PDF, PNG y JPEG.
+- Las instalaciones con clientes OAuth registrados pueden conectar un asistente durante una hora a un solo viaje. Las claves manuales siguen disponibles.
+- Se actualizan las herramientas de pruebas y la referencia de retorno a v0.8.0.
+
 ## 0.8.0 — 2026-12-11
 
 - Hoy muestra el itinerario local, separa los hitos del viaje y da acceso directo al billete.

@@ -66,7 +66,7 @@ async function check(base) {
     assert.equal(await dialog.getByRole("listitem").count(), 1);
     await dialog.getByRole("button", { name: /^Ver reserva/ }).click();
     await dialog.getByText("Buzón violeta", { exact: true }).waitFor();
-    await button("Proponer horario").click();
+    await button("Corregir o cancelar").click();
     await dialog.getByLabel("Hora de devolución", { exact: true }).fill("12:15");
     await dialog.getByLabel("Motivo o fuente").fill("Prórroga confirmada");
     await button("Guardar propuesta").click();

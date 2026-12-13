@@ -25,6 +25,9 @@ PAGE_SCRIPT = '<script src="/i18n.js" defer></script>'
 # el código; si el mensaje lleva {variables}, la plantilla sin rellenar. Incluye los
 # textos fijos de web/index.html (PAGE_TEXTS), que se traducen en el servidor.
 EN = {
+    "Billetes seleccionados · {n}": "Selected tickets · {n}",
+    "Para abrir un billete, busca su número en la carpeta adjuntos junto a esta agenda.": "To open a ticket, find its file number in the adjuntos folder next to this itinerary.",
+    "Esta copia no se actualiza sola. Si cambia el viaje, descarga otra.": "This copy does not update automatically. Download a new copy if your plans change.",
     "Abre Hoy en TripPanel para consultar tu reserva de {type}.": "Open Today in TripPanel to check your {type} booking.",
     "Abre TripPanel para iniciar una sesión local.": "Open TripPanel to start a local session.",
     "Abrir el billete de ferry de ejemplo": "Open the example ferry ticket",
@@ -78,6 +81,11 @@ EN = {
     "Billete": "Ticket",
     "Billete anterior al cambio": "Ticket from before the change",
     "Billete no disponible.": "Ticket not available.",
+    "Solo puedes compartir el documento con viajeros de esta reserva.": "You can only share the document with travellers on this booking.",
+    "Indica la versión del documento que quieres sustituir.": "Specify the version of the document you want to replace.",
+    "El documento ha cambiado. Abre la reserva de nuevo.": "The document has changed. Open the booking again.",
+    "Ya has añadido 10 documentos a este tramo. Sustituye uno para continuar.": "You have already added 10 documents to this leg. Replace one to continue.",
+    "Comprueba el nombre y la extensión del archivo PDF, PNG o JPEG.": "Check the name and extension of the PDF, PNG or JPEG file.",
     "Billete reenviado": "Resent ticket",
     "billete.{ext}": "ticket.{ext}",
     "Cada enlace necesita un tipo conocido y una dirección.": "Each link needs a known kind and an address.",
@@ -292,7 +300,10 @@ EN = {
     "La hora de {field} se repite o no existe en esa fecha y zona.": "The {field} time is repeated or does not exist on that date in that time zone.",
     "La hora de {field} no es inequívoca en la zona del viaje.": "The {field} time is ambiguous in the trip’s time zone.",
     "La llegada es anterior a la salida. Comprueba la fecha y las zonas del billete.": "Arrival is before departure. Check the dates and time zones on the ticket.",
-    "El cierre de equipaje cae en otro día del viaje. Guárdalo como un recordatorio separado.": "Bag drop closes on a different trip day. Save it as a separate reminder.",
+    "Indica la hora de cierre de equipaje o borra su fecha.": "Enter the bag drop closing time or clear its date.",
+    "El cierre de equipaje debe ser el día del vuelo o el anterior.": "Bag drop must close on the departure date or the day before.",
+    "El equipaje debe cerrar antes de la salida. Si cierra el día anterior, indica la fecha.": "Bag drop must close before departure. If it closes the day before, enter the date.",
+    "La hora de cierre se repite o no existe en la zona del viaje. Comprueba el billete.": "The closing time occurs twice or does not exist in the trip time zone. Check your ticket.",
     "salida": "departure",
     "llegada": "arrival",
     "cierre de equipaje": "bag drop closing",
@@ -383,6 +394,11 @@ EN = {
     "Marca lo que hayas preparado. Antes de cerrar esta copia, guarda los cambios e impórtalos en Viaje → Preparativos cuando vuelvas a tener conexión.": "Tick off what you have prepared. Before closing this copy, save the changes and import them in Trip → Checklist once you are back online.",
     "Margen estimado de {low} a {high} min": "Estimated buffer of {low} to {high} min",
     "Margen estimado de {minutes} min": "Estimated buffer of {minutes} min",
+    "Llegas {minutes} min después del cierre de equipaje. Revisa tus alternativas.": "You arrive {minutes} min after bag drop closes. Check your alternatives.",
+    "Llegas {minutes} min después de la salida. Revisa tus alternativas.": "You arrive {minutes} min after departure. Check your alternatives.",
+    "Sin margen para el traslado. Revisa tus alternativas.": "No time for the transfer. Check your alternatives.",
+    "Ni el traslado más rápido de la estimación llega a tiempo. Revisa tus alternativas.": "Even the shortest estimated transfer is too late. Check your alternatives.",
+    "El traslado podría dejarte sin margen. Comprueba la ruta.": "The transfer could leave you with no time to spare. Check the route.",
     "Mis conexiones": "My connections",
     "Muelle de llegada": "Arrival pier",
     "Muelle de salida": "Departure pier",
@@ -439,6 +455,12 @@ EN = {
     "Preparativo no disponible.": "Checklist item not available.",
     "Preparativos": "Checklist",
     "Primero verifica tu dirección.": "Verify your address first.",
+    "Esta reserva no admite esos cambios.": "Those changes are not available for this booking.",
+    "Ya hay una reserva con el mismo localizador, fecha, trayecto y viajeros.": "A booking already has this reference, date, route and travellers.",
+    "Modifica al menos un dato de la reserva.": "Change at least one booking detail.",
+    "La reserva ha cambiado. Revisa los datos actuales antes de continuar.": "The booking has changed. Review the current details before continuing.",
+    "Confirma qué reserva quieres cancelar solo en TripPanel.": "Confirm which booking you want to cancel in TripPanel only.",
+    "Una reserva se ha marcado como cancelada solo en TripPanel. Consulta Cambios para ver los detalles.": "A booking has been marked as cancelled in TripPanel only. See Changes for details.",
     "Propuesta no disponible.": "Proposal not available.",
     "Puerto de llegada: {port}": "Arrival port: {port}",
     "Puerto de salida: {port}": "Departure port: {port}",
@@ -654,7 +676,7 @@ def mark(text):
 MARK = re.compile(r"\{(\w+)\}")
 # Campos de las respuestas con textos del servidor ya rellenos (recibos de importación,
 # márgenes de conexión). Todo lo demás de esas respuestas es contenido de la persona.
-SERVER_FIELDS = ("error", "bagDropReview", "margin")
+SERVER_FIELDS = ("error", "bagDropReview", "margin", "impact")
 
 
 @lru_cache(maxsize=1024)
