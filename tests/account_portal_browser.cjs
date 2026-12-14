@@ -2,13 +2,14 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const { chromium } = require("playwright");
 const { checkCalendarMail } = require("./account_calendar_mail.cjs");
+const { checkPersonalAssistant } = require("./account_assistant.cjs");
 
 const config = JSON.parse(fs.readFileSync(0, "utf8"));
 const button = (page, name) => page.getByRole("button", { name, exact: true });
 let step = "arranque";
 let navigation = "";
 async function run() {
-  const hosts = [config.app, config.portal, config.issuer, config.site].filter(Boolean).map(url => new URL(url).hostname);
+  const hosts = [config.app, config.portal, config.issuer, config.site, config.assistant].filter(Boolean).map(url => new URL(url).hostname);
   const rules = hosts.map(host => "MAP " + host + " 127.0.0.1:" + config.edgePort);
   const args = ["--no-proxy-server", "--disable-background-networking", "--host-resolver-rules=" + [...rules, "MAP * ~NOTFOUND"].join(", ")];
   // Linux trusts the temporary CA in a dedicated NSS database. On macOS pin only this lab's certificate.
@@ -260,13 +261,15 @@ async function run() {
     await reminder.getByRole("heading", { name: "Filipinas compartidas" }).waitFor();
     assert.equal(await button(reminder, "Cambios").getAttribute("aria-current"), "page");
     assert.equal(new URL(reminder.url()).searchParams.get("viaje"), id);
+    step = "conectar un asistente personal con Account y retirar su acceso";
+    await checkPersonalAssistant({ page: reminder, config, trip: id, api });
     console.log("Account y GoTrue por HTTPS · primera herramienta aprobada en /admin, segunda concedida al solicitarla, " +
       "creación, invitación de lectura y acceso desde dos dispositivos.");
   } finally { await browser.close(); }
 }
 run().catch(error => {
   // Browser errors can contain callback URLs. Report only the failed step and assertion location.
-  const location = String(error.stack).split("\n").find(s => /account_(portal_browser|calendar_mail)\.cjs:\d+:\d+/.test(s));
+  const location = String(error.stack).split("\n").find(s => /account_(portal_browser|calendar_mail|assistant)\.cjs:\d+:\d+/.test(s));
   console.error("Falló " + step + " · " + navigation + (location ? " " + location.trim() : ""));
   process.exitCode = 1;
 });

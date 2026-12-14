@@ -10,7 +10,7 @@ KaiCorp Labs distribuye el código propio de TripPanel bajo la licencia MIT. La 
 
 La distribución incluye el [aviso de licencia de React, React DOM y Scheduler](web/vendor/react/LICENSE) y la licencia de Go en `/app/GO-LICENSE`.
 
-La [candidata v0.11.0](docs/aceptacion-v0.11.0.md) usa React con TypeScript y un servidor Go que gestiona también reservas, cuentas, asistentes y SQLite. Para compilar necesitas Node.js 22.12 o posterior, npm y Go 1.27.4 o posterior. Ejecuta el binario desde la raíz del repositorio para que encuentre los recursos web y los ejemplos.
+TripPanel usa React con TypeScript y un servidor Go que gestiona también reservas, cuentas, asistentes y SQLite. Para compilar necesitas Node.js 22.12 o posterior, npm y Go 1.27.4 o posterior. Ejecuta el binario desde la raíz del repositorio para que encuentre los recursos web y los ejemplos.
 
 La imagen ya incluye las utilidades de documentos, las fuentes y los datos de zonas horarias. En Debian o Ubuntu, para ejecutar la aplicación completa desde el código fuente instala `tzdata ca-certificates openssl poppler-utils pango1.0-tools fonts-dejavu-core fonts-noto-cjk tesseract-ocr tesseract-ocr-eng tesseract-ocr-spa`.
 
@@ -26,10 +26,10 @@ Abre [TripPanel en tu equipo](http://127.0.0.1:8765). Puedes elegir otro puerto 
 
 ## Ejecutar con Podman o Docker
 
-La imagen publicada de `v0.10.0` incluye la web y SQLite para ARM64 y AMD64. Este ejemplo arranca la imagen por su digest verificado, con un volumen persistente, 384 MiB de RAM y el puerto 8766 en loopback. [Código de la versión publicada](https://github.com/Ulzuhan/trippanel/tree/v0.10.0)
+Este ejemplo usa la [imagen de retorno de v0.11.0](https://github.com/Ulzuhan/trippanel/tree/v0.11.0) para ARM64 y AMD64 por su digest verificado, con un volumen persistente, 384 MiB de RAM y el puerto 8766 en loopback. La guía de conexión personal requiere v0.12.0 o posterior.
 
 ```sh
-imagen=ghcr.io/ulzuhan/trippanel@sha256:3b63effc6ecb1022c0c3b77e1720b9226ce61da0721b2c93e5b0ece57dcb01fa
+imagen=ghcr.io/ulzuhan/trippanel@sha256:a6ef8d3aeb62b69c40390c2fa917727a8bb8909de5c9760ea8969d6bd3c2e506
 podman volume create trippanel-data
 podman run --name trippanel --read-only --cap-drop=ALL --security-opt=no-new-privileges \
   --memory=384m --memory-swap=384m --pids-limit=120 \
@@ -418,12 +418,12 @@ Usa la zona horaria del viaje. Las fechas pueden escribirse como `2027-02-07`, `
 
 Abre **Asistentes** en la cabecera o en **Menú** en el móvil. Dentro de un viaje ves sus conexiones y tus claves de cuenta, con los permisos que tienen allí. **Revocar en todos los viajes** invalida esa clave de cuenta en toda la aplicación. En **Mis viajes → Asistentes** puedes consultar todas tus conexiones.
 
-1. Pulsa **Copiar URL**. Añade esa dirección en tu asistente como servidor MCP con transporte Streamable HTTP y elige OAuth.
+1. Si aparece la guía, elige **ChatGPT**, **Codex**, **Claude Code** u **Otro asistente** y sigue sus pasos. Para un registro personal, comprueba que la dirección de retorno coincide exactamente con la que muestra tu asistente. Copia la URL del servidor MCP y, cuando corresponda, el identificador del cliente. Inicia OAuth desde el asistente.
 2. En TripPanel comprueba el identificador del cliente y la dirección de retorno. Elige un viaje y marca solo los permisos que necesites. Si el asistente pide lectura, estará seleccionada al principio. La aportación y la revisión se autorizan por separado.
 3. Pulsa **Permitir durante una hora** o **Denegar**. En una instalación con Account se confirma también la identidad. Para renovar el acceso, vuelve a conectar desde el asistente.
-4. Consulta el viaje, los permisos actuales, la caducidad y el último uso. Pulsa **Revocar** para retirar el acceso. Una conexión puede quedar limitada si cambia tu papel en el grupo. Con el permiso de aportación el asistente puede elegir con quién comparte los documentos que añade dentro de la reserva.
+4. Pide al asistente que liste tus viajes y pulsa **Comprobar conexión** en la guía. Consulta el viaje, los permisos actuales, la caducidad y el último uso. Pulsa **Revocar** para retirar el acceso. Una conexión puede quedar limitada si cambia tu papel en el grupo. Con el permiso de aportación el asistente puede elegir con quién comparte los documentos que añade dentro de la reserva.
 
-Si aparece **OAuth sin configurar**, el operador debe registrar los clientes mediante `TRIPPANEL_MCP_CLIENTS`. El cliente puede usar el identificador conocido o recuperarlo mediante registro asistido con un retorno previamente autorizado. [Configuración, clientes probados y límites](docs/oauth-mcp.md)
+Si aparece **OAuth sin configurar**, el operador puede habilitar la guía con `TRIPPANEL_MCP_SELF_SERVICE=1` o registrar clientes mediante `TRIPPANEL_MCP_CLIENTS`. [Configuración, clientes probados y límites](docs/oauth-mcp.md)
 
 ### Credenciales manuales
 

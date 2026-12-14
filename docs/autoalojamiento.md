@@ -2,7 +2,7 @@
 
 Sigue el [arranque con Podman o Docker](../README.md#ejecutar-con-podman-o-docker) para probar la aplicación en tu equipo. El modo local da acceso a los datos a quien pueda abrir el servicio. Mantén el puerto en la interfaz de bucle local hasta que hayas configurado el acceso autenticado y HTTPS.
 
-## Servidor web de la candidata v0.11.0
+## Servidor web
 
 Vite compila el cliente React durante la construcción. Un solo proceso `trippanel` escucha en el puerto 8765 y sirve los recursos locales, la API, la identidad y MCP. Go gestiona SQLite, las tareas de correo y las notificaciones. Conserva el origen público y la cabecera `Host` en el proxy inverso para las sesiones y los retornos de Account.
 
@@ -30,7 +30,7 @@ Para usar el modo Account, registra un cliente confidencial con el retorno HTTPS
 | `TRIPPANEL_OIDC_REQUIRED_GROUP` | Grupo al que se concede acceso |
 | `TRIPPANEL_ACCOUNT_URL` | Enlace opcional al portal de cuenta |
 
-Comprueba con dos cuentas de prueba que el grupo se exige y que una invitación concede acceso únicamente al viaje elegido. Para configurar clientes de asistentes, consulta la guía de OAuth incluida en las versiones que lo admiten.
+Comprueba con dos cuentas de prueba que el grupo se exige y que una invitación concede acceso únicamente al viaje elegido. Para permitir que cada persona conecte sus asistentes, añade `TRIPPANEL_MCP_SELF_SERVICE=1` al entorno privado de TripPanel y vuelve a crear el contenedor. Revisa la [guía de OAuth](oauth-mcp.md) antes de combinar esta opción con clientes preconfigurados.
 
 ## Correo y avisos
 

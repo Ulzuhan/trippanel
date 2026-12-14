@@ -37,6 +37,7 @@ const (
 // Auth is immutable after startup, apart from the discovery cache and logout capability.
 // Origin is empty in local mode. Binding is also stored on sessions and grants.
 type Auth struct {
+	selfService                                                     bool
 	httpClient                                                      *http.Client
 	Origin, Binding, AccountURL                                     string
 	clients                                                         map[string]string
@@ -69,6 +70,9 @@ func NewAuth() (*Auth, error) {
 		return nil, err
 	}
 	a := &Auth{Binding: "local", clients: clients, cache: map[string]oidcDocument{}}
+	if err := a.configureSelfService(); err != nil {
+		return nil, err
+	}
 	mode := os.Getenv("TRIPPANEL_AUTH_MODE")
 	configured := false
 	for _, k := range os.Environ() {

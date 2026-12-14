@@ -3,15 +3,20 @@ import { createRoot } from "react-dom/client";
 
 const en = document.documentElement.lang === "en";
 const labels = {
-  read: en ? "Read traveller names, schedules and changes" : "Consultar nombres de viajeros, horarios y cambios",
+  read: en
+    ? "Read traveller names, schedules and changes"
+    : "Consultar nombres de viajeros, horarios y cambios",
   contribute: en
     ? "Add bookings, import emails, propose changes or cancellations and add or replace your documents, choosing which travellers to share them with"
     : "Añadir reservas, importar correos, proponer cambios o cancelaciones y añadir o sustituir tus documentos eligiendo con qué viajeros compartirlos",
-  review: en ? "Approve changes and cancellations in TripPanel" : "Aprobar cambios y cancelaciones en TripPanel",
+  review: en
+    ? "Approve changes and cancellations in TripPanel"
+    : "Aprobar cambios y cancelaciones en TripPanel",
 };
 type Scope = keyof typeof labels;
 interface ConsentProps {
   client: string;
+  personal?: boolean;
   redirect: string;
   confirm: string;
   provider: boolean;
@@ -21,7 +26,17 @@ interface ConsentProps {
   retryUrl: string;
 }
 
-function Consent({ client, redirect, confirm, provider, signedIn, trips, scopes, retryUrl }: ConsentProps) {
+function Consent({
+  client,
+  personal,
+  redirect,
+  confirm,
+  provider,
+  signedIn,
+  trips,
+  scopes,
+  retryUrl,
+}: ConsentProps) {
   const [trip, setTrip] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -66,7 +81,16 @@ function Consent({ client, redirect, confirm, provider, signedIn, trips, scopes,
       </div>
       <h1>{en ? "Connect assistant" : "Conectar asistente"}</h1>
       <div>
-        <strong>{client}</strong>
+        <strong>
+          <bdi>{personal && !signedIn ? (en ? "Personal assistant" : "Asistente personal") : client}</bdi>
+        </strong>
+        {personal && signedIn && (
+          <p>
+            {en
+              ? "You chose this name. Check the return address in your assistant before continuing."
+              : "Tú elegiste este nombre. Comprueba la dirección de retorno en tu asistente antes de continuar."}
+          </p>
+        )}
         <p className="metadata">
           {en ? "Return address" : "Dirección de retorno"} · <bdi dir="ltr">{redirect}</bdi>
         </p>

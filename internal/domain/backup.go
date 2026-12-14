@@ -129,7 +129,7 @@ func verifyCopy(path string, restore bool) error {
 	if _, err = tx.Exec("UPDATE trips SET share=NULL WHERE share IS NOT NULL;UPDATE members SET invite=NULL WHERE invite IS NOT NULL"); err != nil {
 		return err
 	}
-	for _, table := range strings.Fields("mcp_grants assistant_keys assistant_credentials assistant_account_requests assistant_authorizations mail_aliases mail_rules imap_sources push_outbox push_subscriptions account_sessions login_attempts email_outbox email_subscriptions notification_languages") {
+	for _, table := range strings.Fields("mcp_grants mcp_clients assistant_keys assistant_credentials assistant_account_requests assistant_authorizations mail_aliases mail_rules imap_sources push_outbox push_subscriptions account_sessions login_attempts email_outbox email_subscriptions notification_languages") {
 		if err = tx.QueryRow("SELECT count(*) FROM sqlite_schema WHERE type='table' AND name=?", table).Scan(&n); err != nil {
 			return err
 		}

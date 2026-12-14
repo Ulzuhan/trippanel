@@ -270,6 +270,7 @@ export interface Note {
   day: string;
 }
 export interface Credential {
+  clientId?: string;
   accountWide: boolean;
   trip: string;
   tripTitle: string;

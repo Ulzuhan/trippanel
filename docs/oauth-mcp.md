@@ -1,5 +1,9 @@
 # OAuth para clientes MCP
 
+En v0.12.0 y posteriores, activa la [guía de registro personal](revision-oauth-personal.md) con `TRIPPANEL_MCP_SELF_SERVICE=1` en el entorno privado de TripPanel. Al recrear el contenedor, comprueba que `/.well-known/oauth-authorization-server` anuncia el emisor HTTPS de tu instalación. Conecta un asistente desde **Asistentes**, concede lectura sobre un viaje de prueba y comprueba el acceso y la revocación. La guía viene desactivada por defecto.
+
+La guía reserva `codex` y `claude-code` y sus respectivos retornos. Si usas también los registros del operador, evita asignar esos identificadores o direcciones a otros clientes. Un conflicto impide el arranque. Solo los clientes preconfigurados admiten registro asistido por dirección. Cada registro personal requiere su propio identificador.
+
 ## Activar un cliente en una instalación
 
 El operador configura `TRIPPANEL_MCP_CLIENTS` en el entorno privado del servicio y aplica el cambio al contenedor. Cada clave identifica un cliente público. Cada valor es el retorno exacto proporcionado por ese cliente. Este ejemplo de fichero de entorno utiliza clientes ficticios.
@@ -52,21 +56,25 @@ Pulsa **Copiar URL**. Usa esa dirección en el cliente MCP. Inicia allí la cone
 
 ## Interoperabilidad comprobada
 
-El ensayo del SDK de Go se ha repetido el 14 de diciembre de 2026 contra el servidor nativo de la v0.11.0. Los resultados de las CLI corresponden a la instalación anterior del 13 de diciembre.
+Resultados al 14 de diciembre de 2026. Las pruebas de macOS y ChatGPT corresponden a la rama de revisión del registro personal. El ensayo de Linux procede de la versión anterior.
 
 | Cliente | Resultado local | Límites |
 | --- | --- | --- |
 | Codex CLI 0.177.4 en macOS | Registro asistido, PKCE y retorno fijo en `127.0.0.1`. Otro proceso vio solo `list_trips`, `get_itinerary` y `get_changes`. Revocar, forzar la caducidad o perder el viaje dejó el inventario vacío con HTTP 401. Denegar evitó el canje y la creación de credenciales. | Se consultó [el inventario del servidor de Codex](https://developers.openai.com/codex/app-server/) con cuatro perfiles temporales. No se envió el viaje a un modelo. |
 | Claude Code 2.1.283 en Linux ARM64 | Con registro asistido y con identificador previo, solicitó tres permisos y se le concedió lectura. `claude mcp get` conectó desde un proceso nuevo y TripPanel registró el uso. Después de revocar se recibió HTTP 401 en los dos casos. | Contenedor sin red externa con puerto de retorno fijo en `localhost`. Sin ensayo de Claude web. |
-| Claude Code 2.1.283 en macOS con perfil temporal | Con identificador previo completó el canje y anunció la autenticación. Un proceso nuevo indicó `Needs authentication` sin usar el token. Con registro asistido falló al recuperar los datos del cliente antes del canje. | No se pudo verificar la persistencia en este entorno. Se desconoce la causa. Una confirmación al iniciar sesión no basta para acreditar la conexión. |
+| Claude Code 2.1.283 en macOS | Con identificador previo y con registro asistido, dos procesos nuevos de `claude mcp get` negociaron MCP 2025-11-25 y obtuvieron `tools/list`. Tras revocar, el servidor respondió 401 y Claude pidió autenticación. | Se mantuvo `HOME` y se aisló `CLAUDE_CONFIG_DIR`. Con un directorio personal ficticio se perdía el acceso entre procesos. |
 | SDK oficial de Go 1.7.0 | Prerregistro, registro asistido, PKCE y lectura de un solo viaje. Revocar, forzar la caducidad o retirar el acceso al viaje produjo HTTP 401. El cliente pidió un nuevo consentimiento y la denegación no creó otra credencial. | Ensayo local con una sesión de navegador simulada. También se probaron dos asistentes con permisos distintos, reservas, correos, aprobaciones y gestión de viajes. |
-| ChatGPT | Pendiente de ensayo con un servidor HTTPS accesible y el retorno que indique la configuración de la aplicación | No se debe suponer una dirección de retorno. Comprueba el valor exacto en la [guía de autenticación de OpenAI](https://developers.openai.com/apps-sdk/build/auth/). |
+| ChatGPT web en Safari | Plugin privado con identificador personal y HTTPS. `list_trips` devolvió el único viaje autorizado. Al revocar, la segunda consulta devolvió 401 y ChatGPT pidió reconectar. | Cuenta de prueba de TripPanel con proveedor de identidad simulado. Se comprobó el registro manual de cliente público con lectura. |
 
-### Comprobación pendiente con ChatGPT
+### Conectar ChatGPT con un identificador personal
 
-La [prueba de descubrimiento](../internal/domain/auth_test.go) configura un origen HTTPS ficticio, compara el recurso con la dirección completa de `/mcp` y comprueba que el retorno de denegación conserve `state` e identifique al emisor con `iss`. Es una prueba del contrato del servidor local. No interviene ChatGPT ni se establece una sesión TLS con ese dominio.
+1. Con la opción de registro personal habilitada, abre **Asistentes → ChatGPT**. Usa una instalación HTTPS accesible desde ChatGPT. La URL local de un equipo solo sirve para examinar las pantallas.
+2. En [ChatGPT](https://developers.openai.com/plugins/deploy/connect-chatgpt), añade un servidor MCP personalizado con la dirección de TripPanel terminada en `/mcp`. Selecciona OAuth y abre los ajustes avanzados. Elige **User-Defined OAuth Client**. En la cuenta de prueba aparecía seleccionado el registro dinámico por defecto.
+3. Compara el retorno que muestra ChatGPT con el de la guía. El ensayo usó `https://chatgpt.com/connector_platform_oauth_redirect` con identificación del emisor. Si aparece otro valor, registra su dirección exacta en **Otro asistente** y verifica el destino antes de continuar. Consulta la [guía de autenticación de OpenAI](https://developers.openai.com/plugins/build/auth).
+4. Copia el identificador público de TripPanel en **OAuth client ID**. Deja el secreto vacío y el método de autenticación en `none`. Para consultar el itinerario basta `read`. Desmarca `contribute` y `review` si aparecen seleccionados.
+5. Crea el plugin privado, inicia la conexión y elige un único viaje. Prueba `list_trips` en un chat temporal y comprueba el estado en TripPanel. Si revocas el permiso, una nueva llamada deberá pedir otra autorización.
 
-Para el [ensayo real con ChatGPT](https://developers.openai.com/apps-sdk/deploy/connect-chatgpt/) hace falta un servidor de prueba HTTPS accesible. Copia el retorno indicado al configurar la aplicación, regístralo en el servicio y verifica si el cliente acepta identificador previo o registro asistido, sin secreto. TripPanel no admite documentos de metadatos de cliente (CIMD) ni emite tokens de renovación. Verifica la lectura de un único viaje ficticio, la denegación, la caducidad y la revocación antes de anunciar compatibilidad.
+El ensayo no usó registro dinámico de ChatGPT ni documentos CIMD. El servidor conserva el límite de una hora y no emite un token de renovación externo. El registro público de TripPanel solo acepta retornos aprobados por el operador. Los identificadores personales se obtienen en una sesión autenticada.
 
 ### Ejemplos para un operador
 
