@@ -1,7 +1,7 @@
 import { useSyncExternalStore, type ReactNode } from "react";
 import { Header } from "./Header";
 import catalog from "./catalog.json";
-import "./nav.js";
+import "./nav";
 
 type Locale = keyof typeof catalog.langs;
 type Key = keyof typeof catalog.labels.en;
