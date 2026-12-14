@@ -36,6 +36,7 @@ export function TripHeader({ account }: { account: AccountState }) {
       </select>
   );
   return <ToolHeader current="trippanel" brandHref={list ? tripsUrl : "/"}
+    logo={<span className="kn-badge" data-product="trippanel" aria-hidden="true" />}
     brandLabel={"TripPanel, " + home[lang][list ? 1 : 0]}
     showSwitcher={document.documentElement.dataset.house === "on"}
     languageNote={note} onChoose={language} signedIn={account.accountMode && account.signedIn}>

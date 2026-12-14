@@ -186,7 +186,7 @@ main {
   width: 32px;
   height: 32px;
 }
-.brand .mark::before {
+.kn-brand [data-product="trippanel"]::before {
   content: "tp";
   content: "tp" / "";
 }
