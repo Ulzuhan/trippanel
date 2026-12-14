@@ -313,7 +313,7 @@ export async function drawMap() {
     const labels = TripAtlas.draw(canvas, stops, cachedLand || [], {
       focus,
       zoom: workspace.mapZoom,
-      dark: darkMap.matches,
+      dark: document.documentElement.dataset.theme ? document.documentElement.dataset.theme === "dark" : darkMap.matches,
       interactive: true,
       selected: stops.find((s): s is Located => s.number !== null && s.key === workspace.selectedStop),
     });

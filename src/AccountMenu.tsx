@@ -1,4 +1,4 @@
-import { tr } from "./i18n";
+import { useNavigation } from "./suite/ToolHeader";
 import { Action } from "./ui";
 
 export interface AccountState {
@@ -20,48 +20,39 @@ export function AccountMenu({
   accountUrl,
   signedIn,
   compact,
-  selectTrip,
 }: AccountState) {
+  const {lang, text} = useNavigation();
+  const [create,flights,assistants,login,logout] = {
+    es:["Crear viaje","Mis vuelos","Asistentes","Entrar con Account","Cerrar sesión"],
+    en:["Create trip","My flights","Assistants","Sign in with Account","Sign out"],
+    fr:["Créer un voyage","Mes vols","Assistants","Se connecter avec Account","Se déconnecter"],
+    de:["Reise erstellen","Meine Flüge","Assistenten","Mit Account anmelden","Abmelden"],
+  }[lang];
   const actions = (
     <>
-      {selected && <Action action="new-trip" label={tr("Crear viaje")} />}
-      {!!trips.length && !selected && !list && <Action action="flight-history" label={tr("Mis vuelos")} />}
+      {selected && <Action action="new-trip" label={create} />}
+      {!!trips.length && !selected && !list && <Action action="flight-history" label={flights} />}
       {(!accountMode || signedIn) && (
-        <Action action={selected ? "assistant" : "assistants"} label={tr("Asistentes")} />
+        <Action action={selected ? "assistant" : "assistants"} label={assistants} name={assistants} className={!trips.length ? "kn-login" : undefined} symbol={!trips.length ? "users" : undefined} />
       )}
       {accountMode &&
         (signedIn ? (
           <>
             {accountUrl && (
               <a className="button" href={accountUrl} rel="noreferrer">
-                {tr("Mi cuenta")}
+                {text("myAccount")}
               </a>
             )}
-            <Action action="logout" label={tr("Cerrar sesión")} />
+            <Action action="logout" label={logout} />
           </>
         ) : (
-          <Action action="login" label={tr("Entrar con Account")} />
+          <Action action="login" label={text("loginLabel")} symbol="users" name={login} className="kn-login" />
         ))}
     </>
   );
   return (
     <>
-      {!!trips.length && (
-        <select
-          id="trip-select"
-          aria-label={tr("Mis viajes")}
-          value={selected ?? ""}
-          onChange={(event) => selectTrip(event.currentTarget.value)}
-        >
-          <option value="">{tr("Mis viajes")}</option>
-          {trips.map((item) => (
-            <option key={item.id} value={item.id}>
-              {item.title}
-            </option>
-          ))}
-        </select>
-      )}
-      {trips.length && compact ? (
+      {(trips.length || (accountMode && signedIn)) && compact ? (
         <details
           className="trip-menu"
           onKeyDown={(event) => {
@@ -78,8 +69,8 @@ export function AccountMenu({
             }
           }}
         >
-          <summary id="trip-menu-trigger">{tr("Menú")}</summary>
-          <div className="trip-menu-items">{actions}</div>
+          <summary id="trip-menu-trigger" aria-label={text("navigation")}><svg className="kn-icon" aria-hidden="true"><use href="/kc/icons-v1.svg#user"/></svg></summary>
+          <div className="trip-menu-items kn-pop">{actions}</div>
         </details>
       ) : (
         actions

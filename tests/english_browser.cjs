@@ -38,16 +38,14 @@ async function run(base) {
 
     await page.goto(base);
     assert.equal(await page.locator("html").getAttribute("lang"), "es");
-    const footer = page.getByRole("navigation", { name: "Idioma" });
-    assert.equal(await footer.getByRole("link", { name: "Español" }).getAttribute("aria-current"), "true");
-
-    // La bienvenida ofrece el otro idioma; la elección queda en la cookie.
-    await page.locator(".welcome").getByRole("link", { name: "English", exact: true }).click();
+    const languages = page.locator(".kn-languages");
+    await languages.locator("summary").click();
+    assert.equal(await languages.locator("a[aria-current]").getAttribute("lang"),"es");
+    await languages.getByRole("link", { name:"English" }).click();
     await page.locator('html[lang="en"]').waitFor({ state: "attached" });
     await page.getByRole("heading", { name: english["Un viaje, un solo plan."] }).waitFor();
-    const languages = page.getByRole("navigation", { name: "Language" });
-    assert.equal(await languages.getByRole("link", { name: "English" }).getAttribute("aria-current"), "true");
-    assert.equal(await page.locator(".welcome").getByRole("link", { name: "Español", exact: true }).count(), 1);
+    assert.equal(await languages.locator("a[aria-current]").getAttribute("lang"),"en");
+    assert.equal(await languages.locator("a").count(),4);
     await fits("bienvenida");
     await noSpanish(page.locator("body"), "bienvenida");
 
@@ -83,12 +81,9 @@ async function run(base) {
     await tabs.getByRole("button", { name: english["Viaje"], exact: true }).click();
     await inDialog(() => page.getByRole("button", { name: /^View booking · / }).first().click(), "Reserva");
 
-    // El pie queda por encima de las vistas fijas y vuelve al español en el mismo viaje.
-    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    const back = languages.getByRole("link", { name: "Español" });
-    const [link, bar] = [await back.boundingBox(), await tabs.boundingBox()];
-    assert.ok(link && bar && link.y + link.height <= bar.y, "el pie queda tapado por las vistas");
-    await back.click();
+    // Cambiar de idioma conserva la reserva y la vista activa.
+    await languages.locator("summary").click();
+    await languages.getByRole("link", {name:"Español"}).click();
     await page.locator('html[lang="es"]').waitFor({ state: "attached" });
     await page.getByRole("navigation", { name: "Vistas del viaje" }).getByRole("button", { name: "Viaje", exact: true }).waitFor();
     assert.equal(await page.locator(".intro h1").textContent(), title);

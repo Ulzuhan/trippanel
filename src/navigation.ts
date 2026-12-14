@@ -67,7 +67,7 @@ export async function refresh() {
   await loadTrip(currentTrip().id, workspace.tab);
 }
 // Selector de idioma: la vista actual con ?lang=, que el servidor guarda en la cookie
-// tp_lang. Está al pie (index.html) y, en la bienvenida, el otro idioma junto a las acciones.
+// tp_lang. La barra mantiene el día y la vista en history.state.
 export function languageUrl(lang: string) {
   const url = new URL(location.href);
   url.searchParams.set("lang", lang);
@@ -104,18 +104,6 @@ export function render() {
     compact: compactHeader.matches,
     selectTrip,
   };
-  const brand = ensure(document.querySelector<HTMLAnchorElement>(".brand"));
-  const home = workspace.trip || list || workspace.trips.length;
-  brand.href = home ? tripsUrl : "/";
-  brand.setAttribute("aria-label", home ? tr("TripPanel, mis viajes") : tr("TripPanel, inicio"));
-  // Con la sesión de Account abierta, las otras herramientas de KaiCorp Labs entran sin volver a pedirla.
-  for (const link of document.querySelectorAll<HTMLAnchorElement>(
-    "#kc-app-switcher .kc-switcher-list a:not([aria-current])"
-  )) {
-    const url = new URL(link.href);
-    url.search = workspace.accountMode && workspace.signedIn ? "?sso=1" : "";
-    link.href = url.href;
-  }
   if (!workspace.trip) {
     document.title = list ? tr("Mis viajes") + " · TripPanel" : "TripPanel · " + tr("Agenda de viaje");
     const invited =
