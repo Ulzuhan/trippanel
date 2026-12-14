@@ -45,7 +45,7 @@ const enlargedText = () => {
   return result;
 };
 
-async function check(engine) {
+async function check(engine, colorScheme) {
   const browser = await engine.launch();
   let checked = 0;
   try {
@@ -54,7 +54,7 @@ async function check(engine) {
         ? ["Open example trip", "Today", "Trip", "Changes", "Add booking", "Import bookings", "Bookings and tickets", "Share", "Save a copy"]
         : ["Abrir viaje de ejemplo", "Hoy", "Viaje", "Cambios", "Añadir reserva", "Importar reservas", "Reservas y billetes", "Compartir", "Guardar copia"];
       for (const width of [320, 390, 1200]) {
-        const page = await browser.newPage({ viewport: { width, height: 800 }, deviceScaleFactor: 1 });
+        const page = await browser.newPage({ viewport: { width, height: 800 }, deviceScaleFactor: 1, colorScheme });
         page.on("pageerror", error => {
           console.error(engine.name(), lang, width, error);
           process.exitCode = 1;
@@ -66,7 +66,7 @@ async function check(engine) {
           const failed = engine === chromium ? result.defects.length || result.overflow || result.obscured.length :
             result[0] || result[1] || result[2].length;
           if (failed) {
-            console.error(engine.name(), lang, width, name, result);
+            console.error(engine.name(), colorScheme, lang, width, name, JSON.stringify(result));
             process.exitCode = 1;
           }
           checked++;
@@ -159,8 +159,9 @@ async function check(engine) {
         await page.close();
       }
     }
-    console.log(engine.name(), checked, "comprobaciones de accesibilidad y ajuste de texto.");
+    console.log(engine.name(), colorScheme, checked, "comprobaciones de accesibilidad y ajuste de texto.");
   } finally { await browser.close(); }
 }
 
-check(chromium).then(() => check(webkit)).catch(e => { console.error(e); process.exitCode = 1; });
+check(chromium, "dark").then(() => check(chromium, "light")).then(() => check(webkit, "light"))
+  .catch(e => { console.error(e); process.exitCode = 1; });

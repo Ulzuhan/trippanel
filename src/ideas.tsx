@@ -1,0 +1,260 @@
+import { refresh, syncVisibleTrip } from "./navigation";
+import { type Stop, type Fields, type Idea } from "./model";
+import { control, form, button } from "./ui";
+import { tr } from "./i18n";
+import { ensure, api, feedback, showError } from "./client";
+import { currentTrip, workspace, me, nameOf, dialog, route } from "./workspace";
+import { modal } from "./dialog";
+import { bookingText, longDate } from "./format";
+import { stopShortcut, directions } from "./map";
+import { type Editor } from "./forms";
+function coordinatesFields(p?: Partial<Stop>) {
+  return (
+    <>
+      {control("lat", tr("Latitud"), "number", p?.lat ?? "", false, { min: "-90", max: "90", step: "any" })}
+      {control("lon", tr("Longitud"), "number", p?.lon ?? "", false, { min: "-180", max: "180", step: "any" })}
+    </>
+  );
+}
+export function parseCoordinates(data: Fields) {
+  if (Boolean(data.lat) !== Boolean(data.lon)) {
+    throw new Error(tr("Completa ambas coordenadas o deja las dos vacías."));
+  }
+  return {
+    lat: data.lat === "" ? null : Number(data.lat),
+    lon: data.lon === "" ? null : Number(data.lon),
+  };
+}
+export function placeDialog(key: string) {
+  const [id, slot] = key.split("/");
+  const b = ensure(currentTrip().bookings.find((x) => x.id === id));
+  const p = currentTrip().places[id]?.[slot];
+  modal(
+    tr("Ubicar {place}", { place: bookingText(b, slot) }),
+    form(
+      "place",
+      <>
+        <input type="hidden" name="key" defaultValue={key} />
+        <input type="hidden" name="version" defaultValue={p?.version ?? 0} />
+        <p className="full">
+          {tr(
+            "Las coordenadas son visibles para quienes tienen acceso a esta reserva. Deja ambos campos vacíos para quitar el punto."
+          )}
+        </p>
+        {coordinatesFields(p)}
+      </>,
+      tr("Guardar ubicación")
+    )
+  );
+}
+export function ideaDialog(id: string) {
+  const i = currentTrip().ideas.find((i) => i.id === id);
+  const key = i?.id || crypto.randomUUID();
+  modal(
+    i ? tr("Editar idea") : tr("Nueva idea"),
+    <>
+      {form(
+        "idea",
+        <>
+          <input type="hidden" name="id" defaultValue={key} />
+          <input type="hidden" name="version" defaultValue={i?.version ?? 0} />
+          {control("name", tr("Lugar o plan"), "text", i?.name || "", true)}
+          {control("day", tr("Día de la idea"), "date", i?.day || workspace.planDay || currentTrip().date, true)}
+          <label className="full">
+            {tr("Nota")}
+            <textarea name="note" maxLength={1000} defaultValue={i?.note} />
+          </label>
+          <details className="full options">
+            <summary>{tr("Añadir ubicación al mapa")}</summary>
+            <div className="form-grid">{coordinatesFields(i)}</div>
+          </details>
+          <label className="check full">
+            <input type="checkbox" name="shared" defaultChecked={Boolean(i?.shared)} />
+            {tr("Compartir con todo el grupo")}
+          </label>
+          {i?.votesYes || i?.votesNo ? (
+            <p className="full">
+              {tr("Si modificas este plan, el grupo volverá a votar sobre la nueva versión.")}
+            </p>
+          ) : (
+            ""
+          )}
+        </>,
+        tr("Guardar idea")
+      )}
+      {i ? button("remove-idea", tr("Eliminar idea"), "text-btn", id) : ""}
+    </>
+  );
+}
+function ideaBallot(idea: Idea) {
+  if (!idea.shared) return "";
+  const totals = (
+    <p>
+      {tr("Me apunto")} · {idea.votesYes} &nbsp; {tr("Paso")} · {idea.votesNo}
+    </p>
+  );
+  if (me().role === "viewer") return totals;
+  return (
+    <>
+      {totals}
+      <label>
+        {tr("Mi voto")}
+        <select
+          defaultValue={idea.myVote}
+          data-idea-vote={idea.id}
+          onChange={(event) => voteForIdea(idea, event.currentTarget)}
+          data-version={idea.version}
+          data-previous={idea.myVote}
+          aria-label={tr("Mi voto sobre {name}", { name: idea.name })}
+        >
+          <option value="">{tr("Sin votar")}</option>
+          <option value="yes">{tr("Me apunto")}</option>
+          <option value="no">{tr("Paso")}</option>
+        </select>
+      </label>
+    </>
+  );
+}
+export function ideaList(ideas: Idea[]) {
+  const byKey = new Map(workspace.visibleStops.map((s) => [s.key, s]));
+  const rows = ideas.map((i) => (
+    <article key={i.id} className="change" data-agenda-key={i.id}>
+      {stopShortcut(ensure(byKey.get(i.id)))}
+      <small>
+        {longDate(i.day)} · {i.shared ? tr("Compartida por {name}", { name: nameOf(i.owner) }) : tr("Privada")}
+      </small>
+      <h3>{i.name}</h3>
+      {i.note ? <p>{i.note}</p> : ""}
+      {ideaBallot(i)}
+      <div className="actions">
+        {directions({ name: i.name, lat: i.lat, lon: i.lon })}
+        {i.owner === currentTrip().me ? button("edit-idea", tr("Editar idea"), "", i.id) : ""}
+      </div>
+    </article>
+  ));
+  const writable = me().role !== "viewer";
+  return (
+    <>
+      {writable ? button("edit-idea", tr("Nueva idea"), "primary") : ""}
+      {rows.length ? rows : <p className="empty">{tr("Aún no hay ideas en esta vista.")}</p>}
+      {writable ? (
+        <details className="options">
+          <summary>{tr("Recuperar una idea sin conexión")}</summary>
+          <p>{tr("Elige el JSON que guardaste al editar la idea en la copia HTML.")}</p>
+          {button("import-idea", tr("Importar idea editada"))}
+        </details>
+      ) : (
+        ""
+      )}
+    </>
+  );
+}
+export async function importIdeaFile(file: File) {
+  if (!file?.size || file.size > 24 * 1024) throw new Error(tr("Selecciona un archivo de idea de hasta 24 KiB."));
+  let patch;
+  try {
+    patch = JSON.parse(await file.text());
+  } catch {
+    throw new Error(tr("El archivo de idea debe ser JSON."));
+  }
+  if (
+    patch?.format !== "trippanel-idea-v1" ||
+    patch.trip !== workspace.trip?.id ||
+    patch.member !== currentTrip().me
+  ) {
+    throw new Error(tr("Selecciona un cambio de idea de este viaje y perfil."));
+  }
+  return reviewIdeaChanges(patch);
+}
+export async function reviewIdeaChanges(patch: unknown) {
+  const id = currentTrip().id;
+  const source = dialog.querySelector<Editor>("form");
+  const review = await api<{
+    changes: { field: string; current: string | number[]; edited: string | number[]; conflict: boolean }[];
+    name: string;
+    new: boolean;
+    shared: boolean;
+    version: number;
+  }>(route("/ideas/review"), { patch });
+  if (workspace.trip?.id !== id || !dialog.open || !source?.isConnected) return;
+  const labels: Fields = { name: tr("Lugar o plan"), day: tr("Día"), note: tr("Nota"), point: tr("Coordenadas") };
+  const show = (value: string | number[]) =>
+    Array.isArray(value) ? value.join(", ") : value || tr("Sin indicar");
+  const rows = review.changes.map(
+    (c: { field: string; current: string | number[]; edited: string | number[]; conflict: boolean }) => (
+      <fieldset key={c.field} className="full">
+        <legend>{labels[c.field]}</legend>
+        <p>
+          {tr("En el viaje")} · {show(c.current)}
+        </p>
+        <p>
+          {tr("En el archivo")} · {show(c.edited)}
+        </p>
+        {c.conflict ? (
+          <label>
+            {tr("Elegir valor de {field}", { field: labels[c.field] })}
+            <select name={c.field} required>
+              <option value="">{tr("Elige qué conservar")}</option>
+              <option value="trip">{tr("Mantener el del viaje")}</option>
+              <option value="file">{tr("Usar el del archivo")}</option>
+            </select>
+          </label>
+        ) : (
+          ""
+        )}
+      </fieldset>
+    )
+  );
+  const headline = (
+    <>
+      <h3>{review.name}</h3>
+      <p>
+        {review.new
+          ? tr("Se creará como idea personal.")
+          : review.shared
+            ? tr("Compartida con el grupo.")
+            : tr("Idea personal.")}
+      </p>
+    </>
+  );
+  const content = rows.length ? (
+    form(
+      "idea-apply",
+      <>
+        {rows}
+        {review.shared ? <p>{tr("Si cambias el plan compartido, se reiniciarán sus votos.")}</p> : ""}
+      </>,
+      tr("Aplicar cambios revisados")
+    )
+  ) : (
+    <p>{tr("El viaje ya contiene estos valores.")}</p>
+  );
+  modal(
+    tr("Revisar idea editada"),
+    <>
+      {headline}
+      {content}
+    </>
+  );
+  const reviewForm = dialog.querySelector<Editor>("form");
+  if (reviewForm) reviewForm.ideaReview = { patch, version: review.version };
+}
+
+async function voteForIdea(idea: Idea, el: HTMLSelectElement) {
+  el.disabled = true;
+  try {
+    await api(route("/ideas/" + idea.id + "/vote"), {
+      choice: el.value || null,
+      previous: idea.myVote || null,
+      version: idea.version,
+    });
+    await refresh();
+    feedback(el.value ? tr("Voto guardado.") : tr("Voto retirado."));
+  } catch (error) {
+    el.value = idea.myVote || "";
+    await syncVisibleTrip();
+    showError(error);
+  } finally {
+    el.disabled = false;
+  }
+}

@@ -57,7 +57,7 @@ async function check(base) {
       await first.getAttribute("title"),
     );
     const node = await page.locator(".leaflet-container").elementHandle();
-    await page.evaluate(() => syncVisibleTrip());
+    await Promise.all([page.waitForResponse(r => /\/api\/trips\/[^/]+\?drafts=first$/.test(r.url())), page.evaluate(() => dispatchEvent(new Event("online")))]);
     assert.equal(
       await node.evaluate((el) =>
         el === document.querySelector(".leaflet-container")
@@ -81,7 +81,7 @@ async function check(base) {
       });
       assert.equal(idea.status(), 200);
     }
-    await page.evaluate(() => syncVisibleTrip());
+    await Promise.all([page.waitForResponse(r => /\/api\/trips\/[^/]+\?drafts=first$/.test(r.url())), page.evaluate(() => dispatchEvent(new Event("online")))]);
     await page.locator("#plan-day").selectOption("2027-02-08");
     await page.getByTitle("1. Paseo", { exact: true }).waitFor();
     assert.equal(await page.locator(".street-pin").count(), 1);

@@ -1,12 +1,6 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const path = require("node:path");
-const vm = require("node:vm");
-const root = path.join(__dirname, "..", "web");
-const atlas = vm.runInNewContext(
-  fs.readFileSync(path.join(root, "atlas.js"), "utf8") + "\nTripAtlas",
-);
+const atlas = require("../src/atlas.ts");
 test("Asigna una llegada nocturna a su día y conserva coordenadas cero", () => {
   const booking = {
     id: "boat",
@@ -104,7 +98,7 @@ test("Agrupa marcadores y encuadra un viaje que cruza el antimeridiano", () => {
 });
 test("El fondo de distribución contiene las islas de la demo", () => {
   const land = atlas.prepare(
-    JSON.parse(fs.readFileSync(path.join(root, "land.json"), "utf8")),
+    require("../web/land.json"),
   );
   assert.ok(land.length > 1000);
   const islands = land.filter((p) =>
@@ -123,4 +117,48 @@ test("Sitúa la escala en puerto solo durante la estancia de los viajeros que co
   assert.deepEqual([dock.name, dock.type, dock.lat, dock.lon, dock.editable], ["Coron", "Escala", 12, 120, false]);
   assert.equal(atlas.stopsOnDay(stops, "2027-02-09").length, 0);
   assert.equal(atlas.stopsOnDay(atlas.bookingStops([first], places), "2027-02-11").length, 0);
+});
+
+test("Iguala ±180° y los polos sin convertir valores ausentes o inválidos en puntos", () => {
+  const points = [
+    [0, -180], [0, 180], [90, -60], [90, 155], [-90, 155], [0, 0],
+    [0, null], [null, 0], [91, 0], [0, -181], [NaN, 0], [0, Infinity],
+  ].map(([lat, lon]) => ({ lat, lon }));
+  assert.deepEqual(Array.from(atlas.markers(points), p => p.number),
+    [1, 1, 2, 2, 3, 4, null, null, null, null, null, null]);
+});
+
+test("Una noche intermedia mantiene el alojamiento visible una vez y sin hora de entrada", () => {
+  const hotel = { id: "hotel", kind: "stay", location: "Granada", date: "2028-02-28",
+    checkIn: "15:00", checkOutDate: "2028-03-01" };
+  const places = { hotel: { location: { lat: 37.17, lon: -3.59 } } };
+  const stops = atlas.bookingStops([hotel], places);
+  const middle = atlas.stopsOnDay(stops, "2028-02-29");
+  assert.deepEqual(Array.from(middle, p => [p.name, p.day, p.hour, p.lat, p.lon]),
+    [["Granada", "2028-02-29", "", 37.17, -3.59]]);
+  assert.equal(atlas.stopsOnDay(stops, "2028-03-01").length, 1);
+  assert.equal(atlas.stopsOnDay(stops, "2028-03-02").length, 0);
+  assert.equal(atlas.bookingStops([], places).length, 0);
+});
+
+test("Las zonas táctiles del mapa caben sin pisarse y se prioriza la parada elegida", () => {
+  const canvas = {
+    dataset: {},
+    getBoundingClientRect: () => ({ width: 238, height: 240 }),
+    getContext: () => new Proxy({}, { get: () => () => {} }),
+  };
+  const stops = atlas.markers(Array.from({ length: 100 }, (_, i) =>
+    ({ key: "stop" + i, lat: 43.26 + i / 100000, lon: -2.93 })));
+  const selected = stops.at(-1);
+  const labels = atlas.draw(canvas, stops, [], { interactive: true, selected, focus: selected });
+  assert.equal(labels[0].key, selected.key);
+  assert.equal(labels[0].cx, 119);
+  assert.equal(labels[0].cy, 120);
+  assert.ok(labels.length > 1 && labels.length < stops.length);
+  labels.forEach(({ cx, cy }, index) => {
+    assert.ok(cx >= 22 && cx <= 216 && cy >= 22 && cy <= 218);
+    for (const label of labels.slice(0, index)) {
+      assert.ok(Math.max(Math.abs(label.cx - cx), Math.abs(label.cy - cy)) >= 44);
+    }
+  });
 });

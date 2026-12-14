@@ -31,22 +31,52 @@
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 :root {
-  color-scheme: light;
-  --paper: #f1f3f6;
+  color-scheme: light dark;
+  --paper: #f2f5f8;
   --white: #fff;
   --ink: #12233f;
   --sub: #56667b;
   --line: #b7c2cf;
   --soft: #e2e8ef;
-  --field: #8492a6;
+  --field: #77869a;
   --signal: #ffcc00;
   --link: #1657c7;
   --alert: #c0301c;
+  --navy: #12233f;
+  --on-navy: #fff;
+  --edge: #e0e6ed;
+  --muted: #e9f1fb;
+  --warn: #8a3e15;
+  --sand: #fff1e4;
+  --good: #0d6555;
+  --mint: #e5f6f0;
+  --radius: 1rem;
+  --shadow: 0 2px 6px rgb(18 35 63 / .06);
   --text: "Sofia Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
   --figures: "Sofia Sans Extra Condensed","Sofia Sans","Arial Narrow",system-ui,sans-serif;
   font-family: var(--text);
   color: var(--ink);
   background: var(--paper);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #101926;
+    --white: #1b2839;
+    --ink: #f0f5fc;
+    --sub: #bac9dc;
+    --line: #52667c;
+    --edge: #35465b;
+    --field: #849ab3;
+    --soft: #2a3b51;
+    --muted: #253b54;
+    --link: #aed4ff;
+    --alert: #ffab96;
+    --warn: #ffc19b;
+    --sand: #482f27;
+    --good: #91e6cd;
+    --mint: #163e39;
+    --shadow: 0 2px 6px rgb(0 0 0 / .12);
+  }
 }
 * {
   box-sizing: border-box;
@@ -77,10 +107,12 @@ select {
 button,
 a.button,
 .chip {
-  border: 1.5px solid var(--field);
+  border: 1px solid var(--field);
   background: transparent;
   color: var(--ink);
-  border-radius: 4px;
+  border-radius: .7rem;
+  overflow-wrap: anywhere;
+  max-width: 100%;
   padding: .6rem .9rem;
   font-weight: 700;
   font-size: .95rem;
@@ -106,9 +138,9 @@ button:disabled {
 }
 button.primary,
 a.primary {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: #fff;
+  background: var(--navy);
+  border-color: var(--navy);
+  color: var(--on-navy);
 }
 button.primary:hover,
 a.primary:hover {
@@ -148,9 +180,9 @@ main {
   display: grid;
   place-items: center;
   background: var(--signal);
-  color: var(--ink);
+  color: var(--navy);
   font: 800 1.45rem/1 var(--figures);
-  border-radius: 4px;
+  border-radius: .6rem;
   width: 32px;
   height: 32px;
 }
@@ -277,7 +309,8 @@ small,
 .ticket,
 .welcome {
   background: var(--white);
-  border-radius: 6px;
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
   overflow: hidden;
 }
 .panel {
@@ -289,11 +322,11 @@ small,
 .ticket {
   padding: 1.1rem 1.25rem 1.25rem;
   background: var(--signal);
-  color: var(--ink);
+  color: var(--navy);
 }
 .ticket .kicker,
 .ticket small {
-  color: var(--ink);
+  color: var(--navy);
 }
 .ticket h2 {
   font: 800 1.4rem/1.15 var(--text);
@@ -384,8 +417,8 @@ small,
   font-weight: 700;
 }
 .pill.amber {
-  background: #ffe680;
-  color: var(--ink);
+  background: var(--sand);
+  color: var(--warn);
   font-weight: 800;
 }
 .pill.gray {
@@ -429,7 +462,7 @@ small,
 }
 .toggle button.active {
   background: var(--ink);
-  color: #fff;
+  color: var(--white);
   border-color: var(--ink);
 }
 .change {
@@ -568,7 +601,7 @@ small,
   margin-top: 1.6rem;
 }
 .sample {
-  background: var(--ink);
+  background: var(--navy);
   color: #fff;
   display: flex;
   flex-direction: column;
@@ -626,7 +659,7 @@ small,
 }
 dialog {
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius);
   color: var(--ink);
   padding: 1.4rem;
   background: var(--white);
@@ -667,11 +700,11 @@ label {
 input,
 select,
 textarea {
-  border: 1.5px solid var(--field);
-  padding: .55rem;
-  border-radius: 4px;
+  border: 1px solid var(--field);
+  padding: .65rem;
+  border-radius: .65rem;
   color: var(--ink);
-  background: #fff;
+  background: var(--white);
   width: 100%;
   min-width: 0;
 }
@@ -726,7 +759,7 @@ input[readonly] {
 }
 #feedback:not(:empty) {
   position: fixed;
-  background: var(--ink);
+  background: var(--navy);
   color: #fff;
   border-radius: 4px;
   padding: .75rem 1rem;
@@ -878,16 +911,6 @@ summary {
 .checklist-items li { display:flex; align-items:center; justify-content:space-between; gap:.65rem; border-bottom:1px solid var(--line); padding:.55rem 0; }
 .checklist-items label { flex:1; min-width:0; overflow-wrap:anywhere; }
 .checklist-items small { display:block; color:var(--sub); font-weight:400; }
-.planner-controls {
-  display: flex;
-  align-items: end;
-  flex-wrap: wrap;
-  gap: .85rem;
-  margin: 1rem 0;
-}
-.planner-controls label {
-  min-width: 10rem;
-}
 .trip-map {
   display: block;
   width: 100%;
@@ -1039,24 +1062,15 @@ summary {
 .today-clock {
   font-size: .875rem;
 }
-.my-trips {
-  max-width: 50rem;
-}
 .my-trip-list {
-  margin: .75rem 0 0;
   padding: 0;
   list-style: none;
 }
 .my-trip-list li {
   display: grid;
-  gap: .25rem;
-  padding: .8rem 0;
-  border-top: 1px solid var(--line);
 }
 .my-trip-list a {
-  justify-self: start;
   font-weight: 750;
-  overflow-wrap: anywhere;
 }
 .share-section {
   display: grid;
@@ -1094,7 +1108,7 @@ summary {
 .booking-options > div {
   margin-top: .65rem;
 }
-.planner-controls + .planner-controls, .map-unlocated, .booking-actions {
+.map-unlocated, .booking-actions {
   margin-bottom: .75rem;
 }
 .booking-actions a, [data-action="booking-document"], .offline-form label.check {
@@ -1151,7 +1165,7 @@ summary {
 .notice.alert p {
   overflow-wrap: anywhere;
 }
-.panel:has(> .days) {
+.today-journey {
   container-type: inline-size;
 }
 .rail {
@@ -1402,7 +1416,7 @@ summary {
   padding: 0 .4em;
   border-radius: 1em;
   background: var(--signal);
-  color: var(--ink);
+  color: var(--navy);
   font-size: .8em;
   font-weight: 800;
   line-height: 1.4;
@@ -1447,7 +1461,7 @@ dialog header button {
   html:has(nav.tabs) {
     scroll-padding-bottom: 4.6rem;
   }
-  main:has(> nav.tabs) {
+  body:has(nav.tabs) main {
     padding-bottom: calc(5rem + env(safe-area-inset-bottom));
   }
   .intro {
@@ -1875,7 +1889,7 @@ main.mcp-consent, .mcp-consent form {
 .copy-summary > * + * { margin-top: .4rem; }
 .copy-summary summary { padding-block: .6rem; }
 .copy-summary ul { margin: .1rem 0 .6rem; padding-inline-start: 1.15rem; }
-.copy-summary .copy-stale { padding: .6rem .75rem; border-left: .25rem solid var(--signal); background: #fff6d3; }
+.copy-summary .copy-stale { padding: .6rem .75rem; border-left: .25rem solid var(--signal); background: var(--sand); }
 [data-copy-summary]:not(:empty) { margin-bottom: 1rem; padding: .75rem; background: var(--paper); border-radius: .5rem; }
 
 /* Revisión de reservas y tramos en pantallas pequeñas. */

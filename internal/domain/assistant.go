@@ -1,0 +1,391 @@
+package domain
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"maps"
+	"net/url"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+)
+
+const (
+	credentialLife      = 30 * 86400
+	credentialPickup    = 600
+	renewalPeriod       = 900
+	credentialRevoked   = "La credencial ha caducado o se ha revocado."
+	credentialSuspended = "Credencial suspendida. Vuelve a crearla desde TripPanel con Account."
+	credentialRequired  = "Se requiere una credencial de asistente vigente."
+	tooManyScopes       = "Los permisos solicitados exceden los de tu cuenta."
+)
+
+var roleScopes = map[string][]string{
+	"viewer":      {"read"},
+	"contributor": {"read", "contribute"},
+	"reviewer":    {"read", "contribute", "review"},
+}
+var accountScopes = []string{"read", "contribute", "review", "manage", "delete"}
+
+func intersectScopes(scopes, allowed []string) []string {
+	effective := []string{}
+	for _, s := range scopes {
+		if slices.Contains(allowed, s) {
+			effective = append(effective, s)
+		}
+	}
+	return effective
+}
+
+func credentialScopes(row M) []string {
+	var scopes []string
+	if json.Unmarshal([]byte(str(row["scopes"])), &scopes) != nil || len(scopes) == 0 {
+		fail(403, tooManyScopes)
+	}
+	return scopes
+}
+
+func requestedScopes(data M, allowed []string) (string, []string) {
+	label := field(data, "label", 80, true)
+	scopes := []string{}
+	for _, v := range arr(data["scopes"]) {
+		s, ok := v.(string)
+		if !ok || !slices.Contains(allowed, s) {
+			fail(403, tooManyScopes)
+		}
+		scopes = append(scopes, s)
+	}
+	if len(scopes) == 0 {
+		fail(403, tooManyScopes)
+	}
+	slices.Sort(scopes)
+	return label, slices.Compact(scopes)
+}
+
+func (q *Request) credentialDescription(row M) M {
+	a := q.App.Auth
+	scopes := credentialScopes(row)
+	role := str(row["role"])
+	allowed := roleScopes[role]
+	if q.Trip != "" && truth(row["owner"]) && row["trip"] == nil {
+		allowed = slices.Concat(allowed, []string{"manage", "delete"})
+	}
+	effective := scopes
+	if row["trip"] != nil || q.Trip != "" {
+		effective = intersectScopes(scopes, allowed)
+	}
+	item := M{"id": row["id"], "label": row["label"], "expires": row["expires"], "used": row["used"], "scopes": scopes, "kind": "manual"}
+	if row["client"] != nil {
+		item["kind"] = "oauth"
+	}
+	if row["trip"] != nil && role == "" {
+		item["recovery"] = "membership"
+	} else if row["client"] != nil && !q.activeRegistration(row) {
+		item["recovery"] = "registration"
+	}
+	switch {
+	case truth(row["expired"]):
+		item["status"] = "expired"
+		effective = []string{}
+	case truth(row["suspended"]) || row["binding"] != a.Binding || item["recovery"] != nil:
+		item["status"] = "suspended"
+		effective = []string{}
+	case !slices.Equal(scopes, effective):
+		item["status"] = "limited"
+	default:
+		item["status"] = "active"
+	}
+	item["effectiveScopes"] = effective
+	return item
+}
+
+func (q *Request) credentialList() M {
+	var trip any
+	if q.Trip != "" {
+		trip = q.Trip
+	}
+	rows := q.Rows(`SELECT c.id,c.label,c.scopes,c.trip,c.used,c.expires,c.binding,c.suspended,
+		c.expires<=unixepoch() AS expired, m.role,t.title,m.id=t.owner AS owner,g.client,g.redirect,g.resource
+		FROM assistant_credentials c LEFT JOIN mcp_grants g ON g.credential=c.id
+		LEFT JOIN members m ON m.trip=coalesce(c.trip,?) AND m.session=c.principal
+		LEFT JOIN trips t ON t.id=m.trip
+		WHERE c.principal=? AND c.secret IS NOT NULL AND g.code IS NULL
+		AND (? IS NULL OR c.trip=? OR c.trip IS NULL) AND c.expires>unixepoch()-86400
+		ORDER BY expired,c.trip IS NOT NULL,c.created DESC,c.rowid DESC`, trip, q.Session, trip, trip)
+	items, wide := []M{}, []M{}
+	for _, row := range rows {
+		item := q.credentialDescription(row)
+		if trip == nil {
+			item["trip"] = row["trip"]
+			item["tripTitle"] = row["title"]
+		} else if row["trip"] == nil {
+			item["accountWide"] = true
+			wide = append(wide, item)
+			continue
+		}
+		items = append(items, item)
+	}
+	out := M{"credentials": items}
+	if clients := q.App.Auth.clients; len(clients) > 0 {
+		out["oauth"] = true
+		out["clients"] = slices.Sorted(maps.Keys(clients))
+	}
+	if trip != nil {
+		out["accountCredentials"] = wide
+		out["tripTitle"] = q.One("SELECT title FROM trips WHERE id=?", trip)["title"]
+		out["role"] = q.Member["role"]
+	}
+	return out
+}
+
+func (q *Request) issueLocal(trip any, label string, scopes []string) M {
+	token, id := "tp_"+key(), key()
+	q.Exec(`INSERT INTO assistant_credentials(id,principal,trip,label,secret,scopes,expires,binding)
+		VALUES(?,?,?,?,?,?,unixepoch()+?,'local')`, id, q.Session, trip, label, digest(token), jsonText(scopes), credentialLife)
+	return M{"id": id, "token": token}
+}
+
+func (q *Request) purgePending() {
+	q.Exec("DELETE FROM assistant_credentials WHERE secret IS NULL AND created<=unixepoch()-?", credentialPickup)
+}
+
+// Re-check the operator's registration and current role after Account has
+// completed the delegated flow. The user's browser keeps its original session.
+func (q *Request) completeAssistant(request M, identity accountIdentity, continuation string) string {
+	a := q.App.Auth
+	allowed := accountScopes
+	trip := str(request["trip"])
+	if trip != "" {
+		member := q.One("SELECT role FROM members WHERE trip=? AND session=?", trip, request["principal"])
+		if member == nil {
+			fail(404, "Viaje no disponible.")
+		}
+		allowed = roleScopes[str(member["role"])]
+	}
+	scopes := credentialScopes(request)
+	if !slices.Equal(scopes, intersectScopes(scopes, allowed)) {
+		fail(403, tooManyScopes)
+	}
+	q.purgePending()
+	id := key()
+	q.Exec(`INSERT INTO assistant_credentials(id,principal,trip,label,scopes,expires,binding,subject,sid,sealed,renewed)
+		VALUES(?,?,?,?,?,unixepoch()+?,?,?,?,?,unixepoch())`, id, request["principal"], request["trip"], request["label"], request["scopes"], credentialLife,
+		a.Binding, identity.sub, identity.sid, a.seal(id, identity.refresh))
+	if strings.HasPrefix(continuation, consentPrefix) {
+		var query map[string]string
+		if json.Unmarshal([]byte(strings.TrimPrefix(continuation, consentPrefix)), &query) != nil || !q.validAuthorization(query) ||
+			trip == "" || !slices.Equal(scopes, intersectScopes(scopes, oauthScopes(query))) {
+			fail(403, "Origen no permitido.")
+		}
+		return q.issueCode(query, id)
+	}
+	if trip != "" {
+		return "/?viaje=" + url.QueryEscape(trip) + "&asistente=" + url.QueryEscape(id)
+	}
+	return "/?asistente=" + url.QueryEscape(id)
+}
+
+func (q *Request) Credentials() any {
+	a := q.App.Auth
+	var trip any
+	allowed := accountScopes
+	if q.Trip != "" {
+		trip = q.Trip
+		allowed = roleScopes[str(q.Member["role"])]
+	}
+	if len(q.Action) == 1 {
+		if !q.Write {
+			return q.credentialList()
+		}
+		label, scopes := requestedScopes(q.Data, allowed)
+		if a.Origin == "" {
+			return q.issueLocal(trip, label, scopes)
+		}
+		next := "/"
+		if q.Trip != "" {
+			next += "?viaje=" + url.QueryEscape(q.Trip)
+		}
+		return M{"url": q.startAccount(next, M{"trip": trip, "label": label, "scopes": scopes})}
+	}
+	if q.Write && len(q.Action) == 3 {
+		id := q.Action[1]
+		switch q.Action[2] {
+		case "token":
+			q.purgePending()
+			token := "tp_" + key()
+			collected := q.One(`UPDATE assistant_credentials SET secret=? WHERE id=? AND principal=? AND secret IS NULL
+				AND suspended IS NULL AND binding=? AND expires>unixepoch() AND (? IS NULL OR trip=?) RETURNING id`,
+				digest(token), id, q.Session, a.Binding, trip, trip)
+			if collected == nil {
+				q.Reopen()
+				fail(404, "La credencial ya se ha entregado o ha caducado. Crea otra.")
+			}
+			return M{"id": id, "token": token}
+		case "revoke":
+			row := q.One("DELETE FROM assistant_credentials WHERE id=? AND principal=? AND (? IS NULL OR trip=?) RETURNING *", id, q.Session, trip, trip)
+			if row != nil {
+				q.Reopen(func() { a.CloseGrants([]M{row}) })
+			}
+			return M{}
+		}
+	}
+	fail(404, "Ruta desconocida.")
+	return nil
+}
+
+// CloseGrants is best effort and runs after the local revocation has committed.
+func (a *Auth) CloseGrants(rows []M) {
+	if a.Origin == "" || a.logoutUnsupported.Load() {
+		return
+	}
+	for _, row := range rows {
+		if row["binding"] != a.Binding {
+			continue
+		}
+		sealed, _ := row["sealed"].([]byte)
+		if refresh := a.unseal(str(row["id"]), sealed); refresh != "" {
+			_, _, access := a.renew(str(row["subject"]), refresh)
+			a.logout(access)
+			if a.logoutUnsupported.Load() {
+				return
+			}
+		}
+	}
+}
+
+// A single-use refresh must not be exchanged twice when several MCP calls
+// arrive together. Wait outside SQLite, then read the grant again.
+var renewalLocks [64]sync.Mutex
+
+func (q *Request) renewCredential(row M) {
+	a := q.App.Auth
+	id := str(row["id"])
+	index := sha256.Sum256([]byte(id))[0] % 64
+	var lock *sync.Mutex
+	defer func() {
+		if lock != nil {
+			lock.Unlock()
+		}
+	}()
+	q.Reopen(func() {
+		lock = &renewalLocks[index]
+		lock.Lock()
+	})
+	row = q.One("SELECT * FROM assistant_credentials WHERE id=? AND expires>unixepoch()", id)
+	if row == nil {
+		fail(401, credentialRevoked)
+	}
+	if row["suspended"] != nil || row["binding"] != a.Binding {
+		fail(401, credentialSuspended)
+	}
+	if int64(num(row["renewed"])) > time.Now().Unix()-renewalPeriod {
+		return
+	}
+	sealed, _ := row["sealed"].([]byte)
+	refresh := a.unseal(id, sealed)
+	if refresh == "" {
+		q.Exec("UPDATE assistant_credentials SET suspended='sello',sealed=NULL WHERE id=?", id)
+		q.Reopen()
+		fail(401, credentialSuspended)
+	}
+	// Once Account consumes the refresh token, a disconnected MCP client
+	// must not make us lose its replacement. Only the rotation is detached.
+	// Reopen still uses the original context for any subsequent tool call.
+	q.Reopen(func() {
+		verdict, rotated, access := a.renew(str(row["subject"]), refresh)
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(q.R.Context()), 12*time.Second)
+		defer cancel()
+		save := &Request{App: q.App, R: q.R.WithContext(ctx)}
+		save.Reopen()
+		defer save.Tx.Rollback()
+		save.saveRotation(id, sealed, verdict, rotated, access)
+	})
+}
+
+func (q *Request) saveRotation(id string, sealed []byte, verdict, rotated, access string) {
+	a := q.App.Auth
+	current := q.One("SELECT * FROM assistant_credentials WHERE id=?", id)
+	if current == nil {
+		check(q.Tx.Rollback())
+		a.logout(access)
+		fail(401, credentialRevoked)
+	}
+	const unavailable = "Account no responde. Vuelve a intentarlo en unos minutos."
+	currentSeal, _ := current["sealed"].([]byte)
+	if !bytes.Equal(currentSeal, sealed) {
+		if truth(current["suspended"]) {
+			fail(401, credentialSuspended)
+		}
+		if int64(num(current["renewed"])) > time.Now().Unix()-renewalPeriod {
+			return
+		}
+		fail(503, unavailable)
+	}
+	switch verdict {
+	case "ok":
+		q.Exec("UPDATE assistant_credentials SET sealed=?,renewed=unixepoch() WHERE id=?", a.seal(id, rotated), id)
+		check(q.Tx.Commit())
+	case "denied":
+		q.Exec("UPDATE assistant_credentials SET suspended='account',sealed=NULL WHERE id=?", id)
+		check(q.Tx.Commit())
+		a.logout(access)
+		fail(401, credentialSuspended)
+	default:
+		if rotated != "" {
+			q.Exec("UPDATE assistant_credentials SET sealed=? WHERE id=?", a.seal(id, rotated), id)
+			check(q.Tx.Commit())
+		}
+		fail(503, unavailable)
+	}
+}
+
+type assistantGrant struct {
+	row     M
+	visible []string
+	closing []M
+}
+
+func (q *Request) authenticateAssistant() *assistantGrant {
+	prefix, token, _ := strings.Cut(q.R.Header.Get("Authorization"), " ")
+	if len(q.R.Header.Values("Authorization")) != 1 || !strings.EqualFold(prefix, "bearer") || len(token) > 100 || !(strings.HasPrefix(token, "tp_") || strings.HasPrefix(token, "tpo_")) {
+		fail(401, credentialRequired)
+	}
+	a := q.App.Auth
+	lookup := func() M {
+		row := q.One("SELECT * FROM assistant_credentials WHERE secret=? AND expires>unixepoch()", digest(token))
+		if row == nil {
+			fail(401, credentialRevoked)
+		}
+		if row["suspended"] != nil || row["binding"] != a.Binding {
+			fail(401, credentialSuspended)
+		}
+		if strings.HasPrefix(token, "tpo_") && !q.activeRegistration(q.One("SELECT * FROM mcp_grants WHERE credential=? AND code IS NULL", row["id"])) {
+			fail(401, credentialRequired)
+		}
+		return row
+	}
+	row := lookup()
+	if a.Origin != "" && q.Write && int64(num(row["renewed"])) <= time.Now().Unix()-renewalPeriod {
+		q.renewCredential(row)
+		row = lookup()
+	}
+	q.Session = str(row["principal"])
+	q.Trip = str(row["trip"])
+	visible := credentialScopes(row)
+	if q.Trip != "" {
+		q.Member = q.One("SELECT * FROM members WHERE trip=? AND session=?", q.Trip, q.Session)
+		if q.Member == nil {
+			fail(401, credentialRevoked)
+		}
+		visible = intersectScopes(visible, roleScopes[str(q.Member["role"])])
+	}
+	if q.Write {
+		q.Exec("UPDATE assistant_credentials SET used=unixepoch() WHERE id=?", row["id"])
+	}
+	q.MCP = true
+	q.MCPRead = slices.Contains(visible, "read")
+	return &assistantGrant{row: row, visible: visible}
+}

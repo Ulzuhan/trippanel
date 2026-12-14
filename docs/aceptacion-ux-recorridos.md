@@ -37,8 +37,8 @@ La auditoría del 11 de diciembre de 2026 define el alcance de los 30 hallazgos.
 
 ## Verificación
 
-- 223 pruebas de servidor con `python3 -m unittest discover -s tests`. Incluyen horarios, permisos, compartición, notas por día y exportaciones.
-- 32 recorridos de Chromium con `python3 tests/web_browser.py`. Hoy y las rutas del mapa pasaron también en WebKit. La prueba de Account con proveedor ficticio agotó el tiempo en una ejecución concurrente y pasó al repetirla de forma aislada.
+- 223 pruebas de servidor con la suite de aquella versión. Incluyen horarios, permisos, compartición, notas por día y exportaciones.
+- 32 recorridos de Chromium con la suite de aquella versión. Hoy y las rutas del mapa pasaron también en WebKit. La prueba de Account con proveedor ficticio agotó el tiempo en una ejecución concurrente y pasó al repetirla de forma aislada.
 - Safari en macOS con reservas ficticias. En escritorio se recorrieron Hoy, alta, importación y buscador. A 320 CSS px se comprobaron validación y Compartir en español, y Hoy, alta, billetes, Cambios, invitaciones y copia en inglés. A 390 CSS px se revisaron la copia en español y Cambios en inglés. En escritorio se probó el control nativo de ampliación de texto en Hoy y alta.
 - La prueba automatizada con axe comprobó 60 combinaciones de vista, ancho e idioma a 320, 390 y 1200 CSS px. La matriz de texto al 200 % en WebKit comprobó que la portada, las vistas y los diálogos cabían sin desplazamiento horizontal y que sus controles visibles conservaban el texto. [WCAG 2.2 del W3C](https://www.w3.org/TR/WCAG22/)
 - Quedan el anuncio hablado de los errores, el contador y el progreso de lotes con VoiceOver, y abrir el ZIP en Archivos de un iPhone físico en modo avión. Se verificaron el árbol accesible, el retorno de foco y la copia con red bloqueada en navegador. La interfaz de control de Safari no permitió comprobar lo que anunció VoiceOver. No hubo un iPhone físico accesible.

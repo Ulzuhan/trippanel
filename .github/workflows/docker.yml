@@ -19,6 +19,10 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
       - &prepare-skopeo
         name: Preparar Skopeo
         timeout-minutes: 5
@@ -28,7 +32,7 @@ jobs:
             sudo apt-get install -y --no-install-recommends skopeo
           fi
           skopeo --version
-      - run: python3 scripts/release_gate.py --tag "$GITHUB_REF_NAME" --commit "$GITHUB_SHA"
+      - run: go run ./cmd/release gate --tag "$GITHUB_REF_NAME" --commit "$GITHUB_SHA"
         env:
           GH_TOKEN: ${{ github.token }}
   ci:
@@ -97,6 +101,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
       - *prepare-skopeo
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -108,6 +116,6 @@ jobs:
           APP_DIGEST: ${{ needs.ci.outputs.digest }}
           ROUTING_DIGEST: ${{ needs.ci.outputs.routing_digest }}
         run: |
-          python3 -m scripts.promote_images --tag "$GITHUB_REF_NAME" \
+          go run ./cmd/release promote --tag "$GITHUB_REF_NAME" \
             --routing "ghcr.io/ulzuhan/trippanel-routing@$ROUTING_DIGEST" \
             --application "ghcr.io/ulzuhan/trippanel@$APP_DIGEST"

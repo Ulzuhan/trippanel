@@ -2,11 +2,11 @@
 
 El ensayo usa SQLite temporal, HTTP en bucle local y Playwright 1.66.0 en macOS ARM64. Abre un navegador sin interfaz de 360 × 800 píxeles y prepara dos viajes ficticios por API. Cada reserva tiene cuatro tramos de tren. Cada PDF ocupa 268.274 bytes y se genera a partir del billete de ejemplo con comentarios deterministas. No usa datos personales ni un servidor externo.
 
-Para repetir la medición, ejecuta estos comandos desde la raíz del repositorio con Playwright y sus navegadores disponibles en el entorno.
+Para repetir el escenario de v0.10.0 en la candidata actual, ejecuta estos comandos desde la raíz del repositorio con Playwright y sus navegadores disponibles en el entorno.
 
 ```sh
-python3 tests/web_browser.py performance_browser.cjs
-TRIPPANEL_BROWSER=webkit python3 tests/web_browser.py performance_browser.cjs
+go run ./cmd/webcheck performance_browser.cjs
+TRIPPANEL_BROWSER=webkit go run ./cmd/webcheck performance_browser.cjs
 ```
 
 ## Resultados

@@ -11,22 +11,22 @@ Que una persona pueda conectar su asistente sin copiar una clave de cuenta, sabe
 | Prioridad | Tarea y umbral | Evidencia local | Qué falta |
 | --- | --- | --- | --- |
 | P0 | Conectar un asistente en menos de 60 s y revocarlo en tres pulsaciones o menos | Desde **Menú → Asistentes → Revocar** son tres pulsaciones. Chromium y WebKit completan el consentimiento con Account local, la reducción de permisos y el canje. [Recorrido](../tests/mcp_oauth_browser.cjs) | Cronometrar a personas que no conozcan el producto. El tiempo de automatización no mide comprensión. |
-| P0 | Cada asistente opera dentro del viaje elegido y del papel vigente | El servidor comprueba PKCE, retorno exacto, recurso, sesión, alcance consentido y membresía. Se ensayan rechazo, expiración, pérdida de rol, retirada del cliente, restauración y revocación. [Pruebas](../tests/test_mcp_oauth.py) | Probar la configuración final del operador antes de anunciar cada cliente. |
+| P0 | Cada asistente opera dentro del viaje elegido y del papel vigente | El servidor comprueba PKCE, retorno exacto, recurso, sesión, alcance consentido y membresía. Se ensayan rechazo, expiración, pérdida de rol, retirada del cliente, restauración y revocación. [Pruebas](https://github.com/Ulzuhan/trippanel/tree/v0.10.0/tests) | Probar la configuración final del operador antes de anunciar cada cliente. |
 | P0 | Distinguir conexión OAuth y clave manual, viajes cubiertos, estado y último uso | Desde cada viaje se ven también las claves de cuenta y se pueden revocar en tres pulsaciones. La lista avisa si pierde la red. Al volver, actualiza el papel sin borrar el borrador. Se distingue entre falta de registro y pérdida del viaje. [Pruebas](../tests/assistants_browser.cjs) | Confirmar que usuarios nuevos entienden la diferencia entre un viaje y la cuenta completa. |
 | P0 | Abrir el siguiente billete o QR autorizado en una o dos pulsaciones | **Hoy** da acceso directo y **Modo aeropuerto** agrupa por tramo. El recorrido a 320 px abre el segundo PDF en dos pulsaciones y el QR desde el ZIP extraído sin conexiones de red. El HTML independiente con PDF incrustado requiere abrir el HTML, guardar el PDF y abrirlo. Son tres acciones desde fuera de la copia. [Ensayo](../tests/airport_browser.cjs) | Repetir en iPhone y Android físicos, incluido el visor del sistema. |
 | P0 | Detectar una copia antigua y evitar atribuirse documentos de otra persona | Fecha, zona, selección y actualización. Se distingue un QR privado de otro compartido aunque tengan el mismo nombre. Se probó la sustitución, cancelación y cambio de hora. [Alcance real](copia-sin-conexion.md) | La visibilidad del documento no acredita su titular. Comprobar en el billete. Una descarga generada puede haberse cancelado o borrado. |
-| P0 | Cero fallos críticos de accesibilidad y cero documentos ajenos en los casos ensayados | Pruebas de aislamiento por persona y viaje, WCAG automatizadas y texto al 200 %. [Accesibilidad](../tests/accessibility_browser.cjs) · [Documentos](../tests/test_booking_documents.py) | Escucha real con VoiceOver. Las pruebas automáticas cubren solo los casos descritos. |
+| P0 | Cero fallos críticos de accesibilidad y cero documentos ajenos en los casos ensayados | Pruebas de aislamiento por persona y viaje, WCAG automatizadas y texto al 200 %. [Accesibilidad](../tests/accessibility_browser.cjs) · [Documentos](https://github.com/Ulzuhan/trippanel/tree/v0.10.0/tests) | Escucha real con VoiceOver. Las pruebas automáticas cubren solo los casos descritos. |
 | P1 | Encontrar una reserva en tres pulsaciones o menos | Desde **Hoy** se abre **Reservas y billetes** y el cursor pasa al buscador. Se puede escribir y abrir el resultado. Desde otra vista se añade una pulsación para volver a Hoy. [Recorrido](../tests/directory_browser.cjs) | Medir también retrocesos, tiempo y solicitudes de ayuda en primer uso. |
 | P1 | Crear un viaje, escoger su zona y guardar la primera reserva | Sugerencias de zonas horarias. Importar o escribir los datos desde la misma tarjeta. **Grupo de viaje → Permisos del grupo** explica los roles. | Objetivo de al menos el 90 % de tareas completadas sin ayuda. |
 | P1 | Comprender qué ha cambiado y qué requiere intervención | Cambios reúne pendientes y fuentes personales. Se pueden comparar dos correos privados o un correo y la reserva. El margen distingue retrasos, falta de datos y traslado estimado. [Recorrido de correo](../tests/mail_schedule_browser.cjs) | El recuento de viajeros requiere una cantidad explícita. Los ocupantes no se infieren. |
-| P1 | Evitar duplicar tramos y sobrescribir horarios por una coincidencia ambigua | Se compara el itinerario completo antes de insertar. Un revisor puede cerrar una discrepancia o rechazar un horario sin modificar la reserva ni notificar al grupo. Reimportar el mismo correo o archivo no reabre lo rechazado. [Pruebas](../tests/test_reservation_review.py) | Los conflictos inciertos requieren revisión humana. |
-| P2 | Compatibilidad, rendimiento, CI y retorno | SDK 1.30.0 y 2.3.0, Playwright 1.66.0 y axe-core 4.14.1. [Mediciones de 320 tramos y 32 PDF](rendimiento-v0.10.0.md) · [Ensayo de retorno](../tests/connection_rollback.py) | Ejecutar CI remota, imágenes AMD64 y ARM64, portal de Account por HTTPS y Trivy en Linux al preparar el PR. |
+| P1 | Evitar duplicar tramos y sobrescribir horarios por una coincidencia ambigua | Se compara el itinerario completo antes de insertar. Un revisor puede cerrar una discrepancia o rechazar un horario sin modificar la reserva ni notificar al grupo. Reimportar el mismo correo o archivo no reabre lo rechazado. [Pruebas](https://github.com/Ulzuhan/trippanel/tree/v0.10.0/tests) | Los conflictos inciertos requieren revisión humana. |
+| P2 | Compatibilidad, rendimiento, CI y retorno | SDK 1.30.0 y 2.3.0, Playwright 1.66.0 y axe-core 4.14.1. [Mediciones de 320 tramos y 32 PDF](rendimiento-v0.10.0.md) · [Ensayo de retorno](https://github.com/Ulzuhan/trippanel/tree/v0.10.0/tests) | Ejecutar CI remota, imágenes AMD64 y ARM64, portal de Account por HTTPS y Trivy en Linux al preparar el PR. |
 
 ## OAuth y decisiones de alcance
 
-En [Codex CLI](../tests/codex_mcp_login.py) el inventario pasó de tres herramientas de lectura a ninguna al revocar, caducar o perder el viaje. Denegar el acceso no creó una credencial. [Claude Code en Linux](../tests/claude_mcp_login.py) conectó en un proceso nuevo tanto con registro asistido como con identificador previo. Tras revocar, ambos clientes recibieron HTTP 401. Las dos generaciones del [SDK de Python](../tests/mcp_client_smoke.py) completaron llamadas MCP, lectura de un solo viaje, revocación, caducidad, pérdida de acceso y rechazo de una nueva autorización.
+En [Codex CLI](https://github.com/Ulzuhan/trippanel/tree/v0.10.0/tests) el inventario pasó de tres herramientas de lectura a ninguna al revocar, caducar o perder el viaje. Denegar el acceso no creó una credencial. [Claude Code en Linux](https://github.com/Ulzuhan/trippanel/tree/v0.10.0/tests) conectó en un proceso nuevo tanto con registro asistido como con identificador previo. Tras revocar, ambos clientes recibieron HTTP 401. Las dos generaciones del [SDK del servidor](https://github.com/Ulzuhan/trippanel/tree/v0.10.0/tests) completaron llamadas MCP, lectura de un solo viaje, revocación, caducidad, pérdida de acceso y rechazo de una nueva autorización.
 
-El registro asistido exige una única dirección de retorno previamente autorizada. El cliente recibe un acceso de una hora y debe recabar un nuevo consentimiento para continuar. Se ensayó por separado la rotación interna con [GoTrue y PostgreSQL temporales](../tests/gotrue_smoke.py). La revocación mantuvo la sesión de la persona en la web. Tras retirar el grupo, la siguiente revisión de Account suspendió el acceso. Recuperar el grupo no reactivó las credenciales.
+El registro asistido exige una única dirección de retorno previamente autorizada. El cliente recibe un acceso de una hora y debe recabar un nuevo consentimiento para continuar. Se ensayó por separado la rotación interna con [GoTrue y PostgreSQL temporales](https://github.com/Ulzuhan/trippanel/tree/v0.10.0/tests). La revocación mantuvo la sesión de la persona en la web. Tras retirar el grupo, la siguiente revisión de Account suspendió el acceso. Recuperar el grupo no reactivó las credenciales.
 
 **Límites de cliente.** En macOS con un perfil temporal de Claude Code no se pudo confirmar el uso desde un proceso nuevo. Quedan pendientes ChatGPT y Claude web. La [guía de alta, diagnóstico y comprobación](oauth-mcp.md) detalla los resultados por cliente.
 
@@ -34,7 +34,7 @@ Para evitar almacenar documentos privados de forma permanente en equipos compart
 
 ## Pruebas locales
 
-Pasaron 268 pruebas de Python, 15 de Node y 36 recorridos de Chromium. WebKit completó nueve recorridos de aceptación, aeropuerto, documentos, revisión de reservas, asistentes, OAuth, Hoy, correo y horarios sin conexión. Ambos motores completaron además el flujo OAuth con un emisor de Account temporal. El control de idiomas cubrió 1.197 textos de la interfaz y 540 mensajes del servidor. La revisión de accesibilidad cubre 18 vistas o estados en 3 anchos y 2 idiomas, 108 comprobaciones en Chromium con axe-core y 108 en WebKit con texto ampliado al 200 %. Se incluyen OAuth desactivado, el cambio de viaje a uno de solo lectura y la recuperación del foco tras un error. También se comprobaron el cierre de sesión entre pestañas y la vuelta a Cambios desde una pestaña de la candidata tras arrancar 0.9.1.
+Pasaron 268 pruebas del servidor, 15 de Node y 36 recorridos de Chromium. WebKit completó nueve recorridos de aceptación, aeropuerto, documentos, revisión de reservas, asistentes, OAuth, Hoy, correo y horarios sin conexión. Ambos motores completaron además el flujo OAuth con un emisor de Account temporal. El control de idiomas cubrió 1.197 textos de la interfaz y 540 mensajes del servidor. La revisión de accesibilidad cubre 18 vistas o estados en 3 anchos y 2 idiomas, 108 comprobaciones en Chromium con axe-core y 108 en WebKit con texto ampliado al 200 %. Se incluyen OAuth desactivado, el cambio de viaje a uno de solo lectura y la recuperación del foco tras un error. También se comprobaron el cierre de sesión entre pestañas y la vuelta a Cambios desde una pestaña de la candidata tras arrancar 0.9.1.
 
 ### Safari y dispositivos virtuales
 
@@ -44,32 +44,7 @@ Pasaron 268 pruebas de Python, 15 de Node y 36 recorridos de Chromium. WebKit co
 
 ### Cómo repetir las pruebas
 
-Desde la raíz, con las dependencias de [CI](../.github/workflows/ci.yml) disponibles, se puede repetir la validación local con estos comandos.
-
-```sh
-python3 -m unittest discover -s tests
-node --test tests/atlas.test.cjs tests/day_route.test.cjs tests/i18n.test.cjs
-python3 tests/web_browser.py
-python3 tests/web_browser.py accessibility_browser.cjs
-TRIPPANEL_BROWSER=webkit TRIPPANEL_ACCEPTANCE_BROWSER=webkit TRIPPANEL_AIRPORT_BROWSER=webkit \
-  TRIPPANEL_REVIEW_BROWSER=webkit TRIPPANEL_TODAY_BROWSER=webkit python3 tests/web_browser.py \
-  acceptance_browser.cjs airport_browser.cjs booking_documents_browser.cjs reservation_review_browser.cjs \
-  assistants_browser.cjs mcp_oauth_browser.cjs today_offline_browser.cjs mail_schedule_browser.cjs offline_schedule_browser.cjs
-python3 tests/with_local_account.py node tests/account_tabs.cjs
-python3 tests/with_local_account.py node tests/mcp_oauth_browser.cjs
-TRIPPANEL_BROWSER=webkit python3 tests/with_local_account.py node tests/mcp_oauth_browser.cjs
-```
-
-Las pruebas con SDK, las de rendimiento y las de navegador usan bases de datos efímeras. Los comandos de cada ensayo están en las guías enlazadas. Para probar la vuelta a la versión anterior en una carpeta temporal se puede usar
-
-```sh
-previo=$(mktemp -d)
-git archive v0.9.1 | tar -x -C "$previo"
-python3 tests/connection_rollback.py --previous "$previo"
-python3 "$previo/tests/with_local_account.py" node "$PWD/tests/account_rollback_browser.cjs"
-```
-
-La [imagen de retorno](../release/rollback-image) coincide con el índice de 0.9.1 publicado para ambas arquitecturas. Se verificó su procedencia frente al commit del tag. El ensayo local alterna los servidores desde el código fuente con una única base SQLite temporal y el mismo puerto. En la secuencia 0.9.1 → candidata → 0.9.1 → candidata se conservan el horario, la discrepancia cerrada y la propuesta rechazada. La clave manual y el acceso OAuth de 0.9.1 que se revocaron en la candidata siguen dando HTTP 401. Otra autorización OAuth, concedida en la candidata, funciona en las dos versiones.
+La [guía original de v0.10.0](https://github.com/Ulzuhan/trippanel/blob/v0.10.0/docs/aceptacion-v0.10.0.md) conserva las órdenes y dependencias exactas de aquella versión. Para la candidata actual utiliza la [guía de v0.11.0](aceptacion-v0.11.0.md#reproducir-las-pruebas-principales).
 
 ### Activación y vuelta atrás
 
@@ -95,18 +70,18 @@ Los tres asuntos estaban abiertos al revisarlos. Esta tabla relaciona sus criter
 
 | Criterio | Resultado y evidencia |
 | --- | --- |
-| 1. Enlace privado por MCP | Verificado. `add_booking` admite URL y enlaces etiquetados por tramo. Se comprueba qué ve cada viajero y la exclusión del buzón personal, del resumen público, de ICS y de las lecturas MCP. [API](../tests/test_trip.py) y [acciones en móvil](../tests/links_browser.cjs). |
-| 2. Reprogramación repetida y cancelación con historial | Verificado. Se conservan el horario anterior y el calendario hasta aprobar. La [prueba bilingüe](../tests/test_trip.py) modifica un solo vuelo y emite un aviso. Se prueban [cancelación local, reintentos y coincidencia parcial multitrayecto](../tests/test_reservation_review.py). Las ambigüedades quedan para revisión. |
-| 3. Alojamiento sin hora | Verificado con «Hora pendiente» en [Hoy](../tests/today_offline_browser.cjs), [HTML e impresión](../tests/test_itinerary_clocks.py). No se inventa medianoche. |
-| 4. Ferry con dos PDF privados y una imagen compartida | Verificado mediante [descarga, exportaciones, sustitución y permisos MCP](../tests/test_booking_documents.py). Se prueban también dos QR con el mismo nombre y distinta visibilidad. Invitar a miembros sigue siendo una acción de la web. |
+| 1. Enlace privado por MCP | Verificado. `add_booking` admite URL y enlaces etiquetados por tramo. Se comprueba qué ve cada viajero y la exclusión del buzón personal, del resumen público, de ICS y de las lecturas MCP. [API](https://github.com/Ulzuhan/trippanel/tree/v0.10.0/tests) y [acciones en móvil](../tests/links_browser.cjs). |
+| 2. Reprogramación repetida y cancelación con historial | Verificado. Se conservan el horario anterior y el calendario hasta aprobar. La [prueba bilingüe](https://github.com/Ulzuhan/trippanel/tree/v0.10.0/tests) modifica un solo vuelo y emite un aviso. Se prueban [cancelación local, reintentos y coincidencia parcial multitrayecto](https://github.com/Ulzuhan/trippanel/tree/v0.10.0/tests). Las ambigüedades quedan para revisión. |
+| 3. Alojamiento sin hora | Verificado con «Hora pendiente» en [Hoy](../tests/today_offline_browser.cjs), [HTML e impresión](https://github.com/Ulzuhan/trippanel/tree/v0.10.0/tests). No se inventa medianoche. |
+| 4. Ferry con dos PDF privados y una imagen compartida | Verificado mediante [descarga, exportaciones, sustitución y permisos MCP](https://github.com/Ulzuhan/trippanel/tree/v0.10.0/tests). Se prueban también dos QR con el mismo nombre y distinta visibilidad. Invitar a miembros sigue siendo una acción de la web. |
 
 ### [#21 · Impacto, asistentes, fuentes y copia](https://github.com/Ulzuhan/trippanel/issues/21)
 
 | Criterio | Resultado y evidencia |
 | --- | --- |
-| 1. Ferry y vuelo con billetes separados | Verificado con cinco márgenes hasta el cierre de equipaje, traslado estimado y comparación del horario en [móvil](../tests/mail_schedule_browser.cjs). Se diferencian [incertidumbre, riesgo y solapamiento](../tests/test_itinerary_clocks.py). Se prueban también [noches sin cubrir, traslados, destinatarios y avisos sin duplicar](../tests/test_planning_alerts.py). La entrega a buzones o dispositivos reales queda fuera del laboratorio. |
-| 2. Dos autorizaciones independientes | Verificado con [dos viajeros](../tests/test_mcp_oauth.py), reducción de permisos y revocación independiente. Se ensaya la retirada del registro de un cliente y su reposición. La retirada del registro puede ser temporal. Para impedir la reactivación se debe revocar la conexión. [Compatibilidad por cliente](oauth-mcp.md). |
-| 3. Dos confirmaciones con distinta ocupación | Verificado en [Chromium y WebKit](../tests/mail_schedule_browser.cjs). Una recogida para tres y una estancia para dos siguen accesibles en la bandeja personal después de comparar. Las reservas no cambian. [Privacidad entre destinatarios](../tests/test_trip.py). Se comparan cantidades explícitas del texto, sin interpretar adjuntos. |
+| 1. Ferry y vuelo con billetes separados | Verificado con cinco márgenes hasta el cierre de equipaje, traslado estimado y comparación del horario en [móvil](../tests/mail_schedule_browser.cjs). Se diferencian [incertidumbre, riesgo y solapamiento](https://github.com/Ulzuhan/trippanel/tree/v0.10.0/tests). Se prueban también [noches sin cubrir, traslados, destinatarios y avisos sin duplicar](https://github.com/Ulzuhan/trippanel/tree/v0.10.0/tests). La entrega a buzones o dispositivos reales queda fuera del laboratorio. |
+| 2. Dos autorizaciones independientes | Verificado con [dos viajeros](https://github.com/Ulzuhan/trippanel/tree/v0.10.0/tests), reducción de permisos y revocación independiente. Se ensaya la retirada del registro de un cliente y su reposición. La retirada del registro puede ser temporal. Para impedir la reactivación se debe revocar la conexión. [Compatibilidad por cliente](oauth-mcp.md). |
+| 3. Dos confirmaciones con distinta ocupación | Verificado en [Chromium y WebKit](../tests/mail_schedule_browser.cjs). Una recogida para tres y una estancia para dos siguen accesibles en la bandeja personal después de comparar. Las reservas no cambian. [Privacidad entre destinatarios](https://github.com/Ulzuhan/trippanel/tree/v0.10.0/tests). Se comparan cantidades explícitas del texto, sin interpretar adjuntos. |
 | 4. Billete en modo avión | Parcial. Se verificaron el PDF y el QR antes y después del cambio en [Android emulado en modo avión](android-v0.10.0.md) y en [iOS simulado con el servidor detenido](ios-v0.10.0.md). Falta el ensayo físico, en particular el modo avión en iOS. |
 
 ### [#38 · Dependencias](https://github.com/Ulzuhan/trippanel/issues/38)

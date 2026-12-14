@@ -4,7 +4,7 @@ El 13 de diciembre de 2026 se abrieron sin red las dos agendas, los dos PDF y lo
 
 ## Entorno y resultados
 
-Pixel 7 virtual, Android 15 API 35 Google APIs ARM64, Chrome 124.0.6367.219, 412 × 783 píxeles CSS. Se usó una base temporal de [web_browser.py](../tests/web_browser.py), dos sesiones independientes con datos ficticios y Playwright por CDP sobre Chrome del emulador. Las altas y sustituciones se hicieron por API local. Las descargas se iniciaron en la interfaz del viaje y terminaron en Descargas de Android.
+Pixel 7 virtual, Android 15 API 35 Google APIs ARM64, Chrome 124.0.6367.219, 412 × 783 píxeles CSS. Se usó una base temporal, dos sesiones independientes con datos ficticios y Playwright por CDP sobre Chrome del emulador. Las altas y sustituciones se hicieron por API local. Las descargas se iniciaron en la interfaz del viaje y terminaron en Descargas de Android.
 
 | Comprobación | Copia inicial | Copia actualizada |
 | --- | --- | --- |
@@ -18,15 +18,17 @@ Pixel 7 virtual, Android 15 API 35 Google APIs ARM64, Chrome 124.0.6367.219, 412
 
 Cada ZIP contenía solo `viaje.html`, `adjuntos/0001.pdf` y `adjuntos/0002.png`. Ambos adjuntos coincidían byte a byte con sus originales. La agenda renovada ya no incluía la salida anterior. Se comprobó el contenido con `pdftotext` y ZXing-C++ en el equipo de pruebas tras extraer los archivos en Android. Las huellas de la tabla identifican este ensayo y pueden variar al regenerar los documentos.
 
-## Cómo repetirlo
+## Cómo repetir el recorrido con la versión 0.11.0
 
-1. Usar un emulador desechable con Chrome y los visores de archivos. Desde la raíz, en un entorno local sin integraciones externas, iniciar `python3 server.py --port 8766 --db "$(mktemp -d)/viaje.sqlite3"`. Abrir `http://127.0.0.1:8766/?lang=es` en el emulador tras enlazar el puerto con `adb -s emulator-5618 reverse tcp:8766 tcp:8766`. Sustituir el identificador por el del emulador de prueba.
-2. Crear un viaje como Alex en UTC e invitar a Sam como colaborador en otra sesión. Añadir a ambos al ferry de la tabla con llegada a las 11:50. Cada persona adjunta un PDF privado con su nombre y la hora. Alex añade además `QR.png` con el primer texto de la tabla y lo comparte con Sam.
-3. Comprobar que cada sesión solo ve su PDF y el QR compartido. En ambas versiones se recibió HTTP 404 al pedir el PDF privado ajeno directamente y al combinarlo con el QR permitido en `offline.zip`, en las dos direcciones. El contrato de privacidad se puede repetir con `python3 -m unittest discover -s tests -p test_booking_documents.py`.
-4. En Chrome como Alex, pulsar **Guardar copia**. Deben aparecer dos casillas vacías. Elegir ambas y pulsar **Guardar agenda y billetes (ZIP)**. Comprobar el resumen con fecha, zona y dos billetes. Verificar que el ZIP terminó de descargarse y moverlo a una carpeta propia sin depender del nombre generado.
-5. Aprobar el cambio a las 10:40 y recargar. Se mostró **Actualizar copia** con el aviso de obsolescencia. Sustituir el PDF de Alex y el QR por los de las 10:40 conservando nombres y permisos. Recargar, comprobar que las casillas vuelven a estar vacías y repetir la selección y la descarga en una carpeta distinta. El aviso desapareció al generarse la nueva copia.
-6. Cerrar Chrome, retirar el enlace con `adb -s emulator-5618 reverse --remove tcp:8766` y detener el servidor. Activar el modo avión en el emulador y apagar wifi y datos. Antes y después de abrir las copias, Android indicó `airplane-mode enabled`, `Wifi is disabled`, datos móviles a cero y `Active default network: none`.
-7. Extraer cada ZIP en su carpeta. En el ensayo se usó `unzip` dentro de Android y se solicitó la indexación de los archivos para que aparecieran en Descargas. Abrir cada `viaje.html` desde Archivos con Chrome, localizar los números de los adjuntos en la agenda y abrirlos desde Archivos. Comprobar hora, titular y QR según la tabla. Apagar y retirar el emulador al terminar.
+La tabla anterior corresponde al ensayo de 0.10.0. El [laboratorio móvil en Go](../cmd/mobilecheck/main.go) utiliza el mismo escenario que [iOS](ios-v0.10.0.md). Sam abre su billete de Cebú a Bohol y el QR `TEST-TP-010`. Al cambiar la salida se sustituye el PDF y se mantiene el QR para comprobar la advertencia de documento anterior.
+
+1. Con las dependencias del proyecto y `pango-view` instalados, ejecutar desde la raíz `npm ci`, `npm run build:web` y `go run ./cmd/mobilecheck --port 8766`. Se crea una base temporal aislada sin servicios externos. Para comprobar también los permisos y la integridad de los ZIP con dos sesiones HTTP locales, ejecutar por separado `go run ./cmd/mobilecheck --self-test`.
+2. Preparar un emulador de pruebas con Chrome y un visor de archivos. Sustituir `emulator-5618` por su identificador. Ejecutar `adb -s emulator-5618 reverse tcp:8766 tcp:8766` y abrir en Chrome la primera URL que imprime el laboratorio. Aceptar la invitación como Sam.
+3. En **Hoy → Guardar copia**, comprobar que no aparece `privado-Alex.pdf`. Marcar primero `billete-Sam.pdf` y después `embarque.png`. Pulsar **Guardar agenda y billetes (ZIP)** y esperar a que Chrome termine de descargar el archivo.
+4. Copiar el ZIP al equipo de pruebas con `adb -s emulator-5618 pull /sdcard/Download/NOMBRE.zip primera.zip`, sustituyendo el nombre de la descarga. Introducir la ruta de `primera.zip` en la terminal del laboratorio. Debe aparecer `Copia verificada 09:50`. El servidor aprueba el cambio de horario y sustituye el PDF.
+5. Abrir en Chrome la segunda URL del laboratorio. Comprobar el aviso de copia obsoleta, pulsar **Actualizar copia** y seleccionar en el mismo orden el PDF y el QR marcado como anterior. Repetir la descarga y la comprobación con `segunda.zip`. Debe aparecer `Copia verificada 10:40` y detenerse el servidor.
+6. Cerrar Chrome y retirar el enlace con `adb -s emulator-5618 reverse --remove tcp:8766`. Activar el modo avión en el emulador, apagar wifi y datos y extraer cada ZIP en una carpeta diferente de Descargas.
+7. Abrir cada `viaje.html` desde Archivos con Chrome, localizar los números de los adjuntos y abrirlos desde Archivos. Comprobar los dos horarios de Sam, la legibilidad del mismo QR y la advertencia en la segunda agenda.
 
 ## Límites
 

@@ -1,0 +1,13 @@
+body{overflow-wrap:anywhere}#offline-next{padding:1rem;background:#fc0;border-radius:6px}#offline-next a{font-weight:700;color:inherit;display:inline-block;padding:.6rem 0}
+body{font:16px/1.5 "Sofia Sans",system-ui,-apple-system,"Segoe UI",sans-serif;color:#12233f;background:#f1f3f6;max-width:46rem;margin:2.5rem auto;padding:0 1.2rem}
+main>strong{display:flex;align-items:center;gap:.5rem;font-weight:800}
+main>strong::before{content:"tp";content:"tp" / "";display:grid;place-items:center;width:1.75rem;height:1.75rem;border-radius:4px;background:#fc0;font:800 1.3rem/1 "Sofia Sans Extra Condensed","Sofia Sans","Arial Narrow",system-ui,sans-serif}
+h1{font-size:2.6rem;line-height:1.05;font-weight:800;margin:.5em 0 .15em}h1+p,small{color:#56667b}
+h2{font-size:1.12rem;margin:.3em 0}h2 .t{font:700 1.7rem/1 "Sofia Sans Extra Condensed","Sofia Sans","Arial Narrow",system-ui,sans-serif;font-variant-numeric:tabular-nums lining-nums}
+li{border-top:1px solid #b7c2cf;padding:1rem 0;list-style:none}ul{padding:0}p{margin:.3em 0}a[href]{color:#1657c7;text-underline-offset:3px}
+a[data-file]:not([href]){font-weight:700}
+section{margin-top:1.4rem}nav{margin:.5rem 0}nav strong{border-bottom:3px solid #fc0}
+button,input,select,textarea{font:inherit;color:inherit;max-width:100%;box-sizing:border-box}
+button{border:1.5px solid #12233f;border-radius:4px;background:#fff;padding:.3rem .7rem;font-weight:700}button:disabled{border-color:#b7c2cf;color:#56667b}
+input:not([type=checkbox]):not([type=radio]),select,textarea{border:1.5px solid #8492a6;border-radius:4px;background:#fff;padding:.3rem .45rem}
+#offline-route form,#offline-route label:not([hidden]){display:grid;gap:.35rem}#offline-route select{max-width:100%}#offline-route label.check:not([hidden]){display:block}#offline-route ol li{list-style:decimal}

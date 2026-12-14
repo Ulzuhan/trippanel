@@ -17,17 +17,16 @@ Las operaciones de alta, corrección y borrado que ejecuta v0.8.0 sobre la vista
 
 ## Ensayo reproducible con datos ficticios
 
-Con las dependencias de pruebas instaladas, ejecuta desde la raíz del repositorio
+El [procedimiento archivado de v0.9.0](https://github.com/Ulzuhan/trippanel/blob/v0.9.0/docs/reversion-reservas.md) documenta la vuelta a v0.8.0 para esa versión. Para ensayar la candidata de v0.11.0 usa la imagen de v0.10.0 fijada en [release/rollback-image](../release/rollback-image).
 
 ```sh
-anterior=$(mktemp -d)
-git archive v0.8.0 | tar -x -C "$anterior"
-python3 tests/reservation_rollback.py --previous "$anterior"
-python3 -m unittest discover -s tests -p test_reservation_review.py
-python3 tests/web_browser.py reservation_review_browser.cjs
-TRIPPANEL_REVIEW_BROWSER=webkit python3 tests/web_browser.py reservation_review_browser.cjs
+npm run build:web
+go test ./internal/domain -run 'Test(Booking|LiveBackupRestore)'
+go run ./cmd/webcheck reservation_review_browser.cjs
+TRIPPANEL_REVIEW_BROWSER=webkit go run ./cmd/webcheck reservation_review_browser.cjs
+podman build --format docker -t localhost/trippanel:local .
+podman pull "$(cat release/rollback-image)"
+go run ./cmd/imagecheck --engine podman --arch arm64 --candidate localhost/trippanel:local --previous "$(cat release/rollback-image)"
 ```
 
-[El ensayo de retorno](../tests/reservation_rollback.py) arranca servidores locales en secuencia con la misma base temporal. Crea viajes en v0.8.0, retira un vuelo y todos los tramos de un segundo viaje en v0.9.0, y vuelve a la versión anterior. Comprueba permisos, billete común, calendario, una propuesta pendiente, alta y corrección y el borrado de un viaje sin tramos activos. Restaura una copia independiente, abre v0.9.0 y verifica los datos y las claves foráneas.
-
-[Las pruebas del servidor](../tests/test_reservation_review.py) cubren también el fallo de la migración antes de crear la vista, los reintentos concurrentes, los avisos, la bandeja y los permisos MCP. [La prueba de navegador](../tests/reservation_review_browser.cjs) comprueba la comparación, una respuesta perdida, la confirmación y el aviso de duplicados en español e inglés a 320 píxeles. El ensayo usa procesos de Python y navegadores locales. La verificación de la imagen de producción y las pruebas con dispositivos físicos se realizan por separado.
+En Linux x86-64 cambia `arm64` por `amd64`. El [ensayo de imágenes](../cmd/imagecheck/main.go) alterna las dos versiones sobre un volumen temporal y verifica por separado la copia y la restauración. La [prueba de navegador](../tests/reservation_review_browser.cjs) comprueba la comparación, la recuperación de una respuesta perdida, la confirmación y el aviso de duplicados.

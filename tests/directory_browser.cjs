@@ -124,7 +124,7 @@ async function run(base) {
         .status(),
       200,
     );
-    await page.evaluate(() => syncVisibleTrip());
+    await Promise.all([page.waitForResponse(r => /\/api\/trips\/[^/]+\?drafts=first$/.test(r.url())), page.evaluate(() => dispatchEvent(new Event("online")))]);
     await button("Reservas y billetes").click();
     await query.fill("TPF202");
     await count(1);

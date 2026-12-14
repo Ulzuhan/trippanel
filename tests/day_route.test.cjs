@@ -1,6 +1,6 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { shortest, directMetres } = require("../web/day-route.js");
+const { shortest, directMetres } = require("../src/day-route.tsx");
 
 test("Resuelve sentidos únicos, tramos sin carretera y extremos fijos", () => {
   const oneWay = [[0, 1, 4, 99], [null, 0, 40, 3], [null, 2, 0, null], [null, null, null, 0]];

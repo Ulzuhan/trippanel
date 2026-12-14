@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
-const english = require("../web/i18n-en.js");
+const english = require("../src/en.json");
 
 // Recorrido principal en inglés a 390 px: el selector de idioma, Hoy, Viaje, Cambios y
 // sus diálogos. Comprueba que nada desborda a lo ancho y que no queda ningún texto de la

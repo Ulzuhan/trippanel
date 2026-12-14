@@ -8,20 +8,28 @@ KaiCorp Labs distribuye el código propio de TripPanel bajo la licencia MIT. La 
 
 ## Arrancar
 
-Necesitas Python 3.11 o posterior con SQLite y la base de zonas horarias del sistema. Desde la raíz del repositorio ejecuta:
+La distribución incluye el [aviso de licencia de React, React DOM y Scheduler](web/vendor/react/LICENSE) y la licencia de Go en `/app/GO-LICENSE`.
+
+La [candidata v0.11.0](docs/aceptacion-v0.11.0.md) usa React con TypeScript y un servidor Go que gestiona también reservas, cuentas, asistentes y SQLite. Para compilar necesitas Node.js 22.12 o posterior, npm y Go 1.27.4 o posterior. Ejecuta el binario desde la raíz del repositorio para que encuentre los recursos web y los ejemplos.
+
+La imagen ya incluye las utilidades de documentos, las fuentes y los datos de zonas horarias. En Debian o Ubuntu, para ejecutar la aplicación completa desde el código fuente instala `tzdata ca-certificates openssl poppler-utils pango1.0-tools fonts-dejavu-core fonts-noto-cjk tesseract-ocr tesseract-ocr-eng tesseract-ocr-spa`.
 
 ```sh
-python3 server.py
+npm ci --ignore-scripts
+npm run build
+npm start
 ```
+
+`npm run dev` recompila la interfaz y arranca el servidor Go desde el código fuente. Vite genera la aplicación, el consentimiento, la guía, la copia sin conexión y el worker de avisos. Los archivos compilados en `web/` son locales. Ejecuta `npm run build:web` cuando cambies un componente. El servidor Go carga los recursos al arrancar, así que reinícialo para ver la nueva compilación.
 
 Abre [TripPanel en tu equipo](http://127.0.0.1:8765). Puedes elegir otro puerto o archivo de datos con `--port` y `--db`. Por defecto la base está en `.data/trippanel.sqlite3`. El servidor de desarrollo escucha en loopback. La sesión se identifica por una cookie de este navegador. Para probar invitaciones usa otro perfil en el mismo equipo.
 
 ## Ejecutar con Podman o Docker
 
-La imagen de `v0.9.1` incluye la web y SQLite para ARM64 y AMD64. Este ejemplo arranca la imagen por su digest verificado, con un volumen persistente, 384 MiB de RAM y el puerto 8766 en loopback. [Código de la versión publicada](https://github.com/Ulzuhan/trippanel/tree/v0.9.1)
+La imagen publicada de `v0.10.0` incluye la web y SQLite para ARM64 y AMD64. Este ejemplo arranca la imagen por su digest verificado, con un volumen persistente, 384 MiB de RAM y el puerto 8766 en loopback. [Código de la versión publicada](https://github.com/Ulzuhan/trippanel/tree/v0.10.0)
 
 ```sh
-imagen=ghcr.io/ulzuhan/trippanel@sha256:6d6bbc99cafd448f7457780cc70a6bf833beee790b4ef0d340445431224476ff
+imagen=ghcr.io/ulzuhan/trippanel@sha256:3b63effc6ecb1022c0c3b77e1720b9226ce61da0721b2c93e5b0ece57dcb01fa
 podman volume create trippanel-data
 podman run --name trippanel --read-only --cap-drop=ALL --security-opt=no-new-privileges \
   --memory=384m --memory-swap=384m --pids-limit=120 \
@@ -57,7 +65,7 @@ La interfaz está en español y en inglés. Se abre en español. Elige **English
 
 La copia sin conexión y el PDF del itinerario salen en tu idioma, y también el calendario que copias desde **Compartir**. Quien abre el resumen compartido lo ve en su idioma y puede cambiarlo en la propia página. Los avisos por correo y en el dispositivo llegan en el idioma de quien los activó. Los nombres, lugares y notas del viaje aparecen tal como se escribieron. La guía de pasajeros de Filipinas y los mensajes a asistentes por MCP siguen en español.
 
-Cada texto nuevo se escribe en español. En la web va dentro de `tr("…")`, y en el servidor dentro de `store.Problem(…)` o `i18n.t("…")`. Su traducción va en `web/i18n-en.js` o en `i18n.EN`. La prueba de idioma falla si falta alguna. [Prueba de idioma](tests/test_i18n.py)
+Los mensajes de interfaz se escriben en español y se traducen en [el catálogo web](src/en.json). El servidor usa [su propio catálogo](internal/domain/translations.json). Verifica también las fechas y los importes en ambos idiomas con [el recorrido de accesibilidad](tests/accessibility_browser.cjs).
 
 ## Calcular un traslado en coche
 
@@ -75,13 +83,15 @@ Al guardar una reserva, TripPanel compara cada tramo con los que puedes consulta
 
 ## Agenda, mapa e ideas
 
-En **Viaje → Confirmado → Reservas y billetes**, busca por destino, viajero, proveedor, número de vuelo o tren, andén o localizador. Puedes combinar la búsqueda con un tipo de reserva, un viajero y **Solo con billete disponible**. La lista cubre todo el viaje. El navegador filtra la información autorizada y conserva la búsqueda al volver del detalle. Desde cada reserva puedes descargar el original permitido y consultar sus cambios. Si el horario ya cambió, el enlace identifica el billete anterior.
+Abre **Mis viajes** desde la marca TripPanel o el selector superior. Las portadas son ilustraciones generadas en el dispositivo. Pulsa el título para abrir **Hoy**. En **Viaje**, el número de la agenda centra la parada y **Ir a la agenda** devuelve el foco a la reserva. Cuando varias paradas comparten ubicación, el índice bajo el mapa te permite elegir una de ellas por fecha y hora.
 
-En **Viaje** selecciona un día y alterna **Para mí** y **Todo el grupo**. En **Todo el grupo**, cada persona tiene una columna y un punto marca las reservas en las que viaja. En pantallas estrechas los nombres van bajo cada reserva. Las llegadas nocturnas aparecen en el día de destino. En el móvil, **Mostrar mapa** abre las paradas del mismo filtro. Los puntos numerados indican lugares y las líneas unen los extremos conocidos de una reserva. Puedes centrar un punto y acercar la vista. Para situar una parada, abre **Ubicar** e introduce latitud y longitud. Las coordenadas precisas están limitadas a las personas con acceso a esa reserva.
+En **Viaje → Reservas**, busca por destino, viajero, proveedor, número de vuelo o tren, andén o localizador. Puedes combinar la búsqueda con un tipo de reserva, un viajero y **Solo con billete disponible**. La lista cubre todo el viaje. El navegador filtra la información autorizada y conserva la búsqueda al volver del detalle. Desde cada reserva puedes descargar el original permitido y consultar sus cambios. Si el horario ya cambió, el enlace identifica el billete anterior.
+
+En **Viaje** selecciona un día y alterna **Mis reservas** y **Todo el grupo**. En **Todo el grupo**, cada persona tiene una columna y un punto marca las reservas en las que viaja. En pantallas estrechas los nombres van bajo cada reserva. Las llegadas nocturnas aparecen en el día de destino. En el móvil, **Mostrar mapa** abre las paradas del mismo filtro. Los puntos numerados indican lugares y las líneas unen los extremos conocidos de una reserva. Puedes centrar un punto y acercar la vista. Para situar una parada, abre **Ubicar** e introduce latitud y longitud. Las coordenadas precisas están limitadas a las personas con acceso a esa reserva.
 
 **Ideas → Nueva idea** guarda un lugar, un día y una nota. Las coordenadas son opcionales. La idea es privada hasta que su autor marca **Compartir con todo el grupo**. Los enlaces públicos, los calendarios y los avisos solo usan reservas confirmadas.
 
-En **Viaje → Ideas → Todo el grupo**, cada persona con permiso de aportación o revisión puede elegir **Me apunto** o **Paso** en un plan compartido. **Sin votar** retira su respuesta. El grupo ve los dos totales y cada persona ve su propia elección. Si quien propuso el plan modifica la fecha, el lugar o los detalles, el recuento vuelve a cero para votar sobre la idea actualizada. Los lectores del viaje consultan el resultado.
+En **Viaje → Ideas → Todas las ideas visibles**, cada persona con permiso de aportación o revisión puede elegir **Me apunto** o **Paso** en un plan compartido. **Sin votar** retira su respuesta. El grupo ve los dos totales y cada persona ve su propia elección. Si quien propuso el plan modifica la fecha, el lugar o los detalles, el recuento vuelve a cero para votar sobre la idea actualizada. Los lectores del viaje consultan el resultado.
 
 En el detalle de un vuelo, abre **Plano de salida** o **Plano de llegada** para consultar las terminales de Mactán-Cebú (CEB), Busuanga (USU) o Manila-Ninoy Aquino (MNL). En Cebú y Manila, **Vista del plano** permite elegir una planta para localizar los aseos o mostradores de información cartografiados. En la copia HTML marca **Incluir coordenadas y el mapa** para consultarlos sin cobertura. Cebú ofrece además el plano interactivo de Living Map y Manila enlaza los planos de llegadas y salidas de la T3 de ANA. [Cobertura y reproducción](docs/prueba-de-aceptacion.md#planos-de-terminales-en-filipinas)
 
@@ -98,7 +108,7 @@ Para conservar el aviso en TripPanel, abre **Guardar un correo de alerta**, sele
 Para ver las calles dentro de la web puedes usar el mapa alojado por OpenStreetMap. Este ejemplo habilita el botón **Mostrar calles** en una instalación local. Basta con arrancar TripPanel, sin instalar un servidor cartográfico ni descargar Filipinas.
 
 ```sh
-TRIPPANEL_STREET_TILES='https://tile.openstreetmap.org/{z}/{x}/{y}.png' python3 server.py
+TRIPPANEL_STREET_TILES='https://tile.openstreetmap.org/{z}/{x}/{y}.png' ./trippanel
 ```
 
 Abre **Viaje → Mostrar calles** (en móvil, abre primero **Mostrar mapa**). Al pulsar el botón, el navegador pide las imágenes de la zona visible y dibuja sobre ellas las paradas autorizadas del filtro actual. El proveedor recibe tu IP y la zona consultada. **Volver al mapa sin conexión** recupera el fondo local. Con la variable vacía, la aplicación usa el fondo local. [Configuración del mapa](docs/autoalojamiento.md)
@@ -111,7 +121,7 @@ Para añadir tiempos de conducción configura el [motor de rutas opcional](docs/
 
 **Cómo llegar** abre Google Maps con el destino cuando pulsas el enlace. Para reabrir un viaje sin red, usa antes **Guardar copia** y marca **Incluir mapa**. El HTML lleva el fondo y los puntos autorizados dentro del archivo. [Formato del enlace de indicaciones](https://developers.google.com/maps/documentation/urls/get-started#directions_action)
 
-El fondo regional se distribuye con TripPanel. Usa los polígonos terrestres de Natural Earth a escala 1:50 millones. Las calles, los tiempos de conducción y los cambios de tráfico requieren otro nivel de detalle. Para reproducir el archivo, descarga la fuente versionada y ejecuta `python3 scripts/build_land.py ne_50m_land.geojson web/land.json`. El script comprueba el SHA-256 de entrada. [Datos originales](https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_50m_land.geojson) · [Condiciones de Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/)
+El fondo regional se distribuye con TripPanel. Usa los polígonos terrestres de Natural Earth a escala 1:50 millones. Las calles, los tiempos de conducción y los cambios de tráfico requieren otro nivel de detalle. Para reproducir el archivo, descarga la fuente versionada y ejecuta `go run ./cmd/land ne_50m_land.geojson web/land.json`. El script comprueba el SHA-256 de entrada. [Datos originales](https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_50m_land.geojson) · [Condiciones de Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/)
 
 ### Crear y editar ideas sin cobertura
 
@@ -139,11 +149,11 @@ Cuando recuperes la conexión, abre **Cambios → Aplicar horario de una copia s
 
 En **Hoy → Guardar copia → Itinerario en PDF**, elige **Todo el grupo** para llevar los horarios de todos o **Para mí** para incluir tus reservas y el margen de tus conexiones. Las reservas se ordenan por día y hora. La copia indica cuándo se generó y qué zona horaria utiliza. Si cambia un horario, vuelve a descargarla.
 
-Los localizadores y notas privadas solo se añaden si marcas la casilla y tienes acceso a la reserva. Los billetes originales se descargan con las opciones HTML y ZIP. La imagen del servicio incluye WeasyPrint y fuentes para imprimir destinos internacionales. Si arrancas directamente con Python, instala el ejecutable `weasyprint` en el entorno del servidor. En Debian y Ubuntu puedes usar `apt install weasyprint fonts-dejavu-core fonts-noto-cjk`. [Instalación de WeasyPrint en otros sistemas](https://doc.courtbouillon.org/weasyprint/stable/first_steps.html)
+Los localizadores y notas privadas solo se añaden si marcas la casilla y tienes acceso a la reserva. Los billetes originales se descargan con las opciones HTML y ZIP. Go prepara las páginas del itinerario con Pango y las une con `pdfunite`. La imagen incluye fuentes para destinos internacionales.
 
 ### Notas del viaje
 
-En **Viaje → Preparación del viaje → Notas del viaje**, escribe las indicaciones para llegar al muelle o guarda una referencia personal. Cada nota tiene título, texto y una fecha opcional. Empieza como personal. Si marcas **Compartir con el grupo del viaje**, también podrán leerla quienes tengan acceso de lectura al viaje. Solo su autor puede editarla o eliminarla. El enlace de lectura público y el calendario muestran las reservas confirmadas.
+En **Viaje → Notas**, escribe las indicaciones para llegar al muelle o guarda una referencia personal. Cada nota tiene título, texto y una fecha opcional. Empieza como personal. Si marcas **Compartir con el grupo del viaje**, también podrán leerla quienes tengan acceso de lectura al viaje. Solo su autor puede editarla o eliminarla. El enlace de lectura público y el calendario muestran las reservas confirmadas.
 
 En **Guardar copia → Opciones de la copia y otros formatos → Notas del viaje que incluir**, elige personales, compartidas o ambas. En el HTML puedes editar el texto de cada nota propia y pulsar **Guardar cambio de esta nota** antes de cerrar el archivo. Cuando recuperes la conexión, abre **Notas del viaje → Importar nota editada** con el mismo perfil. Compara el texto con la versión del servidor y guarda la redacción que quieras conservar. La revisión muestra quién puede leerla en ese momento.
 
@@ -151,9 +161,9 @@ En el ZIP, `viaje.json` identifica el archivo opcional `notas.json` mediante `no
 
 ### Tareas y equipaje
 
-En **Viaje → Preparativos**, añade una tarea o un artículo de equipaje. Por defecto es personal. Para coordinar algo con el grupo, elige una persona responsable o déjalo compartido sin asignar. La fecha es opcional. **Para mí** reúne lo que tienes asignado y tu lista personal. **Todo el grupo** añade los preparativos que el grupo comparte.
+En **Viaje → Preparativos**, añade una tarea o un artículo de equipaje. Por defecto es personal. Para coordinar algo con el grupo, elige una persona responsable o déjalo compartido sin asignar. La fecha es opcional. **Mis tareas y equipaje** reúne lo que tienes asignado y tu lista personal. **Preparativos del grupo** añade los preparativos que el grupo comparte.
 
-**Visados y derechos en Filipinas** se abre desde los preparativos o desde un vuelo. Para una entrada turística, elige la nacionalidad del pasaporte y los días previstos. Para una incidencia aérea, indica el trayecto, la compañía operadora y qué ocurrió. Cada consulta enlaza la fuente oficial y muestra su fecha de revisión. Las respuestas se calculan en el navegador. Para llevarte la guía, selecciónala en **Guardar copia del viaje**. [Casos y cobertura](docs/prueba-de-aceptacion.md#visados-y-derechos-en-filipinas)
+En **Preparativos**, abre **Guías por destino** para consultar **Visados y derechos en Filipinas**. El ejemplo de Filipinas y los vuelos con un aeropuerto filipino identificado tienen acceso directo a la guía. Para una entrada turística, elige la nacionalidad del pasaporte y los días previstos. Para una incidencia aérea, indica el trayecto, la compañía operadora y qué ocurrió. Cada consulta enlaza la fuente oficial y muestra su fecha de revisión. Las respuestas se calculan en el navegador. Para llevarte la guía, selecciónala en **Guardar copia del viaje**. [Casos y cobertura](docs/prueba-de-aceptacion.md#visados-y-derechos-en-filipinas)
 
 Quien crea un elemento puede editarlo, cambiar su visibilidad o eliminarlo. Los miembros con permiso de aportación o revisión pueden marcar o desmarcar elementos compartidos. Quienes tienen acceso de lectura consultan su estado. El enlace público y el calendario solo muestran el itinerario.
 
@@ -163,7 +173,7 @@ En **Preparativos → Mis plantillas**, guarda una selección de hasta 200 tarea
 
 ### Duplicar un viaje
 
-Si creaste el viaje, abre **Ajustes → Duplicar viaje**. Los demás miembros pueden abrir **Viaje → Preparación del viaje → Duplicar viaje**. Elige un nombre y la nueva fecha de inicio. Puedes copiar el itinerario, las ideas visibles y los preparativos por separado. El nuevo viaje conserva la zona horaria y desplaza las fechas, incluidas las llegadas nocturnas y las salidas de alojamientos. Empiezas como único miembro y puedes invitar al nuevo grupo.
+Si creaste el viaje, abre **Ajustes → Duplicar viaje**. Los demás miembros pueden abrir **Viaje → Duplicar viaje**. Elige un nombre y la nueva fecha de inicio. Puedes copiar el itinerario, las ideas visibles y los preparativos por separado. El nuevo viaje conserva la zona horaria y desplaza las fechas, incluidas las llegadas nocturnas y las salidas de alojamientos. Empiezas como único miembro y puedes invitar al nuevo grupo.
 
 Los tramos aparecen en **Por confirmar**. Abre uno, revisa el horario, selecciona a quienes viajan y añade el nuevo localizador o billete si lo tienes. Al confirmar se incorpora a la agenda y al calendario compartido. Los billetes, localizadores, costes, enlaces de acceso y datos del grupo anterior quedan en el viaje original. Las ideas copiadas empiezan con cero votos y los preparativos vuelven a estar por hacer.
 
@@ -175,7 +185,7 @@ Para borrarlo, escribe su nombre exacto y pulsa **Borrar viaje**. Desaparece par
 
 ### Costes por moneda
 
-En **Viaje → Costes del viaje**, abre **Personales** o **Compartidos** y añade un coste. Introduce el concepto, la fecha, la moneda y el importe. Puedes vincularlo a una reserva. Para anotar un reembolso, usa un importe negativo. Por ejemplo, un billete de 1.250,25 PHP se introduce como `1250,25`. Un reembolso de `-50,25` deja un total de 1.200,00 PHP.
+En **Viaje → Costes**, abre **Personales** o **Compartidos** y añade un coste. Introduce el concepto, la fecha, la moneda y el importe. Puedes vincularlo a una reserva. Para anotar un reembolso, usa un importe negativo. Por ejemplo, un billete de 1.250,25 PHP se introduce como `1250,25`. Un reembolso de `-50,25` deja un total de 1.200,00 PHP.
 
 Cada lista suma los importes en su moneda original. Los personales solo son visibles para su autor. Los compartidos también los ven los miembros con permiso de lectura. Quien creó el coste puede editarlo, cambiar su visibilidad o retirarlo mientras tenga permiso de escritura. TripPanel valida los decimales de cada moneda con una copia local del catálogo ISO 4217 publicada el 17 de septiembre de 2026. [Catálogo de SIX, organismo de mantenimiento de ISO 4217](https://www.six-group.com/dam/download/financial-information/data-center/iso-currrency/lists/list-one.xml)
 
@@ -213,7 +223,7 @@ El año de salida delimita las estadísticas. Solo tus tramos marcados como vola
 
 ## Recibir avisos por correo
 
-Abre **Viaje → Mis avisos por correo**, elige qué tipos de reserva seguir y con cuánta antelación y verifica tu dirección con el código recibido. La suscripción es personal y específica del viaje. Puedes cambiarla o desactivarla desde el mismo sitio. Los cambios aprobados tienen su propia casilla. Una oferta o discrepancia permanece en la bandeja de la aplicación.
+Abre **Viaje → Preferencias e integraciones → Mis avisos por correo**, elige qué tipos de reserva seguir y con cuánta antelación y verifica tu dirección con el código recibido. La suscripción es personal y específica del viaje. Puedes cambiarla o desactivarla desde el mismo sitio. Los cambios aprobados tienen su propia casilla. Una oferta o discrepancia permanece en la bandeja de la aplicación.
 
 El recordatorio usa el cierre de equipaje cuando lo hay, la salida para el resto de los transportes y la entrada para una estancia. La hora se interpreta en la zona del viaje. Si falta o resulta ambigua en un cambio de hora, se omite ese recordatorio. En modo Account, la entrega requiere que el titular conserve al menos una sesión con autorización vigente. El servidor aplaza los mensajes hasta que vuelva a acreditarse, dentro del plazo de cada aviso. Un recordatorio vence a la hora de la actividad y un cambio confirmado, al cabo de 24 horas.
 
@@ -237,7 +247,7 @@ El proceso web gestiona la cola de SQLite y comprueba los envíos cada 30 segund
 
 En iPhone y iPad, abre TripPanel en Safari y elige **Compartir → Añadir a pantalla de inicio**. Activa **Abrir como app web** si aparece esa opción. Abre el icono de TripPanel y entra en tu viaje. [Instalar una app web en iPhone](https://support.apple.com/es-es/guide/iphone/iphea86e5236/ios) · [Web Push en iPhone y iPad](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/)
 
-En **Viaje → Avisos en este dispositivo**, elige los cambios confirmados, los tipos de reserva y la antelación. Pulsa **Activar en este dispositivo** y permite los avisos. El alta termina cuando aparece «Preferencias guardadas para este dispositivo». Si el permiso está bloqueado, revísalo en los ajustes. Si el dispositivo no confirma el alta, puedes reintentar con las opciones que acabas de elegir.
+En **Viaje → Preferencias e integraciones → Avisos en este dispositivo**, elige los cambios confirmados, los tipos de reserva y la antelación. Pulsa **Activar en este dispositivo** y permite los avisos. El alta termina cuando aparece «Preferencias guardadas para este dispositivo». Si el permiso está bloqueado, revísalo en los ajustes. Si el dispositivo no confirma el alta, puedes reintentar con las opciones que acabas de elegir.
 
 Cada navegador y cada viaje se activan por separado. Una notificación de cambio abre **Cambios**. Un recordatorio abre **Hoy**. La pantalla bloqueada muestra un mensaje genérico.
 
@@ -277,7 +287,7 @@ En un vuelo, pulsa **Consultar datos de embarque** para ver la puerta, la termin
 
 **Abrir pase .pkpass** entrega el archivo firmado para abrirlo en un dispositivo compatible. **Abrir en Google Wallet** lleva al enlace original. Para disponer del pase sin cobertura, añádelo a la cartera de tu teléfono antes de salir y comprueba que abre. TripPanel conserva los pases personales fuera del itinerario compartido, del calendario y de las exportaciones. **Quitar** retira el pase de TripPanel. Las copias que ya guardaste en otros dispositivos se gestionan allí.
 
-En instalaciones directas de Python, la comprobación de la firma requiere el ejecutable `openssl`. La imagen de TripPanel lo incluye. [Formato y firma de Apple Wallet](https://developer.apple.com/library/archive/documentation/UserExperience/Conceptual/PassKit_PG/Creating.html) · [Formato de enlace de Google Wallet](https://developers.google.com/wallet/generic/web)
+En instalaciones directas, la comprobación de la firma requiere el ejecutable `openssl`. La imagen de TripPanel lo incluye. [Formato y firma de Apple Wallet](https://developer.apple.com/library/archive/documentation/UserExperience/Conceptual/PassKit_PG/Creating.html) · [Formato de enlace de Google Wallet](https://developers.google.com/wallet/generic/web)
 
 ## Guardar un billete con varios tramos
 
@@ -331,14 +341,14 @@ Si tienes un calendario de TripIt, carga el archivo `.ics`. Para un vuelo con t�
 
 El calendario admite eventos individuales con hora UTC, zona IANA o una hora local sin zona, que se interpreta en la del viaje. Una cita de día completo conserva la fecha. Para estancias y traslados puedes dejar la hora pendiente. Una estancia sin hora de entrada se exporta como evento de día completo y carece de recordatorio hasta que confirmes la hora. La fecha final del calendario corresponde a la salida del alojamiento. El recibo señala los eventos cancelados, las series recurrentes y las zonas desconocidas. Los avisos y asistentes del calendario se omiten al preparar los campos de la reserva. [Formato iCalendar](https://www.rfc-editor.org/rfc/rfc5545.html)
 
-El CSV admite coma, punto y coma o tabulación, comillas dobles y campos multilínea. Usa fechas `AAAA-MM-DD` y horas `HH:MM`. Las cabeceras admitidas incluyen `id`, `tipo`, `fecha`, `origen`, `destino`, `salida`, `llegada`, `fecha de llegada`, `número de vuelo`, `número de tren`, `andén`, `asiento`, `cierre de equipaje`, `fecha de cierre de equipaje`, `lugar`, `entrada`, `fecha de salida del alojamiento`, `proveedor`, `enlace`, `localizador`, `nota` y `resumen`. Los nombres internos en inglés también se admiten. [Equivalencias](migration.py)
+El CSV admite coma, punto y coma o tabulación, comillas dobles y campos multilínea. Usa fechas `AAAA-MM-DD` y horas `HH:MM`. Las cabeceras admitidas incluyen `id`, `tipo`, `fecha`, `origen`, `destino`, `salida`, `llegada`, `fecha de llegada`, `número de vuelo`, `número de tren`, `andén`, `asiento`, `cierre de equipaje`, `fecha de cierre de equipaje`, `lugar`, `entrada`, `fecha de salida del alojamiento`, `proveedor`, `enlace`, `localizador`, `nota` y `resumen`. Los nombres internos en inglés también se admiten. [Equivalencias](internal/domain/booking_import_csv.go)
 
 ```csv
 id,tipo,fecha,origen,destino,salida
 F1,ferry,2027-02-09,Bohol,Leyte,10:35
 ```
 
-Al volver a cargar el archivo desde la misma cuenta y viaje, TripPanel reconoce el UID de calendario o el identificador de la fila. Para un CSV sin identificador, compara sus columnas y valores. Si cambia una entrada con el mismo identificador, el recibo conserva la versión anterior y te permite revisarla. El calendario exportado por el propio viaje reconoce las reservas existentes. En una instalación con Python directo, instala `icalendar` en el entorno del servidor para leer ICS. La imagen incluye la dependencia y la carga cuando se importa un calendario.
+Al volver a cargar el archivo desde la misma cuenta y viaje, TripPanel reconoce el UID de calendario o el identificador de la fila. Para un CSV sin identificador, compara sus columnas y valores. Si cambia una entrada con el mismo identificador, el recibo conserva la versión anterior y te permite revisarla. El calendario exportado por el propio viaje reconoce las reservas existentes. El [lector de calendarios](internal/domain/booking_import_calendar.go) forma parte del servidor.
 
 ## Billetes personales y compartidos
 
@@ -355,7 +365,7 @@ Con permiso de aportación, el asistente puede usar `put_document` con `requestI
 
 La extracción se ejecuta en el equipo que aloja TripPanel. Instala Poppler y Tesseract con `brew install poppler tesseract` en macOS o `sudo apt install poppler-utils tesseract-ocr tesseract-ocr-eng` en Debian y Ubuntu. El formulario manual también funciona sin estas herramientas. Para usar español e inglés en el OCR, instala los datos de idioma correspondientes y configura `TRIPPANEL_OCR_LANG=spa+eng`.
 
-Se procesan archivos de hasta 4 MiB, capturas PNG/JPEG de hasta 24 megapíxeles y las primeras cuatro páginas de cada PDF. Las páginas con texto se leen directamente y las páginas escaneadas pasan por OCR. Para una captura de más de 6 megapíxeles se prepara una copia temporal reducida y se conserva el original a su resolución completa. En la instalación directa con Python, instala Pillow en el entorno del servidor para leer esas capturas. La imagen del servicio ya lo incluye.
+Se procesan archivos de hasta 4 MiB, capturas PNG/JPEG de hasta 24 megapíxeles y las primeras cuatro páginas de cada PDF. Las páginas con texto se leen directamente y las páginas escaneadas pasan por OCR. Para una captura de más de 6 megapíxeles se prepara una copia temporal reducida y se conserva el original a su resolución completa.
 
 El borrador es privado para quien lo subió. Durante 24 horas se puede recuperar desde **Cambios → Importaciones por revisar** o volviendo a subir el archivo original. También se puede descartar. Tras confirmar, repetir la carga del mismo archivo en el mismo viaje y con la misma persona abre la reserva existente. La lectura de adjuntos y la impresión de itinerarios comparten un turno por proceso. Una segunda petición puede esperar. Si el turno y la espera están ocupados, la interfaz avisa de que puedes reintentar.
 
@@ -378,7 +388,7 @@ El administrador habilita un único proveedor de IMAPS por instalación y guarda
 Configura `TRIPPANEL_MAIL_DOMAIN` con el dominio que administre el servidor de correo entrante. El proceso web y el agente de entrega necesitan ese mismo valor y la misma base de datos. En la bandeja de cada viaje, **Crear dirección de reenvío** genera una dirección personal revocable. El MTA debe dirigir los destinatarios de ese dominio al agente local y entregar el mensaje MIME por la entrada estándar. Para ensayar con una base local ya inicializada y el dominio ficticio `entradas.example`, sustituye el destinatario por la dirección generada en esa instancia.
 
 ```sh
-TRIPPANEL_MAIL_DOMAIN=entradas.example python3 inbound.py \
+TRIPPANEL_MAIL_DOMAIN=entradas.example ./trippanel inbound \
   --db .data/trippanel.sqlite3 --recipient "$destinatario_del_sobre" < reserva.eml
 ```
 
@@ -442,16 +452,16 @@ Para aportar una confirmación por MCP, selecciona el correo en tu asistente o d
 
 Con Account, al crear la credencial Account te pide que confirmes el acceso. TripPanel guarda esa autorización cifrada y la renueva al usarla, como mucho cada 15 minutos. La credencial queda suspendida si sales del grupo de TripPanel, si Account rechaza la renovación o si se cierra esa sesión en Account; entonces hay que crear otra. Revocarla, o borrar el viaje al que pertenece, cierra esa sesión. Cerrar la sesión web no desconecta a los asistentes.
 
-La aplicación valida la credencial, su vigencia y el rol de la persona en cada llamada. Las credenciales creadas antes de la v0.4.0 siguen valiendo en modo local; con Account hay que crearlas de nuevo. Si vuelves a la v0.3.0, ninguna credencial funciona en esa versión; al regresar a la v0.4.0 vuelven a valer, y las que crees mientras tanto se trasladan. El transporte se puede contrastar con la [especificación de MCP](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports). [Ensayo del retorno a v0.3.0](tests/assistant_rollback.py)
+La aplicación valida la credencial, su vigencia y el rol de la persona en cada llamada. Las credenciales creadas antes de la v0.4.0 siguen valiendo en modo local; con Account hay que crearlas de nuevo. Si vuelves a la v0.3.0, ninguna credencial funciona en esa versión; al regresar a la v0.4.0 vuelven a valer, y las que crees mientras tanto se trasladan. El transporte se puede contrastar con la [especificación de MCP](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports). [Historial de pruebas de v0.10.0](https://github.com/Ulzuhan/trippanel/tree/v0.10.0/tests)
 
 ## Copiar y recuperar una instalación
 
 Ejecuta la copia en el equipo que aloja la base. El directorio de destino debe existir. SQLite toma una instantánea consistente de las transacciones confirmadas, incluidas las que aún están en el WAL. El archivo contiene billetes, buzones y datos de acceso. Guárdalo en almacenamiento privado con la protección y la retención acordadas para tu instalación.
 
 ```sh
-python3 recovery.py backup --db .data/trippanel.sqlite3 --output /ruta/copias/viaje.sqlite3
-python3 recovery.py restore --backup /ruta/copias/viaje.sqlite3 --db /ruta/ensayo/recuperada.sqlite3
-python3 server.py --port 8766 --db /ruta/ensayo/recuperada.sqlite3
+./trippanel backup --db .data/trippanel.sqlite3 --output /ruta/copias/viaje.sqlite3
+./trippanel restore --backup /ruta/copias/viaje.sqlite3 --db /ruta/ensayo/recuperada.sqlite3
+./trippanel --port 8766 --db /ruta/ensayo/recuperada.sqlite3
 ```
 
 La copia y la restauración comprueban la integridad de SQLite, las referencias entre tablas y el esquema básico de TripPanel. Ambas crean un archivo nuevo con permisos 0600. En una instalación con Account, los viajeros deben volver a identificarse tras la restauración. Recuperan los viajes y los roles que tenían en la fecha de la copia. Antes de volver a abrir el servicio, contrasta la lista de miembros y sus permisos con las bajas o cambios posteriores.
@@ -465,14 +475,18 @@ En un relevo de producción, detén el servicio web y la entrega de correo antes
 ## Verificar
 
 ```sh
-python3 -m unittest discover -s tests -v
+npm test
+go vet ./...
+go -C tests/mcpsdk test -count=1 ./...
 ```
 
-Para verificar la integración, ejecuta `uv run --python 3.12 --with mcp==2.3.0 tests/mcp_client_smoke.py`. La CI también comprueba la rama 1.x. El SDK se utiliza en esta prueba. Para probar también el modo Account, instala PyJWT con soporte criptográfico en un entorno virtual (`python -m pip install 'PyJWT[crypto]>=2.7,<3'`) y ejecuta la suite con ese intérprete. La imagen ya incluye estas dependencias.
+Con Playwright y sus navegadores instalados, ejecuta `go run ./cmd/webcheck horizon_browser.cjs` en Chromium y `TRIPPANEL_ROUTE_BROWSER=webkit go run ./cmd/webcheck horizon_browser.cjs` en WebKit. Consulta en [CI](.github/workflows/ci.yml) las dependencias de navegador, las variables de entorno y los ensayos con Account y GoTrue.
+
+El módulo independiente [tests/mcpsdk](tests/mcpsdk) usa el SDK oficial de Go para verificar OAuth y las operaciones de los asistentes. Las dependencias del cliente de prueba quedan fuera del servidor.
 
 Las pruebas usan una base temporal y HTTP local. Comprueban la persistencia de las reservas, las aprobaciones simultáneas, la privacidad de los documentos y la revocación del enlace y el calendario.
 
-En una máquina con una imagen local puedes ejecutar `python3 tests/image_smoke.py --engine podman --arch arm64 --candidate localhost/trippanel:local`. Cambia la arquitectura si corresponde. El ensayo usa contenedores y un volumen temporales. Para verificar una actualización y un retorno reales, descarga la imagen publicada anterior y añade `--previous ghcr.io/ulzuhan/trippanel@sha256:…` con su digest completo. [Guía de autoalojamiento](docs/autoalojamiento.md)
+En una máquina con una imagen local puedes ejecutar `go run ./cmd/imagecheck --engine podman --arch arm64 --candidate localhost/trippanel:local`. Cambia la arquitectura si corresponde. El ensayo usa contenedores y un volumen temporales. Para verificar una actualización y un retorno reales, descarga la imagen publicada anterior y añade `--previous ghcr.io/ulzuhan/trippanel@sha256:…` con su digest completo. [Guía de autoalojamiento](docs/autoalojamiento.md)
 
 ## Documentación
 

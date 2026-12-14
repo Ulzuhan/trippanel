@@ -112,7 +112,7 @@ async function run(base) {
     await page.unroute(endpoint, disconnected);
     await dialog.getByText("OAuth · lector").waitFor({state:"detached"});
     assert.deepEqual(await grants(), []);
-    // La caducidad real se prueba en Python. Aquí se representa el estado de la API
+    // La caducidad real se prueba en el servidor. Aquí se representa el estado de la API
     // para comprobar la recuperación sin esperar una hora ni entregar otra credencial.
     await page.route(endpoint, route => route.fulfill({ json: { oauth:true, clients:["lector"],
       credentials:[{ ...grant, status:"expired", expires:Math.floor(Date.now()/1000)-1, effectiveScopes:[] }] } }));
