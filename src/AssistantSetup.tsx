@@ -1,4 +1,4 @@
-import { useRef, useState, type SubmitEvent } from "react";
+import { useLayoutEffect, useRef, useState, type SubmitEvent } from "react";
 import { api, asError } from "./client";
 import { tr } from "./i18n";
 import type { Credential } from "./model";
@@ -229,6 +229,18 @@ export function AssistantSetup({ clients, personal, credentials, hasTrip, single
   const heading = useRef<HTMLHeadingElement>(null);
   const trust = useRef<HTMLInputElement>(null);
   const removeButton = useRef<HTMLButtonElement>(null);
+  const previousStep = useRef({ selected, removing });
+  // Move focus as React commits the new step. A later frame can interrupt
+  // typing, especially when WebKit is busy. Refreshes keep the current focus.
+  useLayoutEffect(() => {
+    const previous = previousStep.current;
+    previousStep.current = { selected, removing };
+    if (previous.selected !== selected || (removing && !previous.removing)) {
+      heading.current?.focus();
+    } else if (previous.removing && !removing) {
+      removeButton.current?.focus();
+    }
+  }, [selected, removing]);
   const registered = personal.find((c) => c.id === selected);
   const add = selected === "add:";
   const chatGPT = selected === "chatgpt:";
@@ -249,7 +261,6 @@ export function AssistantSetup({ clients, personal, credentials, hasTrip, single
     setNotice(message);
     setError("");
     setChecked(false);
-    requestAnimationFrame(() => heading.current?.focus());
   }
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -469,7 +480,6 @@ export function AssistantSetup({ clients, personal, credentials, hasTrip, single
                     onClick={() => {
                       setRemoving(false);
                       setError("");
-                      requestAnimationFrame(() => removeButton.current?.focus());
                     }}
                   >
                     {tr("Cancelar")}
@@ -529,7 +539,6 @@ export function AssistantSetup({ clients, personal, credentials, hasTrip, single
                     onClick={() => {
                       setRemoving(true);
                       setNotice("");
-                      heading.current?.focus();
                     }}
                   >
                     {tr("Eliminar asistente")}

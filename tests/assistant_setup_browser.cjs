@@ -112,11 +112,30 @@ async function run(base) {
     await button("Eliminar y revocar").click();
     await setup.getByText(/Asistente eliminado/).waitFor();
     await page.setViewportSize({ width: 320, height: 720 });
+    // Focus the first field as soon as it is available, before the next paint.
+    // A delayed heading focus would steal the first keystrokes on a busy device.
+    await setup.evaluate((guide) => {
+      const observer = new MutationObserver(() => {
+        const input = guide.querySelector('input[name="assistantName"]');
+        if (!input) return;
+        observer.disconnect();
+        input.focus();
+      });
+      observer.observe(guide, { childList: true, subtree: true });
+    });
     await button(/^Otro asistente/).click();
     const name = setup.getByLabel("Nombre para reconocerlo");
+    assert.ok(
+      await name.evaluate(async (input) => {
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        return document.activeElement === input;
+      }),
+      "El título de la guía ha quitado el foco al nombre del asistente"
+    );
     const callback = setup.getByLabel("Dirección de retorno exacta");
     const uri = "http://127.0.0.1:" + receiver.address().port + "/callback";
     await name.fill("Mi agenda");
+    assert.equal(await name.inputValue(), "Mi agenda");
     await callback.fill(uri + "?x=1");
     await button("Registrar y ver configuración").click();
     assert.deepEqual((await list()).personalClients, []);
