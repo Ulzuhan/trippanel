@@ -60,12 +60,19 @@ type gateway struct {
 	routes       sync.Map
 }
 
+const assistantHost = "assistant.example"
+
 var privateAuthPath = regexp.MustCompile(`^/auth/v1/(admin|signup|recover|resend|magiclink|otp|invite|reauthenticate|user)(/|$)`)
 
 func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	host, _, err := net.SplitHostPort(r.Host)
 	if err != nil {
 		host = r.Host
+	}
+	if g.public && host == assistantHost && r.Method == "GET" && r.URL.Path == "/callback" {
+		w.Header().Set("Cache-Control", "no-store")
+		_, _ = io.WriteString(w, "ok")
+		return
 	}
 	upstream := g.sites[host]
 	isAuth := host == g.issuer || host == "127.0.0.1"
@@ -155,7 +162,7 @@ func (l *lab) testPortal() {
 	stopAuth := l.startAuth("https://"+issuerHost+"/auth/v1", accountURL)
 	defer stopAuth()
 	ready(local, l.auth+"/health")
-	cert, pin := l.certificate([]string{domain, tripHost, portalHost, issuerHost})
+	cert, pin := l.certificate([]string{domain, tripHost, portalHost, issuerHost, assistantHost})
 	edge := &gateway{public: true, issuer: issuerHost, auth: l.auth, sites: map[string]string{tripHost: origin(appPort), portalHost: origin(portalPort)}}
 	if l.landing != 0 {
 		edge.sites[domain] = origin(strconv.Itoa(l.landing))
@@ -207,7 +214,8 @@ func (l *lab) testPortal() {
 	appEnv := map[string]string{"SSL_CERT_FILE": ca, "TRIPPANEL_AUTH_MODE": "account", "TRIPPANEL_OIDC_ISSUER": l.issuer,
 		"TRIPPANEL_OIDC_INTERNAL_BASE": "https://" + public.Addr().String(), "TRIPPANEL_OIDC_CLIENT_ID": text(registration["client_id"]),
 		"TRIPPANEL_OIDC_CLIENT_SECRET": text(registration["client_secret"]), "TRIPPANEL_OIDC_REQUIRED_GROUP": "trippanel",
-		"TRIPPANEL_OIDC_REDIRECT_URI": appURL + callback, "TRIPPANEL_ACCOUNT_URL": accountURL}
+		"TRIPPANEL_OIDC_REDIRECT_URI": appURL + callback, "TRIPPANEL_ACCOUNT_URL": accountURL,
+		"TRIPPANEL_MCP_SELF_SERVICE": "1"}
 	check(app.Close())
 	stopApp := l.portalApp(appEnv, appPort)
 	defer stopApp()
@@ -227,7 +235,8 @@ func (l *lab) testPortal() {
 		defer cancel()
 		cmd := exec.CommandContext(ctx, "node", "tests/account_portal_browser.cjs")
 		cmd.Stdin = bytes.NewReader(jsonData(object{"app": appURL, "portal": accountURL, "issuer": l.issuer, "people": people, "password": password,
-			"site": site, "home": home, "pin": pin, "edgePort": portNumber(publicPort), "revoked": revoked}))
+			"assistant": "https://" + assistantHost + "/callback",
+			"site":      site, "home": home, "pin": pin, "edgePort": portNumber(publicPort), "revoked": revoked}))
 		cmd.Stdout = os.Stdout
 		cmd.Stderr = os.Stderr
 		check(cmd.Run())

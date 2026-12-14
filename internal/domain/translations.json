@@ -1,4 +1,11 @@
 {
+  "No se pudo conectar el asistente": "Could not connect your assistant",
+  "Entra en TripPanel con la cuenta que registró el asistente. Comprueba el identificador y la dirección de retorno e inicia la conexión de nuevo.": "Sign in to TripPanel with the account that registered the assistant. Check the client ID and redirect URI, then start the connection again.",
+  "Confirma la operación para continuar.": "Confirm the action to continue.",
+  "Revisa el retorno. Usa HTTPS con una ruta o una dirección local con puerto, sin parámetros ni fragmentos.": "Check the redirect URI. Use HTTPS with a path or a local address with a port, without query strings or fragments.",
+  "Ya tienes un asistente con ese retorno. Ábrelo en la lista.": "You already have an assistant with this redirect URI. Open it in the list.",
+  "Ya tienes diez asistentes. Elimina uno antes de añadir otro.": "You have ten assistants. Remove one before adding another.",
+  "Asistente no disponible.": "Assistant unavailable.",
   "Billetes seleccionados · {n}": "Selected tickets · {n}",
   "Para abrir un billete, busca su número en la carpeta adjuntos junto a esta agenda.": "To open a ticket, find its file number in the adjuntos folder next to this itinerary.",
   "Esta copia no se actualiza sola. Si cambia el viaje, descarga otra.": "This copy does not update automatically. Download a new copy if your plans change.",

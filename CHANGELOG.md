@@ -4,11 +4,18 @@ Qué trae cada versión publicada de TripPanel, con la más reciente arriba. La 
 en curso está en [`VERSION`](VERSION): el tag `vX.Y.Z` que publica una release debe
 nombrarla, y su entrada va aquí.
 
-## 0.11.1 — 2026-12-14
+## 0.12.1 — 2026-12-14
 
 - Integra la cabecera de KaiCorp en Horizonte con navegación en español,
   inglés, francés y alemán. Conserva el día y la vista al cambiar de idioma.
   El viaje sigue disponible en español e inglés.
+
+## 0.12.0 — 2026-12-14
+
+- **Asistentes** guía la conexión de ChatGPT, Codex, Claude Code y otros clientes MCP compatibles. Cada persona puede registrar su propio asistente con una dirección de retorno exacta.
+- El consentimiento permite elegir un viaje y los permisos durante una hora. **Comprobar conexión** distingue la autorización del primer uso correcto. Es posible revocar una conexión o eliminar el registro y todos sus accesos.
+- Se mejora el descubrimiento de OAuth y la recuperación cuando la cuenta o la dirección de retorno no coinciden.
+- Para habilitar la guía, configura `TRIPPANEL_MCP_SELF_SERVICE=1`. Se conservan los clientes del operador y las claves manuales. [Configuración y límites](docs/oauth-mcp.md) · [Pruebas de la guía](docs/revision-oauth-personal.md)
 
 ## 0.11.0 — 2026-12-14
 

@@ -80,10 +80,11 @@ func (q *Request) credentialDescription(row M) M {
 	item := M{"id": row["id"], "label": row["label"], "expires": row["expires"], "used": row["used"], "scopes": scopes, "kind": "manual"}
 	if row["client"] != nil {
 		item["kind"] = "oauth"
+		item["clientId"] = row["client"]
 	}
 	if row["trip"] != nil && role == "" {
 		item["recovery"] = "membership"
-	} else if row["client"] != nil && !q.activeRegistration(row) {
+	} else if row["client"] != nil && !q.activeRegistration(row, q.Session) {
 		item["recovery"] = "registration"
 	}
 	switch {
@@ -129,6 +130,9 @@ func (q *Request) credentialList() M {
 		items = append(items, item)
 	}
 	out := M{"credentials": items}
+	if q.App.Auth.selfService {
+		out["personalClients"] = q.personalClients()
+	}
 	if clients := q.App.Auth.clients; len(clients) > 0 {
 		out["oauth"] = true
 		out["clients"] = slices.Sorted(maps.Keys(clients))
@@ -152,7 +156,7 @@ func (q *Request) purgePending() {
 	q.Exec("DELETE FROM assistant_credentials WHERE secret IS NULL AND created<=unixepoch()-?", credentialPickup)
 }
 
-// Re-check the operator's registration and current role after Account has
+// Re-check the client registration and current role after Account has
 // completed the delegated flow. The user's browser keeps its original session.
 func (q *Request) completeAssistant(request M, identity accountIdentity, continuation string) string {
 	a := q.App.Auth
@@ -176,7 +180,7 @@ func (q *Request) completeAssistant(request M, identity accountIdentity, continu
 		a.Binding, identity.sub, identity.sid, a.seal(id, identity.refresh))
 	if strings.HasPrefix(continuation, consentPrefix) {
 		var query map[string]string
-		if json.Unmarshal([]byte(strings.TrimPrefix(continuation, consentPrefix)), &query) != nil || !q.validAuthorization(query) ||
+		if json.Unmarshal([]byte(strings.TrimPrefix(continuation, consentPrefix)), &query) != nil || !q.validAuthorization(query, str(request["principal"])) ||
 			trip == "" || !slices.Equal(scopes, intersectScopes(scopes, oauthScopes(query))) {
 			fail(403, "Origen no permitido.")
 		}
@@ -190,6 +194,9 @@ func (q *Request) completeAssistant(request M, identity accountIdentity, continu
 
 func (q *Request) Credentials() any {
 	a := q.App.Auth
+	if a.selfService && q.Trip == "" && q.Write && len(q.Action) >= 2 && q.Action[1] == "clients" {
+		return q.manageClient()
+	}
 	var trip any
 	allowed := accountScopes
 	if q.Trip != "" {
@@ -362,7 +369,7 @@ func (q *Request) authenticateAssistant() *assistantGrant {
 		if row["suspended"] != nil || row["binding"] != a.Binding {
 			fail(401, credentialSuspended)
 		}
-		if strings.HasPrefix(token, "tpo_") && !q.activeRegistration(q.One("SELECT * FROM mcp_grants WHERE credential=? AND code IS NULL", row["id"])) {
+		if strings.HasPrefix(token, "tpo_") && !q.activeRegistration(q.One("SELECT * FROM mcp_grants WHERE credential=? AND code IS NULL", row["id"]), str(row["principal"])) {
 			fail(401, credentialRequired)
 		}
 		return row
@@ -381,9 +388,6 @@ func (q *Request) authenticateAssistant() *assistantGrant {
 			fail(401, credentialRevoked)
 		}
 		visible = intersectScopes(visible, roleScopes[str(q.Member["role"])])
-	}
-	if q.Write {
-		q.Exec("UPDATE assistant_credentials SET used=unixepoch() WHERE id=?", row["id"])
 	}
 	q.MCP = true
 	q.MCPRead = slices.Contains(visible, "read")

@@ -589,9 +589,19 @@ export async function runAction(action: string, id = "", trigger: HTMLButtonElem
       break;
     case "reconnect-oauth": {
       const setup = ensure(dialog.querySelector<HTMLElement>(".oauth-setup"));
+      const client = dialog
+        .querySelector<Center>(".assistant-center")
+        ?.credentials.find((c) => c.id === id)?.clientId;
+      const choice = Array.from(setup.querySelectorAll<HTMLButtonElement>("[data-client]")).find(
+        (b) => b.dataset.client === client
+      );
+      if (choice) {
+        choice.click();
+        break;
+      }
       const target =
         setup.querySelector<HTMLInputElement>("[data-link]") ||
-        ensure(setup.querySelector<HTMLElement>("summary"));
+        ensure(setup.querySelector<HTMLElement>("summary, button"));
       if (target.tagName === "SUMMARY") ensure(target.closest<HTMLDetailsElement>("details")).open = true;
       target.focus({ preventScroll: true });
       setup.scrollIntoView({ block: "center" });

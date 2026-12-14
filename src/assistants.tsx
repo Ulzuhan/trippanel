@@ -6,12 +6,14 @@ import { ensure, api, asError, feedback } from "./client";
 import { copyLinkField } from "./sharing";
 import { workspace, dialog, me, currentTrip, route } from "./workspace";
 import { modal } from "./dialog";
-import { replaceView, renderInto } from "./dom";
+import { renderInto } from "./dom";
+import { AssistantSetup, type PersonalClient } from "./AssistantSetup";
 interface AssistantSettings {
   credentials: Credential[];
   accountCredentials?: Credential[];
   oauth: boolean;
   clients: string[];
+  personalClients?: PersonalClient[];
   tripTitle: string;
   role: string;
 }
@@ -19,10 +21,11 @@ export interface Center extends HTMLElement {
   credentials: Credential[];
   connectionVersion: number;
   tripTitle: string;
-  setup: ReactNode;
+  setup: Pick<AssistantSettings, "oauth" | "clients" | "personalClients">;
   connectionRows: ReactNode;
 }
 function assistantList(credentials: Credential[], single: boolean, tripTitle: string) {
+  if (!credentials.length) return <p className="metadata">{tr("Aún no hay conexiones.")}</p>;
   const day = (stamp: number) =>
     new Date(stamp * 1000).toLocaleString(TripI18n.locale(), { dateStyle: "short", timeStyle: "short" });
   const permission: Fields = {
@@ -43,79 +46,81 @@ function assistantList(credentials: Credential[], single: boolean, tripTitle: st
     suspended: tr("Suspendida"),
     limited: tr("Acceso limitado"),
   };
-  return (
-    credentials.map((k) => {
-      // La hora del dispositivo puede diferir de la que valida los accesos.
-      const status = k.status;
-      const inactive = status === "suspended" || status === "expired";
-      const oauth = k.kind === "oauth";
-      const global = single ? k.accountWide : !k.trip;
-      const scope = global
-        ? tr("Todos tus viajes")
-        : single
-          ? tripTitle
-          : k.tripTitle || tr("Viaje no disponible");
-      const contextual = single && global && !inactive;
-      const rights = (inactive ? k.scopes : k.effectiveScopes || k.scopes)
-        .map((key) => (contextual ? here : permission)[key])
-        .join(" · ");
-      const rightsTitle = inactive
-        ? tr("Permisos anteriores")
-        : contextual
-          ? tr("Permisos en este viaje")
-          : tr("Permisos actuales");
-      const expiry =
-        status === "expired"
-          ? tr("Caducó el {date}", { date: day(k.expires) })
-          : tr("Caduca el {date}", { date: day(k.expires) });
-      const used = k.used ? tr("Último uso el {date}", { date: day(k.used) }) : tr("Sin uso registrado");
-      const recovery =
-        k.recovery === "membership"
-          ? tr("Pide una invitación para recuperar el acceso al viaje.")
-          : k.recovery === "registration"
-            ? tr("Pide al administrador que revise el registro de este asistente.")
-            : oauth
-              ? tr("Para reconectar, vuelve a autorizar desde tu asistente.")
-              : tr("Para reconectar, crea una clave nueva.");
-      const remove =
-        status === "expired" ? tr("Quitar") : global && single ? tr("Revocar en todos los viajes") : tr("Revocar");
-      const action = single && !global ? "revoke-assistant" : "revoke-account-assistant";
-      return (
-        <div key={k.id} className="row connection">
-          <div className="row-body" id={`access-${k.id}`}>
-            <strong>{k.label}</strong>{" "}
-            <span className={`pill ${status === "active" ? "" : "amber"}`}>{states[status]}</span>
-            <small>
-              {oauth ? "OAuth" : tr("Clave manual")} · {scope}
-            </small>
-            <small>
-              {rightsTitle} · {rights || tr("Sin permisos")}
-            </small>
-            <small>
-              {expiry} · {used}
-            </small>
-            {status === "limited" ? (
-              <small>{tr("Tu papel en el viaje limita los permisos concedidos.")}</small>
-            ) : (
-              ""
-            )}
-            {inactive ? <small>{recovery}</small> : ""}
-            {status === "suspended" && k.recovery ? (
-              <small>{tr("Revoca esta conexión si quieres impedir que vuelva a activarse.")}</small>
-            ) : (
-              ""
-            )}
-          </div>
-          <div className="actions">
-            {oauth && inactive && !k.recovery
-              ? button("reconnect-oauth", tr("Reconectar"), "", k.id, { description: "access-" + k.id })
-              : ""}
-            {button(action, remove, "", k.id, { description: "access-" + k.id })}
-          </div>
+  return credentials.map((k) => {
+    // La hora del dispositivo puede diferir de la que valida los accesos.
+    const status = k.status;
+    const inactive = status === "suspended" || status === "expired";
+    const oauth = k.kind === "oauth";
+    const global = single ? k.accountWide : !k.trip;
+    const scope = global
+      ? tr("Todos tus viajes")
+      : single
+        ? tripTitle
+        : k.tripTitle || tr("Viaje no disponible");
+    const contextual = single && global && !inactive;
+    const rights = (inactive ? k.scopes : k.effectiveScopes || k.scopes)
+      .map((key) => (contextual ? here : permission)[key])
+      .join(" · ");
+    const rightsTitle = inactive
+      ? tr("Permisos anteriores")
+      : contextual
+        ? tr("Permisos en este viaje")
+        : tr("Permisos actuales");
+    const expiry =
+      status === "expired"
+        ? tr("Caducó el {date}", { date: day(k.expires) })
+        : tr("Caduca el {date}", { date: day(k.expires) });
+    const used = k.used ? tr("Último uso el {date}", { date: day(k.used) }) : tr("Sin uso registrado");
+    const recovery =
+      k.recovery === "membership"
+        ? tr("Pide una invitación para recuperar el acceso al viaje.")
+        : k.recovery === "registration"
+          ? tr("Pide al administrador que revise el registro de este asistente.")
+          : oauth
+            ? tr("Para reconectar, vuelve a autorizar desde tu asistente.")
+            : tr("Para reconectar, crea una clave nueva.");
+    const remove =
+      status === "expired"
+        ? tr("Quitar")
+        : global && single
+          ? tr("Revocar en todos los viajes")
+          : tr("Revocar");
+    const action = single && !global ? "revoke-assistant" : "revoke-account-assistant";
+    return (
+      <div key={k.id} className="row connection">
+        <div className="row-body" id={`access-${k.id}`}>
+          <strong>{k.label}</strong>{" "}
+          <span className={`pill ${status === "active" ? "" : "amber"}`}>{states[status]}</span>
+          <small>
+            {oauth ? "OAuth" : tr("Clave manual")} · {scope}
+          </small>
+          <small>
+            {rightsTitle} · {rights || tr("Sin permisos")}
+          </small>
+          <small>
+            {expiry} · {used}
+          </small>
+          {status === "limited" ? (
+            <small>{tr("Tu papel en el viaje limita los permisos concedidos.")}</small>
+          ) : (
+            ""
+          )}
+          {inactive ? <small>{recovery}</small> : ""}
+          {status === "suspended" && k.recovery ? (
+            <small>{tr("Revoca esta conexión si quieres impedir que vuelva a activarse.")}</small>
+          ) : (
+            ""
+          )}
         </div>
-      );
-    }) || <p className="metadata">{tr("Aún no hay conexiones.")}</p>
-  );
+        <div className="actions">
+          {oauth && inactive && !k.recovery
+            ? button("reconnect-oauth", tr("Reconectar"), "", k.id, { description: "access-" + k.id })
+            : ""}
+          {button(action, remove, "", k.id, { description: "access-" + k.id })}
+        </div>
+      </div>
+    );
+  });
 }
 function credentialForm(single: boolean) {
   const choices = [
@@ -154,7 +159,9 @@ function credentialForm(single: boolean) {
           ""
         ) : (
           <p className="metadata">
-            {tr("Si permites borrar, el asistente puede completar ambos pasos sin otra confirmación en la web.")}
+            {tr(
+              "Si permites borrar, el asistente puede completar ambos pasos sin otra confirmación en la web."
+            )}
           </p>
         )}
         <p role="alert" data-permissions-error=""></p>
@@ -171,7 +178,9 @@ function updateManualPermissions(center: Center, role: string, title: string) {
   );
   for (const input of center.querySelectorAll<HTMLInputElement>('input[name="scopes"]')) {
     const allowed =
-      input.value === "read" || role === "reviewer" || (input.value === "contribute" && role === "contributor");
+      input.value === "read" ||
+      role === "reviewer" ||
+      (input.value === "contribute" && role === "contributor");
     if (!allowed) {
       if (input === document.activeElement)
         ensure(center.querySelector<HTMLInputElement>('input[value="read"]')).focus();
@@ -230,16 +239,51 @@ function oauthNotice(enabled: boolean, clients: string[]) {
     </section>
   );
 }
+function renderSetup(center: Center) {
+  const host = ensure(center.querySelector<HTMLElement>("[data-setup-host]"));
+  const { oauth, clients, personalClients } = center.setup;
+  const single = center.dataset.path !== "/api/credentials";
+  const focused = host.contains(document.activeElement);
+  // Keep the same React root across window focus and background refreshes.
+  renderInto(
+    host,
+    personalClients ? (
+      <AssistantSetup
+        clients={clients}
+        personal={personalClients}
+        credentials={center.credentials}
+        single={single}
+        hasTrip={single || !!workspace.trips.length}
+        refresh={() => updateConnections(center)}
+        changed={(client, remove) => {
+          if (!center.isConnected || !dialog.open || !center.setup.personalClients) return;
+          ++center.connectionVersion;
+          const others = center.setup.personalClients.filter((c) => c.id !== client.id);
+          center.setup.personalClients = remove ? others : [client, ...others];
+          if (remove) {
+            center.credentials = center.credentials.filter((c) => c.clientId !== client.id);
+            renderConnections(center);
+          }
+          renderSetup(center);
+        }}
+      />
+    ) : (
+      oauthNotice(oauth, clients)
+    )
+  );
+  if (focused && !host.contains(document.activeElement))
+    host.querySelector<HTMLElement>("summary, [data-link], button")?.focus({ preventScroll: true });
+}
 export function connectionWarning(message: string) {
   const center = dialog.open && dialog.querySelector<Center>(".assistant-center");
   if (!center) return;
   ++center.connectionVersion;
+  center.dataset.stale = "true";
   ensure(center.querySelector<HTMLElement>("[data-connections-warning]")).textContent = message;
 }
 export async function updateConnections(center: Center, removeId?: string | undefined) {
   const path = ensure(center.dataset.path);
   const single = path !== "/api/credentials";
-  const list = ensure(center.querySelector<HTMLElement>("[data-connections]"));
   const status = ensure(center.querySelector<HTMLElement>("[data-connections-status]"));
   if (removeId) {
     const account = center.credentials.find((k) => k.id === removeId)?.accountWide;
@@ -266,22 +310,29 @@ export async function updateConnections(center: Center, removeId?: string | unde
       return;
     }
     if (!dialog.open || !center.isConnected || version !== center.connectionVersion) return;
-    const { credentials, accountCredentials = [], oauth, clients, tripTitle, role } = response;
+    const {
+      credentials,
+      accountCredentials = [],
+      oauth,
+      clients,
+      personalClients,
+      tripTitle,
+      role,
+    } = response;
     ensure(center.querySelector<HTMLElement>("[data-connections-warning]")).textContent = "";
+    delete center.dataset.stale;
     center.credentials = credentials.concat(accountCredentials);
     if (single) updateManualPermissions(center, role ?? me().role, tripTitle ?? currentTrip().title);
-    const setup = oauthNotice(oauth, clients);
-    if (setup !== center.setup) {
-      const old = ensure(center.querySelector<HTMLElement>(".oauth-setup"));
-      const focused = old.contains(document.activeElement);
-      center.setup = setup;
-      replaceView(old, setup);
-      if (focused)
-        ensure(center.querySelector<HTMLInputElement>(".oauth-setup :is(summary, [data-link])")).focus({
-          preventScroll: true,
-        });
-    }
+    center.setup = { oauth, clients, personalClients };
   }
+  renderSetup(center);
+  renderConnections(center, removeId);
+  return true;
+}
+function renderConnections(center: Center, removeId?: string) {
+  const list = ensure(center.querySelector<HTMLElement>("[data-connections]"));
+  const status = ensure(center.querySelector<HTMLElement>("[data-connections-status]"));
+  const single = center.dataset.path !== "/api/credentials";
   const focus =
     document.activeElement instanceof HTMLElement &&
     list.contains(document.activeElement) &&
@@ -291,7 +342,9 @@ export async function updateConnections(center: Center, removeId?: string | unde
     center.connectionRows = rows;
     renderInto(list, rows);
     if (focus || removeId) {
-      const next = [...list.querySelectorAll<HTMLButtonElement>("button")].find((el) => el.dataset.id === focus);
+      const next = [...list.querySelectorAll<HTMLButtonElement>("button")].find(
+        (el) => el.dataset.id === focus
+      );
       (next || status).focus({ preventScroll: true });
     }
   }
@@ -306,6 +359,7 @@ export async function assistantsCenter(single: boolean) {
     accountCredentials = [],
     oauth,
     clients,
+    personalClients,
     tripTitle,
     role,
   } = await api<AssistantSettings>(path);
@@ -321,15 +375,15 @@ export async function assistantsCenter(single: boolean) {
   const existing = (
     <section>
       <h3>{tr("Tus conexiones")}</h3>
-      <p role="status" data-connections-warning=""></p>
       <p role="status" tabIndex={-1} data-connections-status=""></p>
       <div data-connections="">{rows}</div>
     </section>
   );
-  const setup = oauthNotice(oauth, clients);
+  const setup = <div data-setup-host="" />;
   modal(
     single ? tr("Asistentes de este viaje") : tr("Asistentes"),
     <div className="assistant-center" data-path={path}>
+      <p role="status" data-connections-warning=""></p>
       {credentials.length ? (
         <>
           {existing}
@@ -344,7 +398,9 @@ export async function assistantsCenter(single: boolean) {
       <details className="manual-setup">
         <summary>{tr("Opciones avanzadas · Crear clave manual")}</summary>
         <p>
-          <strong data-manual-scope="">{single ? "" : tr("Todos tus viajes actuales y futuros · 30 días")}</strong>
+          <strong data-manual-scope="">
+            {single ? "" : tr("Todos tus viajes actuales y futuros · 30 días")}
+          </strong>
         </p>
         <p>{tr("El asistente actúa con tu papel en cada viaje. Marca solo lo que necesite.")}</p>
         {workspace.accountMode ? (
@@ -362,7 +418,13 @@ export async function assistantsCenter(single: boolean) {
     </div>
   );
   const center = ensure(dialog.querySelector<Center>(".assistant-center"));
-  Object.assign(center, { credentials, setup, connectionRows: rows, connectionVersion: 0 });
+  Object.assign(center, {
+    credentials,
+    setup: { oauth, clients, personalClients },
+    connectionRows: rows,
+    connectionVersion: 0,
+  });
+  renderSetup(center);
   if (single) updateManualPermissions(center, role ?? me().role, title);
   const manual = ensure(center.querySelector<HTMLDetailsElement>(".manual-setup"));
   manual.addEventListener(

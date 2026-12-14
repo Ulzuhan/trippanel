@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"html"
 	"maps"
 	"net/http"
@@ -60,9 +61,9 @@ func (q *Request) mcpOrigin() string {
 	return "http://" + q.R.Host
 }
 
-func (q *Request) activeRegistration(row M) bool {
-	uri, ok := q.App.Auth.clients[str(row["client"])]
-	return ok && row["redirect"] == uri && row["resource"] == q.mcpOrigin()+"/mcp"
+func (q *Request) activeRegistration(row M, principal string) bool {
+	client, ok := q.registration(str(row["client"]))
+	return ok && (client.owner == "" || client.owner == principal) && row["redirect"] == client.redirect && row["resource"] == q.mcpOrigin()+"/mcp"
 }
 
 func (q *Request) oauthError(code string, status int) M {
@@ -161,9 +162,9 @@ func mcpParams(raw string) map[string]string {
 	return values
 }
 
-func (q *Request) validAuthorization(v map[string]string) bool {
-	uri, ok := q.App.Auth.clients[v["client_id"]]
-	return ok && uri == v["redirect_uri"] && v["response_type"] == "code" && v["resource"] == q.mcpOrigin()+"/mcp" &&
+func (q *Request) validAuthorization(v map[string]string, principal string) bool {
+	client, ok := q.registration(v["client_id"])
+	return ok && (principal == "" || client.owner == "" || principal == client.owner) && client.redirect == v["redirect_uri"] && v["response_type"] == "code" && v["resource"] == q.mcpOrigin()+"/mcp" &&
 		v["code_challenge_method"] == "S256" && mcpChallenge.MatchString(v["code_challenge"]) && boundedAuth(v["state"], 1024) && len(oauthScopes(v)) != 0
 }
 
@@ -184,7 +185,7 @@ func (q *Request) redeemCode(v map[string]string) M {
 		return q.oauthError("unsupported_grant_type", 400)
 	}
 	client := v["client_id"]
-	if _, ok := q.App.Auth.clients[client]; !ok {
+	if _, ok := q.registration(client); !ok {
 		return q.oauthError("invalid_client", 400)
 	}
 	for _, k := range []string{"client_secret", "client_assertion", "client_assertion_type"} {
@@ -196,11 +197,11 @@ func (q *Request) redeemCode(v map[string]string) M {
 	if !mcpVerifier.MatchString(v["code_verifier"]) {
 		return badGrant()
 	}
-	row := q.One(`SELECT g.*,c.scopes,m.role FROM mcp_grants g
+	row := q.One(`SELECT g.*,c.scopes,c.principal,m.role FROM mcp_grants g
 		JOIN assistant_credentials c ON c.id=g.credential JOIN members m ON c.trip=m.trip AND m.session=c.principal
 		WHERE g.code=? AND g.expires>unixepoch() AND c.expires>unixepoch() AND c.binding=? AND c.suspended IS NULL`,
 		digest(v["code"]), q.App.Auth.Binding)
-	if row == nil || row["client"] != client || !q.activeRegistration(row) || row["redirect"] != v["redirect_uri"] || row["resource"] != v["resource"] ||
+	if row == nil || row["client"] != client || !q.activeRegistration(row, str(row["principal"])) || row["redirect"] != v["redirect_uri"] || row["resource"] != v["resource"] ||
 		!hmac.Equal([]byte(s256(v["code_verifier"])), []byte(str(row["challenge"]))) {
 		return badGrant()
 	}
@@ -240,8 +241,7 @@ func consentURL(query map[string]string, retry bool) string {
 	return mcpAuthorize + "?" + values.Encode()
 }
 
-func (q *Request) consentPage(query map[string]string) any {
-	principal := q.currentPrincipal()
+func (q *Request) consentPage(query map[string]string, principal string, client oauthRegistration) any {
 	scopes := oauthScopes(query)
 	trips := []M{}
 	if principal != "" {
@@ -260,6 +260,12 @@ func (q *Request) consentPage(query map[string]string) any {
 	proof := q.consentProof(query)
 	props := M{"client": query["client_id"], "redirect": query["redirect_uri"], "confirm": proof, "provider": q.App.Auth.Origin != "",
 		"signedIn": principal != "", "scopes": scopes, "trips": trips, "retryUrl": ""}
+	if client.owner != "" {
+		props["personal"] = true
+		if principal != "" {
+			props["client"] = client.label
+		}
+	}
 	if _, retry := query["retry"]; !retry {
 		props["retryUrl"] = consentURL(query, true)
 	}
@@ -274,17 +280,34 @@ func (q *Request) consentPage(query map[string]string) any {
 }
 
 func (q *Request) authorizeClient(query map[string]string) any {
-	if !q.validAuthorization(query) {
+	principal := q.currentPrincipal()
+	if !q.validAuthorization(query, principal) {
+		if !q.Write && strings.Contains(q.R.Header.Get("Accept"), "text/html") {
+			q.Status = http.StatusBadRequest
+			// Don't echo the supplied client, account or redirect on errors.
+			title := html.EscapeString(q.t("No se pudo conectar el asistente"))
+			message := q.t("Entra en TripPanel con la cuenta que registró el asistente. Comprueba el identificador y la dirección de retorno e inicia la conexión de nuevo.")
+			page := fmt.Sprintf(`<!doctype html><html lang="%s"><meta charset="utf-8">
+				<meta name="viewport" content="width=device-width,initial-scale=1">
+				<title>%s · TripPanel</title><link rel="stylesheet" href="/style.css">
+				<main class="panel stack mcp-consent"><h1>%s</h1><p>%s</p><a href="/">%s</a></main></html>`,
+				html.EscapeString(q.Lang), title, title, html.EscapeString(message), html.EscapeString(q.t("Volver a TripPanel")))
+			return q.File([]byte(page), "text/html; charset=utf-8", "")
+		}
 		return q.oauthError("invalid_request", 400)
 	}
+	client, _ := q.registration(query["client_id"])
 	if !q.Write {
-		return q.consentPage(query)
+		return q.consentPage(query, principal, client)
 	}
 	if q.R.Header.Get("Origin") != q.mcpOrigin() || len(q.R.Header.Values("Origin")) != 1 {
 		return q.oauthError("invalid_request", 403)
 	}
 	d := q.ReadJSON()
 	if d["allow"] == "no" {
+		if client.owner != "" && principal == "" {
+			return M{"url": "/"}
+		}
 		return M{"url": authorizationRedirect(query, "error", "access_denied")}
 	}
 	if d["allow"] == "login" && q.App.Auth.Origin != "" {
@@ -298,7 +321,7 @@ func (q *Request) authorizeClient(query map[string]string) any {
 	if _, ok := d["scopes"]; !ok {
 		d["scopes"] = []string{"read"}
 	}
-	label, scopes := requestedScopes(M{"label": "OAuth · " + query["client_id"], "scopes": d["scopes"]}, intersectScopes(roleScopes[str(q.Member["role"])], oauthScopes(query)))
+	label, scopes := requestedScopes(M{"label": "OAuth · " + client.label, "scopes": d["scopes"]}, intersectScopes(roleScopes[str(q.Member["role"])], oauthScopes(query)))
 	q.Exec("DELETE FROM assistant_credentials WHERE id IN (SELECT credential FROM mcp_grants) AND expires<=unixepoch()")
 	if q.App.Auth.Origin != "" {
 		return M{"url": q.startAccount(consentPrefix+jsonText(query), M{"trip": q.Trip, "label": label, "scopes": scopes})}

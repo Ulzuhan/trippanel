@@ -192,6 +192,9 @@ func TestAccountBrowser(t *testing.T) {
 	if len(args) == 0 {
 		t.Skip("browser command not supplied")
 	}
+	if len(args) > 1 && args[1] == "tests/assistant_setup_browser.cjs" {
+		t.Setenv("TRIPPANEL_MCP_SELF_SERVICE", "1")
+	}
 	_, _, base := accountLab(t, true)
 	command := exec.CommandContext(t.Context(), args[0], append(args[1:], base)...)
 	command.Dir = "../.."

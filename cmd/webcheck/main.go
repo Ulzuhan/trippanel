@@ -64,6 +64,8 @@ func run(script string) error {
 	os.Setenv("TRIPPANEL_STREET_TILES", "https://tiles.example.test/{z}/{x}/{y}.png")
 	os.Setenv("KAICORP_FOOTER_LINKS", "0")
 	switch script {
+	case "assistant_setup_browser.cjs":
+		os.Setenv("TRIPPANEL_MCP_SELF_SERVICE", "1")
 	case "house_browser.cjs":
 		os.Setenv("KAICORP_FOOTER_LINKS", "1")
 	case "acceptance_browser.cjs":

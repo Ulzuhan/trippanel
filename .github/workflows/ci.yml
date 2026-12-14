@@ -63,7 +63,7 @@ jobs:
         run: |
           go run ./cmd/webcheck acceptance_browser.cjs mcp_oauth_browser.cjs
           go test ./internal/domain -count=1 -run '^TestImapBrowser$' -args node tests/imap_browser.cjs
-          for test in account_tabs.cjs account_rollback_browser.cjs mcp_oauth_browser.cjs; do
+          for test in account_tabs.cjs account_rollback_browser.cjs mcp_oauth_browser.cjs assistant_setup_browser.cjs; do
             go test ./internal/domain -count=1 -run '^TestAccountBrowser$' -args node "tests/$test"
           done
       - name: Comprobar la interfaz completa, accesibilidad y texto al 200 %
@@ -73,6 +73,7 @@ jobs:
           go run ./cmd/webcheck "${cases[@]}"
           TRIPPANEL_ACCOUNT_BROWSER=webkit go test ./internal/domain -count=1 -run '^TestAccountBrowser$' -args node tests/account_tabs.cjs
           TRIPPANEL_BROWSER=webkit go test ./internal/domain -count=1 -run '^TestAccountBrowser$' -args node tests/mcp_oauth_browser.cjs
+          TRIPPANEL_BROWSER=webkit go test ./internal/domain -count=1 -run '^TestAccountBrowser$' -args node tests/assistant_setup_browser.cjs
           export TRIPPANEL_BROWSER=webkit TRIPPANEL_AIRPORT_BROWSER=webkit TRIPPANEL_REVIEW_BROWSER=webkit TRIPPANEL_TODAY_BROWSER=webkit TRIPPANEL_ROUTE_BROWSER=webkit TRIPPANEL_WALLET_BROWSER=webkit
           go run ./cmd/webcheck horizon_browser.cjs focus_horizon_browser.cjs map_horizon_browser.cjs airport_browser.cjs booking_documents_browser.cjs reservation_review_browser.cjs assistants_browser.cjs mcp_oauth_browser.cjs today_offline_browser.cjs mail_schedule_browser.cjs offline_schedule_browser.cjs offline_ideas_browser.cjs wallet_browser.cjs
   account:
