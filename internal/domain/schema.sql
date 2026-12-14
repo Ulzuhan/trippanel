@@ -176,6 +176,10 @@ CREATE TABLE IF NOT EXISTS assistant_credentials (
 
 CREATE INDEX IF NOT EXISTS assistant_credentials_principal ON assistant_credentials(principal,trip);
 
+CREATE TABLE IF NOT EXISTS mcp_clients (
+            id TEXT PRIMARY KEY, principal TEXT NOT NULL REFERENCES sessions, binding TEXT NOT NULL,
+            label TEXT NOT NULL, redirect TEXT NOT NULL, UNIQUE(principal,binding,redirect));
+
 CREATE TABLE IF NOT EXISTS mcp_grants (
             credential TEXT PRIMARY KEY REFERENCES assistant_credentials ON DELETE CASCADE,
             client TEXT NOT NULL, redirect TEXT NOT NULL, resource TEXT NOT NULL,

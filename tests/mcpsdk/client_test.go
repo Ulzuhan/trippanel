@@ -38,6 +38,10 @@ type lab struct {
 }
 
 func server(t *testing.T) lab {
+	return oauthServer(t, false)
+}
+
+func oauthServer(t *testing.T, personal bool) lab {
 	t.Helper()
 	for _, item := range os.Environ() {
 		if k, _, _ := strings.Cut(item, "="); strings.HasPrefix(k, "TRIPPANEL_") {
@@ -47,7 +51,11 @@ func server(t *testing.T) lab {
 			}
 		}
 	}
-	t.Setenv("TRIPPANEL_MCP_CLIENTS", `{"test-sdk":"`+callback+`"}`)
+	if personal {
+		t.Setenv("TRIPPANEL_MCP_SELF_SERVICE", "1")
+	} else {
+		t.Setenv("TRIPPANEL_MCP_CLIENTS", `{"test-sdk":"`+callback+`"}`)
+	}
 	app, err := domain.NewApp(filepath.Join(t.TempDir(), "db"))
 	if err != nil {
 		t.Fatal(err)
@@ -180,6 +188,7 @@ func (a agent) reject(name string, args M) {
 // resource and issuer, performs PKCE and exchanges the single-use code.
 type consent struct {
 	browser
+	clientID          string
 	trip              string
 	decline, declined atomic.Bool
 }
@@ -192,7 +201,7 @@ func (c *consent) requestCode(ctx context.Context, args *auth.AuthorizationArgs)
 	}
 	path := strings.TrimPrefix(args.URL, c.base)
 	query, err := url.Parse(path)
-	if err != nil || query.Query().Get("resource") != c.base+"/mcp" || query.Query().Get("client_id") != "test-sdk" || query.Query().Get("scope") != "read" || query.Query().Get("code_challenge_method") != "S256" {
+	if err != nil || query.Query().Get("resource") != c.base+"/mcp" || query.Query().Get("client_id") != c.clientID || query.Query().Get("scope") != "read" || query.Query().Get("code_challenge_method") != "S256" {
 		return nil, errors.New("authorization parameters do not match registration")
 	}
 	raw, err := c.request(ctx, path, nil, 200)
@@ -258,13 +267,16 @@ func (o *observer) RoundTrip(r *http.Request) (*http.Response, error) {
 }
 
 func TestOfficialSDKOAuth(t *testing.T) {
-	for _, scenario := range []string{"preregistered", "revoked", "expired", "membership"} {
+	for _, scenario := range []string{"personal", "preregistered", "revoked", "expired", "membership"} {
 		t.Run(scenario, func(t *testing.T) {
-			l := server(t)
+			l := oauthServer(t, scenario == "personal")
 			alex := l.login(t)
 			trip := alex.api("/api/demo", M{})["id"].(string)
 			alex.api("/api/demo", M{}) // another trip must not be listed
-			c := &consent{browser: alex, trip: trip}
+			c := &consent{browser: alex, trip: trip, clientID: "test-sdk"}
+			if scenario == "personal" {
+				c.clientID = alex.api("/api/credentials/clients", M{"label": "SDK", "redirect": callback, "confirmed": true})["id"].(string)
+			}
 			if scenario == "membership" {
 				c.browser = l.login(t)
 				c.api("/api/join", alex.api("/api/trips/"+trip+"/invite", M{"member": "sam"}))
@@ -272,8 +284,8 @@ func TestOfficialSDKOAuth(t *testing.T) {
 			log := new(observer)
 			httpClient := &http.Client{Transport: log, Timeout: 5 * time.Second}
 			cfg := &auth.AuthorizationCodeHandlerConfig{Client: httpClient, RedirectURL: callback, AuthorizationCodeFetcher: c.requestCode}
-			if scenario == "preregistered" {
-				cfg.PreregisteredClient = &oauthex.ClientCredentials{ClientID: "test-sdk", Issuer: l.base}
+			if scenario == "preregistered" || scenario == "personal" {
+				cfg.PreregisteredClient = &oauthex.ClientCredentials{ClientID: c.clientID, Issuer: l.base}
 			} else {
 				cfg.DynamicClientRegistrationConfig = &auth.DynamicClientRegistrationConfig{
 					Metadata: &oauthex.ClientRegistrationMetadata{RedirectURIs: []string{callback}, TokenEndpointAuthMethod: "none", Scope: "read", GrantTypes: []string{"authorization_code", "refresh_token"}},
@@ -290,7 +302,7 @@ func TestOfficialSDKOAuth(t *testing.T) {
 			if trips := a.call("list_trips", M{})["trips"].([]any); len(trips) != 1 || trips[0].(M)["id"] != trip {
 				t.Fatal("wrong trip visibility")
 			}
-			if log.exchanged.Load() != 1 || (log.registered.Load() == 1) != (scenario != "preregistered") {
+			if log.exchanged.Load() != 1 || (log.registered.Load() == 1) != (cfg.PreregisteredClient == nil) {
 				t.Fatal("wrong client registration or exchange count")
 			}
 			source, err := handler.TokenSource(t.Context())

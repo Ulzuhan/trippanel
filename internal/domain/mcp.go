@@ -36,6 +36,11 @@ func (q *Request) mcpRoute() any {
 		}
 	}()
 	q.checkOrigin()
+	// Discovery probes may have neither a JSON body nor a Content-Type.
+	// Keep all RPC validations for callers presenting credentials.
+	if len(q.R.Header.Values("Authorization")) == 0 {
+		fail(401, credentialRequired)
+	}
 	var body M
 	if q.Write {
 		body = q.ReadJSON()
@@ -51,6 +56,9 @@ func (q *Request) mcpRoute() any {
 		fail(406, "El cliente debe aceptar JSON y eventos de servidor.")
 	}
 	response := q.rpc(grant, body)
+	if result, ok := obj(response)["result"].(M); ok && result["isError"] != true {
+		q.Exec("UPDATE assistant_credentials SET used=unixepoch() WHERE id=?", grant.row["id"])
+	}
 	if len(grant.closing) > 0 {
 		q.Reopen(func() { q.App.Auth.CloseGrants(grant.closing) })
 	}
