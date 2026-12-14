@@ -64,21 +64,17 @@ func Frontend(app *domain.App, dir string) (http.Handler, error) {
 		house = true
 	}
 	for _, lang := range []string{"es", "en"} {
-		page := strings.Replace(string(html), `<html lang="es">`, `<html lang="`+lang+`">`, 1)
-		for _, word := range []string{"TripPanel · Agenda de viaje", "TripPanel, inicio", "Cargando el viaje…", "Hecho por", "Idioma"} {
+		page := strings.Replace(string(html), `<html lang="es"`, `<html lang="`+lang+`"`, 1)
+		for _, word := range []string{"TripPanel · Agenda de viaje", "Cargando el viaje…", "Hecho por"} {
 			page = strings.Replace(page, word, domain.Translate(lang, word), 1)
 		}
 		if house {
-			for name, anchor := range map[string]string{"switcher": `<a class="brand"`, "footer": `<nav class="languages"`} {
-				part, err := content.ReadFile(name + "-" + lang + ".html")
-				if err != nil {
-					return nil, err
-				}
-				if !strings.Contains(page, anchor) {
-					return nil, fmt.Errorf("missing %s anchor", name)
-				}
-				page = strings.Replace(page, anchor, string(part)+anchor, 1)
+			part, err := content.ReadFile("footer-" + lang + ".html")
+			if err != nil {
+				return nil, err
 			}
+			page = strings.Replace(page, `<html lang=`, `<html data-house="on" lang=`, 1)
+			page = strings.Replace(page, "<!-- house-footer -->", string(part), 1)
 		}
 		pages[lang] = page
 	}

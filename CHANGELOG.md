@@ -4,6 +4,12 @@ Qué trae cada versión publicada de TripPanel, con la más reciente arriba. La 
 en curso está en [`VERSION`](VERSION): el tag `vX.Y.Z` que publica una release debe
 nombrarla, y su entrada va aquí.
 
+## 0.12.1 — 2026-12-14
+
+- Integra la cabecera de KaiCorp en Horizonte con navegación en español,
+  inglés, francés y alemán. Conserva el día y la vista al cambiar de idioma.
+  El viaje sigue disponible en español e inglés.
+
 ## 0.12.0 — 2026-12-14
 
 - **Asistentes** guía la conexión de ChatGPT, Codex, Claude Code y otros clientes MCP compatibles. Cada persona puede registrar su propio asistente con una dirección de retorno exacta.

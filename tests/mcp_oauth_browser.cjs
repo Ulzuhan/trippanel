@@ -14,7 +14,10 @@ async function run(base) {
     if (account) {
       await page.getByRole("button", {name:"Entrar con Account"}).click();
       // Antes de iniciar sesión, «Abrir viaje de ejemplo» lleva a la demo pública.
+      const menu = page.locator(".trip-menu").getByLabel("Navegación", {exact:true});
+      await menu.click();
       await page.getByRole("button", {name:"Cerrar sesión", exact:true}).waitFor();
+      await menu.press("Escape");
     }
     await page.getByRole("button", {name:"Abrir viaje de ejemplo"}).click();
     await page.waitForURL(/viaje=/);
@@ -76,7 +79,7 @@ async function run(base) {
     await dialog.getByText("OAuth · lector").waitFor();
     assert.match(await dialog.innerText(), /Current permissions · Read/);
     await page.goto(base + "/?lang=es&vista=mis-viajes");
-    await page.getByText("Menú", {exact:true}).click();
+    await page.locator(".trip-menu").getByLabel("Navegación", {exact:true}).click();
     await page.getByRole("button", {name:"Asistentes",exact:true}).click();
     await dialog.getByText("OAuth · lector").waitFor();
     assert.match(await dialog.innerText(), /Permisos actuales · Lectura/);

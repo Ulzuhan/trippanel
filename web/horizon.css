@@ -283,7 +283,7 @@ canvas[data-art], .sample::before, .trip-cover::before {
   .intro .actions { max-width: 6rem; }
   .tabs .icon { display: none; }
 }
-@media (prefers-color-scheme: dark) {
+:root[data-theme=dark] {
   button.primary, a.primary, .tabs button.active, .agenda-toolbar .toggle button.active {
     background: var(--signal);
     color: var(--navy);
@@ -301,3 +301,23 @@ canvas[data-art], .sample::before, .trip-cover::before {
   button[aria-pressed=true], .tabs button.active { outline: 2px solid Highlight; outline-offset: -4px; }
   canvas[data-art] { display: none; }
 }
+
+/* Trip controls stay independent from suite navigation. */
+.top:not(:has(#tools > *, #views > *)) {display:none}
+.top .bar {min-height:52px;gap:8px;padding-block:4px}
+.top #tools {flex:1;min-width:0;justify-content:flex-end}
+.top #trip-select {max-width:min(100%,23rem);min-width:0}
+#suite .kn .trip-menu {position:relative}
+#suite .kn .trip-menu-items {position:absolute;inset:calc(100% + 5px) 0 auto auto;width:max-content;max-width:80vw;padding:6px;display:grid;gap:2px}
+#suite .kn .trip-menu-items :is(a,button){padding:9px 12px;justify-content:flex-start;font-size:15px;background:none;color:var(--kn-fg);border:0}
+#suite .kn .trip-menu-items :is(a,button):hover {background:var(--kn-hover)}
+#suite .kn #trip-menu-trigger {padding:0;min-width:44px;display:grid;place-items:center;border:1px solid var(--kn-line);background:none;color:var(--kn-fg)}
+#suite .kn-controls > :is(button,a.button) {background:none;color:var(--kn-fg);padding:6px 10px;border-radius:9px}
+#suite .kn-controls > :is(button,a.button):hover {background:var(--kn-hover)}
+@media(max-width:740px){.top #tools{width:100%;flex-wrap:nowrap}.top #trip-select{width:100%}.top .bar{display:flex;flex-direction:row}}
+
+#suite .trip-picker {position:relative;display:grid;place-items:center;width:44px;height:44px;border-radius:9px}
+#suite .trip-picker:is(:hover,:focus-within){color:var(--kn-blue);background:var(--kn-hover);outline:1px solid var(--kn-blue)}
+#suite .trip-picker select {position:absolute;inset:0;margin:0;height:100%;width:100%;opacity:0;cursor:pointer}
+@media(max-width:740px){.top, .top .bar {display:contents}.top #tools:empty{display:none}}
+@media(max-width:414px){#suite:has(.trip-picker) .kn-brand>span:last-child{display:none}#suite:has(.trip-picker) .kn-brand .kn-badge{display:grid}}

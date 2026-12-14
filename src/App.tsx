@@ -1,14 +1,15 @@
 import { activateAction } from "./actions";
-import { languageUrl, tripUrl } from "./navigation";
+import { tripUrl } from "./navigation";
 import { shortDate, zoneCity, roles, tabLabels } from "./format";
 import { reviewQueue } from "./review";
 import { localStamp } from "./departures";
-import { tr, trn, TripI18n } from "./i18n";
+import { tr, trn } from "./i18n";
 import { createRoot, type Root } from "react-dom/client";
 import { createPortal, flushSync } from "react-dom";
 import { Action, Icon } from "./ui";
 import { Cover } from "./Cover";
-import { AccountMenu, type AccountState } from "./AccountMenu";
+import { TripHeader } from "./TripHeader";
+import type { AccountState } from "./AccountMenu";
 import { Today } from "./Today";
 import { Changes } from "./Changes";
 import { Journey } from "./Journey";
@@ -20,8 +21,6 @@ type Page =
   | { view: "trip"; trip: Trip; tab: Tab; role: string };
 
 function Welcome({ invited }: { invited: boolean }) {
-  const english = TripI18n.lang === "en";
-  const lang = english ? "es" : "en";
   return (
     <section className="welcome">
       <div>
@@ -36,11 +35,6 @@ function Welcome({ invited }: { invited: boolean }) {
           <Action action="new-trip" label={tr("Crear viaje")} className="primary" symbol="plus" />
           <Action action="demo" label={tr("Abrir viaje de ejemplo")} />
         </div>
-        <p className="language-switch">
-          <a className="language" href={languageUrl(lang)} hrefLang={lang} lang={lang}>
-            {english ? "Español" : "English"}
-          </a>
-        </p>
       </div>
       <div className="sample">
         <Cover seed="preview" eager />
@@ -228,11 +222,11 @@ let revision = 0;
 
 export function render(container: HTMLElement, page: Page, account: AccountState) {
   root ??= createRoot(container);
-  const tools = document.getElementById("tools");
+  const suite = document.getElementById("suite");
   flushSync(() =>
     root!.render(
       <>
-        {tools && createPortal(<AccountMenu {...account} />, tools)}
+        {suite && createPortal(<TripHeader account={account} />, suite)}
         <App page={page} revision={++revision} />
       </>
     )

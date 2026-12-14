@@ -3,8 +3,9 @@ const { chromium } = require("playwright");
 
 // Selector de aplicaciones y pie de KaiCorp Labs, como en la instalación de KaiCorp: a 360 px
 // en español e inglés y en escritorio. cmd/webcheck la activa solo para este recorrido.
-const APPS = ["TabUp", "QR-Forge", "DocDrop", "SecretDrop", "Pixelforge", "LinkUp", "TripPanel"];
+const FOOTER = ["TabUp", "QR-Forge", "DocDrop", "SecretDrop", "Pixelforge", "LinkUp", "TripPanel"];
 
+const APPS = ["TripPanel","TabUp","DocDrop","SecretDrop","LinkUp","QR-Forge","Pixelforge"];
 async function run(base) {
   const browser = await chromium.launch();
   try {
@@ -19,20 +20,21 @@ async function run(base) {
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), where + ": desborda");
     // Abre el panel, comprueba su contenido y que cabe en la ventana, y lo cierra con Escape.
     const switcher = async (page, label, current, account) => {
-      const trigger = page.getByRole("button", { name: label, exact: true });
+      const trigger = page.locator(".kn-trigger");
+      assert.equal(await trigger.getAttribute("aria-label"),label);
       const panel = page.locator("#kc-app-switcher");
       assert.equal(await panel.isVisible(), false);
       await trigger.click();
       await panel.waitFor();
       await page.waitForTimeout(300);
       const rows = panel.locator(".kc-switcher-list a");
-      assert.deepEqual(await rows.locator(".kc-switcher-meta > span:first-child").allTextContents(), APPS);
+      assert.deepEqual(await rows.locator(".kn-label > span:first-child").allTextContents(), APPS);
       const here = panel.locator('a[aria-current="page"]');
       assert.equal(await here.count(), 1);
-      assert.equal(await here.locator(".kc-switcher-badge").textContent(), current);
-      assert.equal(await here.getAttribute("href"), "https://trippanel.kaicorplabs.com");
+      assert.equal(await here.locator(".kn-check").textContent(), current);
+      assert.equal(await here.getAttribute("href"), "/");
       assert.ok((await rows.evaluateAll((links) => links.map((a) => a.href))).every((href) => !href.includes("sso")));
-      assert.equal(await panel.getByRole("link", { name: account, exact: true }).getAttribute("href"), "https://account.kaicorplabs.com/");
+      assert.equal(await panel.getByRole("link", { name: account, exact: true }).getAttribute("href"), "https://account.kaicorplabs.com/entrar?lang="+(account==="Mi cuenta"?"es":"en"));
       const [box, button, size] = [await panel.boundingBox(), await trigger.boundingBox(), page.viewportSize()];
       assert.ok(box.x >= 0 && box.x + box.width <= size.width && box.y + box.height <= size.height, "el panel se sale de la ventana");
       assert.ok(box.y >= button.y + button.height - 1, "el panel tapa su botón");
@@ -49,16 +51,16 @@ async function run(base) {
       assert.equal(await maker.getAttribute("href"), "https://kaicorplabs.com/");
       assert.ok(await maker.locator("img").evaluate((img) => img.complete && img.naturalWidth > 0), "no carga el escudo");
     };
-    const others = APPS.filter((name) => name !== "TripPanel");
+    const others = FOOTER.filter((name) => name !== "TripPanel");
 
     const phone = await browser.newContext({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true });
     const page = await open(phone);
     await page.locator(".welcome").waitFor();
     await fits(page, "bienvenida");
     // En el móvil la placa hace de marca: el nombre cede su sitio al selector.
-    assert.equal(await page.locator(".brand-name").isVisible(), false);
+    assert.equal(await page.locator(".kn-brand > span:last-child").isVisible(), false);
     await page.getByRole("link", { name: "TripPanel, inicio", exact: true }).waitFor();
-    await switcher(page, "Aplicaciones de KaiCorp Labs", "Actual", "Tu cuenta");
+    await switcher(page, "Cambiar de aplicación", "✓", "Mi cuenta");
     await footer(page, "Servicios de KaiCorp Labs", [...others, "Cuenta", "Privacidad"], "Hecho por KaiCorp Labs");
 
     // Dentro de un viaje la cabecera no desborda y el pie queda por encima de las vistas fijas.
@@ -68,13 +70,13 @@ async function run(base) {
     await fits(page, "viaje");
     const footerLinks = page.getByRole("navigation", { name: "Servicios de KaiCorp Labs" });
     assert.deepEqual(await footerLinks.getByRole("link").allTextContents(), ["Privacidad"]);
-    await switcher(page, "Aplicaciones de KaiCorp Labs", "Actual", "Tu cuenta");
+    await switcher(page, "Cambiar de aplicación", "✓", "Mi cuenta");
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     const bar = await tabs.boundingBox();
     const lowest = await page.locator(".house").evaluate((house) =>
       Math.max(...[...house.querySelectorAll("a, [aria-current]")].map((el) => el.getBoundingClientRect().bottom)));
     assert.ok(lowest <= bar.y, "el pie queda tapado por las vistas");
-    await page.getByRole("navigation", { name: "Idioma" }).getByRole("link", { name: "English" }).waitFor();
+    assert.equal(await page.locator(".kn-languages a").count(),4);
     await page.getByRole("link", { name: "TripPanel, mis viajes", exact: true }).click();
     const list = page.getByRole("list").filter({ has: page.getByRole("link", { name: "Filipinas", exact: true }) });
     await list.getByText(/Inicio del viaje/).waitFor();
@@ -101,19 +103,19 @@ async function run(base) {
     const english = await open(englishPhone, "/?lang=en");
     await english.locator('html[lang="en"]').waitFor({ state: "attached" });
     await fits(english, "inglés");
-    await switcher(english, "KaiCorp Labs apps", "Current", "Your account");
+    await switcher(english, "Switch apps", "✓", "My account");
     await footer(english, "KaiCorp Labs services", [...others, "Account", "Privacy"], "Built by KaiCorp Labs");
     assert.deepEqual(
       await english.locator(".kc-switcher-desc").allTextContents(),
-      ["Shared expenses", "Dynamic QR codes", "Encrypted file drops", "One-time secrets", "Image tools", "Privacy short links", "Group travel itineraries"],
+      ["Group travel","Shared expenses","Large files","One-time secrets","Short links","Dynamic QR codes","Image tools"],
     );
 
     const desk = await open(await browser.newContext({ viewport: { width: 1180, height: 800 } }));
     await desk.locator(".welcome").waitFor();
-    assert.equal(await desk.locator(".brand-name").isVisible(), true);
-    await switcher(desk, "Aplicaciones de KaiCorp Labs", "Actual", "Tu cuenta");
+    assert.equal(await desk.locator(".kn-brand > span:last-child").isVisible(), true);
+    await switcher(desk, "Cambiar de aplicación", "✓", "Mi cuenta");
     await footer(desk, "Servicios de KaiCorp Labs", [...others, "Cuenta", "Privacidad"], "Hecho por KaiCorp Labs");
-    const [mark, name] = [await desk.locator(".kc-switcher-btn").boundingBox(), await desk.locator(".brand").boundingBox()];
+    const [mark, name] = [await desk.locator(".kn-trigger").boundingBox(), await desk.locator(".kn-brand").boundingBox()];
     assert.ok(mark.x + mark.width <= name.x, "el selector va a la izquierda de la marca");
 
     assert.deepEqual(errors, []);

@@ -61,7 +61,10 @@ async function run(base) {
     const account = !!(await page.locator("#kc-app-switcher").count());
     if (account) {
       await button("Entrar con Account", page).click();
+      const menu = page.locator(".trip-menu").getByLabel("Navegación", { exact: true });
+      await menu.click();
       await button("Cerrar sesión", page).waitFor();
+      await menu.press("Escape");
     }
     await button("Abrir viaje de ejemplo", page).click();
     await page.waitForURL(/viaje=/);

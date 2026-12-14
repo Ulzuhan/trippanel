@@ -13,7 +13,6 @@ import { leaveAccount } from "./account";
 import { resetMap, drawMap } from "./map";
 import {
   renderKeepingFocus,
-  languageUrl,
   syncVisibleTrip,
   tabFromUrl,
   restoreAgenda,
@@ -22,7 +21,7 @@ import {
   start,
 } from "./navigation";
 import { copyKey, refreshCopySummary } from "./downloads";
-import { TripI18n, tr } from "./i18n";
+import { tr } from "./i18n";
 import { showError, ensure } from "./client";
 import { validateBooking } from "./booking-form";
 import { type Editor } from "./forms";
@@ -33,6 +32,9 @@ import * as TripUI from "./App";
 
 accountChannel?.addEventListener("message", ({ data }) => {
   if (workspace.viewSession && data?.logout === workspace.viewSession) leaveAccount();
+});
+document.addEventListener("kc:appearance", () => {
+  if (workspace.tab === "Viaje" && !workspace.streetMode) void drawMap();
 });
 darkMap.addEventListener("change", () => {
   if (workspace.tab === "Viaje" && !workspace.streetMode) void drawMap();
@@ -52,9 +54,6 @@ window.addEventListener("storage", (event) => {
   )
     refreshCopySummary();
 });
-document
-  .querySelector<HTMLElement>(`.languages a[hreflang="${TripI18n.lang}"]`)
-  ?.setAttribute("aria-current", "true");
 document.addEventListener("click", (event) => {
   if (!(event.target instanceof Element)) return;
   if (!navigator.onLine && event.target.closest<HTMLAnchorElement>('a[href*="/documents/"]')) {
@@ -62,10 +61,6 @@ document.addEventListener("click", (event) => {
     showError(new Error(tr("Sin conexión. Abre el billete de tu copia descargada en Archivos.")));
     return;
   }
-  const link = event.target.closest<HTMLAnchorElement>("a.language[hreflang]");
-  if (!link || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-  event.preventDefault();
-  location.assign(languageUrl(link.hreflang));
 });
 // Los borradores conservan sus inputs de archivo al desplazarse entre ventanas.
 // La escucha en el diálogo sigue activa cuando se restaura el formulario.

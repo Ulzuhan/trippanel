@@ -1,4 +1,8 @@
 {
+  "/kc/nav.css": ["kc/nav.css", "text/css"],
+  "/kc/icons-v1.svg": ["kc/icons-v1.svg", "image/svg+xml"],
+  "/kc/sofia-sans-latin.woff2": ["kc/sofia-sans-latin.woff2", "font/woff2"],
+  "/kc/spacegrotesk-700.woff2": ["kc/spacegrotesk-700.woff2", "font/woff2"],
   "/terminal-geometry.json": ["terminal-geometry.json", "application/json"],
   "/push-worker.js": [
     "push-worker.js",

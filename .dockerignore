@@ -37,3 +37,5 @@ internal/**/*_test.go
 !web/vendor/leaflet/LICENSE
 !web/vendor/react/LICENSE
 !web/vendor/leaflet/images/*.png
+
+!web/kc/*

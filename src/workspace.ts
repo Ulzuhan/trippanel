@@ -37,7 +37,7 @@ export function currentTrip() {
 }
 export const accountChannel =
   typeof BroadcastChannel === "function" ? new BroadcastChannel("trippanel-account") : null;
-export const compactHeader = matchMedia("(max-width: 600px)");
+export const compactHeader = matchMedia("(max-width: 1020px)");
 export const reviewForms = new Map<string, HTMLFormElement>();
 export const route = (suffix: string) => `/api/trips/${currentTrip().id}${suffix}`;
 export const me = () => currentTrip().members.find((member) => member.id === currentTrip().me)!;
