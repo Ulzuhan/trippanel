@@ -2,3 +2,6 @@
 fixtures/tripwaffle-tripit.csv -text -whitespace
 web/vendor/leaflet/** -text -whitespace linguist-vendored
 web/fonts/** -text -whitespace linguist-vendored
+
+fixtures/*.pkpass binary
+fixtures/*.eml -text -whitespace

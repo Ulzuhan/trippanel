@@ -15,17 +15,22 @@ async function check(origin) {
     destination.searchParams.set("vista", "cambios");
 
     const returning = await browser.newPage();
-    // The first page still runs the candidate. The callback and its assets come from the released server.
-    // The route stays registered: removing it ({ times: 1 }) can leave a paused font request hanging,
-    // and the page then never fires "load".
-    let candidate = true;
-    await returning.route("**/app.js", route => {
-      if (!candidate) return route.continue();
-      candidate = false;
-      return route.fulfill({ path: path.resolve(__dirname, "../web/app.js"), contentType: "text/javascript" });
+    // The initial document and bundle come from the candidate. Once it
+    // navigates to Account the released server serves the full callback.
+    let initialDocument = true, initialBundle = true;
+    await returning.route(destination.href, route => {
+      if (!initialDocument || !route.request().isNavigationRequest()) return route.continue();
+      initialDocument = false;
+      return route.fulfill({ path: path.resolve(__dirname, "../web/index.html"), contentType: "text/html" });
+    });
+    await returning.route("**/horizon.js", route => {
+      if (!initialBundle) return route.continue();
+      initialBundle = false;
+      return route.fulfill({ path: path.resolve(__dirname, "../web/horizon.js"), contentType: "text/javascript" });
     });
     await returning.goto(destination.href);
     await returning.getByRole("button", { name: "Entrar con Account" }).click();
+    assert.ok(!initialDocument && !initialBundle, "El acceso comienza en la candidata");
     const active = returning.getByRole("navigation", { name: "Vistas del viaje" }).locator('[aria-current="page"]');
     await active.waitFor();
     assert.equal(new URL(returning.url()).searchParams.get("viaje"), destination.searchParams.get("viaje"));

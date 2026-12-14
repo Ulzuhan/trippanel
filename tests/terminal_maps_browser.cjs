@@ -13,7 +13,7 @@ async function run(base, directory) {
     const dialog = page.getByRole("dialog");
     const surprises = [];
     let geometryRequests = 0;
-    await page.route("**/terminal-geometry.js", route => {
+    await page.route("**/terminal-geometry.json", route => {
       geometryRequests++;
       return geometryRequests === 1 ? route.abort() : route.continue();
     });

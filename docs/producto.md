@@ -35,7 +35,7 @@ Al preparar el viaje, Alex puede seleccionar el PDF del ferry, una confirmación
 | Pantalla | Qué resuelve | Qué puedes hacer |
 | --- | --- | --- |
 | **Hoy** | ¿Qué me toca y qué necesito llevar a mano? | Ver el próximo tramo, abrir el billete permitido o ir al mapa. Guardar una copia antes de quedarte sin cobertura. |
-| **Viaje** | ¿Cómo encajan todos los planes? | Ver agenda y mapa por días, alternar **Para mí / Todo el grupo** y consultar direcciones, localizadores, equipaje y horarios. Si hay un proveedor de calles configurado, **Mostrar calles** sitúa en la propia web las paradas visibles. |
+| **Viaje** | ¿Cómo encajan todos los planes? | Ver agenda y mapa por días, alternar **Mis reservas / Todo el grupo** y consultar direcciones, localizadores, equipaje y horarios. Si hay un proveedor de calles configurado, **Mostrar calles** sitúa en la propia web las paradas visibles. |
 | **Cambios** | ¿Qué cambió de verdad y a quién afecta? | Comparar antes y después, revisar la fuente y ver qué traslado, check-in o viajero queda afectado. |
 
 En el ferry, Sam puede anotar un plan sin cobertura o corregir la ubicación de una idea propia. Al volver a conectarse, elige entre el valor del archivo y el del viaje si cambió el mismo dato en el otro dispositivo. La nueva idea empieza como personal. [Crear y editar ideas sin cobertura](../README.md#crear-y-editar-ideas-sin-cobertura)
@@ -69,6 +69,6 @@ Cada miembro puede llevarse un PDF con los horarios del grupo o con sus propias 
 
 En **Viaje → Preparativos**, cada persona lleva sus tareas y su equipaje. Puede asignar un preparativo al grupo o a una persona e indicar una fecha. Una copia HTML permite marcar elementos durante el trayecto e importar las marcas al volver a tener conexión. TripPanel muestra los conflictos antes de que el viajero decida qué hacer con la versión actual. [Usar las listas](../README.md#tareas-y-equipaje)
 
-En **Viaje → Costes del viaje**, quien aporta reservas también puede anotar cuánto pagó, vincular el importe a la reserva y registrar un reembolso. Cada viajero decide qué costes comparte con el grupo. La lista personal y la del grupo muestran sus propios totales en las monedas originales. [Registrar y exportar los costes](../README.md#costes-por-moneda)
+En **Viaje → Costes**, quien aporta reservas también puede anotar cuánto pagó, vincular el importe a la reserva y registrar un reembolso. Cada viajero decide qué costes comparte con el grupo. La lista personal y la del grupo muestran sus propios totales en las monedas originales. [Registrar y exportar los costes](../README.md#costes-por-moneda)
 
 [Volver al índice](../README.md)

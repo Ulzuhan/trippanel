@@ -7,14 +7,6 @@
       "managerFilePatterns": ["/^\\.github/workflows/ci\\.yml$/"],
       "matchStrings": ["(?<depName>playwright|axe-core)@(?<currentValue>\\d+\\.\\d+\\.\\d+)"],
       "datasourceTemplate": "npm"
-    },
-    {
-      "customType": "regex",
-      "managerFilePatterns": ["/^\\.github/workflows/ci\\.yml$/", "/^README\\.md$/"],
-      "matchStrings": ["mcp==(?<currentValue>\\d+\\.\\d+\\.\\d+)"],
-      "depNameTemplate": "mcp",
-      "datasourceTemplate": "pypi",
-      "versioningTemplate": "pep440"
     }
   ],
   "packageRules": [
@@ -34,14 +26,6 @@
       "groupName": "Herramientas de pruebas"
     },
     {
-      "description": "Conservar el ensayo del SDK MCP 1.x junto al de 2.x",
-      "matchManagers": ["custom.regex"],
-      "matchPackageNames": ["mcp"],
-      "matchCurrentVersion": "/^1\\./",
-      "matchUpdateTypes": ["major"],
-      "enabled": false
-    },
-    {
       "matchUpdateTypes": ["minor", "patch", "digest"],
       "automerge": true
     },
@@ -57,7 +41,7 @@
       "automerge": false
     },
     {
-      "matchDepNames": ["node", "python", "golang", "go"],
+      "matchDepNames": ["node", "golang", "go"],
       "matchUpdateTypes": ["minor"],
       "groupName": "versión de lenguaje",
       "dependencyDashboardApproval": true,

@@ -26,10 +26,11 @@ Se mantiene **Hoy** en memoria mientras la pestaña sigue abierta. Para abrir bi
 Con las dependencias de pruebas de TripPanel y los navegadores de Playwright instalados, ejecuta desde la raíz del repositorio
 
 ```sh
-python3 -m unittest discover -s tests -p test_booking_documents.py
-python3 tests/web_browser.py airport_browser.cjs today_offline_browser.cjs booking_documents_browser.cjs
+npm run build:web
+go test ./internal/domain -run 'Test(Booking|Offline)'
+go run ./cmd/webcheck airport_browser.cjs today_offline_browser.cjs booking_documents_browser.cjs
 TRIPPANEL_BROWSER=webkit TRIPPANEL_AIRPORT_BROWSER=webkit TRIPPANEL_TODAY_BROWSER=webkit \
-  python3 tests/web_browser.py airport_browser.cjs today_offline_browser.cjs booking_documents_browser.cjs
+  go run ./cmd/webcheck airport_browser.cjs today_offline_browser.cjs booking_documents_browser.cjs
 ```
 
 El recorrido de aeropuerto usa español e inglés, pantalla de 320 px y datos ficticios. Cubre la generación interrumpida, la solicitud de cancelación, la sustitución sin cambiar de nombre y la apertura del QR de prueba de un ZIP extraído sin peticiones de red. En el visor sin scripts comprueba que se ve la ruta del PDF. Se abrieron ambas versiones desde Archivos en [iOS simulado](ios-v0.10.0.md) con el servidor detenido y en [Android emulado](android-v0.10.0.md) en modo avión. Quedan las [pruebas físicas y con personas](aceptacion-v0.10.0.md#validación-externa-pendiente).

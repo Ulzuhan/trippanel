@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const { chromium, webkit } = require("playwright");
-const english = require("../web/i18n-en.js");
+const english = require("../src/en.json");
 
 async function exercise(browser, base, lang) {
   const tr = text => lang === "en" ? english[text] : text;

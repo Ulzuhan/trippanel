@@ -2,6 +2,14 @@
 
 Sigue el [arranque con Podman o Docker](../README.md#ejecutar-con-podman-o-docker) para probar la aplicación en tu equipo. El modo local da acceso a los datos a quien pueda abrir el servicio. Mantén el puerto en la interfaz de bucle local hasta que hayas configurado el acceso autenticado y HTTPS.
 
+## Servidor web de la candidata v0.11.0
+
+Vite compila el cliente React durante la construcción. Un solo proceso `trippanel` escucha en el puerto 8765 y sirve los recursos locales, la API, la identidad y MCP. Go gestiona SQLite, las tareas de correo y las notificaciones. Conserva el origen público y la cabecera `Host` en el proxy inverso para las sesiones y los retornos de Account.
+
+Para actualizar integraciones externas, cambia el comando del receptor de correo a `trippanel inbound` y los de recuperación a `trippanel backup` y `trippanel restore`. Conserva los argumentos, el volumen y sus permisos. Los ejemplos del [manual](../README.md) indican las rutas. Tras el primer arranque con una base válida, `TRIPPANEL_REQUIRE_EXISTING_DB=1` evita inicializar por error un volumen vacío.
+
+El comando `trippanel sonda` comprueba `/healthz` en el puerto predeterminado. Cuando Go recibe SIGTERM, deja terminar las solicitudes en curso antes de cerrar SQLite. Si despliegas una imagen nueva, revisa tanto la sonda como el inicio de sesión y la carga de `/horizon.js`. La guía [de aceptación](aceptacion-v0.11.0.md) distingue los ensayos locales de la publicación.
+
 ## Datos y recuperación
 
 El contenedor escribe la base SQLite y los documentos en `/data`. Monta un volumen persistente con permisos de escritura para el usuario de la imagen. Comprueba `/healthz` y vuelve a abrir un viaje de prueba tras reiniciar. Si tu versión admite `TRIPPANEL_REQUIRE_EXISTING_DB`, actívalo con el valor `1` después de inicializar el volumen para evitar que se cree otra base al perder el montaje.
@@ -38,6 +46,6 @@ Para calcular tiempos de conducción, configura juntos `TRIPPANEL_OSRM_URL` y `T
 
 ## Comprobar la procedencia de las imágenes
 
-Las imágenes publicadas hasta v0.10.0 conservan sus digests y atestaciones originales. Para esas versiones, [la tabla de publicaciones](../scripts/release_sources.py) permite verificar qué ejecución compiló cada etiqueta. Los controles de publicación comprueban la identidad de la ejecución y usan la revisión original para validar la procedencia de la imagen de retorno. Las versiones posteriores usan directamente el commit de su etiqueta.
+Las imágenes publicadas hasta v0.10.0 conservan sus digests y atestaciones originales. Para esas versiones, [la tabla de publicaciones](../cmd/release/published.json) permite verificar qué ejecución compiló cada etiqueta. Los controles de publicación comprueban la identidad de la ejecución y usan la revisión original para validar la procedencia de la imagen de retorno. Las versiones posteriores usan directamente el commit de su etiqueta.
 
-Para conectar asistentes en la v0.10.0, sigue la [guía de OAuth para MCP](oauth-mcp.md).
+Para conectar asistentes, sigue la [guía de OAuth para MCP](oauth-mcp.md).

@@ -50,19 +50,21 @@ Pulsa **Copiar URL**. Usa esa dirección en el cliente MCP. Inicia allí la cone
 - Las **caducadas** pueden verse hasta 24 horas después de vencer, si todavía no se han limpiado. **Quitar** retira la entrada del listado.
 - Una clave manual dura 30 días y se muestra una vez. Al crearla desde **Opciones avanzadas** se indica si abarca un viaje o todos, incluidos los futuros. Con aportación el asistente elige quién puede ver los documentos que añade. Con borrado puede completar por sí mismo los dos pasos para eliminar viajes de los que eres propietario.
 
-## Clientes ensayados el 13 de diciembre de 2026
+## Interoperabilidad comprobada
+
+El ensayo del SDK de Go se ha repetido el 14 de diciembre de 2026 contra el servidor nativo de la v0.11.0. Los resultados de las CLI corresponden a la instalación anterior del 13 de diciembre.
 
 | Cliente | Resultado local | Límites |
 | --- | --- | --- |
 | Codex CLI 0.177.4 en macOS | Registro asistido, PKCE y retorno fijo en `127.0.0.1`. Otro proceso vio solo `list_trips`, `get_itinerary` y `get_changes`. Revocar, forzar la caducidad o perder el viaje dejó el inventario vacío con HTTP 401. Denegar evitó el canje y la creación de credenciales. | Se consultó [el inventario del servidor de Codex](https://developers.openai.com/codex/app-server/) con cuatro perfiles temporales. No se envió el viaje a un modelo. |
 | Claude Code 2.1.283 en Linux ARM64 | Con registro asistido y con identificador previo, solicitó tres permisos y se le concedió lectura. `claude mcp get` conectó desde un proceso nuevo y TripPanel registró el uso. Después de revocar se recibió HTTP 401 en los dos casos. | Contenedor sin red externa con puerto de retorno fijo en `localhost`. Sin ensayo de Claude web. |
 | Claude Code 2.1.283 en macOS con perfil temporal | Con identificador previo completó el canje y anunció la autenticación. Un proceso nuevo indicó `Needs authentication` sin usar el token. Con registro asistido falló al recuperar los datos del cliente antes del canje. | No se pudo verificar la persistencia en este entorno. Se desconoce la causa. Una confirmación al iniciar sesión no basta para acreditar la conexión. |
-| SDK de Python 1.30.0 y 2.3.0 | Prerregistro y registro asistido, lectura de un solo viaje y rechazo tras revocar. Con registro asistido se forzó también la caducidad y la retirada del viajero. | Tras el HTTP 401, el SDK inició otra autorización. El viajero de prueba la denegó y no se emitió otro acceso. |
+| SDK oficial de Go 1.7.0 | Prerregistro, registro asistido, PKCE y lectura de un solo viaje. Revocar, forzar la caducidad o retirar el acceso al viaje produjo HTTP 401. El cliente pidió un nuevo consentimiento y la denegación no creó otra credencial. | Ensayo local con una sesión de navegador simulada. También se probaron dos asistentes con permisos distintos, reservas, correos, aprobaciones y gestión de viajes. |
 | ChatGPT | Pendiente de ensayo con un servidor HTTPS accesible y el retorno que indique la configuración de la aplicación | No se debe suponer una dirección de retorno. Comprueba el valor exacto en la [guía de autenticación de OpenAI](https://developers.openai.com/apps-sdk/build/auth/). |
 
 ### Comprobación pendiente con ChatGPT
 
-La [prueba de descubrimiento](../tests/test_mcp_oauth.py) configura un origen HTTPS ficticio, compara el recurso con la dirección completa de `/mcp` y comprueba que el retorno de denegación conserve `state` e identifique al emisor con `iss`. Es una prueba del contrato del servidor local. No interviene ChatGPT ni se establece una sesión TLS con ese dominio.
+La [prueba de descubrimiento](../internal/domain/auth_test.go) configura un origen HTTPS ficticio, compara el recurso con la dirección completa de `/mcp` y comprueba que el retorno de denegación conserve `state` e identifique al emisor con `iss`. Es una prueba del contrato del servidor local. No interviene ChatGPT ni se establece una sesión TLS con ese dominio.
 
 Para el [ensayo real con ChatGPT](https://developers.openai.com/apps-sdk/deploy/connect-chatgpt/) hace falta un servidor de prueba HTTPS accesible. Copia el retorno indicado al configurar la aplicación, regístralo en el servicio y verifica si el cliente acepta identificador previo o registro asistido, sin secreto. TripPanel no admite documentos de metadatos de cliente (CIMD) ni emite tokens de renovación. Verifica la lectura de un único viaje ficticio, la denegación, la caducidad y la revocación antes de anunciar compatibilidad.
 
@@ -73,8 +75,6 @@ Se usaron puertos fijos en un laboratorio con datos ficticios. Los identificador
 ```dotenv
 TRIPPANEL_MCP_CLIENTS={"codex-test":"http://127.0.0.1:48191/callback","claude-test":"http://localhost:48193/callback"}
 ```
-
-En Codex, para reproducir el ensayo con una configuración temporal, ejecuta `python3 tests/codex_mcp_login.py`. El script usa un viaje de ejemplo y una carpeta de configuración efímera. Configura el puerto de retorno y solicita solo lectura. [Script y parámetros exactos](../tests/codex_mcp_login.py)
 
 Para configurar un perfil de Codex manualmente, adapta el ejemplo de `config.toml` a tu instalación. El puerto es una opción global del perfil, así que comprueba los demás conectores antes de cambiarlo.
 
@@ -99,24 +99,21 @@ Para comprobar una instalación gestionada, aplica el fichero de entorno mediant
 
 ## Verificación local
 
-Los ensayos crean servidores y viajes efímeros. El primero usa un emisor de Account local. Los otros comprueban ambos mecanismos de registro con el SDK de Python, el consentimiento, la lectura de un viaje y el rechazo del token revocado.
+Ejecuta estas pruebas desde la raíz del repositorio. Usan bases de datos temporales y viajes ficticios. El [ensayo del SDK de Go](../tests/mcpsdk/client_test.go) tiene un módulo propio para mantener sus dependencias fuera del servidor. La prueba simula la interacción con el formulario de consentimiento. El cliente oficial realiza el descubrimiento, el registro, el intercambio del código y las llamadas a herramientas por HTTP local.
 
 ```sh
-uv run --python 3.12 --with 'PyJWT[crypto]>=2.7,<3' python -m unittest discover -s tests -p 'test_mcp*.py' -v
-uv run --python 3.12 --with mcp==1.30.0 tests/mcp_client_smoke.py
-uv run --python 3.12 --with mcp==2.3.0 tests/mcp_client_smoke.py
+go test ./internal/domain -count=1 -run '^Test(ExistingAccount|Registration|OAuth|MCP|AccountSession)' -v
+go -C tests/mcpsdk test -count=1 -v ./...
 ```
 
-### CLI y emisor de identidad
+Las [pruebas de herramientas](../tests/mcpsdk/tools_test.go) usan dos sesiones independientes. Verifican qué puede hacer cada asistente, la confirmación de cambios, la privacidad de los adjuntos, la importación de correos y el borrado de un viaje en dos pasos. Las [pruebas en navegador](../tests/mcp_oauth_browser.cjs) recorren el consentimiento real de React con Chromium y WebKit en la CI.
 
-En macOS, `python3 tests/codex_mcp_login.py` ejecuta la CLI de Codex instalada en `PATH` con `CODEX_HOME` temporal y almacenamiento de credenciales de prueba en fichero. En Linux, `python3 tests/claude_mcp_login.py` requiere la CLI `claude` en `PATH` y el puerto local 48193 libre. Emplea un perfil limpio por modalidad. Ambas pruebas comprueban el consentimiento del viaje ficticio y los permisos, el uso efectivo desde otro proceso y la respuesta del servidor tras revocar.
+### Ensayo con Account y GoTrue
 
-Para repetir [el ensayo de Claude Code](../tests/claude_mcp_login.py) desde la raíz, prepara una imagen local Linux con Python, las dependencias del servidor y la CLI de la arquitectura correspondiente. Usa una copia del código sin datos ni ficheros de configuración personales. En el ensayo se utilizó el binario de `@anthropic-ai/claude-code-linux-arm64@2.1.283`. La red externa se desactiva durante la prueba.
+El [ensayo de identidad](../cmd/accountcheck/gotrue.go) necesita PostgreSQL disponible en el equipo y el binario de Supabase Auth fijado en [la CI](../.github/workflows/ci.yml). Indica su ruta con `--auth-bin`.
 
 ```sh
-podman run --rm --network=none --pull=never --cap-drop=all --read-only \
-  --userns=keep-id -v "$PWD:/lab:ro" -w /lab --entrypoint python3 \
-  "$IMAGEN_DE_PRUEBAS" tests/claude_mcp_login.py
+go run ./cmd/accountcheck --auth-bin /ruta/al/binario/gotrue
 ```
 
-El [ensayo con GoTrue](../tests/gotrue_smoke.py) usa el [mismo commit de Supabase Auth que la CI](../.github/workflows/ci.yml) y PostgreSQL temporal. Se ejecutó en macOS ARM64 con PostgreSQL 17.12. Prueba las dos clases de credenciales, su revocación y la pérdida del grupo. Fuerza la siguiente revisión adelantando el vencimiento de la comprobación de Account en la base temporal. Quitar el grupo suspende el acceso en esa comprobación, que normalmente se hace cada 15 minutos de uso. Volver al grupo no reactiva la credencial suspendida. Esta renovación interna es independiente del límite de una hora del cliente OAuth.
+El comando levanta un clúster de PostgreSQL temporal y prueba las claves manuales y OAuth. Comprueba su revocación y fuerza la siguiente comprobación del grupo de Account en la base de pruebas. En uso normal se revisa cada 15 minutos de actividad. Al salir del grupo se suspende el acceso en esa comprobación. Volver al grupo no reactiva una credencial suspendida. La renovación interna de Account conserva el límite de una hora del token que recibe el cliente OAuth.

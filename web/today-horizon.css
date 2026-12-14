@@ -1,0 +1,259 @@
+/* Hoy y Cambios usan los mismos datos y controles que la ficha y el modo aeropuerto. */
+.today-layout,
+.changes-layout {
+  align-items: start;
+  overflow-wrap: anywhere;
+}
+.today-layout .stack,
+.changes-layout .stack {
+  gap: .85rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+.today-layout > .today-next { gap: .55rem; }
+@media (max-width: 740px) {
+  .layout.today-layout { gap: .65rem; }
+  .today-layout .today-journey { padding-top: .7rem; }
+}
+@media (min-width: 741px) {
+  .layout.today-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.06fr);
+    grid-template-rows: auto 1fr;
+  }
+  .today-journey { grid-area: 1 / 2 / span 2; }
+}
+.today-ticket.ticket {
+  background: var(--navy);
+  color: var(--on-navy);
+  border-radius: var(--radius);
+  padding: clamp(.85rem, 2vw, 1.25rem);
+  box-shadow: var(--shadow);
+  overflow-wrap: anywhere;
+}
+.today-ticket .ticket-heading {
+  gap: .25rem .55rem;
+  align-items: center;
+}
+.today-ticket .ticket-heading .kicker,
+.today-ticket .boarding-info,
+.today-ticket .ticket-other,
+.today-ticket .ticket-times small {
+  color: color-mix(in srgb, var(--on-navy) 82%, var(--navy));
+}
+.today-ticket .kicker,
+.today-ticket .kicker strong,
+.today-next .notice.alert strong,
+.travel-party h2,
+.change-list > .section-head h2 {
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+}
+.today-ticket .kicker {
+  flex-wrap: wrap;
+  font-size: .875rem;
+  gap: .2rem .65rem;
+}
+.today-ticket .kicker strong {
+  color: var(--signal);
+  font-weight: 800;
+  font-size: .82rem;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+}
+.today-ticket .countdown { margin: 0; color: var(--on-navy); }
+.today-ticket.ticket h2 {
+  margin-top: .35rem;
+  font-size: clamp(1.25rem, 5cqi, 1.6rem);
+}
+.today-ticket .ticket-times {
+  --time-width: 4.9em;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(var(--time-width), 100%), 1fr));
+  align-items: stretch;
+  gap: .1rem .7rem;
+  margin-top: .65rem;
+}
+/* Al ampliar solo el texto, el próximo hito crece más que los otros dos. */
+@container (min-width: 22rem) {
+  .today-ticket .ticket-times { --time-width: 6.5em; }
+}
+.today-ticket .ticket-times div {
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  min-width: 0;
+}
+.today-ticket .ticket-times dt {
+  align-self: end;
+  font-size: .9rem;
+  font-weight: 580;
+  color: inherit;
+}
+.today-ticket .ticket-times .ticket-milestone {
+  margin-top: 0;
+}
+.today-ticket .ticket-milestone dt { color: var(--signal); }
+.today-ticket .ticket-times time {
+  display: block;
+  margin: 0;
+  font: 680 2.15rem/1 var(--figures);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.today-ticket .ticket-times .time {
+  font-size: clamp(2.4rem, 11cqi, 3.1rem);
+  font-weight: 780;
+}
+.today-ticket .ticket-times small { display: block; font-size: .85rem; }
+.today-ticket .ticket-times div:last-child:not(:only-child) { text-align: end; }
+.today-ticket .boarding-info { font-size: .93rem; margin-top: .3rem; }
+.today-ticket .passengers { font-weight: 500; font-size: .875rem; }
+.today-ticket .actions {
+  margin: .6rem 0 0;
+  border-top: none;
+  padding-top: 0;
+  gap: .3rem .5rem;
+}
+.today-ticket .actions > :is(a.button, button) {
+  display: inline-flex;
+  flex: auto;
+  gap: .35rem;
+  justify-content: center;
+  align-items: center;
+  padding: .45rem .6rem;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+.today-ticket .actions > :is(button, a.button):not(.primary) {
+  color: var(--on-navy);
+  padding-inline: .32rem;
+  border-color: transparent;
+  text-decoration: underline;
+}
+.today-ticket .actions > :is(button, a.button):not(.primary):hover {
+  background: rgb(255 255 255 / .13);
+}
+.today-ticket .actions > :is(button, a.button).primary {
+  color: var(--navy);
+  border-color: var(--signal);
+  background: var(--signal);
+}
+.today-ticket .actions > :is(button, a.button).primary:hover {
+  background: color-mix(in srgb, var(--signal) 75%, var(--on-navy));
+}
+.today-ticket .actions > :focus-visible { outline-color: var(--on-navy); }
+@container (max-width: 25rem) {
+  .today-ticket .actions > a[data-boarding].primary { flex-basis: 100%; }
+}
+@container (max-width: 14rem) {
+  .today-ticket .ticket-times { grid-template-columns: minmax(0, 1fr); }
+  .today-ticket .ticket-times div:last-child:not(:only-child) { text-align: start; }
+}
+.today-next .today-clock {
+  padding-inline: .25rem;
+  line-height: 1.3;
+}
+.today-connection,
+.today-next .notice.alert {
+  border: 0;
+  padding: .7rem .85rem;
+  border-radius: var(--radius);
+}
+.today-connection {
+  display: flex;
+  align-items: flex-start;
+  gap: .6rem;
+  font-size: .95rem;
+  line-height: 1.35;
+  background: var(--muted);
+}
+.today-connection .icon { margin-top: .1rem; flex: none; }
+.today-connection small { display: block; color: inherit; font-size: .875rem; }
+.today-connection.estimated { color: var(--good); background: var(--mint); }
+.today-connection.risk,
+.today-next .notice.alert,
+.today-journey .rail-gap.at-risk,
+.today-journey .rail-gap.at-risk .worse,
+.today-next .notice.alert .impact.worse,
+.change-list .change .impact.worse {
+  background: var(--sand);
+  color: var(--warn);
+}
+.today-journey { container-type: inline-size; }
+.today-journey > .section-head { flex-wrap: wrap; gap: .45rem; margin-bottom: .15rem; }
+.today-journey .airport-button { min-height: 44px; padding-inline: .65rem; }
+.today-journey .rail { margin-top: .4rem; padding-top: .45rem; border-top: 1px solid var(--edge); }
+.today-journey .rail-item > time { white-space: nowrap; }
+@container (width > 15rem) {
+  .today-journey .rail-item {
+    grid-template-columns: minmax(min-content, 3.2rem) 18px minmax(0, 1fr) auto;
+  }
+}
+.today-journey .row { position: relative; }
+.today-journey .row:hover .row-body h3 { color: var(--link); }
+.today-journey .row .day-detail {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0;
+  color: var(--link);
+}
+.today-journey .day-detail::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.today-journey .rail-item .day-detail::after { bottom: 1rem; }
+.today-journey .rail-gap {
+  background: var(--muted);
+  border-radius: .8rem;
+  padding: .7rem;
+}
+.today-journey .rail-gap small { color: inherit; }
+.today-journey .rail-gap.at-risk button { color: inherit; }
+.today-journey .rail-gap .text-btn { min-height: 44px; }
+.today-journey .rail-item.move i::before { width: 4px; }
+.today-journey .rail-item.gap > .row-body { grid-column: 3 / -1; }
+.today-journey .row-body small { font-size: .875rem; }
+@container (max-width: 15rem) {
+  .today-journey .rail-item.gap > .row-body { grid-column: 2; }
+  .today-journey .rail-item .row-body { justify-self: stretch; }
+}
+.travel-party .group { margin-top: .65rem; }
+.travel-party .metadata { margin-block: .45rem; overflow-wrap: anywhere; }
+.travel-party .initial { background: var(--muted); color: var(--ink); border-color: var(--edge); }
+.travel-party .initial:nth-child(3n+2) { background: var(--mint); color: var(--good); }
+.travel-party .initial:nth-child(3n) { background: var(--sand); color: var(--warn); }
+.today-journey > .text-btn,
+.today-next .notice .text-btn,
+.travel-party summary,
+.changes-layout summary { min-height: 44px; align-content: center; }
+.changes-layout .change-group > h3 { margin-block: 1rem .55rem; font-weight: 650; color: var(--sub); }
+.changes-layout .change-list:only-child { grid-column: 1 / -1; }
+.changes-layout .change-history + .change-history { margin-top: 1rem; }
+.changes-layout .change .card-top { flex-wrap: wrap; gap: .35rem .75rem; }
+.changes-layout .change.pending { border-top: 2px solid var(--signal); padding-top: .65rem; }
+.changes-layout .change .diff { max-width: none; margin-block: .55rem .45rem; }
+.changes-layout .change .diff .now { color: var(--ink); }
+.changes-layout .change .diff .k { font-size: .93rem; }
+.changes-layout .change .diff i { color: var(--sub); }
+@container comparison (max-width: 20em) {
+  .changes-layout .diff > div { grid-template-columns: 1fr 1em 1fr; }
+  .changes-layout .diff .k { grid-column: 1 / -1; }
+}
+.changes-layout .change p { line-height: 1.35; }
+.changes-layout .change .decision-note { font-size: .93rem; color: var(--sub); margin-top: .5rem; }
+.changes-layout .change .impact {
+  background: var(--muted);
+  color: var(--ink);
+  padding: .5rem .75rem;
+  border-radius: .8rem;
+  margin-block: .6rem;
+  line-height: 1.35;
+}
+.changes-layout .change details { margin-block: .1rem; }
+.changes-layout .decision-actions { gap: .5rem 1rem; }
+.changes-layout .decision-actions > button { min-height: 44px; }
+.changes-layout .change-group > .row { flex-wrap: wrap; }
+.changes-layout .row .row-body { flex-basis: 10rem; }
+.changes-layout aside .panel .tall { margin: .55rem 0 .8rem; }

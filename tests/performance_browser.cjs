@@ -1,4 +1,4 @@
-// Ensayo manual contra el servidor temporal de tests/web_browser.py. No toca viajes reales.
+// Ensayo manual contra el servidor temporal de cmd/webcheck. No toca viajes reales.
 const assert = require("node:assert/strict");
 const { createHash } = require("node:crypto");
 const { readFileSync } = require("node:fs");

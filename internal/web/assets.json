@@ -1,0 +1,115 @@
+{
+  "/terminal-geometry.json": ["terminal-geometry.json", "application/json"],
+  "/push-worker.js": [
+    "push-worker.js",
+    "text/javascript"
+  ],
+  "/app.webmanifest": [
+    "app.webmanifest",
+    "application/manifest+json"
+  ],
+  "/app-icon.png": [
+    "app-icon.png",
+    "image/png"
+  ],
+  "/kaicorp-mark.png": [
+    "kaicorp-mark.png",
+    "image/png"
+  ],
+  "/currencies.json": [
+    "currencies.json",
+    "application/json"
+  ],
+  "/guia-filipinas": [
+    "passenger-guide.html",
+    "text/html"
+  ],
+  "/passenger-guide.js": [
+    "passenger-guide.js",
+    "text/javascript"
+  ],
+  "/passenger-guide.css": [
+    "passenger-guide.css",
+    "text/css"
+  ],
+  "/land.json": [
+    "land.json",
+    "application/json"
+  ],
+  "/mcp-consent.js": [
+    "mcp-consent.js",
+    "text/javascript"
+  ],
+  "/style.css": [
+    "style.css",
+    "text/css"
+  ],
+  "/horizon.css": [
+    "horizon.css",
+    "text/css"
+  ],
+  "/map-horizon.css": [
+    "map-horizon.css",
+    "text/css"
+  ],
+  "/today-horizon.css": [
+    "today-horizon.css",
+    "text/css"
+  ],
+  "/horizon.js": [
+    "horizon.js",
+    "text/javascript"
+  ],
+  "/vendor/react/LICENSE": [
+    "vendor/react/LICENSE",
+    "text/plain"
+  ],
+  "/vendor/leaflet/leaflet.css": [
+    "vendor/leaflet/leaflet.css",
+    "text/css"
+  ],
+  "/vendor/leaflet/LICENSE": [
+    "vendor/leaflet/LICENSE",
+    "text/plain"
+  ],
+  "/vendor/leaflet/images/layers.png": [
+    "vendor/leaflet/images/layers.png",
+    "image/png"
+  ],
+  "/vendor/leaflet/images/layers-2x.png": [
+    "vendor/leaflet/images/layers-2x.png",
+    "image/png"
+  ],
+  "/vendor/leaflet/images/marker-icon.png": [
+    "vendor/leaflet/images/marker-icon.png",
+    "image/png"
+  ],
+  "/vendor/leaflet/images/marker-icon-2x.png": [
+    "vendor/leaflet/images/marker-icon-2x.png",
+    "image/png"
+  ],
+  "/vendor/leaflet/images/marker-shadow.png": [
+    "vendor/leaflet/images/marker-shadow.png",
+    "image/png"
+  ],
+  "/fonts/sofia-sans-latin.woff2": [
+    "fonts/sofia-sans-latin.woff2",
+    "font/woff2"
+  ],
+  "/fonts/sofia-sans-latin-ext.woff2": [
+    "fonts/sofia-sans-latin-ext.woff2",
+    "font/woff2"
+  ],
+  "/fonts/sofia-sans-extra-condensed-latin.woff2": [
+    "fonts/sofia-sans-extra-condensed-latin.woff2",
+    "font/woff2"
+  ],
+  "/fonts/sofia-sans-extra-condensed-latin-ext.woff2": [
+    "fonts/sofia-sans-extra-condensed-latin-ext.woff2",
+    "font/woff2"
+  ],
+  "/fonts/OFL.txt": [
+    "fonts/OFL.txt",
+    "text/plain"
+  ]
+}

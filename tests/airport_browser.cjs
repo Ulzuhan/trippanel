@@ -4,7 +4,7 @@ const { writeFile, readFile, readdir } = require("node:fs/promises");
 const { pathToFileURL } = require("node:url");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
-const english = require("../web/i18n-en.js");
+const english = require("../src/en.json");
 const base = process.argv[2], directory = process.argv[3];
 // QR de prueba, texto TEST-TP-010, corrección M y margen de cuatro módulos.
 const qr = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAJEAAACRCAAAAADmswX/AAABMElEQVR4nO3TwRYCIQxD0fn/n9Z9TUlhnILHl9UoNL0brtdpuXYDPoLIB5EPIh9EPoh8EPkg8kHkg8hHii6f8b2pFkSIWkXqIJymjqkWRIj6RdWdqr/aggjRaaIwMZYjQvQzoisLIkSHiwqnYdNiCyJEXaJxQmv6VWhBhKhLNJVx/0Lf/QZEvuE/RaG/8GjSRxh+rr41RIi+IQrDakl6JV1X6EOEqFWkEu6NJ9JSRIhaRentwmU1G9CmDxGip0ShK7yNwkNK/yvYECFqEN32KiAiRJtEqnVqu3KkBESIWkX5iFisJgpyRIg2iVTN2LF4gAjRaaL0Z3oFEaLDRWpsLFd9iBD1ixZP08WIEG0XjZP2q6+pIEL0mGhrEPkg8kHkg8gHkQ8iH0Q+iHwQ+ZwnegNEld1SjGfzDgAAAABJRU5ErkJggg==", "base64");
@@ -166,7 +166,7 @@ async function run(browser, lang) {
   const zip = await page.request.get(api + "/offline.zip?doc=" + flight);
   assert.ok(zip.ok(), zip.statusText());
   await writeFile(folder + ".zip", await zip.body());
-  execFileSync(process.argv[4] || "python3", ["-m", "zipfile", "-e", folder + ".zip", folder]);
+  execFileSync("unzip", ["-q", folder + ".zip", "-d", folder]);
   const itinerary = pathToFileURL(path.join(folder, lang === "en" ? "trip.html" : "viaje.html")).href;
   assert.deepEqual(await readFile(path.join(folder, "adjuntos/0001.pdf")), pdf);
   await button("Guardar copia").click();
@@ -252,7 +252,7 @@ async function run(browser, lang) {
   assert.ok(bundle.ok(), bundle.statusText());
   const qrFolder = folder + "-qr";
   await writeFile(qrFolder + ".zip", await bundle.body());
-  execFileSync(process.argv[4] || "python3", ["-m", "zipfile", "-e", qrFolder + ".zip", qrFolder]);
+  execFileSync("unzip", ["-q", qrFolder + ".zip", "-d", qrFolder]);
   assert.deepEqual(await readFile(path.join(qrFolder, "adjuntos/0002.png")), qr);
   await context.close();
   const offline = await browser.newContext({viewport:{width:320,height:740},serviceWorkers:"block"});

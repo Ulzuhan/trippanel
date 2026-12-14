@@ -19,9 +19,11 @@ Sam entró mediante una invitación de lectura. **Hoy** identificaba a Alex y Sa
 
 Tras aprobar el cambio de salida y sustituir el PDF conservando su nombre, **Hoy** y el diálogo mostraron «La agenda o los billetes han cambiado. Descarga una copia nueva». El botón pasó a **Actualizar copia**. La advertencia «Anterior al cambio» correspondía al QR conservado. La primera copia seguía disponible con el horario antiguo.
 
-## Cómo repetir el recorrido
+## Cómo repetir el recorrido con la versión 0.11.0
 
-1. Prepara un simulador nuevo con descargas locales en **En mi iPhone**. Desde la raíz del repositorio, con las dependencias del proyecto y el módulo Python `weasyprint`, ejecuta `python3 tests/ios_offline.py`. Crea un viaje temporal en una base de datos aislada y muestra una invitación, la URL del viaje y las huellas de los archivos de prueba.
+El [laboratorio móvil en Go](../cmd/mobilecheck/main.go) genera los PDF con `pango-view` y conserva el QR de prueba `TEST-TP-010`. Requiere las dependencias de compilación del proyecto y Pango. Desde la raíz, prepara la interfaz con `npm ci` y `npm run build:web`. Puedes ejecutar `go run ./cmd/mobilecheck --self-test` para verificar las dos copias por HTTP con dos sesiones independientes. Esta comprobación deja pendiente la interacción con Safari y Archivos.
+
+1. Prepara un simulador nuevo con descargas locales en **En mi iPhone**. Ejecuta `go run ./cmd/mobilecheck`. Se crea un viaje con datos ficticios en una base temporal, se abre un puerto en la interfaz local y se muestran una invitación, la URL del viaje y las huellas de los archivos de prueba.
 2. Abre la primera URL en Safari del simulador, por ejemplo con `xcrun simctl openurl "$UDID" "$INVITACION"`, usando el identificador del simulador de pruebas. Comprueba el tramo y la ausencia del PDF de Alex. En **Hoy → Guardar copia** marca primero `billete-Sam.pdf` y después `embarque.png`. Pulsa **Guardar agenda y billetes (ZIP)** y confirma la descarga de Safari.
 3. En la terminal del laboratorio introduce la ruta local completa del primer ZIP, sin comillas, y pulsa Intro. Si omites la ruta, el laboratorio continúa sin verificar el archivo. Para localizar las descargas del simulador de pruebas desde otra terminal, sustituye `UDID` por su identificador y ejecuta
 

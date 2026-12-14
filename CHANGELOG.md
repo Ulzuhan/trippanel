@@ -4,12 +4,23 @@ Qué trae cada versión publicada de TripPanel, con la más reciente arriba. La 
 en curso está en [`VERSION`](VERSION): el tag `vX.Y.Z` que publica una release debe
 nombrarla, y su entrada va aquí.
 
+## 0.11.0 — 2026-12-14
+
+[Objetivo y validación de la candidata Horizonte](docs/aceptacion-v0.11.0.md)
+
+- Mis viajes identifica cada viaje con una ilustración generada en el dispositivo. Las guías específicas quedan agrupadas por destino.
+- Hoy destaca el próximo hito, el billete y el margen de conexión. Cambios explica el efecto de aprobar una propuesta.
+- Viaje reúne agenda y mapa. El filtro de día funciona en ambas vistas y puedes localizar una parada o volver a su reserva con el teclado.
+- React y TypeScript sustituyen los scripts anteriores de la web, el consentimiento, la guía y la copia sin conexión. Vite compila también el worker de avisos.
+- Un único servidor Go gestiona la web, la API, SQLite, las reservas, los documentos, OAuth, MCP y las entregas de correo y avisos. Las copias y la entrada de correo usan `trippanel backup`, `trippanel restore` y `trippanel inbound`.
+- El despliegue reutiliza el volumen SQLite de v0.10.0. El ensayo con la imagen anterior incluye el retorno sobre la misma base y la restauración en otro archivo.
+
 ## 0.10.0 — 2026-12-13
 
 [Objetivo y validación de la candidata](docs/aceptacion-v0.10.0.md)
 
 - **Asistentes** se abre desde el menú principal y desde cada viaje. OAuth permite elegir un viaje y reducir los permisos que solicita el asistente. Se puede comprobar el acceso efectivo y revocarlo. La clave manual pasa a las opciones avanzadas.
-- El servidor MCP admite clientes públicos con identificador conocido y registro asistido para direcciones de retorno aprobadas. Se comprueban las dos generaciones del SDK de Python.
+- El servidor MCP admite clientes públicos con identificador conocido y registro asistido para direcciones de retorno aprobadas. En esta versión se comprobaron las generaciones 1.x y 2.x del SDK utilizado entonces.
 - Se pueden ver y revocar las claves de cuenta desde cada viaje. El diálogo indica si la revocación afecta a todos los viajes y avisa cuando no puede actualizar la lista.
 - **Hoy** prioriza los billetes vigentes y distingue los privados de los compartidos aunque tengan el mismo nombre. La última copia local indica la fecha de generación y los billetes seleccionados. Si cambian los datos del viaje, ofrece actualizar la copia.
 - **Cambios** reúne correos pendientes y discrepancias. Muestra el margen tras un cambio de horario. Un revisor puede cerrar una discrepancia o rechazar una propuesta sin cambiar la reserva. Se pueden comparar dos recuentos de viajeros en la bandeja personal sin compartir los correos.

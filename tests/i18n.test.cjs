@@ -1,7 +1,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const TripI18n = require("../web/i18n.js");
-const english = require("../web/i18n-en.js");
+const TripI18n = require("../src/i18n.ts");
+const english = require("../src/en.json");
 
 test("Sin documento, la interfaz queda en español y devuelve el texto de origen", () => {
   assert.equal(TripI18n.lang, "es");

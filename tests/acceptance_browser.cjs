@@ -100,7 +100,7 @@ async function recordBooking(page, booking) {
   });
 }
 
-async function run(base, directory, python) {
+async function run(base, directory, binary) {
   const engine = process.env.TRIPPANEL_ACCEPTANCE_BROWSER || "chromium";
   assert.ok(engine === "chromium" || (engine === "webkit" && process.platform === "darwin"),
     "El recorrido admite chromium o webkit en macOS para el renderizado nativo del PDF.");
@@ -184,8 +184,13 @@ async function run(base, directory, python) {
     const initial = await publicCalendar();
     for (const id of ["flight-a", "flight-b"]) assert.match(flightEvent(initial, id), /DTSTART:20270206T074000Z/);
     const address = (await post(alex, api + "/mail/address", { enabled: true })).address;
-    const deliver = id => execFileSync(python, [path.join(__dirname, "acceptance_mail.py"),
-      path.join(directory, "trip.db"), address, id]);
+    const deliver = id => {
+      const source = scenario.messages.find(message => message.id === id);
+      const options = source.from === scenario.messages[0].from ? ["--verified-sender", source.from] : [];
+      const input = require("node:fs").readFileSync(path.join(fixtures, id + ".eml"), "utf8")
+        .replace("test@replay.example", address);
+      execFileSync(binary, ["inbound", "--db", path.join(directory, "trip.db"), "--recipient", address, ...options], {input});
+    };
     for (const { id } of scenario.messages.slice(0, 3)) {
       deliver(id);
       assert.equal(await publicCalendar(), initial);
@@ -238,7 +243,7 @@ async function run(base, directory, python) {
     const archive = path.join(directory, download.suggestedFilename());
     await download.saveAs(archive);
     const extracted = path.join(directory, "carpeta-viaje");
-    execFileSync(python, ["-m", "zipfile", "-e", archive, extracted]);
+    execFileSync("unzip", ["-q", archive, "-d", extracted]);
     await sam.context().close();
 
     const offline = await disconnectedContext(browser, engine, base);

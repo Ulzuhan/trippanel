@@ -3,4 +3,11 @@
 .env.*
 !.env.example
 .data/
-__pycache__/
+node_modules/
+/web/horizon.js
+/trippanel
+
+/web/mcp-consent.js
+/web/passenger-guide.js
+/web/push-worker.js
+/web/offline.js

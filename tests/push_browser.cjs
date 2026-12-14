@@ -90,7 +90,7 @@ async function run(base) {
     assert.equal(note.path, "/?viaje=" + trip + "&vista=cambios");
     await page.goto(base + note.path);
     await page.getByRole("button", {name:"Cambios", exact:true}).waitFor();
-    assert.equal(await page.evaluate(() => tab), "Cambios");
+    assert.equal(await button("Cambios").getAttribute("aria-current"), "page");
     console.log("Web Push · alta voluntaria, filtros, baja y notificación del worker en Chromium");
   } finally {
     await browser.close();
