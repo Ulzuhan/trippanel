@@ -85,7 +85,11 @@ async function run(base) {
     assert.equal(await button("Cambios").locator(".count").innerText(), "5");
     await importNotice(sample.body + "\nPasajeros: 2");
     for (const [cutoff, message] of impacts) {
-      const proposed = page.locator("article.change.pending").filter({ hasText: cutoff });
+      // La hora de recepción puede coincidir con el cierre de equipaje.
+      const proposed = page.locator("article.change.pending").filter({
+        has: page.locator(".diff").getByText(cutoff, { exact: true }),
+      });
+      assert.equal(await proposed.count(), 1, cutoff);
       assert.ok((await proposed.locator(".impact").innerText()).includes(message), message);
     }
     const diff = (await change.locator(".diff").innerText()).replace(/\s+/g, " ");
