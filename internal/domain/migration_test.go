@@ -147,6 +147,7 @@ func TestOfflineAndPublicScope(t *testing.T) {
 		selected, public bool
 	}{
 		{root + "offline", false, false}, {root + "offline?notes=all", true, false}, {root + "offline?notes=shared", false, false}, {root + "share/preview", false, true}, {"/s/" + token + "?lang=en", false, true},
+		{"/s/" + token + "?lang=fr", false, true}, {"/s/" + token + "?lang=de", false, true},
 	} {
 		rec := requestDomain(a, c, "GET", tc.path, "")
 		raw := rec.Body.String()
@@ -157,9 +158,9 @@ func TestOfflineAndPublicScope(t *testing.T) {
 		if script == tc.public || strings.Contains(markup, "Costes del viaje") {
 			t.Fatal("unexpected controls", tc.path)
 		}
-		if strings.HasSuffix(tc.path, "lang=en") {
+		if _, lang, found := strings.Cut(tc.path, "?lang="); found {
 			cookies := rec.Result().Cookies()
-			if len(cookies) != 1 || cookies[0].Name != "tp_lang" || cookies[0].Value != "en" || !cookies[0].HttpOnly || cookies[0].SameSite != http.SameSiteLaxMode || !strings.Contains(markup, `lang="en"`) {
+			if len(cookies) != 1 || cookies[0].Name != "tp_lang" || cookies[0].Value != lang || !cookies[0].HttpOnly || cookies[0].SameSite != http.SameSiteLaxMode || !strings.Contains(markup, `lang="`+lang+`"`) {
 				t.Fatal("language persistence")
 			}
 		}

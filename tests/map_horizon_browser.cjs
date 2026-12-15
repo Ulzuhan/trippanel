@@ -34,7 +34,7 @@ async function check(base) {
     }
     await post(api + "/bookings", {
       kind: "train", travelers: [me], date: "2028-01-07", depart: "18:00", arrive: "19:30",
-      from: "Bilbao", to: "Donostia", trainNumber: "TP123",
+      from: "Bilbao · vía 2", to: "Donostia · vía 1", trainNumber: "TP123",
     });
     await post(api + "/ideas/museo-de-prueba-bilbao", {
       name: "Museo", lat: 43.268, lon: -2.934, day: "2028-01-07", version: 0, shared: false,

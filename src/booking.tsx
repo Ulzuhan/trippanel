@@ -17,7 +17,7 @@ import { relatedLegs } from "./legs";
 import { changeCard } from "./review";
 export const passengerGuideLink = (
   <a className="button" href="/guia-filipinas" hrefLang="es" target="_blank" rel="noopener noreferrer">
-    {TripI18n.lang === "en"
+    {TripI18n.lang !== "es"
       ? tr("Visados y derechos en Filipinas (guía en español)")
       : tr("Visados y derechos en Filipinas")}
   </a>
@@ -81,9 +81,7 @@ function bookingLinks(b: Booking) {
   return (
     <>
       {reservationLink(b.private?.url)}
-      {(b.private?.links || []).map((link) =>
-        labels[link.kind] ? reservationLink(link.url, labels[link.kind]) : ""
-      )}
+      {(b.private?.links || []).map((link) => (labels[link.kind] ? reservationLink(link.url, labels[link.kind]) : ""))}
     </>
   );
 }
@@ -150,9 +148,8 @@ export function detail(id: string, fromDirectory = false) {
   modal(
     titleOf(b),
     <>
-      {bookingActions ? <div className="actions booking-actions">{bookingActions}</div> : ""}
-      {list(schedule)}
-      {documentActions(b)}
+      <div className="booking-summary">{list(schedule)}</div>
+      <div className="actions booking-actions">{bookingActions}</div>
       {connectionCards(id)}
       {TripTerminalMaps.render(b, currentTrip().places?.[id])}
       {b.kind === "flight"
@@ -164,25 +161,30 @@ export function detail(id: string, fromDirectory = false) {
             b.travelers.includes(currentTrip().me)
           )
         : ""}
-      <div className="actions">
+      {documentActions(b)}
+      <div className="actions booking-extras">
         {hasPhilippinesGuide(b) ? passengerGuideLink : ""}
-        {b.canPropose ? button("propose", tr("Corregir o cancelar"), "", id) : ""}
+        {b.canPropose ? button("propose", tr("Corregir o cancelar"), "text-btn", id) : ""}
+      </div>
+      {relatedLegs(b, fromDirectory)}
+      <details className="booking-info">
+        <summary>{tr("Información de la reserva")}</summary>
+        {list(metadata)}
         {b.kind === "flight" && b.private && me().role === "reviewer"
           ? button("mail-rule", tr("Regla de correo"), "", id)
           : ""}
-      </div>
-      {list(metadata)}
-      {["paste", "csv", "ics"].includes(b.source) &&
-      b.private &&
-      (!b.multiLeg || (b.multiLeg.position === 1 && b.contributor === currentTrip().me))
-        ? button("pasted-source", tr("Ver aportación original"), "", id)
-        : ""}
-      {relatedLegs(b, fromDirectory)}
+
+        {["paste", "csv", "ics"].includes(b.source) &&
+        b.private &&
+        (!b.multiLeg || (b.multiLeg.position === 1 && b.contributor === currentTrip().me))
+          ? button("pasted-source", tr("Ver aportación original"), "", id)
+          : ""}
+      </details>
       {history.length ? (
-        <section className="tall">
-          <h3>{tr("Historial de esta reserva")}</h3>
+        <details className="booking-info">
+          <summary>{tr("Historial de esta reserva")}</summary>
           {history.map((change) => changeCard(change, false))}
-        </section>
+        </details>
       ) : (
         ""
       )}

@@ -1,12 +1,12 @@
 {
   "name": "trippanel",
-  "version": "0.12.1",
+  "version": "0.13.0",
   "private": true,
   "engines": {
     "node": ">=22.12"
   },
   "scripts": {
-    "build:web": "npm run typecheck && vite build && vite build --mode push-worker && vite build --mode mcp-consent && vite build --mode passenger-guide && vite build --mode offline",
+    "build:web": "npm run typecheck && vite build && vite build --mode demo-header && vite build --mode push-worker && vite build --mode mcp-consent && vite build --mode passenger-guide && vite build --mode offline",
     "build": "npm run build:web && go build -trimpath -o trippanel ./cmd/trippanel",
     "start": "./trippanel",
     "dev": "npm run build:web && go run ./cmd/trippanel",

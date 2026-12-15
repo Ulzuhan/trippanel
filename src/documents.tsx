@@ -36,7 +36,7 @@ function editableDocuments(b: Booking) {
 export function documentActions(b: Booking) {
   if (!b.canPropose) return "";
   const docs = editableDocuments(b);
-  const add = button("booking-document", tr("Añadir documento"), "", b.id);
+  const add = button("booking-document", tr("Añadir documento"), "text-btn", b.id, { symbol: "plus" });
   if (!docs.length) return add;
   return (
     <details className="document-management">

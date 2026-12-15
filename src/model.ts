@@ -6,6 +6,8 @@ export interface Position {
   lon: number;
 }
 export interface Place extends Position {
+  suggested?: string;
+  category?: string;
   version: number;
 }
 export type Places = Record<string, Record<string, Place>>;
@@ -22,6 +24,7 @@ export interface Stop {
   lon: number | null;
   version?: number;
   editable?: boolean;
+  suggested?: string;
   editKey?: string;
   stayUntil?: string;
   inPortUntil?: string;

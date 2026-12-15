@@ -30,6 +30,7 @@ type App struct {
 	DB     *sql.DB
 	Path   string
 	opened os.FileInfo
+	House  bool
 	Tiles  M
 	Mail   *MailConfig
 }

@@ -44,7 +44,8 @@ export function draw(
   holder: HTMLElement,
   stops: Marker[],
   provider: StreetProvider,
-  onSelect: (key: string) => void
+  onSelect: (key: string) => void,
+  onPoint: (point: { lat: number; lon: number }) => void
 ) {
   if (!holder.isConnected) return;
   if (!map) {
@@ -58,6 +59,7 @@ export function draw(
       scrollWheelZoom: false,
       zoomAnimation: false,
     });
+    map.on("click", (e) => onPoint({ lat: e.latlng.lat, lon: e.latlng.wrap().lng }));
     pins = L.layerGroup().addTo(map);
     const credits =
       '<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>';
@@ -118,7 +120,7 @@ export function draw(
 }
 // Leaflet accepts its attribution as markup. Serialize only a local,
 // sanitized anchor, with a text node for the operator's host.
-function providerCredit(provider: StreetProvider) {
+export function providerCredit(provider: StreetProvider) {
   if (provider.host === "tile.openstreetmap.org") return "";
   const link = document.createElement("a");
   const url = new URL(provider.origin);

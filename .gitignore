@@ -5,6 +5,7 @@
 .data/
 node_modules/
 /web/horizon.js
+/web/demo-header.js
 /trippanel
 
 /web/mcp-consent.js

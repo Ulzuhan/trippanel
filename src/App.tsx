@@ -21,37 +21,37 @@ type Page =
   | { view: "trip"; trip: Trip; tab: Tab; role: string };
 
 function Welcome({ invited }: { invited: boolean }) {
+  const [first, last] = tr("Un viaje, un solo plan.").split(", ");
+  const features = [
+    ["route", tr("Itinerario compartido"), tr("Un plan para todo el grupo, día a día.")],
+    ["ticket", tr("Billetes sin conexión"), tr("Guarda una copia antes de salir.")],
+    ["clock", tr("Cambios de horario"), tr("Revisa cómo afectan a tus conexiones.")],
+  ];
   return (
     <section className="welcome">
-      <div>
-        <h1>{tr("Un viaje, un solo plan.")}</h1>
-        <p>
+      <div className="destination">
+        <p className="travel-label"><Icon name="flight" /> {tr("Planificador de viajes")}</p>
+        <h1>{first}{last && <>, <span>{last}</span></>}</h1>
+        <p className="lead">
           {tr(
             "Reúne las reservas del grupo y consulta tu próxima salida, el billete y los cambios que te afectan."
           )}
         </p>
-        {invited && <p>{tr("Tienes una invitación al viaje. Entra con tu cuenta para canjearla.")}</p>}
+        {invited && <p className="lead">{tr("Tienes una invitación al viaje. Entra con tu cuenta para canjearla.")}</p>}
         <div className="actions">
           <Action action="new-trip" label={tr("Crear viaje")} className="primary" symbol="plus" />
-          <Action action="demo" label={tr("Abrir viaje de ejemplo")} />
+          <Action action="demo" label={tr("Abrir viaje de ejemplo")} symbol="route" />
         </div>
+        <span className="location"><Icon name="pin" /> {tr("Coron, Filipinas")}</span>
       </div>
-      <div className="sample">
-        <Cover seed="preview" eager />
-        <p className="kicker">{tr("Así lo ve Alex en el viaje de ejemplo")}</p>
-        <div className="ticket">
-          <p className="countdown">
-            <Icon name="ferry" /> {tr("Llegas en 1 h 45")}
-          </p>
-          <span className="time">11:50</span>
-          <h2>{tr("Muelle de Cebú")}</h2>
-          <small>{tr("Ferry desde Tagbilaran")}</small>
-        </div>
-        <div className="notice alert">
-          <strong>{tr("El vuelo a Coron se adelanta a las 13:00")}</strong>
-          <p>{tr("Tu margen en Cebú baja de 3 h 05 a 25 min.")}</p>
-        </div>
-      </div>
+      <ul className="features">
+        {features.map(([symbol, title, description]) => (
+          <li key={symbol}>
+            <Icon name={symbol} />
+            <div><h2>{title}</h2><p>{description}</p></div>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
@@ -148,10 +148,11 @@ function Tabs({ tab }: { tab: Tab }) {
 function TripHeading({ trip, tab, role }: Extract<Page, { view: "trip" }>) {
   const planning = tab === "Viaje";
   const add = role !== "viewer" && (tab !== "Hoy" || !!trip.bookings.length || !!trip.planned?.length);
-  const variant = planning ? "trip-cover" : "trip-compact";
+  const variant = "trip-cover" + (planning ? " itinerary-cover" : "");
   return (
     <div className={"intro " + variant + (trip.title.length > 36 ? " long-title" : "")}>
-      {planning && <Cover seed={trip.id} eager />}
+      <Cover seed={trip.id} eager />
+      {trip.demo && <img className="demo-photo" src="/coron.webp" alt="" />}
       <div className="identity">
         <h1 dir="auto">{trip.title}</h1>
         <div className="meta">

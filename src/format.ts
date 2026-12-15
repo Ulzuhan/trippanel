@@ -116,7 +116,14 @@ const shortDayFormat = new Intl.DateTimeFormat(TripI18n.locale(), {
   timeZone: "UTC",
 });
 export const longDate = (day: string) => longDayFormat.format(new Date(`${day}T12:00:00Z`));
+const dayWithoutYear = new Intl.DateTimeFormat(TripI18n.locale(), {
+  weekday: "short", day: "numeric", month: "short", timeZone: "UTC",
+});
 export const shortDate = (day: string, year = false) => {
+  if (TripI18n.lang === "de" || TripI18n.lang === "fr") {
+    const date = new Date(`${day}T12:00:00Z`);
+    return year ? shortDayFormat.format(date) : dayWithoutYear.format(date);
+  }
   const parts = Object.fromEntries(
     shortDayFormat.formatToParts(new Date(`${day}T12:00:00Z`)).map((p) => [p.type, p.value.replace(".", "")])
   );

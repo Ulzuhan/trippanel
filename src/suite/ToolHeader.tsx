@@ -15,12 +15,7 @@ function valid(value: string | null): value is Locale {
   return !!value && Object.hasOwn(catalog.langs, value);
 }
 function initial(): Locale {
-  const query = new URLSearchParams(location.search).get("lang");
-  if (location.pathname === "/" && !location.hash && valid(query)) return query;
-  try {
-    const saved = localStorage.getItem("kc-lang");
-    if (valid(saved)) return saved;
-  } catch { /* optional storage */ }
+  // The HTML, API messages and dates all use the server's validated preference.
   const fallback = document.documentElement.lang;
   return valid(fallback) ? fallback : "en";
 }
@@ -82,9 +77,13 @@ export function ToolHeader({ current, brandHref="/", brandLabel, logo, languageN
     href: current === s.slug ? "/" : s.url + "/?" + (signedIn ? "sso=1&" : "") + "lang=" + lang,
     description: text((s.slug + ".desc") as Key),
   })) : [];
-  const languages = Object.entries(catalog.langs).map(([code, name]) => ({
-    code, name, href: location.pathname === "/" && !location.hash ? "/?lang=" + code : location.pathname,
-  }));
+  const languages = Object.entries(catalog.langs).map(([code, name]) => {
+    const url = new URL(location.pathname, location.origin);
+    const step = new URLSearchParams(location.search).get("paso");
+    if (location.pathname === "/demo" && step && /^[0-4]$/.test(step)) url.searchParams.set("paso", step);
+    if (!location.hash) url.searchParams.set("lang", code);
+    return { code, name, href: url.pathname + url.search };
+  });
   return <Header current={current} name={catalog.services.find(s => s.slug === current)!.name}
     brandHref={brandHref} brandLabel={brandLabel} logo={logo} sprite={sprite} text={key => text(key as Key)} links={links}
     languageNote={languageNote ?? (lang === "en" || (current==="tabup" && lang==="es") ? undefined : text("fallback"))}

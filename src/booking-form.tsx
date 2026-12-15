@@ -1,7 +1,8 @@
 import { Fragment } from "react";
+import { PlaceSearch } from "./places";
 import { type LegInput } from "./model";
 import { tr, TripI18n } from "./i18n";
-import { control, button, form, LegFields } from "./ui";
+import { control, button, form, LegFields, Icon } from "./ui";
 import { type Fields, type DraftFields, type Draft } from "./model";
 import { type ReactNode } from "react";
 import { currentTrip, dialog, workspace, route, reviewForms } from "./workspace";
@@ -24,14 +25,9 @@ export function extraLinkFields(leg = false) {
     <details className="full">
       <summary>{tr("Más enlaces")}</summary>
       <div className="form-grid">
-        {control(
-          "checkinUrl",
-          leg ? tr("Enlace de check-in del tramo") : tr("Enlace de check-in"),
-          "url",
-          "",
-          false,
-          { maxLength: 2048 }
-        )}
+        {control("checkinUrl", leg ? tr("Enlace de check-in del tramo") : tr("Enlace de check-in"), "url", "", false, {
+          maxLength: 2048,
+        })}
         {control(
           "directionsUrl",
           leg ? tr("Enlace de cómo llegar del tramo") : tr("Enlace de cómo llegar"),
@@ -77,8 +73,8 @@ export function bookingFields(kind: string) {
   if (kind === "cruise") {
     return (
       <>
-        {control("from", tr("Puerto de salida"), "text", "", true)}
-        {control("to", tr("Puerto de llegada"), "text", "", true)}
+        <PlaceSearch field="from" kind="port" label={tr("Puerto de salida")} />
+        <PlaceSearch field="to" kind="port" label={tr("Puerto de llegada")} />
         {control("depart", tr("Hora de salida"), "time", "", true)}
         {control("arrive", tr("Hora de llegada"), "time", "", true)}
         {control("arriveDate", tr("Fecha de llegada (si cambia el día)"), "date")}
@@ -136,7 +132,7 @@ export function bookingFields(kind: string) {
   if (kind === "stay") {
     return (
       <>
-        {control("location", tr("Lugar de estancia"), "text", "", true)}
+        <PlaceSearch field="location" kind="city" label={tr("Lugar de estancia")} />
         {control("checkIn", tr("Hora de entrada"), "time")}
         {control("checkOutDate", tr("Fecha de salida del alojamiento"), "date")}
         <p className="full muted">
@@ -156,8 +152,16 @@ export function bookingFields(kind: string) {
   );
   return (
     <>
-      {control("from", train ? tr("Estación de origen") : tr("Origen"), "text", "", true)}
-      {control("to", train ? tr("Estación de destino") : tr("Destino"), "text", "", true)}
+      <PlaceSearch
+        field="from"
+        label={train ? tr("Estación de origen") : tr("Origen")}
+        kind={kind === "flight" ? "airport" : kind === "ferry" ? "port" : "city"}
+      />
+      <PlaceSearch
+        field="to"
+        label={train ? tr("Estación de destino") : tr("Destino")}
+        kind={kind === "flight" ? "airport" : kind === "ferry" ? "port" : "city"}
+      />
       {control("depart", tr("Hora de salida"), "time", "", kind !== "transfer")}
       {control("arrive", tr("Hora de llegada"), "time")}
       {control("arriveDate", tr("Fecha de llegada (si cambia el día)"), "date")}
@@ -167,12 +171,8 @@ export function bookingFields(kind: string) {
           {control("flightNumber", tr("Número de vuelo"), "text", "", false, {
             placeholder: tr("Opcional con localizador"),
           })}
-          <div className="full">
-            <p className="muted">
-              {tr("La agenda usa {zone}. Si tu billete tiene otra zona, convierte aquí sus horas locales.", {
-                zone: zoneCity(currentTrip().timezone),
-              })}
-            </p>
+          <div className="full booking-zone">
+            <span>{zoneCity(currentTrip().timezone)}</span>
             {button("ticket-times", tr("Convertir horas del billete"), "text-btn")}
           </div>
         </>
@@ -194,14 +194,9 @@ export function bookingFields(kind: string) {
             <>
               {control("bagDropCloses", tr("Cierre de equipaje"), "time")}
               {control("bagDropDate", tr("Fecha del cierre si es el día anterior"), "date")}
-              {control(
-                "departureTimezone",
-                tr("Zona horaria del aeropuerto de salida (opcional)"),
-                "text",
-                "",
-                false,
-                { placeholder: "Asia/Tokyo" }
-              )}
+              {control("departureTimezone", tr("Zona horaria del aeropuerto de salida (opcional)"), "text", "", false, {
+                placeholder: "Asia/Tokyo",
+              })}
             </>
           ) : (
             ""
@@ -367,9 +362,7 @@ export function validateBooking(formElement: Editor) {
       problems.set(traveler, identify(traveler, tr("Selecciona los viajeros de la reserva.")));
     }
     const input = (name: string) =>
-      main
-        ? formElement.elements[name]
-        : ensure(leg.querySelector<HTMLInputElement>(`[data-leg-field="${name}"]`));
+      main ? formElement.elements[name] : ensure(leg.querySelector<HTMLInputElement>(`[data-leg-field="${name}"]`));
     if (
       input("kind").value === "flight" &&
       !input("flightNumber").value.trim() &&
@@ -378,10 +371,7 @@ export function validateBooking(formElement: Editor) {
       !formElement.elements.locator.value.trim()
     ) {
       const field = input("flightNumber");
-      problems.set(
-        field,
-        identify(field, tr("Indica el número de vuelo o el localizador privado de la reserva."))
-      );
+      problems.set(field, identify(field, tr("Indica el número de vuelo o el localizador privado de la reserva.")));
     }
     if (input("kind").value === "flight") {
       const date = input("date").value,
@@ -397,10 +387,7 @@ export function validateBooking(formElement: Editor) {
       } else if (depart && closing.value > depart) {
         problems.set(
           day,
-          identify(
-            day,
-            tr("El equipaje debe cerrar antes de la salida. Si cierra el día anterior, indica la fecha.")
-          )
+          identify(day, tr("El equipaje debe cerrar antes de la salida. Si cierra el día anterior, indica la fecha."))
         );
       }
     }
@@ -508,7 +495,14 @@ export function addBooking(draft: Draft | null = null, defaults: DraftFields = {
   ) : plannedId ? (
     <p>{tr("Comprueba los horarios y selecciona a quienes figuran en la nueva reserva.")}</p>
   ) : (
-    <div className="entry-switch">{button("booking-import", tr("Importar reservas"), "text-btn")}</div>
+    <div className="entry-switch entry-methods">
+      <span aria-current="true">
+        <Icon name="edit" />
+        {tr("Manual")}
+      </span>
+      {button("booking-import", tr("Importar"), "", "", { symbol: "inbox", name: tr("Importar reservas") })}
+      {button("paste", tr("Pegar"), "", "", { symbol: "notes", name: tr("Pegar texto o enlace") })}
+    </div>
   );
   modal(
     plannedId ? tr("Confirmar reserva prevista") : draft ? tr("Revisar importación") : tr("Añadir reserva"),
@@ -551,7 +545,7 @@ export function addBooking(draft: Draft | null = null, defaults: DraftFields = {
             ))}
           </fieldset>
           {control("locator", tr("Localizador privado"))}
-          <p className="muted full">{tr("Si una hora opcional queda en blanco, aparecerá como pendiente.")}</p>
+
           <details className="full booking-options">
             <summary>{tr("Billete, enlace y notas")}</summary>
             <div className="form-grid">

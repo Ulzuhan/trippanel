@@ -32,6 +32,7 @@ async function check(base) {
     await upload("viaje.csv", csv);
     await dialog.getByText("Ya guardada", { exact: true }).waitFor();
     await button("Ver reserva").click();
+    await dialog.getByText("Información de la reserva",{exact:true}).click();
     await dialog.getByText("Archivo CSV", { exact: true }).waitFor();
     await button("Ver aportación original").click();
     await dialog.locator("pre").filter({ hasText: "destino: Leyte" }).waitFor();

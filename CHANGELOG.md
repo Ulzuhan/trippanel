@@ -4,6 +4,13 @@ Qué trae cada versión publicada de TripPanel, con la más reciente arriba. La 
 en curso está en [`VERSION`](VERSION): el tag `vX.Y.Z` que publica una release debe
 nombrarla, y su entrada va aquí.
 
+## 0.13.0 — 2026-12-15
+
+- La portada, la demo y el panel de viaje están disponibles en español, inglés, francés y alemán, con temas claro y oscuro.
+- La navegación agrupa costes, notas y grupo en **Más**. En una reserva se ven primero los horarios, los billetes y el margen de conexión. Se puede volver al borrador desde la importación.
+- El mapa permite buscar ciudades, puertos y aeropuertos, marcar un punto y arrastrarlo. La edición de coordenadas sigue disponible. El catálogo local sugiere ubicaciones aproximadas cuando la coincidencia es inequívoca y respeta los puntos guardados o retirados.
+- Se mantiene el formato de los datos de viaje y se amplía la cobertura de pruebas de navegación, ubicación y privacidad.
+
 ## 0.12.1 — 2026-12-14
 
 - Integra la cabecera de KaiCorp en Horizonte con navegación en español,

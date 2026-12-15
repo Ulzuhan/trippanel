@@ -1,17 +1,11 @@
 import { useState, type SubmitEvent } from "react";
 import { createRoot } from "react-dom/client";
 
-const en = document.documentElement.lang === "en";
+import { tr } from "./i18n";
 const labels = {
-  read: en
-    ? "Read traveller names, schedules and changes"
-    : "Consultar nombres de viajeros, horarios y cambios",
-  contribute: en
-    ? "Add bookings, import emails, propose changes or cancellations and add or replace your documents, choosing which travellers to share them with"
-    : "Añadir reservas, importar correos, proponer cambios o cancelaciones y añadir o sustituir tus documentos eligiendo con qué viajeros compartirlos",
-  review: en
-    ? "Approve changes and cancellations in TripPanel"
-    : "Aprobar cambios y cancelaciones en TripPanel",
+  read: tr("Consultar nombres de viajeros, horarios y cambios"),
+  contribute: tr("Añadir reservas, importar correos, proponer cambios o cancelaciones y añadir o sustituir tus documentos eligiendo con qué viajeros compartirlos"),
+  review: tr("Aprobar cambios y cancelaciones en TripPanel"),
 };
 type Scope = keyof typeof labels;
 interface ConsentProps {
@@ -51,7 +45,7 @@ function Consent({
     const form = event.currentTarget;
     const grants = new FormData(form).getAll("scopes");
     if (allow === "yes" && !grants.length) {
-      setError(en ? "Choose a permission or decline access." : "Elige un permiso o deniega el acceso.");
+      setError(tr("Elige un permiso o deniega el acceso."));
       form.querySelector<HTMLInputElement>('input[name="scopes"]:enabled')?.focus();
       return;
     }
@@ -68,9 +62,7 @@ function Consent({
     } catch {
       setPending(false);
       setError(
-        en
-          ? "Could not connect. Reload to review your permissions."
-          : "No se pudo conectar. Recarga para revisar los permisos."
+        tr("No se pudo conectar. Recarga para revisar los permisos.")
       );
     }
   }
@@ -79,20 +71,18 @@ function Consent({
       <div className="brand">
         <span className="mark" aria-hidden="true" /> TripPanel
       </div>
-      <h1>{en ? "Connect assistant" : "Conectar asistente"}</h1>
+      <h1>{tr("Conectar asistente")}</h1>
       <div>
         <strong>
-          <bdi>{personal && !signedIn ? (en ? "Personal assistant" : "Asistente personal") : client}</bdi>
+          <bdi>{personal && !signedIn ? (tr("Asistente personal")) : client}</bdi>
         </strong>
         {personal && signedIn && (
           <p>
-            {en
-              ? "You chose this name. Check the return address in your assistant before continuing."
-              : "Tú elegiste este nombre. Comprueba la dirección de retorno en tu asistente antes de continuar."}
+            {tr("Tú elegiste este nombre. Comprueba la dirección de retorno en tu asistente antes de continuar.")}
           </p>
         )}
         <p className="metadata">
-          {en ? "Return address" : "Dirección de retorno"} · <bdi dir="ltr">{redirect}</bdi>
+          {tr("Dirección de retorno")} · <bdi dir="ltr">{redirect}</bdi>
         </p>
       </div>
       {!choose && (
@@ -103,15 +93,13 @@ function Consent({
         </ul>
       )}
       <p>
-        {en
-          ? "One trip for one hour. Revoke in My trips → Assistants."
-          : "Un viaje durante una hora. Revoca el acceso en Mis viajes → Asistentes."}
+        {tr("Un viaje durante una hora. Revoca el acceso en Mis viajes → Asistentes.")}
       </p>
       <form className="stack" data-confirm={confirm} inert={pending} onSubmit={decide}>
         {choose ? (
           <>
             <div>
-              <label htmlFor="trip">{en ? "Trip" : "Viaje"}</label>
+              <label htmlFor="trip">{tr("Viaje")}</label>
               <select
                 name="trip"
                 id="trip"
@@ -122,19 +110,19 @@ function Consent({
                   setError("");
                 }}
               >
-                <option value="">{en ? "Choose one trip" : "Elige un viaje"}</option>
+                <option value="">{tr("Elige un viaje")}</option>
                 {trips.map((t) => (
                   <option key={t.id} data-allowed={t.allowed.join(" ")} value={t.id}>
                     {t.title} · {t.day} · {t.name}
-                    {t.demo && (en ? " · Example" : " · Ejemplo")}
+                    {t.demo && (tr(" · Ejemplo"))}
                   </option>
                 ))}
               </select>
             </div>
             {/* Changing trips clears all write permissions, including ones shared by both trips. */}
             <fieldset key={trip}>
-              <legend>{en ? "Permissions requested" : "Permisos solicitados"}</legend>
-              <p className="metadata">{en ? "Choose only what you need." : "Marca solo lo que necesites."}</p>
+              <legend>{tr("Permisos solicitados")}</legend>
+              <p className="metadata">{tr("Marca solo lo que necesites.")}</p>
               {requested.map((scope) => {
                 const allowed = !selected || selected.allowed.includes(scope);
                 return (
@@ -153,35 +141,31 @@ function Consent({
             </fieldset>
             {provider && (
               <p>
-                {en
-                  ? "You’ll confirm your identity in Account before connecting."
-                  : "Antes de conectar, confirmarás tu identidad en Account."}
+                {tr("Antes de conectar, confirmarás tu identidad en Account.")}
               </p>
             )}
           </>
         ) : signedIn ? (
           <p>
-            {en
-              ? "No eligible trips. Create a trip or request fewer permissions in your assistant."
-              : "No tienes viajes con estos permisos. Crea un viaje o solicita menos permisos en tu asistente."}
+            {tr("No tienes viajes con estos permisos. Crea un viaje o solicita menos permisos en tu asistente.")}
           </p>
         ) : provider ? (
           <button name="allow" value="login">
-            {en ? "Sign in with Account" : "Entrar con Account"}
+            {tr("Entrar con Account")}
           </button>
         ) : retryUrl ? (
-          <a href={retryUrl}>{en ? "Continue with my local session" : "Continuar con mi sesión local"}</a>
+          <a href={retryUrl}>{tr("Continuar con mi sesión local")}</a>
         ) : (
-          <a href="/">{en ? "Open TripPanel and create a trip" : "Abre TripPanel y crea un viaje"}</a>
+          <a href="/">{tr("Abre TripPanel y crea un viaje")}</a>
         )}
         <div className="actions">
           {choose && (
             <button className="primary" name="allow" value="yes">
-              {en ? "Allow for one hour" : "Permitir durante una hora"}
+              {tr("Permitir durante una hora")}
             </button>
           )}
           <button name="allow" value="no" formNoValidate>
-            {en ? "Decline" : "Denegar"}
+            {tr("Denegar")}
           </button>
         </div>
       </form>

@@ -178,8 +178,8 @@ func (cfg *pushConfig) send(ctx context.Context, row M, handoff func() int64) (s
 		return "failed", ""
 	}
 	message := M{"kind": row["kind"], "trip": row["trip"], "id": row["id"]}
-	if row["lang"] == "en" {
-		message["lang"] = "en"
+	if lang := str(row["lang"]); lang != "es" && SupportedLanguage(lang) {
+		message["lang"] = lang
 	}
 	pub, _ := row["public_key"].([]byte)
 	auth, _ := row["auth_secret"].([]byte)

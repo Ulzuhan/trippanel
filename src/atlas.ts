@@ -46,6 +46,7 @@ export function bookingStops(bookings: Booking[], places: Places) {
         lat: point?.lat ?? null,
         lon: point?.lon ?? null,
         version: point?.version ?? 0,
+        suggested: point?.suggested,
         editable: Object.hasOwn(places, b.id),
         ...(slot === "location" && b.checkOutDate ? { stayUntil: b.checkOutDate } : {}),
         ...(isEnd && b.portCall && !b.portCall.overlap && visible.has(b.portCall.next)
@@ -147,6 +148,18 @@ function viewport(points: Position[], width: number, height: number, focus: Posi
   return { lat, lon, scale, aspect };
 }
 
+type Projection = Position & { scale: number; aspect: number };
+const mapViews = new WeakMap<HTMLCanvasElement, Projection>();
+
+export function pointAt(canvas: HTMLCanvasElement, x: number, y: number): Position | null {
+  const view = mapViews.get(canvas);
+  if (!view) return null;
+  const bounds = canvas.getBoundingClientRect();
+  const lat = view.lat - (y - bounds.top - bounds.height / 2) / view.scale;
+  const lon = view.lon + (x - bounds.left - bounds.width / 2) / (view.scale * view.aspect);
+  return Math.abs(lat) > 90 ? null : { lat, lon: ((((lon + 180) % 360) + 360) % 360) - 180 };
+}
+
 // El lienzo de la copia HTML pinta sus propios números. En la web, las
 // mismas posiciones se ocupan con botones nativos, incluidos los de teclado.
 export function draw(
@@ -172,77 +185,19 @@ export function draw(
   const bounds = canvas.getBoundingClientRect();
   const w = Math.round(bounds.width || 400),
     h = Math.round(bounds.height || 240);
-  const ratio = Math.min(globalThis.devicePixelRatio || 1, 2);
-  canvas.width = Math.round(w * ratio);
-  canvas.height = Math.round(h * ratio);
-  const ctx = canvas.getContext("2d");
+  const view = viewport(points, w, h, focus, zoom);
+  mapViews.set(canvas, view);
+  const ctx = paintLand(canvas, land, view, w, h, interactive, dark);
   if (!ctx) return [];
-  ctx.scale(ratio, ratio);
+  const { lat, lon, scale, aspect } = view;
   const ink = dark ? "#eaf8ff" : "#12233f";
-  ctx.fillStyle = dark ? "#184960" : "#bfe6ef";
-  ctx.fillRect(0, 0, w, h);
-  const { lat, lon, scale, aspect } = viewport(points, w, h, focus, zoom);
   const x = (v: number) => w / 2 + (v - lon) * scale * aspect;
   const y = (v: number) => h / 2 - (v - lat) * scale;
-  const north = lat + h / (2 * scale),
-    south = lat - h / (2 * scale);
-  const west = lon - w / (2 * scale * aspect),
-    east = lon + w / (2 * scale * aspect);
-  ctx.fillStyle = dark ? "#334f49" : "#d7e7cc";
-  ctx.strokeStyle = dark ? "#336973" : "#e5f5f3";
-  ctx.lineWidth = 8;
-  ctx.lineJoin = "round";
-  for (let copy = Math.floor((west + 180) / 360); copy <= Math.floor((east + 180) / 360); copy++) {
-    const offset = copy * 360;
-    for (const polygon of land) {
-      if (
-        polygon.north < south ||
-        polygon.south > north ||
-        polygon.east + offset < west ||
-        polygon.west + offset > east
-      )
-        continue;
-      ctx.beginPath();
-      for (const ring of polygon.rings) {
-        for (let i = 0; i < ring.length; i += 2) {
-          const px = x(ring[i] / 1000 + offset),
-            py = y(ring[i + 1] / 1000);
-          if (i === 0) ctx.moveTo(px, py);
-          else ctx.lineTo(px, py);
-        }
-        ctx.closePath();
-      }
-      ctx.stroke();
-      ctx.fill("evenodd");
-    }
-  }
-  // La malla de meridianos y paralelos mantiene la orientación cuando solo
-  // se ve mar o tierra. No se inventan calles ni rutas en vistas urbanas.
-  if (interactive) {
-    const step = (pixels: number) => {
-      const order = 10 ** Math.floor(Math.log10(65 / pixels));
-      return order * [1, 2, 5, 10].find((n) => n * order * pixels >= 65)!;
-    };
-    const dx = step(scale * aspect),
-      dy = step(scale);
-    ctx.strokeStyle = dark ? "#eaf8ff20" : "#12233f16";
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    for (let i = Math.ceil(west / dx); i <= east / dx; i++) {
-      ctx.moveTo(x(i * dx), 0);
-      ctx.lineTo(x(i * dx), h);
-    }
-    for (let i = Math.ceil(Math.max(-90, south) / dy); i <= Math.min(90, north) / dy; i++) {
-      ctx.moveTo(0, y(i * dy));
-      ctx.lineTo(w, y(i * dy));
-    }
-    ctx.stroke();
-  }
   const px = (point: Position) => x(point.lon + 360 * Math.round((lon - point.lon) / 360));
   const origins = new Map(points.filter((s) => s.slot === "from").map((s) => [s.booking, s]));
-  ctx.strokeStyle = ink;
-  ctx.lineWidth = 2;
-  ctx.setLineDash([5, 5]);
+  ctx.strokeStyle = dark ? "#ffda47" : "#14518a";
+  ctx.lineWidth = 2.5;
+  ctx.setLineDash([6, 6]);
   ctx.lineCap = "round";
   for (const stop of points) {
     const origin = origins.get(stop.booking);
@@ -335,4 +290,83 @@ export function prepare(raw: number[][][]) {
     }
     return { rings, west, east, north, south };
   });
+}
+
+export function paintLand(
+  canvas: HTMLCanvasElement,
+  land: Land,
+  view: Projection,
+  w: number,
+  h: number,
+  interactive: boolean,
+  dark: boolean
+) {
+  const ratio = Math.min(globalThis.devicePixelRatio || 1, 2);
+  canvas.width = Math.round(w * ratio);
+  canvas.height = Math.round(h * ratio);
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  ctx.scale(ratio, ratio);
+
+  ctx.fillStyle = dark ? "#142c40" : "#cee8f4";
+  ctx.fillRect(0, 0, w, h);
+  const { lat, lon, scale, aspect } = view;
+  const x = (v: number) => w / 2 + (v - lon) * scale * aspect;
+  const y = (v: number) => h / 2 - (v - lat) * scale;
+  const north = lat + h / (2 * scale),
+    south = lat - h / (2 * scale);
+  const west = lon - w / (2 * scale * aspect),
+    east = lon + w / (2 * scale * aspect);
+  ctx.fillStyle = dark ? "#1d4946" : "#c4dfcb";
+  ctx.strokeStyle = dark ? "#31635f" : "#e9f6ea";
+  ctx.lineWidth = 4;
+  ctx.lineJoin = "round";
+  for (let copy = Math.floor((west + 180) / 360); copy <= Math.floor((east + 180) / 360); copy++) {
+    const offset = copy * 360;
+    for (const polygon of land) {
+      if (
+        polygon.north < south ||
+        polygon.south > north ||
+        polygon.east + offset < west ||
+        polygon.west + offset > east
+      )
+        continue;
+      ctx.beginPath();
+      for (const ring of polygon.rings) {
+        for (let i = 0; i < ring.length; i += 2) {
+          const px = x(ring[i] / 1000 + offset),
+            py = y(ring[i + 1] / 1000);
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+      }
+      ctx.stroke();
+      ctx.fill("evenodd");
+    }
+  }
+  // La malla de meridianos y paralelos mantiene la orientación cuando solo
+  // se ve mar o tierra. No se inventan calles ni rutas en vistas urbanas.
+  if (interactive) {
+    const step = (pixels: number) => {
+      const order = 10 ** Math.floor(Math.log10(65 / pixels));
+      return order * [1, 2, 5, 10].find((n) => n * order * pixels >= 65)!;
+    };
+    const dx = step(scale * aspect),
+      dy = step(scale);
+    ctx.strokeStyle = dark ? "#eaf8ff12" : "#12233f10";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let i = Math.ceil(west / dx); i <= east / dx; i++) {
+      ctx.moveTo(x(i * dx), 0);
+      ctx.lineTo(x(i * dx), h);
+    }
+    for (let i = Math.ceil(Math.max(-90, south) / dy); i <= Math.min(90, north) / dy; i++) {
+      ctx.moveTo(0, y(i * dy));
+      ctx.lineTo(w, y(i * dy));
+    }
+    ctx.stroke();
+  }
+
+  return ctx;
 }

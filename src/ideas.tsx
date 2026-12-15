@@ -1,21 +1,16 @@
 import { refresh, syncVisibleTrip } from "./navigation";
-import { type Stop, type Fields, type Idea } from "./model";
+import { type Position, type Fields, type Idea } from "./model";
 import { control, form, button } from "./ui";
 import { tr } from "./i18n";
 import { ensure, api, feedback, showError } from "./client";
 import { currentTrip, workspace, me, nameOf, dialog, route } from "./workspace";
 import { modal } from "./dialog";
-import { bookingText, longDate } from "./format";
+import { bookingText, longDate, shortDate } from "./format";
 import { stopShortcut, directions } from "./map";
 import { type Editor } from "./forms";
-function coordinatesFields(p?: Partial<Stop>) {
-  return (
-    <>
-      {control("lat", tr("Latitud"), "number", p?.lat ?? "", false, { min: "-90", max: "90", step: "any" })}
-      {control("lon", tr("Longitud"), "number", p?.lon ?? "", false, { min: "-180", max: "180", step: "any" })}
-    </>
-  );
-}
+import { LocationPicker } from "./location-picker";
+import { useState } from "react";
+
 export function parseCoordinates(data: Fields) {
   if (Boolean(data.lat) !== Boolean(data.lon)) {
     throw new Error(tr("Completa ambas coordenadas o deja las dos vacías."));
@@ -25,29 +20,58 @@ export function parseCoordinates(data: Fields) {
     lon: data.lon === "" ? null : Number(data.lon),
   };
 }
-export function placeDialog(key: string) {
+function BookingPoint({ initialKey, point }: { initialKey: string; point?: Position }) {
+  const [key, setKey] = useState(initialKey);
   const [id, slot] = key.split("/");
-  const b = ensure(currentTrip().bookings.find((x) => x.id === id));
   const p = currentTrip().places[id]?.[slot];
-  modal(
-    tr("Ubicar {place}", { place: bookingText(b, slot) }),
-    form(
-      "place",
-      <>
-        <input type="hidden" name="key" defaultValue={key} />
-        <input type="hidden" name="version" defaultValue={p?.version ?? 0} />
-        <p className="full">
-          {tr(
-            "Las coordenadas son visibles para quienes tienen acceso a esta reserva. Deja ambos campos vacíos para quitar el punto."
-          )}
-        </p>
-        {coordinatesFields(p)}
-      </>,
-      tr("Guardar ubicación")
-    )
+  const [canSave, setCanSave] = useState(Boolean(point || p?.lat != null));
+  const stops = workspace.visibleStops.filter((s) => s.editable && s.booking && !s.editKey);
+  return form(
+    "place",
+    <>
+      {point && stops.length > 0 ? (
+        <label className="full">
+          {tr("Parada del viaje")}
+          <select name="key" value={key} onChange={(e) => setKey(e.target.value)}>
+            {stops.map((s) => (
+              <option key={s.key} value={s.key}>
+                {s.name} · {s.type} · {s.hour && s.hour + " · "}
+                {shortDate(s.day)}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : (
+        <input type="hidden" name="key" value={key} />
+      )}
+      <input type="hidden" name="version" value={p?.version ?? 0} />
+      <LocationPicker initial={point || p} onValidity={setCanSave} />
+      <small className="full">{tr("Solo verán el punto quienes tengan acceso a la reserva.")}</small>
+    </>,
+    tr("Guardar ubicación"),
+    !canSave
   );
 }
-export function ideaDialog(id: string) {
+export function placeDialog(key: string, point?: Position) {
+  if (me().role === "viewer") return;
+  if (workspace.planMode === "ideas" && !key.includes("/")) return ideaDialog(key, point);
+  const [id, slot] = key.split("/");
+  const b = ensure(currentTrip().bookings.find((x) => x.id === id));
+  modal(
+    point ? tr("Colocar parada") : tr("Ubicar {place}", { place: bookingText(b, slot) }),
+    <BookingPoint initialKey={key} point={point} />
+  );
+}
+
+export function mapClick(point: Position) {
+  if (me().role === "viewer") return;
+  if (workspace.planMode === "ideas") return ideaDialog("", point);
+  const stops = workspace.visibleStops.filter((s) => s.editable && s.booking && !s.editKey);
+  const stop = stops.find((s) => s.number === null) || stops.find((s) => s.key === workspace.selectedStop) || stops[0];
+  if (stop) placeDialog(stop.key, point);
+}
+
+export function ideaDialog(id: string, point?: Position, showMap = false) {
   const i = currentTrip().ideas.find((i) => i.id === id);
   const key = i?.id || crypto.randomUUID();
   modal(
@@ -64,18 +88,17 @@ export function ideaDialog(id: string) {
             {tr("Nota")}
             <textarea name="note" maxLength={1000} defaultValue={i?.note} />
           </label>
-          <details className="full options">
-            <summary>{tr("Añadir ubicación al mapa")}</summary>
-            <div className="form-grid">{coordinatesFields(i)}</div>
-          </details>
+          <LocationPicker
+            idea
+            showMap={showMap}
+            initial={point || (i && i.lat != null && i.lon != null ? { lat: i.lat, lon: i.lon } : undefined)}
+          />
           <label className="check full">
             <input type="checkbox" name="shared" defaultChecked={Boolean(i?.shared)} />
             {tr("Compartir con todo el grupo")}
           </label>
           {i?.votesYes || i?.votesNo ? (
-            <p className="full">
-              {tr("Si modificas este plan, el grupo volverá a votar sobre la nueva versión.")}
-            </p>
+            <p className="full">{tr("Si modificas este plan, el grupo volverá a votar sobre la nueva versión.")}</p>
           ) : (
             ""
           )}
@@ -157,11 +180,7 @@ export async function importIdeaFile(file: File) {
   } catch {
     throw new Error(tr("El archivo de idea debe ser JSON."));
   }
-  if (
-    patch?.format !== "trippanel-idea-v1" ||
-    patch.trip !== workspace.trip?.id ||
-    patch.member !== currentTrip().me
-  ) {
+  if (patch?.format !== "trippanel-idea-v1" || patch.trip !== workspace.trip?.id || patch.member !== currentTrip().me) {
     throw new Error(tr("Selecciona un cambio de idea de este viaje y perfil."));
   }
   return reviewIdeaChanges(patch);
@@ -178,8 +197,7 @@ export async function reviewIdeaChanges(patch: unknown) {
   }>(route("/ideas/review"), { patch });
   if (workspace.trip?.id !== id || !dialog.open || !source?.isConnected) return;
   const labels: Fields = { name: tr("Lugar o plan"), day: tr("Día"), note: tr("Nota"), point: tr("Coordenadas") };
-  const show = (value: string | number[]) =>
-    Array.isArray(value) ? value.join(", ") : value || tr("Sin indicar");
+  const show = (value: string | number[]) => (Array.isArray(value) ? value.join(", ") : value || tr("Sin indicar"));
   const rows = review.changes.map(
     (c: { field: string; current: string | number[]; edited: string | number[]; conflict: boolean }) => (
       <fieldset key={c.field} className="full">

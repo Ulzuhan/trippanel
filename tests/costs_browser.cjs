@@ -16,6 +16,7 @@ async function run(base) {
     await page.goto(base);
     await button("Abrir viaje de ejemplo").click();
     await button("Viaje").click();
+    await page.locator(".journey-more summary").click();
     await button("Costes del viaje").click();
     async function add(name, currency, amount, shared, booking) {
       await button(shared ? "Añadir coste compartido" : "Añadir coste personal")
@@ -79,6 +80,7 @@ async function run(base) {
     await readerPage.goto(base + "/?viaje=" + tripId);
     await readerPage.getByRole("button", { name: "Viaje", exact: true })
       .click();
+    await readerPage.locator(".journey-more summary").click();
     await readerPage.getByRole("button", { name: "Costes del viaje" }).click();
     const readerDialog = readerPage.getByRole("dialog");
     await readerDialog.getByText("Suplemento del grupo", { exact: true })

@@ -42,7 +42,7 @@ var phrases = func() []phrase {
 	return list
 }()
 
-func translatedTemplate(s string) string {
+func translatedTemplate(s string, words M) string {
 	if s == "" || len(s) > 8192 {
 		return s
 	}
@@ -55,7 +55,7 @@ func translatedTemplate(s string) string {
 		ok := true
 		for i, field := range phraseField.FindAllString(p.source, -1) {
 			value := values[i+1]
-			if t, yes := english[value].(string); yes {
+			if t, yes := words[value].(string); yes {
 				value = t
 			}
 			if old, seen := bindings[field]; seen && old != value {
@@ -65,30 +65,30 @@ func translatedTemplate(s string) string {
 			bindings[field] = value
 		}
 		if ok {
-			return phraseField.ReplaceAllStringFunc(str(english[p.source]), func(k string) string { return bindings[k] })
+			return phraseField.ReplaceAllStringFunc(str(words[p.source]), func(k string) string { return bindings[k] })
 		}
 	}
 	return s
 }
-func localizeFields(value any) {
+func localizeFields(lang string, value any) {
 	switch v := value.(type) {
 	case []M, []any:
 		for _, item := range arr(v) {
-			localizeFields(item)
+			localizeFields(lang, item)
 		}
 	case M:
 		for k, item := range v {
 			s, ok := item.(string)
 			if !ok {
-				localizeFields(item)
+				localizeFields(lang, item)
 				continue
 			}
 			switch k {
 			case "error", "bagDropReview", "margin", "impact":
-				v[k] = Translate("en", s)
+				v[k] = Translate(lang, s)
 			case "label":
 				head, tail, found := strings.Cut(s, " · ")
-				v[k] = Translate("en", head)
+				v[k] = Translate(lang, head)
 				if found {
 					v[k] = str(v[k]) + " · " + tail
 				}

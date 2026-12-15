@@ -59,13 +59,15 @@ Al crear un viaje, pulsa **Importar mi primera reserva** para revisar el archivo
 
 **Guardar copia** prepara un archivo personal. Antes de viajar, comprueba la fecha y los documentos seleccionados. Después de un cambio, descarga una copia nueva. [Qué se ha probado en TripPanel 0.10.0](docs/aceptacion-v0.10.0.md)
 
-## Usar TripPanel en inglés
+## Cambiar el idioma de TripPanel
 
-La interfaz está en español y en inglés. Se abre en español. Elige **English** en la bienvenida o en el pie de cualquier vista, y vuelve con **Español**. La elección se guarda un año en este navegador con la cookie `tp_lang`. Un enlace a la portada con `?lang=en` hace lo mismo. TripPanel no consulta el idioma del navegador.
+La interfaz se abre en español. Puedes elegir español, inglés, francés o alemán en la cabecera. TripPanel conserva el viaje, el día y la vista al cambiar de idioma. Puedes abrir la portada o la demo pública con `?lang=es`, `?lang=en`, `?lang=fr` o `?lang=de`. La elección se guarda un año en este navegador con la cookie `tp_lang`. TripPanel no consulta el idioma del navegador.
+
+En `/demo` puedes recorrer los cinco pasos del viaje de ejemplo sin iniciar sesión. En una instalación local sin Account, el botón **Abrir viaje de ejemplo** crea una copia interactiva en tu sesión local.
 
 La copia sin conexión y el PDF del itinerario salen en tu idioma, y también el calendario que copias desde **Compartir**. Quien abre el resumen compartido lo ve en su idioma y puede cambiarlo en la propia página. Los avisos por correo y en el dispositivo llegan en el idioma de quien los activó. Los nombres, lugares y notas del viaje aparecen tal como se escribieron. La guía de pasajeros de Filipinas y los mensajes a asistentes por MCP siguen en español.
 
-Los mensajes de interfaz se escriben en español y se traducen en [el catálogo web](src/en.json). El servidor usa [su propio catálogo](internal/domain/translations.json). Verifica también las fechas y los importes en ambos idiomas con [el recorrido de accesibilidad](tests/accessibility_browser.cjs).
+Los mensajes se escriben en español. Los catálogos de la interfaz están en [inglés](src/en.json), [francés](src/fr.json) y [alemán](src/de.json). El servidor tiene [inglés](internal/domain/translations.json), [francés](internal/domain/fr.json) y [alemán](internal/domain/de.json). Las [pruebas de traducción](tests/i18n.test.cjs) comprueban las claves y variables. El [recorrido de idiomas](tests/locale_browser.cjs) comprueba la navegación.
 
 ## Calcular un traslado en coche
 
@@ -83,11 +85,17 @@ Al guardar una reserva, TripPanel compara cada tramo con los que puedes consulta
 
 ## Agenda, mapa e ideas
 
+En **Viaje → Más** encontrarás costes, notas y grupo. Al añadir una reserva puedes escribir los datos, importar archivos o pegar la confirmación. Al abrir una reserva verás el horario, los billetes y el margen de conexión. Despliega la información de la reserva para consultar los datos de origen y las notas privadas.
+
+La búsqueda de ubicaciones usa un catálogo estático local. Las coincidencias inequívocas por nombre, código IATA o nombre y país (por ejemplo, Madrid, ES) se muestran como referencias aproximadas. No identifican la puerta, el muelle exacto ni la entrada del hotel. Un punto guardado o retirado manualmente tiene prioridad. El buscador funciona sin enviar las consultas a terceros. La capa de calles sigue siendo opcional.
+
+El catálogo `web/places.tsv` combina una selección de ciudades y nombres alternativos de [GeoNames](https://www.geonames.org/export/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), aeropuertos con código IATA de [OurAirports](https://ourairports.com/data/) y puertos de [NGA World Port Index](https://msi.nga.mil/Publications/WPI). Se seleccionaron campos, se normalizaron nombres y códigos de país y se redondearon coordenadas para la búsqueda local.
+
 Abre **Mis viajes** desde la marca TripPanel o el selector superior. Las portadas son ilustraciones generadas en el dispositivo. Pulsa el título para abrir **Hoy**. En **Viaje**, el número de la agenda centra la parada y **Ir a la agenda** devuelve el foco a la reserva. Cuando varias paradas comparten ubicación, el índice bajo el mapa te permite elegir una de ellas por fecha y hora.
 
 En **Viaje → Reservas**, busca por destino, viajero, proveedor, número de vuelo o tren, andén o localizador. Puedes combinar la búsqueda con un tipo de reserva, un viajero y **Solo con billete disponible**. La lista cubre todo el viaje. El navegador filtra la información autorizada y conserva la búsqueda al volver del detalle. Desde cada reserva puedes descargar el original permitido y consultar sus cambios. Si el horario ya cambió, el enlace identifica el billete anterior.
 
-En **Viaje** selecciona un día y alterna **Mis reservas** y **Todo el grupo**. En **Todo el grupo**, cada persona tiene una columna y un punto marca las reservas en las que viaja. En pantallas estrechas los nombres van bajo cada reserva. Las llegadas nocturnas aparecen en el día de destino. En el móvil, **Mostrar mapa** abre las paradas del mismo filtro. Los puntos numerados indican lugares y las líneas unen los extremos conocidos de una reserva. Puedes centrar un punto y acercar la vista. Para situar una parada, abre **Ubicar** e introduce latitud y longitud. Las coordenadas precisas están limitadas a las personas con acceso a esa reserva.
+En **Viaje** selecciona un día y alterna **Mis reservas** y **Todo el grupo**. En **Todo el grupo**, cada persona tiene una columna y un punto marca las reservas en las que viaja. En pantallas estrechas los nombres van bajo cada reserva. Las llegadas nocturnas aparecen en el día de destino. En el móvil, **Mostrar mapa** abre las paradas del mismo filtro. Los puntos numerados indican lugares y las líneas unen los extremos conocidos de una reserva. Puedes centrar un punto y acercar la vista. Pulsa el mapa para colocar una parada o una idea. Usa **Ajustar en el mapa** para buscar un lugar o arrastrar el marcador. **Editar coordenadas** permite ajustar números a mano. Los cambios se aplican al guardar. Las coordenadas precisas están limitadas a las personas con acceso a esa reserva.
 
 **Ideas → Nueva idea** guarda un lugar, un día y una nota. Las coordenadas son opcionales. La idea es privada hasta que su autor marca **Compartir con todo el grupo**. Los enlaces públicos, los calendarios y los avisos solo usan reservas confirmadas.
 
