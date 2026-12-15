@@ -215,7 +215,7 @@ dialog header .modal-close:hover {background:var(--edge);color:var(--ink);}
   cursor:pointer;color:var(--sub);min-height:36px;
 }
 #dialog-body label:has(input[name=travelers]:checked) {background:var(--soft);color:var(--link);border-color:var(--link);}
-#dialog-body .booking-options > summary {padding:.42rem 0;cursor:pointer;}
+#dialog-body .booking-options > summary {min-height:44px;padding:.75rem 0;cursor:pointer;}
 @container sheet (max-width:25rem) {
   #dialog-body .entry-methods .icon {display:none;}
   #dialog-body .entry-methods > * {font-size:.9rem;padding:.2rem;}
@@ -233,13 +233,27 @@ dialog header .modal-close:hover {background:var(--edge);color:var(--ink);}
 :root[data-theme=dark] .pick-map .land-label:is(.airport,.port) span::before {background:var(--signal);}
 .pick-area .pick-map:focus-visible {outline-offset:-4px;}
 #dialog-body form[data-form=place] > .form-grid {row-gap:.66rem;}
-#dialog-body form[data-form=place] .actions-end,#dialog-body form[data-form=booking] > .actions-end {
-  position:sticky;bottom:-1px;z-index:3;padding-block:.65rem;background:var(--white);
+#dialog-body > form:is([data-form=booking],[data-form=place]) > .actions-end {
+  padding-block:.65rem;background:var(--white);
   border-top:1px solid var(--edge);margin-top:.85rem;
 }
-dialog:has(form:is([data-form=booking],[data-form=place])) {scroll-padding-bottom:5.5rem;}
-@media(max-height:500px){
-  #dialog-body form[data-form=place] .actions-end,#dialog-body form[data-form=booking] > .actions-end {position:static;}
+/* Reserve space for Save. The button must never overlap a form field or its label. */
+@media (min-height: 600px) {
+  #dialog-body:has(> .entry-methods, > form[data-form=place]) {
+    display:flex;flex-direction:column;max-height:calc(88dvh - 2px);
+    padding-bottom:calc(.3rem + env(safe-area-inset-bottom));
+  }
+  #dialog-body:has(> .entry-methods) > form[data-form=booking],
+  #dialog-body > form[data-form=place] {
+    display:flex;flex-direction:column;min-height:12rem;
+  }
+  #dialog-body:has(> .entry-methods) > form[data-form=booking] > .form-grid,
+  #dialog-body > form[data-form=place] > .form-grid {
+    overflow-y:auto;scroll-padding-block:.8rem;
+    margin:-.4rem -.65rem;padding:.4rem .65rem;
+    grid-auto-rows:max-content;
+  }
+  #dialog-body > form:is([data-form=booking],[data-form=place]) > .actions-end {flex:none;}
 }
 @media(max-width:740px){
   .pick-area .pick-map {height:clamp(180px,27dvh,260px);}
