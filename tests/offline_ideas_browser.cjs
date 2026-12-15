@@ -40,6 +40,7 @@ async function run(base, directory) {
     await section.getByRole("button", { name: "Editar idea" }).click();
     const existing = section.getByRole("group", { name: "Editar Mercado <sur>" });
     await existing.getByLabel("Nota").fill("Entrada B");
+    await existing.getByText("Editar coordenadas",{exact:true}).click();
     await existing.getByLabel("Latitud").fill("0");
     await existing.getByLabel("Longitud").fill("123");
     async function download(group, name) {

@@ -45,12 +45,7 @@ export function connectionGap(c: Connection) {
       </small>
       {me().role === "viewer" || (c.gross <= 0 && c.minimum === null)
         ? ""
-        : button(
-            "estimate",
-            c.minimum === null ? tr("Estimar traslado") : tr("Editar estimación"),
-            "text-btn",
-            b.id
-          )}
+        : button("estimate", c.minimum === null ? tr("Estimar traslado") : tr("Editar estimación"), "text-btn", b.id)}
     </>
   );
 }
@@ -70,25 +65,28 @@ export function connectionCards(bookingId: string) {
         ? tr("Tramos guardados en un mismo billete.")
         : tr("Tramos guardados en reservas distintas.");
       return (
-        <section key={c.arriving + "-" + c.departing} className="notice">
+        <section key={c.arriving + "-" + c.departing} className="notice booking-connection">
           <h3>
             {tr("Mi conexión")} · {b.from}
           </h3>
-          <p>
-            {tr("Llegada a {place} el {date} a las {time}.", {
-              place: a.to,
-              date: shortDate(a.arriveDate || a.date, true),
-              time: a.arrive,
-            })}
-            {cutoff}
-          </p>
-          <p>
-            {tr("Viajeros")} · {listText(travelers)}
-          </p>
           <div className="plan-gap">{connectionGap(c)}</div>
-          <p>
-            {recorded} {tr("Pregunta al operador si te ofrece otra salida en caso de perder la conexión.")}
-          </p>
+          <details>
+            <summary>{tr("Detalles de la conexión")}</summary>
+            <p>
+              {tr("Llegada a {place} el {date} a las {time}.", {
+                place: a.to,
+                date: shortDate(a.arriveDate || a.date, true),
+                time: a.arrive,
+              })}{" "}
+              {cutoff}
+            </p>
+            <p>
+              {tr("Viajeros")} · {listText(travelers)}
+            </p>
+            <p>
+              {recorded} {tr("Pregunta al operador si te ofrece otra salida en caso de perder la conexión.")}
+            </p>
+          </details>
         </section>
       );
     });

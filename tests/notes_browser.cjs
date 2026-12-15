@@ -49,6 +49,7 @@ async function run(base, directory) {
     await (await edited).saveAs(changes);
     await offline.close();
 
+    await page.locator(".journey-more summary").click();
     await button("Notas del viaje").click();
     await button("Encuentro").click();
     await button("Editar nota").click();

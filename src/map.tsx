@@ -4,6 +4,8 @@ import { workspace, currentTrip, route, me, narrowMap, darkMap } from "./workspa
 import * as TripStreets from "./street-map";
 import { type Stop, type Marker, type Pin, type Located } from "./model";
 import { tr } from "./i18n";
+import { Action } from "./ui";
+import { mapClick } from "./ideas";
 import { type Driving, type Directions, DayRoute } from "./day-route";
 import { api, ensure } from "./client";
 import { modal } from "./dialog";
@@ -12,6 +14,21 @@ import { renderInto } from "./dom";
 import { render } from "./navigation";
 let landLoad: Promise<TripAtlas.Land> | undefined;
 let cachedLand: TripAtlas.Land | undefined;
+export async function landData() {
+  if (cachedLand) return cachedLand;
+  landLoad ||= fetch("/land.json")
+    .then((r) => {
+      if (!r.ok) throw new Error();
+      return r.json();
+    })
+    .then(TripAtlas.prepare);
+  try {
+    cachedLand = await landLoad;
+    return cachedLand;
+  } finally {
+    landLoad = undefined;
+  }
+}
 export function resetMap() {
   workspace.selectedStop = "";
   workspace.focusStop = "";
@@ -122,8 +139,17 @@ function selectMapStop(key: string) {
   if (stop) {
     const facts = [shortDate(stop.day, true), stop.hour, stop.type].filter(Boolean).join(" · ");
     const status = ensure(preview.querySelector<HTMLElement>('[role="status"]'));
-    if (status.dataset.key !== stop.key) {
-      status.dataset.key = stop.key;
+    const signature = JSON.stringify([
+      stop.key,
+      stop.number,
+      stop.name,
+      facts,
+      stop.suggested,
+      stop.editable,
+      me().role,
+    ]);
+    if (status.dataset.key !== signature) {
+      status.dataset.key = signature;
       renderInto(
         status,
         <>
@@ -131,6 +157,20 @@ function selectMapStop(key: string) {
             {stop.number}. {stop.name}
           </strong>
           <small>{facts}</small>
+          {stop.suggested && (
+            <small className="suggestion-note">
+              {tr("Referencia aproximada")} · {stop.suggested}
+            </small>
+          )}
+          {stop.editable && me().role !== "viewer" && (
+            <Action
+              action="edit-place"
+              id={stop.editKey || stop.key}
+              className="text-btn map-edit"
+              label={tr("Ajustar en el mapa")}
+              symbol="pin"
+            />
+          )}
         </>
       );
     }
@@ -171,8 +211,8 @@ function positionPinNames(canvas: HTMLCanvasElement, labels: Pin[]) {
   // Keep both controls, but give a repeated label to the selected stop first.
   const placed = new Map<string, number[][]>();
   const indices = labels.map((_, i) => i);
-  indices.sort((a, b) =>
-    Number(labels[b].key === workspace.selectedStop) - Number(labels[a].key === workspace.selectedStop)
+  indices.sort(
+    (a, b) => Number(labels[b].key === workspace.selectedStop) - Number(labels[a].key === workspace.selectedStop)
   );
   indices.forEach((index) => {
     const { cx, cy } = labels[index];
@@ -238,8 +278,7 @@ function renderPins(canvas: HTMLCanvasElement, labels: Pin[], stops: Marker[]) {
       const title = number + ". " + places.join(" · ");
       // Si dos tramos comparten punto, preferir la variante que lo concreta
       // (p. ej. la terminal cuando uno solo indica la ciudad).
-      const titleName =
-        places.find((name) => name.length > places[0].length && name.includes(places[0])) || places[0];
+      const titleName = places.find((name) => name.length > places[0].length && name.includes(places[0])) || places[0];
       return (
         <Fragment key={key}>
           <button
@@ -298,7 +337,7 @@ export async function drawMap() {
   const holder = document.querySelector<HTMLElement>("#street-holder");
   if (holder && workspace.streetMode && workspace.trip?.streetMap) {
     selectMapStop(workspace.selectedStop);
-    await TripStreets.draw(holder, workspace.visibleStops, currentTrip().streetMap, selectMapStop);
+    await TripStreets.draw(holder, workspace.visibleStops, currentTrip().streetMap, selectMapStop, mapClick);
     return;
   }
   TripStreets.close();
@@ -309,17 +348,7 @@ export async function drawMap() {
   // renderKeepingFocus pueda devolver el foco al marcador seleccionado.
   if (!cachedLand) {
     selectMapStop(workspace.selectedStop);
-    landLoad ||= fetch("/land.json")
-      .then((r) => {
-        if (!r.ok) throw new Error();
-        return r.json();
-      })
-      .then(TripAtlas.prepare);
-    try {
-      cachedLand = await landLoad;
-    } catch {
-      landLoad = undefined;
-    }
+    await landData().catch(() => undefined);
   }
   if (canvas.isConnected) {
     ensure(document.querySelector<HTMLElement>("#map-status")).textContent = cachedLand
@@ -329,7 +358,9 @@ export async function drawMap() {
     const labels = TripAtlas.draw(canvas, stops, cachedLand || [], {
       focus,
       zoom: workspace.mapZoom,
-      dark: document.documentElement.dataset.theme ? document.documentElement.dataset.theme === "dark" : darkMap.matches,
+      dark: document.documentElement.dataset.theme
+        ? document.documentElement.dataset.theme === "dark"
+        : darkMap.matches,
       interactive: true,
       selected: stops.find((s): s is Located => s.number !== null && s.key === workspace.selectedStop),
     });

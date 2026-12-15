@@ -34,6 +34,7 @@ internal/**/*_test.go
 !web/fonts/OFL.txt
 !web/*.css
 !web/land.json
+!web/places.tsv
 !web/terminal-geometry.json
 !web/currencies.json
 !web/vendor/leaflet/leaflet.css

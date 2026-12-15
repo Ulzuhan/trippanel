@@ -6,15 +6,18 @@ import { shortDate, longDate } from "./format";
 import { renderKeepingFocus } from "./navigation";
 import { canOrderStops, resetMap } from "./map";
 import { checklistPanel } from "./checklist";
-import { ideaList } from "./ideas";
+import { ideaList, mapClick } from "./ideas";
+import { pointAt } from "./atlas";
 import { agenda } from "./agenda";
 import { tr, trn } from "./i18n";
-import { Action } from "./ui";
+import { useEffect, useRef } from "react";
+import { Action, Icon } from "./ui";
 import type { Mode } from "./model";
 
 type AgendaSelection = ReturnType<typeof planFilter>;
 
 interface MapStop {
+  suggested?: string;
   key: string;
   name: string;
   number: number | null;
@@ -28,6 +31,18 @@ interface MapStop {
 // Las vistas cambian la colección de paradas. Las herramientas abren una acción
 // sobre el mismo viaje y conservan tanto el ámbito como la fecha seleccionados.
 function JourneyNavigation() {
+  const menu = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    function dismiss(e: Event) {
+      if (menu.current?.open && e.target instanceof Node && !menu.current.contains(e.target)) menu.current.open = false;
+    }
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("focusin", dismiss);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("focusin", dismiss);
+    };
+  }, []);
   const mode = (id: Mode, label: string, symbol: string) => (
     <Action
       action="plan-mode"
@@ -49,19 +64,43 @@ function JourneyNavigation() {
           ? mode("planned", tr("Por confirmar ({n})", { n: currentTrip().planned.length }), "clock")
           : null}
       </div>
-      <div className="journey-tools">
-        {currentTrip().costs ? (
-          <Action
-            action="costs"
-            label={tr("Costes")}
-            name={tr("Costes del viaje")}
-            symbol="costs"
-            id={me().role === "viewer" ? "shared" : "personal"}
-          />
-        ) : null}
-        <Action action="notes-page" label={tr("Notas")} name={tr("Notas del viaje")} symbol="notes" />
-        <Action action="jump-group" label={tr("Grupo")} name={tr("Grupo de viaje")} symbol="users" />
-        <Action action="offline" label={tr("Guardar copia")} symbol="download" />
+      <div className="journey-extras">
+        <Action action="offline" label={tr("Guardar copia")} name={tr("Guardar copia")} symbol="download" />
+        <details
+          className="journey-more"
+          ref={menu}
+          onKeyDown={(e) => {
+            if (e.key === "Escape" && e.currentTarget.open) {
+              e.preventDefault();
+              e.currentTarget.open = false;
+              e.currentTarget.querySelector("summary")?.focus();
+            }
+          }}
+          onClickCapture={(e) => {
+            if (e.target instanceof Element && e.target.closest("button")) {
+              e.currentTarget.querySelector("summary")?.focus();
+              e.currentTarget.open = false;
+            }
+          }}
+        >
+          <summary aria-label={tr("Más")}>
+            <Icon name="more" />
+            <span>{tr("Más")}</span>
+          </summary>
+          <div className="journey-tools">
+            {currentTrip().costs ? (
+              <Action
+                action="costs"
+                label={tr("Costes")}
+                name={tr("Costes del viaje")}
+                symbol="costs"
+                id={me().role === "viewer" ? "shared" : "personal"}
+              />
+            ) : null}
+            <Action action="notes-page" label={tr("Notas")} name={tr("Notas del viaje")} symbol="notes" />
+            <Action action="jump-group" label={tr("Grupo")} name={tr("Grupo de viaje")} symbol="users" />
+          </div>
+        </details>
       </div>
     </nav>
   );
@@ -81,9 +120,7 @@ function TravelPreferences() {
         ) : (
           !supportsPush() && (
             <p className="metadata">
-              {tr(
-                "Este navegador requiere añadir TripPanel a la pantalla de inicio o usar un navegador con Web Push."
-              )}
+              {tr("Este navegador requiere añadir TripPanel a la pantalla de inicio o usar un navegador con Web Push.")}
             </p>
           )
         )}
@@ -177,10 +214,14 @@ function MapPreview() {
 function OfflineMap() {
   return (
     <>
-      <div className="atlas-frame">
+      <div className={"atlas-frame" + (me().role !== "viewer" ? " selectable" : "")}>
         <canvas
           className="trip-map"
           id="trip-map"
+          onClick={(event) => {
+            const point = pointAt(event.currentTarget, event.clientX, event.clientY);
+            if (point) mapClick(point);
+          }}
           role="img"
           aria-label={tr("Paradas numeradas en el mapa. Consulta la lista inferior.")}
         />
@@ -189,8 +230,8 @@ function OfflineMap() {
       <small id="map-status">{tr("Cartografía de Natural Earth · líneas entre paradas")}</small>
       <MapPreview />
       <div className="actions map-tools">
-        <Action action="zoom-map" id="in" label={tr("Acercar")} />
-        <Action action="zoom-map" id="out" label={tr("Alejar")} />
+        <Action action="zoom-map" id="in" symbol="plus" label={tr("Acercar")} name={tr("Acercar")} />
+        <Action action="zoom-map" id="out" symbol="minus" label={tr("Alejar")} name={tr("Alejar")} />
         <Action action="fit-map" label={tr("Ver todos los puntos")} />
       </div>
       {currentTrip().streetMap && (
@@ -227,7 +268,13 @@ function StopList({ stops }: { stops: MapStop[] }) {
     <ol className="map-stops">
       {stops.map((s) => {
         const located = s.number !== null;
-        const facts = [s.type, s.hour, !located && tr("Sin coordenadas"), !workspace.planDay && shortDate(s.day)];
+        const facts = [
+          s.type,
+          s.hour,
+          s.suggested && tr("Referencia aproximada"),
+          !located && tr("Sin ubicar"),
+          !workspace.planDay && shortDate(s.day),
+        ];
         return (
           <li key={s.key} data-stop-key={s.key}>
             <div>
@@ -264,8 +311,31 @@ function MapPanel() {
   return (
     <section className="panel map-panel">
       <h2 tabIndex={-1}>{tr("Mapa del viaje")}</h2>
+      {!!located.length &&
+        me().role !== "viewer" &&
+        (workspace.planMode === "ideas" || workspace.visibleStops.some((s) => s.editable)) && (
+          <p className="map-instruction">
+            {workspace.planMode === "ideas"
+              ? tr("Toca el mapa para añadir una idea.")
+              : tr("Toca el mapa para colocar una parada.")}
+          </p>
+        )}
       {!located.length ? (
-        <p className="empty">{tr("Las paradas con coordenadas aparecerán en el mapa.")}</p>
+        <div className="empty no-points">
+          {canLocate && <p>{tr("Elige una parada para buscarla o marcarla en el mapa.")}</p>}
+          {!canLocate && <p>{tr("Aún no hay puntos en el mapa.")}</p>}
+          {canLocate && (
+            <Action
+              action="edit-place"
+              id={pending.find((s) => s.editable)!.key}
+              symbol="pin"
+              label={tr("Ubicar primera parada")}
+            />
+          )}
+          {workspace.planMode === "ideas" && me().role !== "viewer" && !pending.length && (
+            <Action action="idea-map" symbol="pin" label={tr("Crear idea en el mapa")} />
+          )}
+        </div>
       ) : workspace.streetMode && currentTrip().streetMap ? (
         <StreetMap />
       ) : (
@@ -285,9 +355,7 @@ function MapPanel() {
       )}
       {pending.length > 0 && (
         <details className="map-unlocated" data-trip={currentTrip().id} open={workspace.mapLocationsOpen}>
-          <summary id="add-map-locations">
-            {canLocate ? tr("Añadir ubicaciones") : tr("Paradas sin ubicación")}
-          </summary>
+          <summary id="add-map-locations">{canLocate ? tr("Añadir ubicaciones") : tr("Paradas sin ubicación")}</summary>
           <StopList stops={pending} />
         </details>
       )}
@@ -373,12 +441,7 @@ export function Journey() {
           <div className="section-head">
             <h2>{title}</h2>
             {workspace.planDay && !proposed && (
-              <Action
-                action="notes-day"
-                label={tr("Notas de este día")}
-                className="text-btn"
-                id={workspace.planDay}
-              />
+              <Action action="notes-day" label={tr("Notas de este día")} className="text-btn" id={workspace.planDay} />
             )}
           </div>
           <AgendaContent selection={selection} />

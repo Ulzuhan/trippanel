@@ -104,6 +104,8 @@ async function verifyConnectionTickets(context, base) {
     await page.locator("article.ticket").getByRole("button", { name: action, exact: true }).click();
     const dialog = page.getByRole("dialog");
     const connections = dialog.locator("section.notice").filter({ hasText: guidance });
+    await connections.first().locator("summary").click();
+    await connections.last().locator("summary").click();
     await connections.first().getByText(grouped).waitFor();
     await connections.last().getByText(separate).waitFor();
     assert.equal(await connections.count(), 2);

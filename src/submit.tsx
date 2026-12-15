@@ -135,6 +135,9 @@ export async function submitForm(formElement: Editor) {
         version: Number(data.version),
         ...parseCoordinates(data),
       });
+      workspace.selectedStop = data.key;
+      workspace.focusStop = "";
+      workspace.mapZoom = 1;
       await refresh();
       break;
     }

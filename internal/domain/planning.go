@@ -42,6 +42,13 @@ func (q *Request) memberPlaces(visible map[string]M, isDemo bool) M {
 				}
 			}
 		}
+		for _, slot := range []string{"from", "to", "location"} {
+			if name := str(b[slot]); name != "" && slots[slot] == nil {
+				if match := suggestedPlace(str(b["kind"]), name); match != nil {
+					slots[slot] = match
+				}
+			}
+		}
 		places[id] = slots
 	}
 	for _, r := range q.Rows("SELECT * FROM booking_places WHERE trip=?", q.Trip) {

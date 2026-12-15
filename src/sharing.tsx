@@ -41,10 +41,9 @@ export function shareDialog() {
   modal(
     tr("Compartir viaje"),
     <>
-      <section className="share-section">
-        <h3>{tr("Invitar a una persona")}</h3>
-        <p>{tr("Envía una invitación de un solo uso y elige qué podrá hacer esa persona.")}</p>
-        {button("invite", tr("Invitar a una persona"))}
+      <section className="share-section share-invite">
+        {button("invite", tr("Invitar a una persona"), "", "", { symbol: "users", description: "invite-hint" })}
+        <p id="invite-hint">{tr("Envía una invitación de un solo uso y elige qué podrá hacer esa persona.")}</p>
       </section>
       <section className="share-section">
         <h3>{tr("Compartir horarios")}</h3>
@@ -68,7 +67,7 @@ export function shareDialog() {
           </>
         ) : (
           <div className="tall actions">
-            <a className="button" href={route("/share/preview")} target="_blank" rel="noreferrer">
+            <a className="text-btn" href={route("/share/preview")} target="_blank" rel="noreferrer">
               {tr("Ver qué se compartirá")}
             </a>
             {button("share-create", tr("Crear enlace de lectura"), "primary")}

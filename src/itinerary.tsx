@@ -64,6 +64,7 @@ export function planFilter() {
             day: i.day,
             hour: "",
             type: tr("Idea"),
+            editable: i.owner === currentTrip().me,
             lat: i.lat,
             lon: i.lon,
           }))

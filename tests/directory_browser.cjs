@@ -84,6 +84,7 @@ async function run(base) {
     await count(1);
     await rows.getByRole("button", { name: "Ver reserva" }).click();
     const detail = page.getByRole("dialog", { name: "Tagbilaran → Cebú" });
+    await detail.getByText("Información de la reserva",{exact:true}).click();
     await detail.getByText("Aportado por", { exact: true }).waitFor();
     await detail.getByRole("button", { name: "Volver a los resultados" })
       .click();
@@ -141,9 +142,10 @@ async function run(base) {
       ),
     );
     await rows.getByRole("button").click();
-    const history = page.getByRole("dialog").locator("section").filter({
-      has: page.getByRole("heading", { name: "Historial de esta reserva" }),
+    const history = page.getByRole("dialog").locator("details").filter({
+      has: page.getByText("Historial de esta reserva",{exact:true}),
     });
+    await history.locator("summary").first().click();
     assert.equal(await history.locator("article").count(), 3);
     await history.getByText(/Aprobado por Alex/).waitFor();
     await history.getByText(/15:40 → 13:00/).waitFor();
@@ -152,7 +154,7 @@ async function run(base) {
     await count(1);
     await rows.getByRole("button").click();
     assert.equal(
-      await page.getByRole("heading", { name: "Historial de esta reserva" })
+      await page.getByText("Historial de esta reserva",{exact:true})
         .count(),
       0,
     );
@@ -186,7 +188,7 @@ async function run(base) {
     await view.getByRole("button", { name: "Ver reserva" }).click();
     assert.equal(await view.getByText("FICT-A7").count(), 0);
     assert.equal(
-      await view.getByRole("heading", { name: "Historial de esta reserva" })
+      await view.getByText("Historial de esta reserva",{exact:true})
         .count(),
       0,
     );

@@ -44,6 +44,7 @@ async function check(base) {
     await modal.getByRole("searchbox").fill("Norte 3 mochila");
     const reservation = modal.getByRole("listitem").filter({ hasText: "Leyte Sur" });
     await reservation.getByRole("button", { name: "Ver reserva" }).click();
+    await modal.getByText("Información de la reserva",{exact:true}).click();
     await modal.getByText("Norte 3", { exact: true }).waitFor();
     await modal.getByText("Mochila", { exact: true }).waitFor();
     assert.equal(await modal.getByRole("link", { name: "Abrir enlace de la reserva" }).getAttribute("href"), provider);

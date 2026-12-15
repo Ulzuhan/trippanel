@@ -357,6 +357,9 @@ export async function runAction(action: string, id = "", trigger: HTMLButtonElem
       return importChecklistDialog();
     case "apply-checks":
       return applyChecklist();
+    case "idea-map":
+      ideaDialog("",undefined,true);
+      break;
     case "edit-idea":
       ideaDialog(id);
       break;
@@ -460,7 +463,7 @@ export async function runAction(action: string, id = "", trigger: HTMLButtonElem
               tr("Preparar borrador")
             )
           ),
-        tr("Volver a la importación"),
+        trigger.closest(".entry-methods") ? tr("Volver al alta manual") : tr("Volver a la importación"),
         trigger
       );
     case "pasted-source": {
@@ -666,7 +669,7 @@ export async function runAction(action: string, id = "", trigger: HTMLButtonElem
 export async function activateAction({ currentTarget: el }: React.MouseEvent<HTMLButtonElement>) {
   if (!dialog.open)
     workspace.dialogOrigin =
-      el.closest<HTMLDetailsElement>(".trip-menu")?.querySelector<HTMLElement>("summary") || el;
+      el.closest<HTMLDetailsElement>(".trip-menu,.journey-more")?.querySelector<HTMLElement>("summary") || el;
   // Las pestañas sobreviven al cambio de vista. Deshabilitarlas incluso un
   // instante mueve el foco a body antes de que React termine de actualizar.
   if (el.dataset.action !== "tab") el.disabled = true;

@@ -29,7 +29,7 @@ export function modal(title: string, content: ReactNode) {
         <h2 id="dialog-title" tabIndex={-1}>
           {title}
         </h2>
-        {button("close", tr("Cerrar"))}
+        {button("close", tr("Cerrar"), "modal-close", "", { symbol: "close", name: tr("Cerrar") })}
       </header>
       <div data-dialog-nav="" style={{ display: "contents" }} />
       <div data-dialog-status="" style={{ display: "contents" }}></div>

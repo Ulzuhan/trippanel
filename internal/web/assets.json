@@ -1,4 +1,6 @@
 {
+  "/places.tsv": ["places.tsv", "text/tab-separated-values"],
+  "/workspace.css": ["workspace.css", "text/css"],
   "/coron.webp": ["coron.webp", "image/webp"],
   "/demo-header.js": ["demo-header.js", "text/javascript"],
   "/trip.css": ["trip.css", "text/css"],

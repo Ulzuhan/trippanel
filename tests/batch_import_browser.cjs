@@ -54,6 +54,7 @@ async function check(base) {
     await button("Confirmar y guardar reserva").click();
     await dialog.getByText("Reserva guardada", { exact: true }).waitFor();
     await button("Ver reserva").click();
+    await dialog.getByText("Información de la reserva",{exact:true}).click();
     await dialog.getByText("Archivo CSV", { exact: true }).waitFor();
     await button("Volver al archivo").click();
     await button("Volver al lote").click();

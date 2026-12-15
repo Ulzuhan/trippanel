@@ -207,7 +207,7 @@ function IdeaEditor({ section, button }: { section: HTMLElement; button: HTMLBut
           </label>
         </p>
         {points === "1" && (
-          <>
+          <details><summary>{tr("Editar coordenadas")}</summary>
             <p>
               <label>
                 {tr("Latitud")}{" "}
@@ -220,7 +220,7 @@ function IdeaEditor({ section, button }: { section: HTMLElement; button: HTMLBut
                 <input name="lon" type="number" min="-180" max="180" step="any" defaultValue={base.point?.[1]} />
               </label>
             </p>
-          </>
+          </details>
         )}
         <button type="submit">{tr("Guardar archivo de la idea")}</button>
         <p role="status">{message}</p>

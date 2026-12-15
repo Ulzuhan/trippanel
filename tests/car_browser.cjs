@@ -52,6 +52,7 @@ async function check(base) {
     const dropoff = page.locator(".map-panel li").filter({ hasText: "Puerto Sur" });
     await dropoff.getByText(/Devolución · 11:00/).waitFor();
     await dropoff.getByRole("button", { name: "Ubicar" }).click();
+    await dialog.locator(".coords summary").click();
     await dialog.getByLabel("Latitud").fill("10.3");
     await dialog.getByLabel("Longitud").fill("123.9");
     await button("Guardar ubicación").click();

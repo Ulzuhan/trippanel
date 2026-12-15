@@ -52,6 +52,7 @@ async function check(base) {
     assert.equal(await dialog.getByRole("listitem").count(), 2);
     await dialog.getByRole("listitem").filter({ hasText: "Tramo 1 de 2" }).getByRole("button", { name: "Ver reserva" }).click();
     await dialog.getByRole("button", { name: /Tramo 2 de 2/ }).click();
+    await dialog.getByText("Información de la reserva",{exact:true}).click();
     await dialog.getByText("Cabina de vuelta", { exact: true }).waitFor();
     await dialog.getByText("Sam", { exact: true }).waitFor();
     await button("Volver a los resultados").click();

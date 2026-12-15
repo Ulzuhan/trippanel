@@ -85,7 +85,7 @@ export function DayRoute({ points, initialDay, driving, connections = [] }: Prop
   const days = [...groups.keys()].filter((d) => groups.get(d)!.length >= 2).sort();
   const [day, setDay] = useState(initialDay && days.includes(initialDay) ? initialDay : days[0]);
   if (!days.length)
-    return <p>{tr("Añade coordenadas a dos o más paradas del mismo día para calcular un recorrido.")}</p>;
+    return <p>{tr("Marca al menos dos paradas del mismo día en el mapa para calcular el recorrido.")}</p>;
   return (
     <RouteForm
       key={day}

@@ -50,8 +50,8 @@ export function bookingImport() {
         tr("Preparar importación")
       )}
       <div className="actions entry-switch">
-        {button("paste", tr("Pegar texto o enlace"))}
-        {button("bulk-import", tr("Ver mis lotes"))}
+        {button("paste", tr("Pegar texto o enlace"), "text-btn")}
+        {button("bulk-import", tr("Ver mis lotes"), "text-btn")}
       </div>
     </>
   );
