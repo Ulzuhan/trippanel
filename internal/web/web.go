@@ -136,14 +136,7 @@ func language(r *http.Request, w http.ResponseWriter, secure bool) string {
 			return values[0]
 		}
 	}
-	return preference(r)
-}
-
-func preference(r *http.Request) string {
-	if c, err := r.Cookie("tp_lang"); err == nil && domain.SupportedLanguage(c.Value) {
-		return c.Value
-	}
-	return "es"
+	return domain.PreferredLanguage(r)
 }
 
 func (s *site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -223,7 +216,7 @@ func problem(w http.ResponseWriter, r *http.Request, status int, message string)
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	if r.Method != http.MethodHead {
-		_ = json.NewEncoder(w).Encode(map[string]string{"error": domain.Translate(preference(r), message)})
+		_ = json.NewEncoder(w).Encode(map[string]string{"error": domain.Translate(domain.PreferredLanguage(r), message)})
 	}
 }
 

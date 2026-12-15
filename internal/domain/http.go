@@ -33,6 +33,28 @@ var german []byte
 var english = decode(translations)
 var messages = map[string]M{"en": english, "fr": decode(french), "de": decode(german)}
 
+// PreferredLanguage keeps the HTML, demo and API messages in the same
+// language on return from Account. Explicit route choices are handled first
+// by the callers. Only hosted UI preferences can override the local fallback.
+func PreferredLanguage(r *http.Request) string {
+	name := ""
+	switch r.Host {
+	case "trippanel.kaicorplabs.com":
+		name = "kc_ui_lang"
+	case "127.0.0.1:4368":
+		name = "kc_review_lang"
+	}
+	if name != "" {
+		if prefs := r.CookiesNamed(name); len(prefs) == 1 && SupportedLanguage(prefs[0].Value) {
+			return prefs[0].Value
+		}
+	}
+	if c, err := r.Cookie("tp_lang"); err == nil && SupportedLanguage(c.Value) {
+		return c.Value
+	}
+	return "es"
+}
+
 func SupportedLanguage(lang string) bool { return lang == "es" || messages[lang] != nil }
 
 func Translate(lang, s string) string {
@@ -85,10 +107,7 @@ var uploadPath = regexp.MustCompile(`^/api/trips/[^/]+/(documents|imports|mail/i
 var uploadSlots = make(chan struct{}, 2)
 
 func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	q := &Request{App: a, R: r, W: w, Lang: "es", Write: r.Method == "POST", Status: 200}
-	if c, e := r.Cookie("tp_lang"); e == nil && SupportedLanguage(c.Value) {
-		q.Lang = c.Value
-	}
+	q := &Request{App: a, R: r, W: w, Lang: PreferredLanguage(r), Write: r.Method == "POST", Status: 200}
 	if lang := r.URL.Query()["lang"]; (r.URL.Path == "/demo" || strings.HasPrefix(r.URL.Path, "/s/")) && len(lang) == 1 && SupportedLanguage(lang[0]) {
 		q.Lang = lang[0]
 	}

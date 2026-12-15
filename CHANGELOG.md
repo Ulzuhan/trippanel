@@ -4,6 +4,12 @@ Qué trae cada versión publicada de TripPanel, con la más reciente arriba. La 
 en curso está en [`VERSION`](VERSION): el tag `vX.Y.Z` que publica una release debe
 nombrarla, y su entrada va aquí.
 
+## 0.13.1 — 2026-12-15
+
+- Conservar el idioma y el tema al pasar de la portada o la demo a KaiCorp
+  Account. Leer la preferencia compartida en el servidor al volver a
+  TripPanel.
+
 ## 0.13.0 — 2026-12-15
 
 - La portada, la demo y el panel de viaje están disponibles en español, inglés, francés y alemán, con temas claro y oscuro.
