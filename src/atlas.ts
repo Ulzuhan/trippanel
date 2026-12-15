@@ -179,7 +179,7 @@ export function draw(
   if (!ctx) return [];
   ctx.scale(ratio, ratio);
   const ink = dark ? "#eaf8ff" : "#12233f";
-  ctx.fillStyle = dark ? "#184960" : "#bfe6ef";
+  ctx.fillStyle = dark ? "#142c40" : "#cee8f4";
   ctx.fillRect(0, 0, w, h);
   const { lat, lon, scale, aspect } = viewport(points, w, h, focus, zoom);
   const x = (v: number) => w / 2 + (v - lon) * scale * aspect;
@@ -188,9 +188,9 @@ export function draw(
     south = lat - h / (2 * scale);
   const west = lon - w / (2 * scale * aspect),
     east = lon + w / (2 * scale * aspect);
-  ctx.fillStyle = dark ? "#334f49" : "#d7e7cc";
-  ctx.strokeStyle = dark ? "#336973" : "#e5f5f3";
-  ctx.lineWidth = 8;
+  ctx.fillStyle = dark ? "#1d4946" : "#c4dfcb";
+  ctx.strokeStyle = dark ? "#31635f" : "#e9f6ea";
+  ctx.lineWidth = 4;
   ctx.lineJoin = "round";
   for (let copy = Math.floor((west + 180) / 360); copy <= Math.floor((east + 180) / 360); copy++) {
     const offset = copy * 360;
@@ -225,7 +225,7 @@ export function draw(
     };
     const dx = step(scale * aspect),
       dy = step(scale);
-    ctx.strokeStyle = dark ? "#eaf8ff20" : "#12233f16";
+    ctx.strokeStyle = dark ? "#eaf8ff12" : "#12233f10";
     ctx.lineWidth = 1;
     ctx.beginPath();
     for (let i = Math.ceil(west / dx); i <= east / dx; i++) {
@@ -240,9 +240,9 @@ export function draw(
   }
   const px = (point: Position) => x(point.lon + 360 * Math.round((lon - point.lon) / 360));
   const origins = new Map(points.filter((s) => s.slot === "from").map((s) => [s.booking, s]));
-  ctx.strokeStyle = ink;
-  ctx.lineWidth = 2;
-  ctx.setLineDash([5, 5]);
+  ctx.strokeStyle = dark ? "#ffda47" : "#14518a";
+  ctx.lineWidth = 2.5;
+  ctx.setLineDash([6, 6]);
   ctx.lineCap = "round";
   for (const stop of points) {
     const origin = origins.get(stop.booking);

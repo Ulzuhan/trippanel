@@ -17,7 +17,7 @@ import { relatedLegs } from "./legs";
 import { changeCard } from "./review";
 export const passengerGuideLink = (
   <a className="button" href="/guia-filipinas" hrefLang="es" target="_blank" rel="noopener noreferrer">
-    {TripI18n.lang === "en"
+    {TripI18n.lang !== "es"
       ? tr("Visados y derechos en Filipinas (guía en español)")
       : tr("Visados y derechos en Filipinas")}
   </a>

@@ -23,7 +23,7 @@ func fixture(t *testing.T) (Config, string) {
 	return Config{
 		Handler: http.NotFoundHandler(),
 		Tiles:   "https://tiles.example",
-		Pages:   map[string]string{"es": "es /horizon.js", "en": "en /horizon.js"},
+		Pages:   map[string]string{"es": "es /horizon.js", "en": "en /horizon.js", "fr": "fr /horizon.js", "de": "de /horizon.js"},
 		Assets: map[string][2]string{
 			"/":                 {"index.html", "text/html"},
 			"/horizon.js":       {"horizon.js", "text/javascript"},
@@ -154,6 +154,7 @@ func TestLanguageAndOrigin(t *testing.T) {
 		{"", "", "es", false},
 		{"lang=%65n", "", "en", true},
 		{"lang=es", "en", "es", true},
+		{"lang=fr", "es", "fr", true}, {"lang=de", "fr", "de", true}, {"", "de", "de", false},
 		{"lang=en&lang=es", "", "es", false},
 		{"lang=es&lang=es", "en", "en", false},
 		{"lang=es&lang=", "en", "es", true},

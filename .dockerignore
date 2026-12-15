@@ -8,6 +8,8 @@
 !internal/domain/tables.txt
 !internal/domain/portable.css
 !internal/domain/translations.json
+!internal/domain/fr.json
+!internal/domain/de.json
 !internal/web/*.go
 !internal/web/*.html
 !internal/web/assets.json
@@ -26,6 +28,7 @@ internal/**/*_test.go
 !web/*.html
 !web/app.webmanifest
 !web/app-icon.png
+!web/coron.webp
 !web/kaicorp-mark.png
 !web/fonts/*.woff2
 !web/fonts/OFL.txt

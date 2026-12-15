@@ -4,6 +4,7 @@ import { defineConfig } from "vite";
 // a downloaded HTML file). Don't share chunks between these documents.
 const entries: Record<string, string> = {
   horizon: "src/main.tsx",
+  "demo-header": "src/demo-header.tsx",
   "push-worker": "src/push-worker.ts",
   "mcp-consent": "src/Consent.tsx",
   "passenger-guide": "src/PassengerGuide.tsx",

@@ -352,7 +352,12 @@ export function todayTicket(next: Milestone | undefined, stamp: string, now: num
         </p>
       </div>
       <h2 id="today-destination">{titleOf(b)}</h2>
-      <dl className="ticket-times">{milestones}</dl>
+      <div className="ticket-route">
+        {times.length === 2 && times[0][0] === "depart" && times[1][0] === "arrive" && (
+          <span aria-hidden="true" className="route-line">{icon(b.kind)}</span>
+        )}
+        <dl className="ticket-times">{milestones}</dl>
+      </div>
       {boardingInfo(b, next.key === "arrive")}
       {ticket ? <p className="boarding-info passengers">{boardingTravelers(b)}</p> : ""}
       <div className="actions">

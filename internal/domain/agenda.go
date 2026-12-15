@@ -19,20 +19,26 @@ import (
 var portableStyle string
 
 func esc(v any) string { return html.EscapeString(str(v)) }
+func (q *Request) rememberPageLanguage() {
+	if len(q.R.URL.Query()["lang"]) == 1 && q.R.URL.Query().Get("lang") == q.Lang {
+		http.SetCookie(q.W, &http.Cookie{Name: "tp_lang", Value: q.Lang, Path: "/", MaxAge: 31536000, HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: strings.HasPrefix(q.App.Auth.Origin, "https://")})
+	}
+}
+
 func (q *Request) Summary(public bool) any {
 	publicRequest := *q
 	publicRequest.Member = nil
 	publicRequest.PublicTravelers = false
 	intro := ""
 	if public {
-		if q.Lang == "en" {
-			intro = `<p><a href="?lang=es" hreflang="es" lang="es">Español</a></p>`
-		} else {
-			intro = `<p><a href="?lang=en" hreflang="en" lang="en">English</a></p>`
+		links := []string{}
+		for _, item := range [][2]string{{"es", "Español"}, {"en", "English"}, {"fr", "Français"}, {"de", "Deutsch"}} {
+			if item[0] != q.Lang {
+				links = append(links, fmt.Sprintf(`<a href="?lang=%[1]s" hreflang="%[1]s" lang="%[1]s">%[2]s</a>`, item[0], item[1]))
+			}
 		}
-		if len(q.R.URL.Query()["lang"]) == 1 && q.R.URL.Query().Get("lang") == q.Lang {
-			http.SetCookie(q.W, &http.Cookie{Name: "tp_lang", Value: q.Lang, Path: "/", MaxAge: 31536000, HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: strings.HasPrefix(q.App.Auth.Origin, "https://")})
-		}
+		intro = "<p>" + strings.Join(links, " · ") + "</p>"
+		q.rememberPageLanguage()
 	}
 	var buf bytes.Buffer
 	publicRequest.writeAgenda(&buf, publicRequest.TripView(), downloadOptions{}, intro)
@@ -55,28 +61,22 @@ func (q *Request) Example() any {
 			q.Approve(id, "")
 		}
 	}
+	// Compute the same margin Alex sees in Today. Pass only the public view to the page.
+	personal := M{"timezone": demo["timezone"]}
+	q.BookingView(personal)
+	buffer := ""
+	if links := arr(personal["connections"]); len(links) > 0 {
+		minutes := num(obj(links[0])["gross"])
+		buffer = fmt.Sprintf("%d min", minutes)
+		if minutes >= 60 {
+			buffer = fmt.Sprintf("%d h %02d", minutes/60, minutes%60)
+		}
+	}
 	q.Member = nil
 	view := q.TripView()
 	q.Exec("ROLLBACK TO example")
 	q.Exec("RELEASE example")
-	labels := []string{"Reservas iniciales", "Billete reenviado", "Oferta de cambio", "Reprogramación aprobada", "Aviso contradictorio"}
-	links := []string{}
-	for i, s := range labels {
-		label := esc(q.t(s))
-		if i == step {
-			links = append(links, "<strong>"+label+"</strong>")
-		} else {
-			links = append(links, fmt.Sprintf(`<a href="/demo?paso=%d">%s</a>`, i, label))
-		}
-	}
-	intro := "<section><p>" + q.t("Viaje ficticio de Filipinas") + "</p><h2>" + q.t(labels[step]) + "</h2><nav>" + strings.Join(links, " · ") + "</nav>"
-	if step >= 3 {
-		intro += "<p>" + q.t("El grupo de Alex tiene 25 minutos entre el ferry y el cierre de equipaje. El vuelo de Luz sigue a las 15:40.") + "</p>"
-	}
-	intro += `<p><a href="/demo/billete-ferry.pdf">` + q.t("Abrir el billete de ferry de ejemplo") + `</a> · <a href="/">` + q.t("Volver a TripPanel") + "</a></p></section>"
-	var buf bytes.Buffer
-	q.writeAgenda(&buf, view, downloadOptions{}, intro)
-	return q.File(buf.Bytes(), "text/html; charset=utf-8", "")
+	return q.examplePage(view, step, buffer)
 }
 
 type agenda struct {
@@ -360,7 +360,7 @@ func (a *agenda) costSection() {
 	}
 	shown := func(v any) string {
 		s := str(v)
-		if a.Lang == "es" {
+		if a.Lang != "en" {
 			s = strings.ReplaceAll(s, ".", ",")
 		}
 		return s

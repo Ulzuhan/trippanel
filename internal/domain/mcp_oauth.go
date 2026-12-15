@@ -269,10 +269,7 @@ func (q *Request) consentPage(query map[string]string, principal string, client 
 	if _, retry := query["retry"]; !retry {
 		props["retryUrl"] = consentURL(query, true)
 	}
-	title := "Conectar asistente"
-	if q.Lang == "en" {
-		title = "Connect assistant"
-	}
+	title := q.t("Conectar asistente")
 	page := `<!doctype html><html lang="` + html.EscapeString(q.Lang) + `"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 	<title>` + title + ` · TripPanel</title><link rel="stylesheet" href="/style.css"><script type="module" src="/mcp-consent.js"></script></head>
 	<body><div id="consent" data-confirm="` + proof + `" data-props="` + html.EscapeString(jsonText(props)) + `"></div></body></html>`

@@ -62,7 +62,11 @@ function History({ conflicts, hasQueue }: { conflicts: Change[]; hasQueue: boole
   }
   if (!applied.size && !notices.length)
     return hasQueue ? null : (
-      <p className="empty">{tr("Aquí aparecerán las propuestas y los cambios de tus reservas.")}</p>
+      <div className="empty change-empty">
+        <Icon name="inbox" />
+        <h3>{tr("Todo al día")}</h3>
+        <p>{tr("Aquí aparecerán las propuestas y los cambios de tus reservas.")}</p>
+      </div>
     );
   return (
     <>

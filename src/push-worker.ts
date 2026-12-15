@@ -22,7 +22,21 @@ worker.addEventListener("push", (event: PushEvent) => {
           "Abre Cambios para consultar tu reserva.": "Open Changes to check your booking.",
           "Abre Hoy para consultar tu próximo horario.": "Open Today to check your next scheduled time.",
         }
-      : {};
+      : message.lang === "fr"
+        ? {
+            "Cambio confirmado en TripPanel": "Modification confirmée dans TripPanel",
+            "Recordatorio de TripPanel": "Rappel de TripPanel",
+            "Abre Cambios para consultar tu reserva.": "Ouvrez Modifications pour consulter votre réservation.",
+            "Abre Hoy para consultar tu próximo horario.": "Ouvrez Aujourd’hui pour consulter le prochain horaire.",
+          }
+        : message.lang === "de"
+          ? {
+              "Cambio confirmado en TripPanel": "Änderung in TripPanel bestätigt",
+              "Recordatorio de TripPanel": "TripPanel-Erinnerung",
+              "Abre Cambios para consultar tu reserva.": "Öffne „Änderungen“, um deine Buchung zu prüfen.",
+              "Abre Hoy para consultar tu próximo horario.": "Unter „Heute“ findest du deinen nächsten Termin.",
+            }
+          : {};
   const tr = (text: string) => words[text] || text;
   const path = /^[\w-]{1,100}$/.test(message.trip || "")
     ? "/?viaje=" + encodeURIComponent(message.trip!) + (change ? "&vista=cambios" : "")

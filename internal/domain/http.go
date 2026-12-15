@@ -23,14 +23,24 @@ import (
 
 //go:embed translations.json
 var translations []byte
+
+//go:embed fr.json
+var french []byte
+
+//go:embed de.json
+var german []byte
+
 var english = decode(translations)
+var messages = map[string]M{"en": english, "fr": decode(french), "de": decode(german)}
+
+func SupportedLanguage(lang string) bool { return lang == "es" || messages[lang] != nil }
 
 func Translate(lang, s string) string {
-	if lang == "en" {
-		if t, ok := english[s].(string); ok {
+	if words := messages[lang]; words != nil {
+		if t, ok := words[s].(string); ok {
 			return t
 		}
-		return translatedTemplate(s)
+		return translatedTemplate(s, words)
 	}
 	return s
 }
@@ -76,10 +86,10 @@ var uploadSlots = make(chan struct{}, 2)
 
 func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	q := &Request{App: a, R: r, W: w, Lang: "es", Write: r.Method == "POST", Status: 200}
-	if c, e := r.Cookie("tp_lang"); e == nil && c.Value == "en" {
-		q.Lang = "en"
+	if c, e := r.Cookie("tp_lang"); e == nil && SupportedLanguage(c.Value) {
+		q.Lang = c.Value
 	}
-	if lang := r.URL.Query()["lang"]; strings.HasPrefix(r.URL.Path, "/s/") && len(lang) == 1 && (lang[0] == "es" || lang[0] == "en") {
+	if lang := r.URL.Query()["lang"]; (r.URL.Path == "/demo" || strings.HasPrefix(r.URL.Path, "/s/")) && len(lang) == 1 && SupportedLanguage(lang[0]) {
 		q.Lang = lang[0]
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -175,15 +185,15 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		check(q.Tx.Commit())
 		q.Tx = nil
 	}
-	if q.Lang == "en" && !auth {
+	if q.Lang != "es" && !auth {
 		if len(q.Action) == 0 {
 			v := obj(out)
-			localizeFields(v["imports"])
-			localizeFields(v["connections"])
+			localizeFields(q.Lang, v["imports"])
+			localizeFields(q.Lang, v["connections"])
 		} else {
 			switch q.Action[0] {
 			case "pending-imports", "import-batches", "migrations", "pastes", "imports":
-				localizeFields(out)
+				localizeFields(q.Lang, out)
 			}
 		}
 	}

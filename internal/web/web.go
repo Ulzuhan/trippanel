@@ -14,6 +14,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/Ulzuhan/trippanel/internal/domain"
 )
 
 // Config only lists public assets. API requests stay inside this process.
@@ -60,7 +62,7 @@ func New(cfg Config, dir string) (http.Handler, error) {
 	if cfg.Tiles != "" {
 		s.tiles = " " + cfg.Tiles // Validated HTTPS origin from street_map_config.
 	}
-	for _, lang := range []string{"es", "en"} {
+	for _, lang := range []string{"es", "en", "fr", "de"} {
 		html := cfg.Pages[lang]
 		if !strings.Contains(html, "/horizon.js") {
 			return nil, fmt.Errorf("missing React entry in %s page", lang)
@@ -126,7 +128,7 @@ func language(r *http.Request, w http.ResponseWriter, secure bool) string {
 				values = append(values, value)
 			}
 		}
-		if len(values) == 1 && (values[0] == "es" || values[0] == "en") {
+		if len(values) == 1 && domain.SupportedLanguage(values[0]) {
 			http.SetCookie(w, &http.Cookie{
 				Name: "tp_lang", Value: values[0], Path: "/", MaxAge: 365 * 24 * 3600,
 				HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: secure,
@@ -138,8 +140,8 @@ func language(r *http.Request, w http.ResponseWriter, secure bool) string {
 }
 
 func preference(r *http.Request) string {
-	if c, err := r.Cookie("tp_lang"); err == nil && c.Value == "en" {
-		return "en"
+	if c, err := r.Cookie("tp_lang"); err == nil && domain.SupportedLanguage(c.Value) {
+		return c.Value
 	}
 	return "es"
 }
@@ -147,11 +149,11 @@ func preference(r *http.Request) string {
 func (s *site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	path := r.URL.EscapedPath()
 	if s.host == "" && !loopback.MatchString(r.Host) {
-		problem(w, r, 403, "Usa la dirección local de TripPanel.", "Use TripPanel's local address.")
+		problem(w, r, 403, "Usa la dirección local de TripPanel.")
 		return
 	}
 	if s.host != "" && !strings.EqualFold(s.host, r.Host) && !(loopback.MatchString(r.Host) && path == "/healthz" && r.Method == "GET") {
-		problem(w, r, 403, "Usa el origen configurado para TripPanel.", "Use the origin configured for TripPanel.")
+		problem(w, r, 403, "Usa el origen configurado para TripPanel.")
 		return
 	}
 	if r.Method != http.MethodGet && r.Method != http.MethodHead || dynamic(path) {
@@ -170,7 +172,7 @@ func (s *site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a = s.pages[language(r, w, s.secure)]
 		imageOrigins = s.tiles
 	} else if !static {
-		problem(w, r, 404, "Página no disponible.", "Page not available.")
+		problem(w, r, 404, "Página no disponible.")
 		return
 	}
 	setSecurity(w.Header(), imageOrigins)
@@ -216,15 +218,12 @@ func dynamic(path string) bool {
 		strings.HasPrefix(path, "/oauth/") || strings.HasPrefix(path, "/.well-known/")
 }
 
-func problem(w http.ResponseWriter, r *http.Request, status int, es, en string) {
-	if preference(r) == "en" {
-		es = en
-	}
+func problem(w http.ResponseWriter, r *http.Request, status int, message string) {
 	setSecurity(w.Header(), "")
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	if r.Method != http.MethodHead {
-		_ = json.NewEncoder(w).Encode(map[string]string{"error": es})
+		_ = json.NewEncoder(w).Encode(map[string]string{"error": domain.Translate(preference(r), message)})
 	}
 }
 

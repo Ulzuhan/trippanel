@@ -254,7 +254,6 @@ if (panel) {
   )
     .flat()
     .sort((a, b) => a.instant - b.instant);
-  const en = document.documentElement.lang === "en";
   let previous: (typeof events)[number] | undefined;
   const refresh = () => {
     const now = Math.floor(Date.now() / 60000);
@@ -264,17 +263,13 @@ if (panel) {
     const minutes = next.instant - now;
     const wait =
       minutes === 0
-        ? en
-          ? "now"
-          : "ahora"
+        ? tr("ahora")
         : minutes < 60
-          ? new Intl.RelativeTimeFormat(en ? "en" : "es").format(minutes, "minute")
+          ? new Intl.RelativeTimeFormat(document.documentElement.lang).format(minutes, "minute")
           : minutes < 1440
-            ? (en ? "in " : "en ") +
-              Math.floor(minutes / 60) +
-              " h " +
-              String(minutes % 60).padStart(2, "0") +
-              " min"
+            ? tr("en {hours} h {minutes} min", {
+                hours: Math.floor(minutes / 60), minutes: String(minutes % 60).padStart(2, "0")
+              })
             : "";
     panel.querySelector("strong")!.textContent = [next.label, wait].filter(Boolean).join(" · ");
     if (previous === next) return;
@@ -295,20 +290,12 @@ if (panel) {
       : "#" + (files.length ? next.row.querySelector('[id^="adjuntos-"]')!.id : next.row.id);
     action.textContent =
       direct && only!.closest("[data-previous]")
-        ? en
-          ? "Open ticket from before the change"
-          : "Abrir billete anterior al cambio"
+        ? tr("Abrir billete anterior al cambio")
         : direct
-          ? en
-            ? "Open saved ticket"
-            : "Abrir billete guardado"
+          ? tr("Abrir billete guardado")
           : files.length
-            ? en
-              ? "Go to saved tickets"
-              : "Ir a los billetes guardados"
-            : en
-              ? "View itinerary"
-              : "Ver en la agenda";
+            ? tr("Ir a los billetes guardados")
+            : tr("Ver en la agenda");
   };
   refresh();
   window.setInterval(refresh, 60000);

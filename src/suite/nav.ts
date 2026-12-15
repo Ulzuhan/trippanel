@@ -23,7 +23,7 @@
   function share(k: string, value: string) {
     if (dev) document.cookie = k+"="+value+"; Path=/; SameSite=Strict";
   }
-  const entry = !host || (url.pathname==="/" && !url.hash);
+  const entry = !host || ((url.pathname==="/" || url.pathname==="/demo") && !url.hash);
   const incoming = entry && url.searchParams.get("kc_theme");
   const forced = host==="linkup" && url.searchParams.get("theme");
   const stored = tabup ? root.dataset.theme : get(key);

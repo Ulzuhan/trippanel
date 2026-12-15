@@ -550,5 +550,16 @@
   "Ya formas parte del viaje con esta sesión.": "You're already part of the trip in this session.",
   "Ya hay una carpeta conectada a este viaje y perfil.": "A folder is already connected to this trip and profile.",
   "{label} a las {clock} del {day} ({zone}).": "{label} at {clock} on {day} ({zone}).",
-  "{minutes} min de margen bruto": "{minutes} min gross buffer"
+  "{minutes} min de margen bruto": "{minutes} min gross buffer",
+  "Conectar asistente": "Connect assistant",
+  "El ferry llega a las 11:50. El vuelo sale a las 15:40 y la entrega de equipaje cierra a las 14:55.": "The ferry arrives at 11:50. The flight leaves at 15:40 and bag drop closes at 14:55.",
+  "Alex recibe otra copia del billete. La reserva y el horario se mantienen.": "Alex receives another copy of the ticket. The booking and schedule stay the same.",
+  "La compañía ofrece salir a las 13:00. Hasta que se confirme, el grupo conserva su vuelo de las 15:40.": "The airline offers a 13:00 departure. Until it’s confirmed, the group keeps its 15:40 flight.",
+  "La agencia indica las 13:50, pero la compañía confirmó las 13:00. La agenda conserva la hora confirmada.": "The agency says 13:50, but the airline confirmed 13:00. The schedule keeps the confirmed time.",
+  "Hasta el cierre de equipaje": "Until bag drop closes",
+  "Siguiente paso": "Next step",
+  "Volver al inicio del ejemplo": "Restart demo",
+  "Pasos del ejemplo": "Demo steps",
+  "Itinerario del grupo": "Group itinerary",
+  "Filipinas": "Philippines"
 }

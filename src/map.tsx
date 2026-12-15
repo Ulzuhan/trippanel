@@ -167,9 +167,23 @@ function positionPinNames(canvas: HTMLCanvasElement, labels: Pin[]) {
   }
   const sizes = Array.from(captions, (node) => [node.offsetWidth, node.offsetHeight]);
   const occupied = labels.map(({ cx, cy }) => [cx - 22, cy - 22, cx + 22, cy + 22]);
-  labels.forEach(({ cx, cy }, index) => {
+  // Nearby stops (e.g. a hotel and a pier) can share a place name.
+  // Keep both controls, but give a repeated label to the selected stop first.
+  const placed = new Map<string, number[][]>();
+  const indices = labels.map((_, i) => i);
+  indices.sort((a, b) =>
+    Number(labels[b].key === workspace.selectedStop) - Number(labels[a].key === workspace.selectedStop)
+  );
+  indices.forEach((index) => {
+    const { cx, cy } = labels[index];
     const [width, height] = sizes[index];
     const node = captions[index];
+    const name = node.textContent || "";
+    const near = placed.get(name) || [];
+    if (near.some(([x, y]) => Math.hypot(x - cx, y - cy) < 130)) {
+      node.hidden = true;
+      return;
+    }
     const positions = [
       [cx + 23, cy - height / 2],
       [cx - width - 23, cy - height / 2],
@@ -190,6 +204,8 @@ function positionPinNames(canvas: HTMLCanvasElement, labels: Pin[]) {
       node.hidden = true;
       return;
     }
+    near.push([cx, cy]);
+    placed.set(name, near);
     const [x, y] = position;
     node.style.left = x + "px";
     node.style.top = y + "px";

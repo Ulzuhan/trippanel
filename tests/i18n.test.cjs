@@ -33,7 +33,7 @@ test("En inglés traduce, conserva el español si falta la traducción y usa en-
 });
 
 test("Un idioma desconocido o sin diccionario cae en español", () => {
-  assert.equal(TripI18n.create("fr", english).lang, "es");
+  assert.equal(TripI18n.create("it", english).lang, "es");
   assert.equal(TripI18n.create("en", null).tr("No se pudo completar la operación."), "No se pudo completar la operación.");
 });
 
@@ -44,3 +44,21 @@ test("Las marcas sin valor y las claves heredadas no se tocan", () => {
   assert.equal(en.tr("toString"), "toString");
   assert.equal(en.tr("{x}", { x: "<b>" }), "<b>");
 });
+
+for (const [lang, label, locale] of [["fr", "Voyage", "fr-FR"], ["de", "Reise", "de-DE"]]) {
+  test(lang + " comparte el catálogo, los parámetros y el formato regional", () => {
+    const t = TripI18n.create(lang);
+    assert.equal(t.locale(), locale);
+    assert.equal(t.tr("Viaje"), label);
+    for (const [source, file] of [["src", "en"], ["internal/domain", "translations"]]) {
+      const base = require(`../${source}/${file}.json`);
+      const words = require(`../${source}/${lang}.json`);
+      const fields = text => (text.match(/\{\w+\}/g) ?? []).sort();
+      assert.deepEqual(Object.keys(words).sort(), Object.keys(base).sort());
+      for (const [key, word] of Object.entries(words)) {
+        assert.ok(word.trim() && !word.includes("▁"), key);
+        assert.deepEqual(fields(word), fields(base[key]), key);
+      }
+    }
+  });
+}

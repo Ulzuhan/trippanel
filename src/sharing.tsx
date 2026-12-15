@@ -56,7 +56,7 @@ export function shareDialog() {
               tr("Calendario ICS"),
               tr("Copiar enlace del calendario"),
               "calendar",
-              path + "/calendar.ics" + (TripI18n.lang === "en" ? "?lang=en" : "")
+              path + "/calendar.ics" + (TripI18n.lang === "es" ? "" : "?lang=" + TripI18n.lang)
             )}
             <p className="metadata" role="status" data-copy-status=""></p>
             <div className="actions">

@@ -59,13 +59,15 @@ Al crear un viaje, pulsa **Importar mi primera reserva** para revisar el archivo
 
 **Guardar copia** prepara un archivo personal. Antes de viajar, comprueba la fecha y los documentos seleccionados. Después de un cambio, descarga una copia nueva. [Qué se ha probado en TripPanel 0.10.0](docs/aceptacion-v0.10.0.md)
 
-## Usar TripPanel en inglés
+## Cambiar el idioma de TripPanel
 
-La interfaz está en español y en inglés. Se abre en español. Elige **English** en la bienvenida o en el pie de cualquier vista, y vuelve con **Español**. La elección se guarda un año en este navegador con la cookie `tp_lang`. Un enlace a la portada con `?lang=en` hace lo mismo. TripPanel no consulta el idioma del navegador.
+La interfaz se abre en español. Puedes elegir español, inglés, francés o alemán en la cabecera. TripPanel conserva el viaje, el día y la vista al cambiar de idioma. Puedes abrir la portada o la demo pública con `?lang=es`, `?lang=en`, `?lang=fr` o `?lang=de`. La elección se guarda un año en este navegador con la cookie `tp_lang`. TripPanel no consulta el idioma del navegador.
+
+En `/demo` puedes recorrer los cinco pasos del viaje de ejemplo sin iniciar sesión. En una instalación local sin Account, el botón **Abrir viaje de ejemplo** crea una copia interactiva en tu sesión local.
 
 La copia sin conexión y el PDF del itinerario salen en tu idioma, y también el calendario que copias desde **Compartir**. Quien abre el resumen compartido lo ve en su idioma y puede cambiarlo en la propia página. Los avisos por correo y en el dispositivo llegan en el idioma de quien los activó. Los nombres, lugares y notas del viaje aparecen tal como se escribieron. La guía de pasajeros de Filipinas y los mensajes a asistentes por MCP siguen en español.
 
-Los mensajes de interfaz se escriben en español y se traducen en [el catálogo web](src/en.json). El servidor usa [su propio catálogo](internal/domain/translations.json). Verifica también las fechas y los importes en ambos idiomas con [el recorrido de accesibilidad](tests/accessibility_browser.cjs).
+Los mensajes se escriben en español. Los catálogos de la interfaz están en [inglés](src/en.json), [francés](src/fr.json) y [alemán](src/de.json). El servidor tiene [inglés](internal/domain/translations.json), [francés](internal/domain/fr.json) y [alemán](internal/domain/de.json). Las [pruebas de traducción](tests/i18n.test.cjs) comprueban las claves y variables. El [recorrido de idiomas](tests/locale_browser.cjs) comprueba la navegación.
 
 ## Calcular un traslado en coche
 
