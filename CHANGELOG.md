@@ -8,6 +8,7 @@ nombrarla, y su entrada va aquí.
 
 - Abrir el panel de StatusDrop desde el selector. Mantener el estado del
   sistema en el tablero público con o sin sesión en los cuatro idiomas.
+- Fijar la compilación de la imagen en Go 1.27.5 para ambas arquitecturas.
 
 ## 0.13.1 — 2026-12-15
 
