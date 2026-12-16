@@ -188,7 +188,9 @@
     const tool=(local && ["4175","4181","4182","4183","4184","4185","4186","4188","4362","4363","4364","4365","4366","4367","4368"].includes(dest.port)) || ["trippanel","docdrop","secret","qr","pixel","tabup","link","status"].some(sub=>dest.hostname===sub+".kaicorplabs.com");
     const account=dest.hostname==="account.kaicorplabs.com" || (local && ["4174","4361"].includes(dest.port));
     if(dest.origin===location.origin || (!local && dest.protocol!=="https:") || (!home&&!tool&&!account))return;
-    if(dest.hash || (tool&&(dest.pathname!=="/" || !a.closest(".kn") || [...dest.searchParams.keys()].some(k=>!["lang","kc_theme","sso"].includes(k)))) || (account&&!["/","/entrar","/cuenta","/registro"].includes(dest.pathname)))return;
+    // Public availability and the monitoring dashboard both carry display preferences only.
+    const status = dest.origin==="https://status.kaicorplabs.com" && ["/", "/app"].includes(dest.pathname);
+    if(dest.hash || (tool&&(!status && (dest.pathname!=="/" || !a.closest(".kn")) || [...dest.searchParams.keys()].some(k=>!["lang","kc_theme","sso"].includes(k)))) || (account&&!["/","/entrar","/cuenta","/registro"].includes(dest.pathname)))return;
     const lang=document.querySelector<HTMLAnchorElement>(".kn-languages [aria-current=page]")?.lang;
     if(lang&&!home&&(a.closest(".kn-switch") || !dest.searchParams.has("lang")))dest.searchParams.set("lang",lang);
     dest.searchParams.set("kc_theme",selected);

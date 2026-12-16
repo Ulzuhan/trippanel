@@ -5,7 +5,7 @@ const { chromium } = require("playwright");
 // en español e inglés y en escritorio. cmd/webcheck la activa solo para este recorrido.
 const FOOTER = ["TabUp", "QR-Forge", "DocDrop", "SecretDrop", "Pixelforge", "LinkUp", "TripPanel"];
 
-const APPS = ["TripPanel","TabUp","DocDrop","SecretDrop","LinkUp","QR-Forge","Pixelforge"];
+const APPS = ["TripPanel","TabUp","DocDrop","SecretDrop","LinkUp","QR-Forge","Pixelforge","StatusDrop"];
 async function run(base) {
   const browser = await chromium.launch();
   try {
@@ -107,7 +107,7 @@ async function run(base) {
     await footer(english, "KaiCorp Labs services", [...others, "Account", "Privacy"], "Built by KaiCorp Labs");
     assert.deepEqual(
       await english.locator(".kc-switcher-desc").allTextContents(),
-      ["Group travel","Shared expenses","Large files","One-time secrets","Short links","Dynamic QR codes","Image tools"],
+      ["Group travel","Shared expenses","Large files","One-time secrets","Short links","Dynamic QR codes","Image tools","Uptime monitoring"],
     );
 
     const desk = await open(await browser.newContext({ viewport: { width: 1180, height: 800 } }));
