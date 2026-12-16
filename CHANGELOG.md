@@ -4,6 +4,12 @@ Qué trae cada versión publicada de TripPanel, con la más reciente arriba. La 
 en curso está en [`VERSION`](VERSION): el tag `vX.Y.Z` que publica una release debe
 nombrarla, y su entrada va aquí.
 
+## 0.13.2 — 2026-12-16
+
+- Abrir el panel de StatusDrop desde el selector. Mantener el estado del
+  sistema en el tablero público con o sin sesión en los cuatro idiomas.
+- Fijar la compilación de la imagen en Go 1.27.5 para ambas arquitecturas.
+
 ## 0.13.1 — 2026-12-15
 
 - Conservar el idioma y el tema al pasar de la portada o la demo a KaiCorp
