@@ -5,7 +5,7 @@ import "./nav";
 
 type Locale = keyof typeof catalog.langs;
 type Key = keyof typeof catalog.labels.en;
-const sprite = "/kc/icons-v1.svg?v=344f5feb";
+const sprite = "/kc/icons-v1.svg?v=68144469";
 const listeners = new Set<() => void>();
 function subscribe(fn: () => void) {
   listeners.add(fn);
