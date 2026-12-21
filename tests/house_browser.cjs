@@ -107,7 +107,7 @@ async function run(base) {
     await footer(english, "KaiCorp Labs services", [...others, "Account", "Privacy"], "Built by KaiCorp Labs");
     assert.deepEqual(
       await english.locator(".kc-switcher-desc").allTextContents(),
-      ["Group travel","Shared expenses","Large files","One-time secrets","Short links","Dynamic QR codes","Image tools","Uptime monitoring","Game library"],
+      ["Group travel","Shared expenses","Large files","One-time secrets","Short links","Dynamic QR codes","Image tools","Uptime monitoring","Game library","Playable demos"],
     );
 
     const desk = await open(await browser.newContext({ viewport: { width: 1180, height: 800 } }));
