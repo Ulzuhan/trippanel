@@ -4,6 +4,10 @@ Qué trae cada versión publicada de TripPanel, con la más reciente arriba. La 
 en curso está en [`VERSION`](VERSION): el tag `vX.Y.Z` que publica una release debe
 nombrarla, y su entrada va aquí.
 
+## 0.13.3 — 2026-12-21
+
+- Añade OneLeft al selector de aplicaciones en los cuatro idiomas.
+
 ## 0.13.2 — 2026-12-16
 
 - Abrir el panel de StatusDrop desde el selector. Mantener el estado del
