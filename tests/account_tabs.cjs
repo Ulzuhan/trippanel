@@ -18,9 +18,9 @@ async function run() {
     await button(owner, "Entrar con Account").click();
     await button(owner, "Cerrar sesión").waitFor();
     const signedIn = await jumps();
-    assert.equal(signedIn.length, 9);
+    assert.equal(signedIn.length, 10);
     assert.equal(signedIn[1], "https://tabup.kaicorplabs.com/?sso=1&lang=es");
-    assert.deepEqual(signedIn.filter(href => new URL(href).searchParams.get("sso")!=="1"), [origin+"/", "https://status.kaicorplabs.com/app?lang=es", "https://oneleft.kaicorplabs.com/?lang=es"]);
+    assert.deepEqual(signedIn.filter(href => new URL(href).searchParams.get("sso")!=="1"), [origin+"/", "https://status.kaicorplabs.com/app?lang=es", "https://oneleft.kaicorplabs.com/?lang=es", "https://games.kaicorplabs.com/?lang=es"]);
     await button(owner, "Abrir viaje de ejemplo").click();
     await owner.waitForURL(url => url.searchParams.has("viaje"));
     const trip = owner.url();
