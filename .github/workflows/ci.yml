@@ -168,8 +168,28 @@ jobs:
             trap 'docker rm -f "$site" >/dev/null' EXIT
             address=$(docker port "$site" 8080/tcp)
             [[ "$address" =~ ^127\.0\.0\.1:[0-9]+$ ]]
-            curl --fail --silent --show-error --retry 8 --retry-connrefused --retry-delay 1 \
-              -H 'Host: kaicorplabs.com' "http://$address/projects/trippanel/" -o /dev/null
+            # Docker can accept TCP before the web server is listening.
+            # Retry only startup connection failures. Check the first HTTP response.
+            wait_for_catalog() {
+              local attempt code rc
+              for attempt in {1..9}; do
+                if code=$(curl --silent --show-error --max-time 3 --output /dev/null --write-out '%{http_code}' \
+                  -H 'Host: kaicorplabs.com' "http://$address/projects/trippanel/"); then
+                  if [[ "$code" == 200 ]]; then return 0; fi
+                  echo "Unexpected catalog response: HTTP $code" >&2
+                  return 1
+                else
+                  rc=$?
+                fi
+                case "$rc" in
+                  7|52|56) ;;
+                  *) return "$rc" ;;
+                esac
+                if [[ $attempt == 9 ]]; then return "$rc"; fi
+                sleep 1
+              done
+            }
+            wait_for_catalog
             site_args=(--landing-port "${address##*:}")
           fi
           go run ./cmd/accountcheck --auth-bin "$RUNNER_TEMP/gotrue-bin" \
