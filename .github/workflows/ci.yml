@@ -76,8 +76,20 @@ jobs:
           TRIPPANEL_BROWSER=webkit go test ./internal/domain -count=1 -run '^TestAccountBrowser$' -args node tests/assistant_setup_browser.cjs
           export TRIPPANEL_BROWSER=webkit TRIPPANEL_AIRPORT_BROWSER=webkit TRIPPANEL_REVIEW_BROWSER=webkit TRIPPANEL_TODAY_BROWSER=webkit TRIPPANEL_ROUTE_BROWSER=webkit TRIPPANEL_WALLET_BROWSER=webkit
           go run ./cmd/webcheck horizon_browser.cjs focus_horizon_browser.cjs map_horizon_browser.cjs airport_browser.cjs booking_documents_browser.cjs reservation_review_browser.cjs assistants_browser.cjs mcp_oauth_browser.cjs today_offline_browser.cjs mail_schedule_browser.cjs offline_schedule_browser.cjs offline_ideas_browser.cjs wallet_browser.cjs
-  account:
-    name: Consentimiento y sesiones con GoTrue
+  portal:
+    name: Portal de Account con GoTrue ${{ matrix.version }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - version: v2.197.0
+            revision: 4eee58f296d9698a1c2c0ae14d7a0b379c7622d3
+            account: 3dfb3a09aec4e17786403d33417feecf03c6945e
+            site: false
+          - version: v2.199.0
+            revision: 0725a1d90cd9fbbb2a26f3baf18afd400a436f66
+            account: 3e68c3a7f38d32e8a1ca7186497fec44617bc5c4 # v0.13.4
+            site: true
     needs: image
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 25
@@ -96,24 +108,42 @@ jobs:
       - name: Compilar el emisor que utiliza KaiCorp
         working-directory: ${{ runner.temp }}
         env:
-          REVISION: 4eee58f296d9698a1c2c0ae14d7a0b379c7622d3
+          VERSION: ${{ matrix.version }}
+          REVISION: ${{ matrix.revision }}
         run: |
-          git clone --depth 1 --branch v2.197.0 https://github.com/supabase/auth.git gotrue
+          git clone --depth 1 --branch "$VERSION" https://github.com/supabase/auth.git gotrue
           cd gotrue
           test "$(git rev-parse HEAD)" = "$REVISION"
           go build -trimpath -o "$RUNNER_TEMP/gotrue-bin" .
-      - name: Ensayar el cliente con cuentas y claves efímeras
+      - name: Preparar PostgreSQL temporal
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends postgresql
+      - name: Comprobar el cierre local y la revocación en el emisor
+        env:
+          VERSION: ${{ matrix.version }}
+        run: |
           export PATH="$(pg_config --bindir):$PATH"
-          go run ./cmd/accountcheck --auth-bin "$RUNNER_TEMP/gotrue-bin"
+          case "$VERSION" in
+            v2.197.0) options=() ;;
+            v2.199.0) options=(--revoke-in-account) ;;
+            *) exit 1 ;;
+          esac
+          go run ./cmd/accountcheck --auth-bin "$RUNNER_TEMP/gotrue-bin" "${options[@]}"
       - name: Obtener el portal de Account utilizado por KaiCorp
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Ulzuhan/kaicorp-account
-          ref: 3dfb3a09aec4e17786403d33417feecf03c6945e
+          ref: ${{ matrix.account }}
           path: account-source
+          persist-credentials: false
+      - name: Obtener la portada de la prueba de catálogo
+        if: matrix.site
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Ulzuhan/kaicorplabs-landing
+          ref: 48c3751c3d660ae7beb091b657a9e9fe90e0f87a # v1.8.0
+          path: landing-source
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -135,8 +165,31 @@ jobs:
           "$RUNNER_TEMP/account-browser/node_modules/.bin/playwright" install --with-deps chromium
           export PATH="$(pg_config --bindir):$PATH"
           export NODE_PATH="$RUNNER_TEMP/account-browser/node_modules"
+          site_args=()
+          if [[ "${{ matrix.site }}" == "true" ]]; then
+            docker build -t trippanel:landing landing-source
+            site=$(docker run -d --read-only --cap-drop=ALL --security-opt=no-new-privileges \
+              --tmpfs /tmp:rw,noexec,nosuid,nodev,mode=1777 -p 127.0.0.1::8080 trippanel:landing)
+            trap 'docker rm -f "$site" >/dev/null' EXIT
+            address=$(docker port "$site" 8080/tcp)
+            curl --fail --silent --show-error --retry 8 --retry-connrefused --retry-delay 1 \
+              -H 'Host: kaicorplabs.com' "http://$address/projects/trippanel/" -o /dev/null
+            site_args=(--landing-port "${address##*:}")
+          fi
           go run ./cmd/accountcheck --auth-bin "$RUNNER_TEMP/gotrue-bin" \
-            --account-bin "$RUNNER_TEMP/account-bin" --account-source account-source --app-image "$image_id"
+            --account-bin "$RUNNER_TEMP/account-bin" --account-source account-source --app-image "$image_id" "${site_args[@]}"
+  # Stable required check for both pinned combinations, including the old contract.
+  account:
+    name: Consentimiento y sesiones con GoTrue
+    needs: portal
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Exigir las dos combinaciones
+        env:
+          RESULT: ${{ needs.portal.result }}
+        run: test "$RESULT" = success
   image:
     name: ${{ matrix.component }} · linux/${{ matrix.arch }}
     needs: test

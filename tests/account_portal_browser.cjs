@@ -5,6 +5,8 @@ const { checkCalendarMail } = require("./account_calendar_mail.cjs");
 const { checkPersonalAssistant } = require("./account_assistant.cjs");
 
 const config = JSON.parse(fs.readFileSync(0, "utf8"));
+const requestAccess = /^(?:Ask for access|Request access|Solicitar acceso)(?: →)?$/;
+const continueTo = /^(?:Continue to|Continuar en) TripPanel/;
 const button = (page, name) => page.getByRole("button", { name, exact: true });
 let step = "arranque";
 let navigation = "";
@@ -38,19 +40,29 @@ async function run() {
       }, { path, data });
     }
     async function credentials(page, actor) {
-      await page.getByLabel("Email", { exact: true }).fill(config.people[actor]);
-      await page.getByLabel("Password", { exact: true }).fill(config.password);
-      await page.getByRole("button", { name: /Sign in/ }).click();
+      await page.getByLabel(/^(?:Email(?: address)?|Correo electrónico)$/).fill(config.people[actor]);
+      await page.getByLabel(/^(?:Password|Contraseña)$/).fill(config.password);
+      await page.getByRole("button", { name: /Sign in|Iniciar sesión/ }).click();
     }
-    async function catalog(page, access) {
-      const response = await page.goto(config.site + "/projects/");
+    // Public navigation opens the workspace. Creation is a separate
+    // deliberate action. Only a granted account gets an SSO hint.
+    const labels = {
+      en: ["Open TripPanel", "Try the demo", "Example trip to the Philippines"],
+      es: ["Abrir TripPanel", "Probar la demo", "Viaje ficticio de Filipinas"],
+      fr: ["Ouvrir TripPanel", "Essayer la démo", "Voyage fictif aux Philippines"],
+      de: ["TripPanel öffnen", "Demo starten", "Beispielreise auf die Philippinen"],
+    };
+    async function catalog(page, access, lang = "es") {
+      const base = config.site + (lang === "en" ? "" : "/" + lang) + "/projects/";
+      const response = await page.goto(base);
       assert.equal(response.status(), 200);
       assert.ok(response.headers()["content-security-policy"]);
       assert.equal(response.headers()["x-content-type-options"], "nosniff");
       await page.getByRole("heading", { name: "TripPanel", exact: true }).getByRole("link").click();
-      assert.equal(page.url(), config.site + "/projects/trippanel/");
+      assert.equal(page.url(), base + "trippanel/");
+      assert.equal(await page.locator("html").getAttribute("lang"), lang);
       if (access) {
-        await page.getByLabel("Account menu").waitFor();
+        await page.locator("[data-session] .who summary").waitFor();
         const session = await page.evaluate(async portal => {
           const response = await fetch(portal + "/api/session", { credentials: "include", cache: "no-store" });
           return response.json();
@@ -60,17 +72,28 @@ async function run() {
           assert.equal((session[list] || []).includes(new URL(config.app).host), list === access);
         }
       }
-      const create = page.getByRole("link", { name: "Create a trip" });
-      assert.equal(await create.getAttribute("href"), config.app + "/?crear=1" + (access === "granted" ? "&sso=1" : ""));
-      return create;
+      const open = page.getByRole("link", { name: labels[lang][0], exact: true });
+      const expected = new URL(config.app);
+      if (lang !== "en") expected.searchParams.set("lang", lang);
+      if (access === "granted") expected.searchParams.set("sso", "1");
+      assert.equal(new URL(await open.getAttribute("href")).href, expected.href);
+      return open;
     }
-    async function sampleTrip(page) {
-      const link = page.getByRole("link", { name: "Explore the sample trip" });
-      assert.equal(await link.getAttribute("href"), config.app + "/demo");
+    async function sampleTrip(page, lang = "es") {
+      const link = page.getByRole("link", { name: labels[lang][1], exact: true });
+      const target = config.app + "/demo?lang=" + lang;
+      assert.equal(await link.getAttribute("href"), target);
       await link.click();
-      await page.getByText("Viaje ficticio de Filipinas", { exact: true }).waitFor();
-      assert.equal(page.url(), config.app + "/demo");
+      await page.getByText(labels[lang][2], { exact: true }).waitFor();
+      assert.equal(page.url(), target);
+      assert.equal(await page.locator("html").getAttribute("lang"), lang);
       assert.ok(!(await page.context().cookies(config.app)).some(cookie => cookie.name === "__Host-tp_account"));
+    }
+    async function inSpanish(page) {
+      if (await page.locator("html").getAttribute("lang") === "es") return;
+      await page.locator(".kn-languages summary").click();
+      await page.locator('.kn-languages a[lang="es"]').click();
+      await page.locator('html[lang="es"]').waitFor();
     }
     async function createTrip(page, name, traveler) {
       const dialog = page.getByRole("dialog");
@@ -96,8 +119,9 @@ async function run() {
       };
       page.on("request", observed);
       if (config.site && start === config.site) {
-        const create = await catalog(page);
-        await create.click();
+        const open = await catalog(page);
+        await open.click();
+        await button(page, "Crear viaje").click();
       } else {
         await page.goto(start);
         if (!start.includes("?crear=1")) await button(page, "Entrar con Account").click();
@@ -122,7 +146,7 @@ async function run() {
       await finishLogin(page, consent);
     }
     async function finishLogin(page, consent = true) {
-      if (consent) await page.getByRole("button", { name: /Continue to TripPanel/ }).click();
+      if (consent) await page.getByRole("button", { name: continueTo }).click();
       await page.waitForURL(url => url.origin === config.app && url.pathname === "/");
       const cookies = await page.context().cookies(config.app);
       const session = cookies.find(c => c.name === "__Host-tp_account");
@@ -142,6 +166,16 @@ async function run() {
       console.log("La baja del grupo impide un nuevo acceso de la cuenta con consentimiento anterior.");
       return;
     }
+    if (config.site) {
+      for (const lang of Object.keys(labels)) {
+        step = "ficha y demo públicas · " + lang;
+        const visitor = await profile();
+        await catalog(visitor, null, lang);
+        await sampleTrip(visitor, lang);
+        await visitor.context().close();
+      }
+      console.log("Ficha y demo por HTTPS · en, es, fr y de.");
+    }
     const owner = await profile();
     await enter(owner, "owner", config.site || config.app + "/?crear=1");
     step = "crear el viaje e invitar desde el móvil";
@@ -157,11 +191,11 @@ async function run() {
     const guest = await profile();
     await enter(guest, "guest", config.site || invite, { denied: true });
     step = "solicitar la primera herramienta y esperar la aprobación";
-    await guest.getByRole("button", { name: /Ask for access/ }).click();
-    await guest.getByText("Waiting for approval", { exact: true }).waitFor();
+    await guest.getByRole("button", { name: requestAccess }).click();
+    await guest.getByText(/^(?:Waiting for approval|Pendiente de aprobación)$/).waitFor();
     await guest.reload();
-    await guest.getByText("Waiting for approval", { exact: true }).waitFor();
-    assert.equal(await guest.getByRole("button", { name: /Ask for access|Continue to TripPanel/ }).count(), 0);
+    await guest.getByText(/^(?:Waiting for approval|Pendiente de aprobación)$/).waitFor();
+    assert.equal(await guest.getByRole("button", { name: requestAccess }).or(guest.getByRole("button", { name: continueTo })).count(), 0);
     await guest.goto(config.app);
     assert.equal((await api(guest, "/api/session", {})).body.authenticated, false);
     if (config.site) {
@@ -181,9 +215,10 @@ async function run() {
 
     const approved = config.site ? guest : await profile();
     if (config.site) {
-      const create = await catalog(approved, "granted");
-      await create.click();
+      const open = await catalog(approved, "granted");
+      await open.click();
       await finishLogin(approved);
+      await button(approved, "Crear viaje").click();
     } else {
       await enter(approved, "guest", config.app + "/?crear=1");
     }
@@ -196,9 +231,10 @@ async function run() {
     if (config.site) {
       const own = await createTrip(approved, "Primer viaje de Luz", "Luz");
       await approved.context().clearCookies({ name: "__Host-tp_account" });
-      const create = await catalog(approved, "granted");
-      await create.click();
-      await approved.getByRole("dialog").getByLabel("Nombre del viaje").waitFor();
+      const reopen = await catalog(approved, "granted");
+      await reopen.click();
+      await approved.getByRole("heading", { name: "Primer viaje de Luz", exact: true }).waitFor();
+      assert.equal(await approved.getByRole("dialog").count(), 0);
       const resumed = await api(approved, "/api/session", {});
       assert.deepEqual(resumed.body.trips.map(trip => trip.id), [own]);
       console.log("Catálogo por HTTPS · demo pública, solicitud pendiente, aprobación, creación y regreso con Account.");
@@ -208,10 +244,11 @@ async function run() {
     const reader = await profile();
     await enter(reader, "reader", invite, { denied: true });
     step = "pedir TripPanel como segunda herramienta y continuar con la invitación";
-    await reader.getByRole("button", { name: /Ask for access/ }).click();
+    await reader.getByRole("button", { name: requestAccess }).click();
     await finishLogin(reader);
     step = "canjear la invitación y comprobar el rol";
     await reader.getByRole("heading", { name: "Filipinas compartidas" }).waitFor();
+    await inSpanish(reader);
     const view = await api(reader, "/api/trips/" + id);
     assert.equal(view.status, 200);
     assert.equal(view.body.members.find(m => m.id === view.body.me).role, "viewer");
@@ -222,11 +259,12 @@ async function run() {
     step = "abrir TripPanel desde la herramienta concedida en Account";
     await second.goto(config.portal + "/entrar");
     await credentials(second, "owner");
-    const launch = second.locator('a[href="' + config.app + '/?sso=1"]');
-    assert.equal((await second.context().cookies(config.app)).length, 0);
+    const launch = second.locator('main a[href="' + config.app + '/?sso=1"]');
+    assert.ok(!(await second.context().cookies(config.app)).some(cookie => cookie.name === "__Host-tp_account"));
     await launch.click();
     step = "recuperar el viaje y cerrar solo la primera sesión";
     await second.getByRole("heading", { name: "Filipinas compartidas" }).waitFor();
+    await inSpanish(second);
     assert.equal(new URL(second.url()).searchParams.get("viaje"), id);
     assert.equal(new URL(second.url()).searchParams.has("sso"), false);
     await button(dialog, "Cerrar").click();
@@ -262,6 +300,7 @@ async function run() {
     assert.equal(await button(reminder, "Cambios").getAttribute("aria-current"), "page");
     assert.equal(new URL(reminder.url()).searchParams.get("viaje"), id);
     step = "conectar un asistente personal con Account y retirar su acceso";
+    await inSpanish(reminder);
     await checkPersonalAssistant({ page: reminder, config, trip: id, api });
     console.log("Account y GoTrue por HTTPS · primera herramienta aprobada en /admin, segunda concedida al solicitarla, " +
       "creación, invitación de lectura y acceso desde dos dispositivos.");
