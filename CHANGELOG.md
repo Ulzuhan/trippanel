@@ -4,6 +4,11 @@ Qué trae cada versión publicada de TripPanel, con la más reciente arriba. La 
 en curso está en [`VERSION`](VERSION): el tag `vX.Y.Z` que publica una release debe
 nombrarla, y su entrada va aquí.
 
+## 0.13.5 — 2026-12-23
+
+- Sincroniza la cabecera común 0.2.2 y conserva las acciones propias de TripPanel.
+- Comprueba el recorrido de alta desde la ficha de la aplicación y la demo en cuatro idiomas. Aclara la diferencia entre revocar una credencial de asistente y retirar la autorización completa en Account.
+
 ## 0.13.4 — 2026-12-21
 
 - Añade Games al selector de aplicaciones en los cuatro idiomas.
