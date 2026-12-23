@@ -35,9 +35,11 @@ type lab struct {
 	dir, root, authBin, accountBin, accountSource, image string
 	landing                                              int
 	auth, issuer, admin, anon                            string
+	revokeInAccount                                      bool
 }
 
 const callback = "/api/auth/callback"
+const emailLinkSeconds = "86400" // Un mismo día en los dos servicios del ensayo.
 
 func check(err error) {
 	if err != nil {
@@ -227,7 +229,7 @@ func (l *lab) startAuth(issuer, portal string) func() {
 		"GOTRUE_JWT_KEYS": string(jsonData([]object{k})), "GOTRUE_JWT_SECRET": secret(48), "GOTRUE_JWT_ISSUER": issuer, "GOTRUE_JWT_VALID_METHODS": "ES256",
 		"GOTRUE_JWT_ADMIN_ROLES": "service_role", "GOTRUE_JWT_DEFAULT_GROUP_NAME": "authenticated", "GOTRUE_JWT_AUD": "authenticated",
 		"GOTRUE_OAUTH_SERVER_ENABLED": "true", "GOTRUE_OAUTH_SERVER_ISSUER": issuer, "GOTRUE_OAUTH_SERVER_AUTHORIZATION_PATH": consent,
-		"GOTRUE_MAILER_OTP_EXP": "3600", "GOTRUE_EXTERNAL_EMAIL_ENABLED": "true", "GOTRUE_MAILER_AUTOCONFIRM": "true",
+		"GOTRUE_MAILER_OTP_EXP": emailLinkSeconds, "GOTRUE_EXTERNAL_EMAIL_ENABLED": "true", "GOTRUE_MAILER_AUTOCONFIRM": "true",
 		"GOTRUE_HOOK_CUSTOM_ACCESS_TOKEN_ENABLED": "true", "GOTRUE_HOOK_CUSTOM_ACCESS_TOKEN_URI": "pg-functions://postgres/public/" + hook,
 	})
 	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.ES256, Key: key}, (&jose.SignerOptions{}).WithHeader("kid", "account-lab").WithType("JWT"))
@@ -283,8 +285,9 @@ func main() {
 	flag.StringVar(&l.accountSource, "account-source", "", "Árbol de fuentes del portal Account")
 	flag.StringVar(&l.image, "app-image", "", "Identificador SHA-256 de imagen local")
 	flag.IntVar(&l.landing, "landing-port", 0, "Puerto de la página local opcional")
+	flag.BoolVar(&l.revokeInAccount, "revoke-in-account", false, "Ensayar la retirada de la concesión por su titular en Account")
 	flag.Parse()
-	if flag.NArg() != 0 || l.authBin == "" || (l.accountBin == "") != (l.accountSource == "") || l.landing < 0 || l.landing > 65535 ||
+	if flag.NArg() != 0 || (l.revokeInAccount && l.accountBin != "") || l.authBin == "" || (l.accountBin == "") != (l.accountSource == "") || l.landing < 0 || l.landing > 65535 ||
 		l.image != "" && (l.accountBin == "" || !regexp.MustCompile(`^sha256:[0-9a-f]{64}$`).MatchString(l.image)) {
 		flag.Usage()
 		os.Exit(2)

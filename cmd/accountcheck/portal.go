@@ -145,10 +145,11 @@ func (l *lab) portalApp(env map[string]string, port string) func() {
 }
 
 func (l *lab) testPortal() {
-	domain, tripHost := "kaicorp.test", "trip.kaicorp.test"
+	// Account 0013 requires an actual product hostname. The browser resolves
+	// these names only to the isolated loopback gateway, even without a site.
+	domain, tripHost := "kaicorplabs.com", "trippanel.kaicorplabs.com"
 	var site any
 	if l.landing != 0 {
-		domain, tripHost = "kaicorplabs.com", "trippanel.kaicorplabs.com"
 		site = "https://" + domain
 	}
 	issuerHost, portalHost := "id."+domain, "account."+domain
@@ -187,7 +188,7 @@ func (l *lab) testPortal() {
 		"SSL_CERT_FILE": ca, "PORT": portalPort, "HOSTNAME": "127.0.0.1", "ACCOUNT_PUBLIC_URL": accountURL,
 		"ACCOUNT_GOTRUE_URL": accountGateway, "ACCOUNT_ANON_KEY": l.anon, "ACCOUNT_SERVICE_KEY": l.admin,
 		"ACCOUNT_DATABASE_URL": l.database("account", runtimePW), "ACCOUNT_SESSION_KEY": hexKey(32),
-		"ACCOUNT_EMAIL_LINK_TTL_SECONDS": "3600", "GOTRUE_MAILER_OTP_EXP": "3600", "ACCOUNT_UNCONFIRMED_DAYS": "0",
+		"ACCOUNT_EMAIL_LINK_TTL_SECONDS": emailLinkSeconds, "GOTRUE_MAILER_OTP_EXP": emailLinkSeconds, "ACCOUNT_UNCONFIRMED_DAYS": "0",
 	}
 	if !privateTLS {
 		accountEnv["ACCOUNT_GOTRUE_INSECURE_HTTP"] = "1"

@@ -144,7 +144,25 @@ func (l *lab) testAuth() {
 		check(err)
 		return string(refresh)
 	}
-	checkRevoked := func(refresh string) {
+	checkRevoked := func(key object, refresh string, suspended bool) {
+		// Local revocation must stand on its own, before any action in Account.
+		var retained, live int
+		check(app.DB.QueryRow("SELECT count(*), count(sealed) FROM assistant_credentials WHERE id=?", key["id"]).Scan(&retained, &live))
+		must(live == 0 && ((suspended && retained == 1) || (!suspended && retained == 0)), "La credencial aún conserva su concesión o su estado es incorrecto")
+		must(member.call("/api/session", object{}, 200)["authenticated"] == true, "Se cerró la sesión web")
+		if l.revokeInAccount {
+			// GoTrue >= 2.198 limits logout to user sessions. Exercise the
+			// separate, user-initiated action in Account on this disposable
+			// client only. Never use an assistant token or a service role here.
+			req, err := http.NewRequest(http.MethodDelete, l.auth+"/user/oauth/grants?client_id="+url.QueryEscape(id), nil)
+			check(err)
+			req.Header.Set("Authorization", "Bearer "+member.access)
+			res, err := local.Do(req)
+			check(err)
+			res.Body.Close()
+			must(res.StatusCode == http.StatusNoContent, fmt.Sprintf("Account no retiró la concesión del cliente de prueba (HTTP %d)", res.StatusCode))
+			fmt.Println("Account · su titular retiró la concesión tras verificar el cierre local.")
+		}
 		request(local, l.auth+"/oauth/token", url.Values{"grant_type": {"refresh_token"}, "client_id": {id}, "client_secret": {credential}, "refresh_token": {refresh}}, "", 400)
 	}
 	for _, scenario := range []struct {
@@ -162,8 +180,7 @@ func (l *lab) testAuth() {
 		must(first != "" && current != "" && first != current, "Account no rotó la concesión")
 		revoke(key)
 		tools(key, 401)
-		checkRevoked(current)
-		must(member.call("/api/session", object{}, 200)["authenticated"] == true, "Se cerró la sesión web")
+		checkRevoked(key, current, false)
 		key = scenario.issue()
 		tools(key, 200)
 		current = stale(key)
@@ -171,7 +188,7 @@ func (l *lab) testAuth() {
 		tools(key, 401)
 		list := member.call(path+"/credentials", nil, 200)["credentials"].([]any)
 		must(len(list) == 1 && list[0].(object)["status"] == "suspended", "Falta suspensión por pérdida de grupo")
-		checkRevoked(current)
+		checkRevoked(key, current, true)
 		l.group("miembro@example.com")
 		tools(key, 401)
 		revoke(key)
