@@ -4,6 +4,13 @@ Qué trae cada versión publicada de TripPanel, con la más reciente arriba. La 
 en curso está en [`VERSION`](VERSION): el tag `vX.Y.Z` que publica una release debe
 nombrarla, y su entrada va aquí.
 
+## 0.14.0 — 2026-12-24
+
+- Quien organiza el viaje puede ver quién ha entrado, cancelar invitaciones y retirar o devolver el acceso a la misma cuenta sin perder reservas ni historial.
+- Quien sube un billete puede cambiar con quién lo comparte sin volver a cargar el archivo. El horario público y el calendario conservan sus propios permisos.
+- Al retirar a una persona se cierran sus accesos a ese viaje y se revocan las credenciales específicas. Devolverle el acceso no reactiva esas credenciales.
+- Añade pruebas de permisos y de conexión con Account, incluida la carga lenta de la sesión al configurar asistentes. Actualiza las dependencias de Go.
+
 ## 0.13.5 — 2026-12-23
 
 - Sincroniza la cabecera común 0.2.2 y conserva las acciones propias de TripPanel.
