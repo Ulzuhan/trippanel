@@ -11,3 +11,20 @@ button,input,select,textarea{font:inherit;color:inherit;max-width:100%;box-sizin
 button{border:1.5px solid #12233f;border-radius:4px;background:#fff;padding:.3rem .7rem;font-weight:700}button:disabled{border-color:#b7c2cf;color:#56667b}
 input:not([type=checkbox]):not([type=radio]),select,textarea{border:1.5px solid #8492a6;border-radius:4px;background:#fff;padding:.3rem .45rem}
 #offline-route form,#offline-route label:not([hidden]){display:grid;gap:.35rem}#offline-route select{max-width:100%}#offline-route label.check:not([hidden]){display:block}#offline-route ol li{list-style:decimal}
+
+/* Screen-only preferences on the read-only schedule. Printouts and private offline copies stay unchanged. */
+@media screen {
+  body[data-schedule]{color-scheme:light dark;background:light-dark(#f1f4f8,#090f18);color:light-dark(#12233f,#f1f5fc);margin-block:clamp(1.2rem,4vw,2.6rem)}
+  body[data-schedule=light]{color-scheme:light}
+  body[data-schedule=dark]{color-scheme:dark}
+  [data-schedule] main>strong::before{color:#132035;letter-spacing:-.08em;background:#ffda47;border-radius:.5rem}
+  [data-schedule] h1{font-size:clamp(1.85rem,5.5vw,2.6rem);letter-spacing:-.04em}
+  [data-schedule] :is(h1+p,small){color:light-dark(#45607a,#adbed5)}
+  [data-schedule] a[href]{color:light-dark(#15559a,#9dccff)}
+  [data-schedule] li{border-top-color:light-dark(#c0cad9,#33445c)}
+  [data-schedule] h2 .t{color:light-dark(#153e72,#ffda47)}
+  .schedule-preferences{display:inline-flex;align-items:center;gap:.35rem;flex-wrap:wrap;font-size:.94rem;color:light-dark(#435e78,#a2b4cb);margin:.4rem .85rem .25rem 0}
+  .schedule-preferences a{display:inline-flex;align-items:center;min-height:2.55rem}
+  .schedule-preferences a[aria-current]{font-weight:750;text-decoration-thickness:2px}
+}
+@media print{.schedule-preferences{display:none}}

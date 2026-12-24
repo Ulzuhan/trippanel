@@ -1,7 +1,23 @@
 import { type Booking, type Fields } from "./model";
 import { tr, TripI18n } from "./i18n";
 import * as TripAtlas from "./atlas";
-import { currentTrip } from "./workspace";
+import { currentTrip, nameOf } from "./workspace";
+
+export function sharedWith(readers: string[], compact = false) {
+  const trip = currentTrip();
+  const other = readers.filter((id) => id !== trip.me);
+  if (!other.length) return tr("Solo tú");
+  const withdrawn = new Set(trip.members.filter((m) => m.withdrawn).map((m) => m.id));
+  if (other.some((id) => withdrawn.has(id))) {
+    const people = other.map((id) =>
+      withdrawn.has(id) ? nameOf(id) + " (" + tr("Acceso retirado") + ")" : nameOf(id)
+    );
+    return tr("Asignado a ti y a {people}", { people: listText(people) });
+  }
+  if (compact && other.length > 2) return tr("Lo veis tú y {n} personas más", { n: other.length });
+  return tr("Lo veis tú y {people}", { people: listText(other.map(nameOf)) });
+}
+
 export function bookingText(booking: Booking, key: string) {
   const value = booking[key as keyof Booking];
   return typeof value === "string" ? value : "";

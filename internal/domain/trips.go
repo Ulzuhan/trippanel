@@ -73,7 +73,11 @@ func (q *Request) Invite() M {
 	d := q.Data
 	person, token := field(d, "member", 160, false), key()
 	if person != "" {
-		result := q.Exec("UPDATE members SET invite=? WHERE trip=? AND id=? AND session IS NULL", digest(token), q.Trip, person)
+		if _, provided := d["version"]; provided {
+			q.checkedAccess(person)
+		}
+		result := q.Exec(`UPDATE members SET invite=? WHERE trip=? AND id=? AND session IS NULL
+            AND NOT EXISTS(SELECT 1 FROM member_access WHERE trip=members.trip AND member=members.id AND former IS NOT NULL)`, digest(token), q.Trip, person)
 		if n, _ := result.RowsAffected(); n != 1 {
 			fail(409, "Esa persona ya se ha unido o no pertenece al viaje.")
 		}
@@ -184,7 +188,8 @@ func (q *Request) TripView() M {
 	if me == info["owner"] {
 		v["share"] = info["share"]
 	}
-	v["members"] = q.Rows("SELECT id,name,role,session IS NOT NULL AS joined FROM members WHERE trip=? ORDER BY rowid", q.Trip)
+	v["members"] = q.tripMembers(me == info["owner"])
+	v["documentVersion"] = q.documentVersion()
 	q.BookingView(v)
 	first := q.R != nil && q.R.URL.Query().Get("drafts") == "first"
 	imports, more := q.PendingImports(num(first))

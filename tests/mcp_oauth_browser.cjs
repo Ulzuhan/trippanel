@@ -9,8 +9,13 @@ async function run(base) {
     page.setDefaultTimeout(7000);
     const callback = base + "/test-client";
     await page.route(callback + "**", route => route.fulfill({ contentType:"text/plain", body:"ok" }));
-    await page.goto(base + "/?lang=es");
-    const account = await page.locator("#kc-app-switcher").count() > 0;
+    // La página puede terminar de cargar antes de que React reciba la sesión.
+    const [session] = await Promise.all([
+      page.waitForResponse(r => r.url() === base + "/api/session" && r.request().method() === "POST"),
+      page.goto(base + "/?lang=es"),
+    ]);
+    assert.equal(session.status(), 200);
+    const account = (await session.json()).mode === "account";
     if (account) {
       await page.getByRole("button", {name:"Entrar con Account"}).click();
       // Antes de iniciar sesión, «Abrir viaje de ejemplo» lleva a la demo pública.

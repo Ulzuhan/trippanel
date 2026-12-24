@@ -105,6 +105,9 @@ export interface Member {
   name: string;
   role: string;
   joined: number;
+  invited?: number;
+  withdrawn?: number;
+  accessVersion?: number;
 }
 export interface Change {
   id: string;
@@ -206,6 +209,7 @@ export interface Summary {
   role: string;
 }
 export interface Trip extends Summary {
+  documentVersion?: number;
   me: string;
   members: Member[];
   demo: boolean;

@@ -29,6 +29,28 @@ CREATE TABLE IF NOT EXISTS members (
 
 CREATE INDEX IF NOT EXISTS joined_trips ON members(session,trip) WHERE session IS NOT NULL;
 
+-- The member id is part of the trip history. Only the original principal
+-- can be restored to a withdrawn place, never a new invitation bearer.
+CREATE TABLE IF NOT EXISTS member_access (
+            trip TEXT NOT NULL, member TEXT NOT NULL, version INTEGER NOT NULL,
+            former TEXT REFERENCES sessions, documents INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(trip,member),
+            FOREIGN KEY(trip,member) REFERENCES members ON DELETE CASCADE);
+
+-- Even a previous version must not recycle a withdrawn person's slot.
+CREATE TRIGGER IF NOT EXISTS keep_withdrawn_member BEFORE UPDATE OF session,invite ON members
+        WHEN (NEW.session IS NOT NULL OR NEW.invite IS NOT NULL)
+          AND EXISTS(SELECT 1 FROM member_access WHERE trip=OLD.trip AND member=OLD.id AND former IS NOT NULL)
+        BEGIN
+            SELECT RAISE(IGNORE);
+        END;
+
+CREATE TRIGGER IF NOT EXISTS version_member_access AFTER UPDATE OF session,invite ON members
+        WHEN OLD.session IS NOT NEW.session OR OLD.invite IS NOT NEW.invite
+        BEGIN
+            INSERT INTO member_access(trip,member,version) VALUES(NEW.trip,NEW.id,1)
+            ON CONFLICT(trip,member) DO UPDATE SET version=version+1;
+        END;
+
 CREATE TABLE IF NOT EXISTS booking_records (
                 trip TEXT REFERENCES trips, id TEXT, data TEXT NOT NULL,
                 revision INTEGER NOT NULL DEFAULT 0, updated TEXT NOT NULL,

@@ -5,6 +5,7 @@ import { tr, TripI18n } from "./i18n";
 import {
   bookingText,
   invitationRoles,
+  sharedWith,
   titleOf,
   listText,
   shortDate,
@@ -94,7 +95,7 @@ export function peopleCard() {
             <ul>
               {currentTrip().members.map((p) => (
                 <li key={p.id}>
-                  <strong>{p.name}</strong> · {invitationRoles[p.role]}
+                  <strong>{p.name}</strong> · {p.withdrawn ? tr("Acceso retirado") : invitationRoles[p.role]}
                 </li>
               ))}
             </ul>
@@ -103,6 +104,7 @@ export function peopleCard() {
                 "Los billetes personales solo están disponibles para quien los aporta y los viajeros autorizados."
               )}
             </p>
+            {currentTrip().owner && button("trip-access", tr("Gestionar accesos"), "text-btn", "", { symbol: "users" })}
           </details>
           {currentTrip().owner ? button("invite", tr("Invitar a una persona")) : ""}
         </>
@@ -180,10 +182,7 @@ export function boardingDocuments(b: Booking) {
 export function documentAudience(doc: DisplayDoc) {
   if (!doc.name) return "";
   if (!doc.travelers) return tr("Compartido contigo");
-  if (doc.travelers.length > 2) return tr("Lo veis tú y {n} personas más", { n: doc.travelers.length });
-  return doc.travelers.length
-    ? tr("Lo veis tú y {people}", { people: listText(doc.travelers.map(nameOf)) })
-    : tr("Solo tú");
+  return sharedWith(doc.travelers, true);
 }
 function boardingLinks(b: Booking, prominent = false) {
   return boardingDocuments(b).map((doc, index) => {

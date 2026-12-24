@@ -3,6 +3,7 @@ const fs = require("node:fs");
 const { chromium } = require("playwright");
 const { checkCalendarMail } = require("./account_calendar_mail.cjs");
 const { checkPersonalAssistant } = require("./account_assistant.cjs");
+const { checkTripAccess } = require("./trip_access.cjs");
 
 const config = JSON.parse(fs.readFileSync(0, "utf8"));
 const requestAccess = /^(?:Ask for access|Request access|Solicitar acceso)(?: →)?$/;
@@ -302,13 +303,15 @@ async function run() {
     step = "conectar un asistente personal con Account y retirar su acceso";
     await inSpanish(reminder);
     await checkPersonalAssistant({ page: reminder, config, trip: id, api });
+    step = "permisos del viaje y sus documentos";
+    await checkTripAccess({ owner: second, reader, trip: id, api });
     console.log("Account y GoTrue por HTTPS · primera herramienta aprobada en /admin, segunda concedida al solicitarla, " +
       "creación, invitación de lectura y acceso desde dos dispositivos.");
   } finally { await browser.close(); }
 }
 run().catch(error => {
   // Browser errors can contain callback URLs. Report only the failed step and assertion location.
-  const location = String(error.stack).split("\n").find(s => /account_(portal_browser|calendar_mail|assistant)\.cjs:\d+:\d+/.test(s));
+  const location = String(error.stack).split("\n").find(s => /(?:account_(portal_browser|calendar_mail|assistant)|trip_access)\.cjs:\d+:\d+/.test(s));
   console.error("Falló " + step + " · " + navigation + (location ? " " + location.trim() : ""));
   process.exitCode = 1;
 });

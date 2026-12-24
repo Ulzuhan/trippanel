@@ -25,7 +25,7 @@ import { button } from "./ui";
 import { additionalLegs } from "./legs";
 import { reservationduplicates, reservationsubmit } from "./corrections";
 import { reviewSchedule } from "./review";
-import { copyLinkField } from "./sharing";
+import { copyLinkField, submitAccess } from "./sharing";
 export async function submitForm(formElement: Editor) {
   const fields = new FormData(formElement);
   const data: Fields = {};
@@ -447,9 +447,17 @@ export async function submitForm(formElement: Editor) {
         feedback(tr("Cancelación confirmada. Actualiza la agenda cuando recuperes la conexión."));
       }
       break;
+    case "trip-access":
+      return submitAccess(formElement, data);
     case "invite": {
-      const { token } = await api<{ token: string }>(route("/invite"), data);
+      const member = data.member ? currentTrip().members.find((m) => m.id === data.member) : null;
+      const { token } = await api<{ token: string }>(route("/invite"), {
+        ...data,
+        version: member?.accessVersion,
+      });
+      if (!formElement.isConnected || !dialog.open) return;
       await refresh();
+      if (!formElement.isConnected || !dialog.open) return;
       modal(
         tr("Invitación de un solo uso"),
         <>

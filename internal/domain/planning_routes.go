@@ -232,6 +232,8 @@ func (q *Request) BookingRoute() any {
 			return q.driving(q.routePoints(d), true)
 		case "documents":
 			return q.PutDocument(d)
+		case "documents/access":
+			return q.saveDocument(d, true)
 		case "connection-estimate":
 			return q.saveEstimate(d)
 		case "ticket-times":

@@ -38,13 +38,14 @@ import { reservationedit, reservationconfirm } from "./corrections";
 import { pushDialog, deviceSettings, disablePush } from "./push";
 import { notificationDialog } from "./notifications";
 import { assistantsCenter, updateConnections, type Center } from "./assistants";
-import { shareDialog, copyDialogLink, inviteDialog } from "./sharing";
+import { shareDialog, copyDialogLink, inviteDialog, accessDialog, confirmAccess } from "./sharing";
 import { offlineDialog } from "./downloads";
 export async function runAction(action: string, id = "", trigger: HTMLButtonElement) {
   const back = dialog.open && dialogState().returnToFile;
   switch (action) {
+    case "document-access":
     case "booking-document":
-      return documentDialog(id, trigger);
+      return documentDialog(id, trigger, action === "document-access");
     case "wallet": {
       const previous = dialog.querySelector<HTMLElement>("header");
       const state = await api<Wallet>(route("/bookings/" + encodeURIComponent(id) + "/wallet"));
@@ -657,8 +658,17 @@ export async function runAction(action: string, id = "", trigger: HTMLButtonElem
       await refresh();
       shareDialog();
       break;
+    case "trip-access": {
+      const trip = currentTrip().id;
+      const fromDialog = dialog.open;
+      await refresh();
+      if (currentTrip().id === trip && (!fromDialog || (dialog.open && trigger.isConnected))) accessDialog();
+      break;
+    }
+    case "access-confirm":
+      return confirmAccess(id, trigger);
     case "invite":
-      inviteDialog();
+      inviteDialog(id);
       break;
     case "offline":
       offlineDialog();

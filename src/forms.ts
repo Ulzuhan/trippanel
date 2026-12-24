@@ -3,7 +3,14 @@ export interface Editor extends HTMLFormElement {
   elements: HTMLFormControlsCollection & Record<string, HTMLInputElement>;
   confirmDistinct?: string;
   applyTicketTimes: (fields: Fields) => void;
-  documentState: { booking: string; old?: Attachment; trail?: Trail; path: string; requestId: string };
+  documentState: {
+    accessOnly: boolean;
+    booking: string;
+    old?: Attachment;
+    trail?: Trail;
+    path: string;
+    requestId: string;
+  };
   bookingChange: { booking: string; revision: number; operation: string };
   ideaReview: { patch: unknown; version: number };
   scheduleReview: { patch: unknown; version: number };

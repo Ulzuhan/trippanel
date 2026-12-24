@@ -89,6 +89,12 @@ dialog header .modal-close:hover {background:var(--edge);color:var(--ink);}
 #dialog-body .share-section .actions {margin-top:.4rem;gap:1rem;}
 .booking-summary {border-radius:12px;background:var(--soft);padding:.9rem 1rem;}
 .booking-summary dl,.booking-summary dd {margin:0;}
+[data-dialog-nav]:not(:empty) ~ .booking-summary {margin-top:.55rem;}
+@media(max-width:480px) {
+  .booking-summary {padding:.8rem;}
+  .booking-summary dl {grid-template-columns:minmax(0,39%) minmax(0,1fr);gap:.62rem .75rem;}
+  .booking-summary dt {overflow-wrap:anywhere;}
+}
 .booking-summary dt {color:var(--sub);}
 .booking-summary dd {color:var(--ink);font-weight:650;}
 #dialog-body .booking-actions {margin-block:.9rem;}
@@ -257,4 +263,39 @@ dialog header .modal-close:hover {background:var(--edge);color:var(--ink);}
 }
 @media(max-width:740px){
   .pick-area .pick-map {height:clamp(180px,27dvh,260px);}
+}
+
+/* Access to a trip, an invitation and a ticket are separate decisions. */
+#dialog-body .access-trip {margin:.3rem 0 .75rem;font-weight:600;overflow-wrap:anywhere;}
+.access-list {margin:.7rem 0 1rem;padding:0;list-style:none;border-block:1px solid var(--edge);}
+.access-list li {display:grid;grid-template-columns:2.25rem minmax(0,1fr) auto;align-items:center;gap:.28rem .75rem;padding:.85rem 0;}
+.access-list li+li {border-top:1px solid var(--edge);}
+.access-initial {display:grid;place-items:center;width:2.25rem;height:2.25rem;border-radius:50%;background:var(--soft);color:var(--ink);font:700 1.02rem var(--title);}
+[data-member-state=owner] .access-initial {background:var(--signal);color:var(--navy);}
+.access-identity {display:flex;align-items:baseline;gap:.22rem .55rem;flex-wrap:wrap;}
+.access-identity strong,.access-person,.document-row {overflow-wrap:anywhere;min-width:0;}
+.access-identity small {width:100%;color:var(--sub);font-size:.9rem;line-height:1.35;}
+.access-status {color:var(--sub);font-size:.83rem;font-weight:680;}
+[data-member-state=withdraw] .access-status {color:var(--good);}
+[data-member-state=cancel] .access-status {color:var(--warn);}
+#dialog-body .access-list button {justify-self:start;max-width:10.5rem;font-size:.95rem;white-space:normal;}
+#dialog-body .access-list button:focus-visible {outline-offset:1px;}
+.access-person,.access-warning {padding:.85rem 1rem;background:var(--soft);border-radius:10px;line-height:1.45;}
+.access-person span {display:block;color:var(--sub);}
+#dialog-body .access-warning p {margin:0;color:var(--sub);font-size:.95rem;}
+#dialog-body .access-warning p+p {margin-top:.35rem;}
+.access-success,.access-conflict {color:var(--good);font-weight:660;display:flex;gap:.5rem;align-items:center;}
+.access-conflict {color:var(--warn);}
+#dialog-body .access-legend {margin:1rem 0 0;line-height:1.45;}
+#dialog-body .document-row {border-top:1px solid var(--edge);padding-top:.65rem;}
+#dialog-body .document-row p {margin:.2rem 0;}
+#dialog-body .document-row .actions {margin:0;gap:.25rem 1.1rem;}
+#dialog-body .document-row .text-btn {margin:0;overflow-wrap:anywhere;}
+.reservation-privacy {flex-basis:100%;font-weight:450;margin:.1rem 0 .35rem;line-height:1.35;}
+#dialog-body #new-person[hidden] {display:none;}
+@media (max-width:540px) {
+  .access-list li {grid-template-columns:2rem minmax(0,1fr);align-items:start;gap:0 .65rem;padding:.72rem 0;}
+  .access-initial {width:2rem;height:2rem;}
+  #dialog-body .access-list button {grid-column:2;max-width:100%;text-align:start;min-height:40px;}
+  #dialog-body .document-row .text-btn {min-height:42px;}
 }

@@ -14,6 +14,7 @@ import { resetMap, drawMap } from "./map";
 import {
   renderKeepingFocus,
   syncVisibleTrip,
+  syncAccess,
   tabFromUrl,
   restoreAgenda,
   refreshCachedToday,
@@ -106,6 +107,8 @@ window.addEventListener("popstate", ({ state }) => {
     app.querySelector<HTMLButtonElement>('[data-action="airport"]')?.focus({ preventScroll: true });
 });
 window.setInterval(syncVisibleTrip, 60000);
+window.setInterval(syncAccess, 15000);
+window.addEventListener("focus", syncAccess);
 compactHeader.addEventListener("change", () => renderKeepingFocus());
 window.addEventListener("online", () => syncVisibleTrip());
 window.addEventListener("offline", () => {

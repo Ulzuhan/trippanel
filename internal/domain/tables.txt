@@ -29,4 +29,5 @@ pasted_sources
 planned_bookings
 trip_notes
 booking_records
+member_access
 members
