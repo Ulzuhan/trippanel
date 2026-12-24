@@ -1,4 +1,10 @@
 {
+  "Tema": "Thème",
+  "Claro": "Clair",
+  "Oscuro": "Sombre",
+  "Los permisos han cambiado. Vuelve a abrir el grupo.": "Les accès ont changé. Rouvrez le groupe.",
+  "Permiso no válido.": "Autorisation non valide.",
+  "Petición no válida.": "Requête non valide.",
   "No se pudo conectar el asistente": "Impossible de connecter votre assistant",
   "Entra en TripPanel con la cuenta que registró el asistente. Comprueba el identificador y la dirección de retorno e inicia la conexión de nuevo.": "Connectez-vous à TripPanel avec le compte qui a enregistré l'assistant. Vérifiez l'ID client et redirigez URI, puis recommencez la connexion.",
   "Confirma la operación para continuar.": "Confirmez l'action à poursuivre.",

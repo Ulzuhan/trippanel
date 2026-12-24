@@ -2,7 +2,7 @@ import { renderInto } from "./dom";
 import { type Booking } from "./model";
 import { tr } from "./i18n";
 import { route, currentTrip, nameOf, dialog } from "./workspace";
-import { titleOf, shortDate, listText } from "./format";
+import { titleOf, shortDate, sharedWith } from "./format";
 import { button, form } from "./ui";
 import { type Editor } from "./forms";
 import { dialogState, dialogStep, modal } from "./dialog";
@@ -44,18 +44,21 @@ export function documentActions(b: Booking) {
       <div className="stack tall">
         {add}
         {docs.map((doc) => {
-          const people = doc.travelers.filter((p) => p !== currentTrip().me).map(nameOf);
           return (
-            <div key={doc.id}>
+            <div key={doc.id} className="document-row">
+              <strong>{doc.name}</strong>
               <p className="metadata">
-                {people.length ? tr("Lo veis tú y {people}", { people: listText(people) }) : tr("Solo tú")}
+                {sharedWith(doc.travelers)}
               </p>
-              {button(
-                "booking-document",
-                tr("Sustituir {name}", { name: doc.name }),
-                "text-btn",
-                b.id + "/" + doc.id
-              )}
+              <div className="actions">
+                {b.travelers.some((id) => id !== currentTrip().me) &&
+                  button("document-access", tr("Editar acceso"), "text-btn", b.id + "/" + doc.id, {
+                    name: tr("Editar acceso") + " · " + doc.name,
+                  })}
+                {button("booking-document", tr("Sustituir"), "text-btn", b.id + "/" + doc.id, {
+                  name: tr("Sustituir {name}", { name: doc.name }),
+                })}
+              </div>
             </div>
           );
         })}
@@ -63,15 +66,19 @@ export function documentActions(b: Booking) {
     </details>
   );
 }
-export function documentDialog(id: string, trigger: HTMLElement) {
+export function documentDialog(id: string, trigger: HTMLElement, accessOnly = false) {
   const [booking, replace] = id.split("/");
   const b = currentTrip().bookings.find((item) => item.id === booking);
   if (!b?.canPropose) throw new Error(tr("Reserva no disponible."));
   const old = replace ? editableDocuments(b).find((doc) => doc.id === replace) : undefined;
-  if (replace && !old) throw new Error(tr("Reserva no disponible."));
+  if ((replace || accessOnly) && !old) throw new Error(tr("Reserva no disponible."));
   const others = b.travelers.filter((person) => person !== currentTrip().me);
   const trail = dialogState().directory;
-  const heading = old ? tr("Sustituir {name}", { name: old.name }) : tr("Añadir documento");
+  const heading = accessOnly
+    ? tr("Acceso al documento")
+    : old
+      ? tr("Sustituir {name}", { name: old.name })
+      : tr("Añadir documento");
   dialogStep(
     () =>
       modal(
@@ -82,23 +89,34 @@ export function documentDialog(id: string, trigger: HTMLElement) {
             <p className="full">
               {titleOf(b)} · {shortDate(b.date, true)}
             </p>
-            <label className="full">
-              {tr("Documento PDF, PNG o JPEG")}
-              <input
-                type="file"
-                name="file"
-                accept=".pdf,.png,.jpg,.jpeg"
-                aria-describedby="document-limits"
-                required
-              />
-            </label>
-            <p className="metadata full" id="document-limits">
-              {tr("Hasta 4 MiB por archivo y 24 megapíxeles por imagen. Puedes añadir 10 documentos por tramo.")}
-            </p>
-            <label className="full" hidden>
-              {tr("Nombre del archivo con extensión")}
-              <input name="filename" type="text" maxLength={120} autoComplete="off" disabled />
-            </label>
+            {accessOnly ? (
+              <div className="full access-person">
+                <strong>{old!.name}</strong>
+                <span>{tr("Se conserva el archivo original.")}</span>
+              </div>
+            ) : (
+              <>
+                <label className="full">
+                  {tr("Documento PDF, PNG o JPEG")}
+                  <input
+                    type="file"
+                    name="file"
+                    accept=".pdf,.png,.jpg,.jpeg"
+                    aria-describedby="document-limits"
+                    required
+                  />
+                </label>
+                <p className="metadata full" id="document-limits">
+                  {tr(
+                    "Hasta 4 MiB por archivo y 24 megapíxeles por imagen. Puedes añadir 10 documentos por tramo."
+                  )}
+                </p>
+                <label className="full" hidden>
+                  {tr("Nombre del archivo con extensión")}
+                  <input name="filename" type="text" maxLength={120} autoComplete="off" disabled />
+                </label>
+              </>
+            )}
             {others.length ? (
               <fieldset className="full">
                 <legend>{tr("Compartir este documento con")}</legend>
@@ -115,14 +133,21 @@ export function documentDialog(id: string, trigger: HTMLElement) {
                       value={person}
                       defaultChecked={Boolean(old?.travelers.includes(person))}
                     />
-                    {nameOf(person)}
+                    <span>
+                      {nameOf(person)}
+                      {Boolean(currentTrip().members.find((m) => m.id === person)?.withdrawn) && (
+                        <small> · {tr("Acceso retirado")}</small>
+                      )}
+                    </span>
                   </label>
                 ))}
               </fieldset>
             ) : (
               <p className="full">{tr("Solo tú podrás abrir este documento.")}</p>
             )}
-            {old ? (
+            {accessOnly ? (
+              <p className="full metadata">{tr("Las copias ya descargadas se conservan.")}</p>
+            ) : old ? (
               <p className="full">
                 {tr(
                   "El archivo anterior dejará de estar disponible en TripPanel. Las copias ya descargadas se conservan."
@@ -132,38 +157,44 @@ export function documentDialog(id: string, trigger: HTMLElement) {
               ""
             )}
           </>,
-          old ? tr("Confirmar sustitución") : tr("Guardar documento")
+          accessOnly ? tr("Guardar permisos") : old ? tr("Confirmar sustitución") : tr("Guardar documento")
         )
       ),
     tr("Volver a la reserva"),
     trigger
   );
   const editor = ensure(dialog.querySelector<Editor>('[data-form="booking-document"]'));
-  const { file, filename } = editor.elements;
-  file.addEventListener("change", () => {
-    const selected = file.files?.[0];
-    filename.disabled = filename.parentElement!.hidden = !selected;
-    filename.value = selected?.name || "";
-    if (filename.value.length > 120) filename.focus();
-  });
+  if (!accessOnly) {
+    const { file, filename } = editor.elements;
+    file.addEventListener("change", () => {
+      const selected = file.files?.[0];
+      filename.disabled = filename.parentElement!.hidden = !selected;
+      filename.value = selected?.name || "";
+      if (filename.value.length > 120) filename.focus();
+    });
+  }
   editor.documentState = {
+    accessOnly,
     booking,
     old,
     trail,
-    path: route("/documents"),
-    requestId: Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) => n.toString(16).padStart(2, "0")).join(
-      ""
-    ),
+    path: route(accessOnly ? "/documents/access" : "/documents"),
+    requestId: Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) =>
+      n.toString(16).padStart(2, "0")
+    ).join(""),
   };
 }
 export async function submitDocument(element: Editor, fields: FormData) {
-  const { booking, old, trail, path, requestId } = element.documentState;
-  const file = fields.get("file");
-  if (!(file instanceof File) || !file.size) throw new Error(tr("Selecciona un PDF, PNG o JPEG."));
-  const name = String(fields.get("filename") ?? "").trim() || file.name;
-  if (name.length > 120)
-    throw new Error(tr("Acorta el nombre del archivo a 120 caracteres, incluida la extensión."));
-  const data = { booking, requestId, name, travelers: fields.getAll("travelers"), file: await asBase64(file) };
+  const { booking, old, trail, path, requestId, accessOnly } = element.documentState;
+  const data = { booking, requestId, travelers: fields.getAll("travelers") };
+  if (!accessOnly) {
+    const file = fields.get("file");
+    if (!(file instanceof File) || !file.size) throw new Error(tr("Selecciona un PDF, PNG o JPEG."));
+    const name = String(fields.get("filename") ?? "").trim() || file.name;
+    if (name.length > 120)
+      throw new Error(tr("Acorta el nombre del archivo a 120 caracteres, incluida la extensión."));
+    Object.assign(data, { name, file: await asBase64(file) });
+  }
   if (old) Object.assign(data, { replace: old.id, version: old.version });
   if (!element.isConnected || !dialog.open) return;
   try {
@@ -182,7 +213,11 @@ export async function submitDocument(element: Editor, fields: FormData) {
   } catch {
     if (element.isConnected && dialog.open) {
       dialog.close();
-      feedback(tr("Documento guardado. La reserva se actualizará cuando recuperes la conexión."));
+      feedback(
+        accessOnly
+          ? tr("Permisos guardados.")
+          : tr("Documento guardado. La reserva se actualizará cuando recuperes la conexión.")
+      );
     }
     return;
   }
@@ -194,5 +229,8 @@ export async function submitDocument(element: Editor, fields: FormData) {
   if (trail) directoryDetail(booking, trail);
   else detail(booking);
   const status = ensure(dialog.querySelector<HTMLElement>("[data-dialog-status]"));
-  renderInto(status, <p role="status">{tr("Documento guardado.")}</p>);
+  renderInto(
+    status,
+    <p role="status">{accessOnly ? tr("Permisos guardados.") : tr("Documento guardado.")}</p>
+  );
 }

@@ -1,4 +1,10 @@
 {
+  "Tema": "Darstellung",
+  "Claro": "Hell",
+  "Oscuro": "Dunkel",
+  "Los permisos han cambiado. Vuelve a abrir el grupo.": "Die Zugriffsrechte haben sich geändert. Öffnen Sie die Gruppe erneut.",
+  "Permiso no válido.": "Ungültige Berechtigung.",
+  "Petición no válida.": "Ungültige Anfrage.",
   "No se pudo conectar el asistente": "Konnte Ihren Assistenten nicht verbinden",
   "Entra en TripPanel con la cuenta que registró el asistente. Comprueba el identificador y la dirección de retorno e inicia la conexión de nuevo.": "Melden Sie sich bei TripPanel mit dem Konto an, das den Assistenten registriert hat. Überprüfen Sie die Client-ID und leiten Sie URI um und starten Sie dann die Verbindung erneut.",
   "Confirma la operación para continuar.": "Bestätigen Sie, dass die Aktion fortgesetzt wird.",

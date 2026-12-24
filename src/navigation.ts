@@ -33,11 +33,16 @@ export function restoreAgenda(state: Navigation | null) {
   workspace.mine = state.mine !== false;
   workspace.planDay = typeof state.day === "string" ? state.day : "";
   workspace.planMode =
-    state.mode && ["bookings", "ideas", "planned", "checklist"].includes(state.mode) ? state.mode : "bookings";
+    state.mode && ["bookings", "ideas", "planned", "checklist"].includes(state.mode)
+      ? state.mode
+      : "bookings";
 }
 export async function loadTrip(id: string, newTab: Tab = "Hoy", state: Navigation | null = null) {
   const generation = ++workspace.loadGeneration;
-  const nextTrip: Trip = await api<Trip>(`/api/trips/${id}?drafts=first`);
+  const nextTrip = await api<Trip>(`/api/trips/${id}?drafts=first`).catch((error) => {
+    if (generation === workspace.loadGeneration && asError(error).status === 404) leaveTrip(id);
+    throw error;
+  });
   if (generation !== workspace.loadGeneration) return;
   workspace.lastSync = new Date();
   workspace.syncFailed = false;
@@ -286,6 +291,59 @@ export function renderKeepingFocus(active = document.activeElement) {
   replacement?.focus({ preventScroll: true });
   if (window.scrollX !== x || window.scrollY !== y) window.scrollTo(x, y);
 }
+// Discard the dialog and its entire back stack. Keep an empty host for
+// session cleanup and the next dialog, without retaining the previous step.
+function forgetDialog() {
+  if (dialog.open) dialog.close();
+  const body = document.createElement("div");
+  body.id = "dialog-body";
+  dialog.replaceChildren(body);
+}
+function leaveTrip(id: string) {
+  if (workspace.trip?.id !== id) return;
+  workspace.loadGeneration++;
+  workspace.trip = null;
+  workspace.trips = workspace.trips.filter((t) => t.id !== id);
+  workspace.dialogOrigin = null;
+  reviewForms.clear();
+  resetPlanner();
+  forgetDialog();
+  history.replaceState(null, "", tripsUrl);
+  render();
+  feedback(tr("Ya no tienes acceso a este viaje."));
+}
+
+// Keep the current form in place during a network failure. Only a confirmed
+// access change removes data, and an older response cannot close another trip.
+let checkingAccess = false;
+export async function syncAccess() {
+  const trip = workspace.trip;
+  if (checkingAccess || !trip || trip.documentVersion === undefined || document.hidden || !navigator.onLine)
+    return;
+  if (trip.owner && trip.members.length === 1) return;
+  const generation = workspace.loadGeneration;
+  const active = () => workspace.trip === trip && generation === workspace.loadGeneration;
+  checkingAccess = true;
+  try {
+    const check = await api<Pick<Trip, "me" | "documentVersion">>(route("?check=access"));
+    if (!active()) return;
+    if (check.me !== trip.me) return leaveTrip(trip.id);
+    if (check.documentVersion !== undefined && check.documentVersion !== trip.documentVersion) {
+      const open =
+        dialog.open && dialog.querySelector('a[href*="/documents/"],.offline-form,.document-management');
+      if (open && !dialog.querySelector("form[data-form]")) {
+        forgetDialog();
+        feedback(tr("Los documentos han cambiado. Vuelve a abrir la reserva."));
+      }
+      await refresh();
+    }
+  } catch (error) {
+    if (active() && asError(error).status === 404) leaveTrip(trip.id);
+  } finally {
+    checkingAccess = false;
+  }
+}
+
 export async function syncVisibleTrip(checkSession = false) {
   if (document.hidden) return;
   if (!navigator.onLine) {
@@ -312,6 +370,7 @@ export async function syncVisibleTrip(checkSession = false) {
       return;
     }
   }
+  if (dialog.open) await syncAccess();
   const center = dialog.open && dialog.querySelector<Center>(".assistant-center");
   if (center) {
     return updateConnections(center);
@@ -328,8 +387,9 @@ export async function syncVisibleTrip(checkSession = false) {
     workspace.syncFailed = false;
     if (changed) renderKeepingFocus();
     else refreshCachedToday();
-  } catch {
+  } catch (cause) {
     if (generation === workspace.loadGeneration && workspace.trip?.id === id) {
+      if (asError(cause).status === 404) return leaveTrip(id);
       workspace.syncFailed = true;
       refreshCachedToday();
     }

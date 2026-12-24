@@ -313,6 +313,9 @@ func (q *Request) route(path string) any {
 func (q *Request) TripRoute() any {
 	a := q.Action
 	if len(a) == 0 && !q.Write {
+		if q.R.URL.RawQuery == "check=access" {
+			return M{"me": q.Member["id"], "documentVersion": q.documentVersion()}
+		}
 		return q.TripView()
 	}
 	path := strings.Join(a, "/")
@@ -331,6 +334,8 @@ func (q *Request) TripRoute() any {
 		switch path {
 		case "invite":
 			return q.Invite()
+		case "access":
+			return q.changeAccess()
 		case "share":
 			q.Owner()
 			var token any

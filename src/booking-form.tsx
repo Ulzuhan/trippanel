@@ -530,6 +530,11 @@ export function addBooking(draft: Draft | null = null, defaults: DraftFields = {
           </div>
           <fieldset className="full">
             <legend>{tr("Viajeros")}</legend>
+            <p className="metadata reservation-privacy">
+              {tr(
+                "Las personas marcadas verán el localizador, el enlace, las notas y el billete de la reserva. Para un billete individual, usa Añadir documento después de guardar."
+              )}
+            </p>
             {currentTrip().members.map((m) => (
               <label key={m.id} className="check">
                 <input
@@ -540,7 +545,10 @@ export function addBooking(draft: Draft | null = null, defaults: DraftFields = {
                     (defaults.travelers || (pasted || plannedId ? [] : [currentTrip().me])).includes(m.id)
                   )}
                 />
-                {m.name}
+                <span>
+                  {m.name}
+                  {Boolean(m.withdrawn) && <small> · {tr("Acceso retirado")}</small>}
+                </span>
               </label>
             ))}
           </fieldset>

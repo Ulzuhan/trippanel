@@ -25,6 +25,20 @@ func (q *Request) rememberPageLanguage() {
 	}
 }
 
+// The public page is standalone. Its appearance can be changed without
+// JavaScript, storage or any connection to the viewer's account.
+func (q *Request) scheduleTheme() string {
+	if q.R != nil {
+		switch q.R.URL.Query().Get("theme") {
+		case "light":
+			return "light"
+		case "dark":
+			return "dark"
+		}
+	}
+	return "auto"
+}
+
 func (q *Request) Summary(public bool) any {
 	publicRequest := *q
 	publicRequest.Member = nil
@@ -32,12 +46,26 @@ func (q *Request) Summary(public bool) any {
 	intro := ""
 	if public {
 		links := []string{}
+		theme := q.scheduleTheme()
+		suffix := ""
+		if theme != "auto" {
+			suffix = "&amp;theme=" + theme
+		}
 		for _, item := range [][2]string{{"es", "Español"}, {"en", "English"}, {"fr", "Français"}, {"de", "Deutsch"}} {
 			if item[0] != q.Lang {
-				links = append(links, fmt.Sprintf(`<a href="?lang=%[1]s" hreflang="%[1]s" lang="%[1]s">%[2]s</a>`, item[0], item[1]))
+				links = append(links, fmt.Sprintf(`<a href="?lang=%[1]s%[3]s" hreflang="%[1]s" lang="%[1]s">%[2]s</a>`, item[0], item[1], suffix))
 			}
 		}
-		intro = "<p>" + strings.Join(links, " · ") + "</p>"
+		intro = `<nav class="schedule-preferences" aria-label="` + esc(q.t("Idioma")) + `">` + strings.Join(links, " · ") + "</nav>"
+		intro += `<nav class="schedule-preferences" aria-label="` + esc(q.t("Tema")) + `">`
+		for _, item := range [][2]string{{"light", "Claro"}, {"dark", "Oscuro"}} {
+			current := ""
+			if item[0] == theme {
+				current = ` aria-current="true"`
+			}
+			intro += fmt.Sprintf(`<a href="?lang=%s&amp;theme=%s"%s>%s</a> `, esc(q.Lang), item[0], current, esc(q.t(item[1])))
+		}
+		intro += "</nav>"
 		q.rememberPageLanguage()
 	}
 	var buf bytes.Buffer
@@ -103,8 +131,12 @@ func (q *Request) writeAgenda(w io.Writer, v M, o downloadOptions, intro string)
 		a.names[str(obj(x)["id"])] = str(obj(x)["name"])
 	}
 	private := v["me"] != nil
+	body := "<body>"
+	if !private {
+		body = `<body data-schedule="` + q.scheduleTheme() + `">`
+	}
 	stamp := time.Now().In(bookingZone(str(v["timezone"]))).Format("02/01/2006 15:04")
-	a.emit(`<!doctype html><html lang="%s"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>%s · TripPanel</title><style>%s</style></head><body><main><strong>TripPanel</strong><h1>%s</h1><p>%s · %s</p>%s`, q.Lang, esc(v["title"]), portableStyle, esc(v["title"]), q.format("Actualizado el {date}", "date", stamp), esc(v["timezone"]), intro)
+	a.emit(`<!doctype html><html lang="%s"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>%s · TripPanel</title><style>%s</style></head>%s<main><strong>TripPanel</strong><h1>%s</h1><p>%s · %s</p>%s`, q.Lang, esc(v["title"]), portableStyle, body, esc(v["title"]), q.format("Actualizado el {date}", "date", stamp), esc(v["timezone"]), intro)
 	if private {
 		a.emit(`<p>%s. %s</p><section id="offline-next" hidden><strong></strong><h2></h2><p></p><a></a></section>`, q.format("Billetes seleccionados · {n}", "n", len(a.remaining)), q.t("Esta copia no se actualiza sola. Si cambia el viaje, descarga otra."))
 		if o.folder && len(o.selected) > 0 {

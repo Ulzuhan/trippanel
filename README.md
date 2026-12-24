@@ -53,6 +53,14 @@ Tras el primer arranque, una instalación con datos persistentes puede fijar `TR
 
 El buzón de ejemplo permite repetir el ensayo con los cuatro mensajes ficticios. Para aportar tus propios mensajes, abre **Cambios → Abrir bandeja**. En una instalación con Account, **Crear viaje** inicia el acceso y devuelve al formulario. Una invitación continúa en el mismo navegador después del consentimiento. La demo pública de lectura en `/demo` recorre los cuatro mensajes de Filipinas sin abrir una cuenta.
 
+### Gestionar el acceso a un viaje
+
+Si creaste el viaje, abre **Compartir → Gestionar accesos**. Puedes anular una invitación pendiente, retirar el acceso de una persona o devolvérselo a la misma cuenta. Se conservan sus aportaciones y su historial. Esto solo afecta al viaje seleccionado.
+
+Al retirar el acceso, la persona y sus asistentes pierden el acceso al viaje. Al devolverlo, recupera las reservas y los documentos que sigan asignados. Sus asistentes generales vuelven a ver el viaje. Para recibir avisos o conectar un asistente exclusivo de ese viaje tendrá que configurarlos de nuevo.
+
+El enlace público y el calendario ICS se revocan juntos desde **Compartir**, por separado de los accesos personales. Una copia descargada sigue en el dispositivo de quien la guardó.
+
 ### Encontrar un billete desde Hoy
 
 Al crear un viaje, pulsa **Importar mi primera reserva** para revisar el archivo o **Añadir reserva** para escribir los datos. Para el alta manual se propone el día elegido en la agenda, el inicio del viaje si aún no ha empezado o la fecha actual en la zona del viaje. Los documentos mantienen su propia fecha. Con reservas asignadas, **Hoy** muestra el siguiente hito en la hora del viaje. Abre el billete directamente en la tarjeta. Si necesitas otro, pulsa **Modo aeropuerto** y elige el documento por tramo, hora y nombre. Si indica que es anterior al cambio, confirma su validez con el operador. El visor lo proporciona el dispositivo.
@@ -364,7 +372,8 @@ Para llevar dos tarjetas de embarque individuales y una captura común, guarda l
 
 - Quien tenga acceso a la reserva y permiso de aportación puede añadir hasta diez archivos por tramo, de uno en uno. Se admiten PDF, PNG y JPEG de hasta 4 MiB, imágenes de hasta 24 megapíxeles y nombres con extensión de hasta 120 caracteres.
 - Al elegir el archivo puedes editar su nombre para distinguirlo de otros billetes. Solo tú y los viajeros que marques podéis abrir cada documento. Deja la selección vacía para que sea privado. Para compartir una captura común, marca a los destinatarios de ese tramo. El resto del grupo puede ver el horario sin ver tus documentos.
-- Para cambiar un archivo que aportaste, pulsa **Sustituir**, revisa los destinatarios y confirma. Quien pierda acceso ya no podrá abrir el enlace. Las copias que haya descargado previamente se conservan. En una reserva de varios tramos, el original común se mantiene intacto. Añade la nueva tarjeta al tramo correspondiente.
+- Para cambiar quién puede abrir un archivo que aportaste, usa **Gestionar documentos → Editar acceso**. Puedes modificar los destinatarios sin volver a subirlo. El archivo mantiene su contenido y cualquier aviso sobre cambios en la reserva. Si el documento original corresponde a varios tramos, añade una tarjeta individual al tramo que quieras compartir por separado.
+- Para cambiar el archivo, pulsa **Sustituir**, revisa los destinatarios y confirma. Quien pierda acceso ya no podrá abrir el enlace. Las copias que haya descargado previamente se conservan.
 - En **Guardar copia**, selecciona cada documento que quieras llevar. El ZIP guarda una ruta por archivo y `viaje.html` muestra los nombres y enlaces. Los documentos adicionales elegidos para el ZIP con JSON llevan `bookingId` y `documentId`. Los enlaces de lectura y calendarios omiten los documentos.
 
 Con permiso de aportación, el asistente puede usar `put_document` con `requestId`, `booking`, `name`, `file` en base64 y `travelers` con los identificadores de los viajeros autorizados. Una lista vacía conserva el archivo solo para quien lo aporta. Para sustituirlo, usa un nuevo `requestId` e indica `replace` y `version` según la respuesta de `list_own_documents`. Esta consulta devuelve únicamente los identificadores y versiones de tus documentos añadidos al tramo. Al reintentar la misma operación, conserva el `requestId`.

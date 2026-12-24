@@ -9,6 +9,7 @@ import (
 	_ "image/png"
 	"net/url"
 	"path"
+	"slices"
 	"strings"
 	"unicode"
 )
@@ -141,6 +142,12 @@ func (q *Request) downloadDocument(id string) any {
 }
 
 func (q *Request) PutDocument(d M) M {
+	return q.saveDocument(d, false)
+}
+
+// Access changes reuse the same ownership, traveller, version and replay
+// checks as replacement, but never accept new bytes or reset ticket freshness.
+func (q *Request) saveDocument(d M, accessOnly bool) M {
 	q.Writer()
 	person := str(q.Member["id"])
 	id := field(d, "booking", 160, true)
@@ -150,6 +157,12 @@ func (q *Request) PutDocument(d M) M {
 		fail(400, "Identificador de solicitud no válido.")
 	}
 	sha := bookingDigest(d)
+	if accessOnly {
+		if bookingHas(d, "file") || bookingHas(d, "name") || field(d, "replace", 160, true) == "" {
+			fail(400, "Petición no válida.")
+		}
+		sha = bookingDigest([]any{"document-access", d})
+	}
 	if saved := q.One("SELECT sha,document,version FROM booking_document_requests WHERE trip=? AND member=? AND request=?", q.Trip, person, request); saved != nil {
 		if saved["sha"] != sha {
 			fail(409, "El requestId ya corresponde a otros datos.")
@@ -165,7 +178,7 @@ func (q *Request) PutDocument(d M) M {
 	readers := []string{}
 	for _, p := range arr(d["travelers"]) {
 		traveler, ok := p.(string)
-		if !ok || !bookingIncludes(b["travelers"], traveler) {
+		if !ok || !bookingIncludes(b["travelers"], traveler) || !canRead(b, traveler) {
 			fail(400, invalidTravelers)
 		}
 		if traveler != person && !bookingIncludes(readers, traveler) {
@@ -177,6 +190,7 @@ func (q *Request) PutDocument(d M) M {
 	if bookingHas(d, "version") && !bookingInteger(d["version"]) || v < 0 || v >= 1<<53 || (replace != "") != (v != 0) {
 		fail(400, "Indica la versión del documento que quieres sustituir.")
 	}
+	var previous []string
 	legacy := replace == id
 	const changed = "El documento ha cambiado. Abre la reserva de nuevo."
 	if legacy {
@@ -186,43 +200,81 @@ func (q *Request) PutDocument(d M) M {
 		if v != 1 || !truth(obj(b["private"])["attachment"]) {
 			fail(409, changed)
 		}
+		for _, id := range arr(obj(b["private"])["allowedMembers"]) {
+			if str(id) != person {
+				previous = append(previous, str(id))
+			}
+		}
 	} else if replace != "" {
-		current := q.One("SELECT version FROM booking_documents WHERE trip=? AND booking=? AND owner=? AND id=?", q.Trip, id, person, replace)
+		current := q.One("SELECT version,readers FROM booking_documents WHERE trip=? AND booking=? AND owner=? AND id=?", q.Trip, id, person, replace)
 		if current == nil {
 			fail(404, "Billete no disponible.")
 		}
 		if num(current["version"]) != v {
 			fail(409, changed)
 		}
+		previous = documentReaders(current)
 	}
-	if replace == "" || legacy {
+	if !accessOnly && (replace == "" || legacy) {
 		count := q.One("SELECT count(*) AS n FROM booking_documents WHERE trip=? AND booking=? AND owner=?", q.Trip, id, person)
 		if num(count["n"]) >= 10 {
 			fail(409, "Ya has añadido 10 documentos a este tramo. Sustituye uno para continuar.")
 		}
 	}
-	ext, raw := decodeDocument(d["file"])
-	name := field(d, "name", 120, true)
-	suffix := path.Ext(name)
-	stem := strings.TrimSuffix(name, suffix)
-	suffix = strings.ToLower(strings.TrimPrefix(suffix, "."))
-	if strings.Trim(stem, " .") == "" || strings.ContainsAny(name, "/\\") || strings.IndexFunc(name, func(r rune) bool { return !unicode.IsPrint(r) }) >= 0 || suffix != ext && !(ext == "jpg" && suffix == "jpeg") {
-		fail(400, "Comprueba el nombre y la extensión del archivo PDF, PNG o JPEG.")
+	document := replace
+	remember := func() M {
+		q.Exec("INSERT INTO booking_document_requests VALUES(?,?,?,?,?,?)", q.Trip, person, request, sha, document, v)
+		return M{"id": document, "version": v}
 	}
-	name = stem + "." + ext
+	var raw []byte
+	var name string
+	if accessOnly {
+		// Saving the same audience, in any order, must not invalidate an
+		// existing URL, bump the revision or interrupt other readers.
+		slices.Sort(previous)
+		slices.Sort(readers)
+		if slices.Equal(previous, readers) {
+			if legacy {
+				// The attachment still lives in documents. There is no
+				// booking_documents row or mutation to journal yet.
+				return M{"id": id, "version": v}
+			}
+			return remember()
+		}
+		if legacy {
+			// Move the original single-leg ticket to the existing individual
+			// storage format once. Older readers will enforce the same ACL.
+			original := q.Document(id)
+			name, raw = str(original["name"]), original["content"].([]byte)
+			revision = 0
+		} else {
+			q.Exec("UPDATE booking_documents SET readers=?, version=version+1 WHERE trip=? AND id=?", jsonText(readers), q.Trip, document)
+			v++
+		}
+	} else {
+		var ext string
+		ext, raw = decodeDocument(d["file"])
+		name = field(d, "name", 120, true)
+		suffix := path.Ext(name)
+		stem := strings.TrimSuffix(name, suffix)
+		suffix = strings.ToLower(strings.TrimPrefix(suffix, "."))
+		if strings.Trim(stem, " .") == "" || strings.ContainsAny(name, "/\\") || strings.IndexFunc(name, func(r rune) bool { return !unicode.IsPrint(r) }) >= 0 || suffix != ext && !(ext == "jpg" && suffix == "jpeg") {
+			fail(400, "Comprueba el nombre y la extensión del archivo PDF, PNG o JPEG.")
+		}
+		name = stem + "." + ext
+	}
 	if legacy {
 		q.Exec("DELETE FROM documents WHERE trip=? AND booking=?", q.Trip, id)
 		q.Exec("UPDATE booking_records SET data=json_remove(data,'$.private.attachment') WHERE trip=? AND id=?", q.Trip, id)
 	}
-	document := replace
 	if document == "" || legacy {
 		document = "doc." + key()
 		v = 1
 		q.Exec("INSERT INTO booking_documents VALUES(?,?,?,?,?,?,?,?,?)", q.Trip, id, document, person, name, raw, jsonText(readers), v, revision)
-	} else {
+	} else if !accessOnly {
 		q.Exec("UPDATE booking_documents SET content=?,name=?,readers=?,revision=?,version=version+1 WHERE trip=? AND id=?", raw, name, jsonText(readers), revision, q.Trip, document)
 		v++
 	}
-	q.Exec("INSERT INTO booking_document_requests VALUES(?,?,?,?,?,?)", q.Trip, person, request, sha, document, v)
-	return M{"id": document, "version": v}
+	q.notifyDocumentAccess(previous, readers)
+	return remember()
 }

@@ -1,4 +1,10 @@
 {
+  "Tema": "Theme",
+  "Claro": "Light",
+  "Oscuro": "Dark",
+  "Los permisos han cambiado. Vuelve a abrir el grupo.": "Permissions have changed. Reopen the group.",
+  "Permiso no válido.": "Invalid permission.",
+  "Petición no válida.": "Invalid request.",
   "No se pudo conectar el asistente": "Could not connect your assistant",
   "Entra en TripPanel con la cuenta que registró el asistente. Comprueba el identificador y la dirección de retorno e inicia la conexión de nuevo.": "Sign in to TripPanel with the account that registered the assistant. Check the client ID and redirect URI, then start the connection again.",
   "Confirma la operación para continuar.": "Confirm the action to continue.",
