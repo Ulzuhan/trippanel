@@ -57,8 +57,13 @@ async function run(base) {
         });
       }
     }
-    await page.goto(base + "/?lang=es");
-    const account = !!(await page.locator("#kc-app-switcher").count());
+    // La página puede terminar de cargar antes de que React reciba la sesión.
+    const [session] = await Promise.all([
+      page.waitForResponse(r => r.url() === base + "/api/session" && r.request().method() === "POST"),
+      page.goto(base + "/?lang=es"),
+    ]);
+    assert.equal(session.status(), 200);
+    const account = (await session.json()).mode === "account";
     if (account) {
       await button("Entrar con Account", page).click();
       const menu = page.locator(".trip-menu").getByLabel("Navegación", { exact: true });
