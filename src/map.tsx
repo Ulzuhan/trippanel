@@ -134,9 +134,13 @@ function selectMapStop(key: string) {
   const stop = workspace.visibleStops.find((s) => s.key === key && s.number !== null);
   workspace.selectedStop = stop?.key || "";
   const preview = document.querySelector<HTMLElement>(".map-preview");
-  if (!preview) return;
-  preview.hidden = !stop;
-  if (stop) {
+  if (preview) preview.hidden = !stop;
+  if (preview && stop) {
+    const index = preview.querySelector(".tp-step-index");
+    if (index) {
+      const located = workspace.visibleStops.filter((s) => s.number !== null);
+      index.textContent = String(located.findIndex((s) => s.key === stop.key) + 1) + " / " + located.length;
+    }
     const facts = [shortDate(stop.day, true), stop.hour, stop.type].filter(Boolean).join(" · ");
     const status = ensure(preview.querySelector<HTMLElement>('[role="status"]'));
     const signature = JSON.stringify([
@@ -161,6 +165,15 @@ function selectMapStop(key: string) {
             <small className="suggestion-note">
               {tr("Referencia aproximada")} · {stop.suggested}
             </small>
+          )}
+          {stop.booking && (
+            <Action
+              action="detail"
+              id={stop.booking}
+              symbol="arrow"
+              className="text-btn tp-pin-detail"
+              label={tr("Ver reserva")}
+            />
           )}
           {stop.editable && me().role !== "viewer" && (
             <Action
@@ -320,7 +333,7 @@ export async function centerMapStop(key: string, zoom = true) {
   } else {
     await drawMap();
   }
-  if (workspace.selectedStop === key && workspace.tab === "Viaje") {
+  if (zoom && workspace.selectedStop === key && workspace.tab === "Viaje") {
     const panel = document.querySelector<HTMLElement>(".map-panel");
     panel?.querySelector<HTMLElement>("h2")?.focus({ preventScroll: true });
     panel?.scrollIntoView({ block: "start" });
@@ -342,7 +355,12 @@ export async function drawMap() {
   }
   TripStreets.close();
   const canvas = document.querySelector<HTMLCanvasElement>("#trip-map");
-  if (!canvas) return;
+  if (!canvas) {
+    // The mobile list replaces the map. Restore the selected stop and its
+    // shortcut even when the canvas has just been unmounted.
+    if (workspace.tab === "Viaje") selectMapStop(workspace.selectedStop);
+    return;
+  }
   const stops = workspace.visibleStops;
   // Con la cartografía ya en memoria, pinta de forma síncrona para que
   // renderKeepingFocus pueda devolver el foco al marcador seleccionado.

@@ -117,7 +117,10 @@ export function bookingFields(kind: string) {
           "",
           true
         )}
-        {control("depart", tr("Hora de inicio"), "time", "", true)}
+        {control("depart", tr("Hora de inicio (opcional)"), "time")}
+        <p className="metadata full">
+          {tr("Deja la hora en blanco si aún no la sabes. 00:00 indica medianoche.")}
+        </p>
         {control("arrive", tr("Hora de fin"), "time")}
         {control("arriveDate", tr("Fecha de fin (si cambia el día)"), "date")}
         {bookingOptions(
@@ -194,9 +197,26 @@ export function bookingFields(kind: string) {
             <>
               {control("bagDropCloses", tr("Cierre de equipaje"), "time")}
               {control("bagDropDate", tr("Fecha del cierre si es el día anterior"), "date")}
-              {control("departureTimezone", tr("Zona horaria del aeropuerto de salida (opcional)"), "text", "", false, {
-                placeholder: "Asia/Tokyo",
-              })}
+              {control(
+                "departureTimezone",
+                tr("Zona horaria del aeropuerto de salida (opcional)"),
+                "text",
+                "",
+                false,
+                {
+                  placeholder: "Asia/Tokyo",
+                },
+              )}
+              {control(
+                "arrivalTimezone",
+                tr("Zona horaria del aeropuerto de llegada (opcional)"),
+                "text",
+                "",
+                false,
+                {
+                  placeholder: "Asia/Manila",
+                },
+              )}
             </>
           ) : (
             ""

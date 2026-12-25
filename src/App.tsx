@@ -11,6 +11,9 @@ import { Cover } from "./Cover";
 import { TripHeader } from "./TripHeader";
 import type { AccountState } from "./AccountMenu";
 import { Today } from "./Today";
+import { Tickets } from "./Tickets";
+import { dayBounds, dayDistance, dayLabel } from "./timing";
+import { me } from "./workspace";
 import { Changes } from "./Changes";
 import { Journey } from "./Journey";
 import type { Tab, Trip, Summary } from "./model";
@@ -101,17 +104,16 @@ function MyTrips({ items }: { items: Summary[] }) {
 }
 
 function Tabs({ tab }: { tab: Tab }) {
-  const slot = document.getElementById("views");
   const { total, more, proposals } = reviewQueue();
   const waitingText = more
     ? tr("Al menos {n} elementos por revisar", { n: total })
     : total === proposals.length
       ? trn(total, "1 cambio por revisar", "{n} cambios por revisar")
       : trn(total, "1 elemento por revisar", "{n} elementos por revisar");
-  const icons = { Hoy: "sun", Viaje: "route", Cambios: "inbox" };
+  const icons = { Hoy: "sun", Viaje: "route", Cambios: "inbox", Billetes: "ticket" };
   const tabs = (
     <nav className="tabs" aria-label={tr("Vistas del viaje")}>
-      {(["Hoy", "Viaje", "Cambios"] as const).map((name) => {
+      {(["Hoy", "Viaje", "Cambios", "Billetes"] as const).map((name) => {
         const badge = name === "Cambios" && total > 0;
         return (
           <button
@@ -142,33 +144,83 @@ function Tabs({ tab }: { tab: Tab }) {
       )}
     </nav>
   );
-  return slot ? createPortal(tabs, slot) : tabs;
+  return tabs;
 }
 
 function TripHeading({ trip, tab, role }: Extract<Page, { view: "trip" }>) {
-  const planning = tab === "Viaje";
+  const stamp = localStamp(),
+    day = stamp.slice(0, 10);
+  const { first, last } = dayBounds(trip);
   const add = role !== "viewer" && (tab !== "Hoy" || !!trip.bookings.length || !!trip.planned?.length);
-  const variant = "trip-cover" + (planning ? " itinerary-cover" : "");
+  const title =
+    tab === "Hoy"
+      ? trip.demo
+        ? tr("Hoy en {trip}", { trip: trip.title })
+        : trip.title
+      : tab === "Viaje"
+        ? trip.title
+        : tab === "Billetes"
+          ? tr("Mis billetes")
+          : tr("Cambios");
+  const position =
+    day >= first && day <= last && last > first
+      ? tr("Día {n} de {total}", { n: dayDistance(first, day) + 1, total: dayDistance(first, last) + 1 })
+      : "";
+  const review = reviewQueue();
   return (
-    <div className={"intro " + variant + (trip.title.length > 36 ? " long-title" : "")}>
-      <Cover seed={trip.id} eager />
-      {trip.demo && <img className="demo-photo" src="/coron.webp" alt="" />}
+    <div className="tp-heading intro">
       <div className="identity">
-        <h1 dir="auto">{trip.title}</h1>
+        <h1 dir="auto">{title}</h1>
         <div className="meta">
-          {trip.demo && <span className="pill gray">{tr("Viaje de ejemplo")}</span>}
-          <span>
-            {tab === "Hoy"
-              ? shortDate(localStamp().slice(0, 10), true)
-              : tr("Inicio del viaje · {date}", { date: shortDate(trip.date, true) })}
-          </span>
-          <span title={trip.timezone}>
-            <Icon name="clock" /> {zoneCity(trip.timezone)}
-          </span>
+          {tab === "Hoy" || tab === "Viaje" ? <Icon name="calendar" /> : null}
+          {tab === "Hoy" ? (
+            <>
+              {dayLabel(day)}
+              {position && " · " + position}
+            </>
+          ) : tab === "Viaje" ? (
+            [
+              shortDate(first, first.slice(0, 4) !== last.slice(0, 4) || first === last),
+              last !== first && shortDate(last, true),
+            ]
+              .filter(Boolean)
+              .join(" – ")
+          ) : tab === "Billetes" ? (
+            me().name + " · " + trip.title
+          ) : (
+            trip.title
+          )}
+          {trip.demo && (
+            <span className="tp-demo" title={tr("Viaje de ejemplo")}>
+              {tr("Ejemplo")}
+            </span>
+          )}
         </div>
       </div>
+      {tab === "Hoy" ? (
+        <div className="tp-clock" title={trip.timezone}>
+          <Icon name="clock" />
+          <div>
+            <strong data-trip-clock="">{stamp.slice(11)}</strong>
+            <small>{zoneCity(trip.timezone)}</small>
+          </div>
+        </div>
+      ) : tab === "Cambios" && review.total > 0 ? (
+        <span className="tp-wait">
+          <Icon name="clock" />
+          {review.total}
+          {review.more && "+"} · {tr("Por revisar")}
+        </span>
+      ) : (
+        tab === "Viaje" && (
+          <span className="tp-zone" title={trip.timezone}>
+            <Icon name="clock" />
+            {zoneCity(trip.timezone)}
+          </span>
+        )
+      )}
       {(add || trip.owner) && (
-        <div className="actions">
+        <div className="actions tp-manage">
           {add && (
             <Action
               action="add"
@@ -201,12 +253,14 @@ function App({ page, revision }: { page: Page; revision: number }) {
     case "trip":
       return (
         <>
-          <Tabs tab={page.tab} />
+          {!document.getElementById("suite") && <Tabs tab={page.tab} />}
           <TripHeading {...page} />
           {page.tab === "Hoy" ? (
             <Today key={revision} />
           ) : page.tab === "Viaje" ? (
             <Journey key={revision} />
+          ) : page.tab === "Billetes" ? (
+            <Tickets key={page.trip.id} />
           ) : (
             <Changes key={revision} />
           )}
@@ -227,7 +281,11 @@ export function render(container: HTMLElement, page: Page, account: AccountState
   flushSync(() =>
     root!.render(
       <>
-        {suite && createPortal(<TripHeader account={account} />, suite)}
+        {suite &&
+          createPortal(
+            <TripHeader account={account} tabs={page.view === "trip" && <Tabs tab={page.tab} />} />,
+            suite,
+          )}
         <App page={page} revision={++revision} />
       </>
     )

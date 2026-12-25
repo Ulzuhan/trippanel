@@ -24,7 +24,7 @@ import { clockSeconds, countdown } from "./format";
 export function tripUrl(id: string, view: string) {
   const query = new URLSearchParams({ viaje: id });
   if (view === "Hoy" && workspace.airportMode) query.set("vista", "aeropuerto");
-  if (view === "Viaje" || view === "Cambios") query.set("vista", view.toLowerCase());
+  if (view === "Viaje" || view === "Cambios" || view === "Billetes") query.set("vista", view.toLowerCase());
   return "/?" + query;
 }
 export function restoreAgenda(state: Navigation | null) {
@@ -52,7 +52,25 @@ export async function loadTrip(id: string, newTab: Tab = "Hoy", state: Navigatio
     resetPlanner();
     workspace.mine = true;
   }
+  const arrived = workspace.trip?.id !== id;
   workspace.trip = nextTrip;
+  if (arrived && state?.trip !== id) {
+    const day = localStamp().slice(0, 10);
+    if (
+      nextTrip.bookings.some(
+        (b) =>
+          b.date !== day ||
+          (b.arriveDate && b.arriveDate !== day) ||
+          (b.checkOutDate && b.checkOutDate !== day),
+      ) &&
+      nextTrip.bookings.some(
+        (b) =>
+          b.travelers.includes(nextTrip.me) &&
+          (b.date === day || b.arriveDate === day || b.bagDropDate === day),
+      )
+    )
+      workspace.planDay = day;
+  }
   const details = {
     id,
     title: currentTrip().title,
@@ -69,7 +87,45 @@ export async function loadTrip(id: string, newTab: Tab = "Hoy", state: Navigatio
   render();
 }
 export async function refresh() {
-  await loadTrip(currentTrip().id, workspace.tab);
+  const origin = workspace.dialogOrigin;
+  const trip = currentTrip().id,
+    tab = workspace.tab;
+  const scope = [".today-journey", ".today-ticket", ".tp-link-card", ".tp-tickets", ".journey"].find(
+    (selector) => origin?.closest(selector),
+  );
+  const top = window.scrollY;
+  const open = dialog.open;
+  const expanded = open
+    ? [...app.querySelectorAll<HTMLElement>("details[open] > summary[id]")].map((el) => el.id)
+    : [];
+  await loadTrip(trip, tab);
+  if (
+    !open ||
+    !dialog.open ||
+    workspace.trip?.id !== trip ||
+    workspace.tab !== tab ||
+    workspace.dialogOrigin !== origin ||
+    !origin
+  )
+    return;
+  for (const id of expanded) {
+    const element = document.getElementById(id)?.closest("details");
+    if (element && app.contains(element)) element.open = true;
+  }
+  const root = (scope && app.querySelector(scope)) || app;
+  const replacement = origin.id
+    ? document.getElementById(origin.id)
+    : [...root.querySelectorAll<HTMLElement>("[data-action]")].find(
+        (el) => el.dataset.action === origin.dataset.action && el.dataset.id === origin.dataset.id,
+      );
+  if (replacement && app.contains(replacement)) workspace.dialogOrigin = replacement;
+  else if (!origin.isConnected && origin.dataset.id) {
+    const row = [...root.querySelectorAll<HTMLElement>("[data-agenda-key]")].find(
+      (el) => el.dataset.agendaKey === origin.dataset.id,
+    );
+    workspace.dialogOrigin = row?.querySelector<HTMLButtonElement>('[data-action="detail"]') || null;
+  }
+  if (window.scrollY !== top) window.scrollTo(window.scrollX, top);
 }
 // Selector de idioma: la vista actual con ?lang=, que el servidor guarda en la cookie
 // tp_lang. La barra mantiene el día y la vista en history.state.
@@ -143,7 +199,13 @@ export function render() {
   if (workspace.tab === "Viaje") void drawMap();
 }
 export function tabFromUrl(view: string | null) {
-  return view === "cambios" ? "Cambios" : view === "viaje" ? "Viaje" : "Hoy";
+  return view === "billetes"
+    ? "Billetes"
+    : view === "cambios"
+      ? "Cambios"
+      : view === "viaje"
+        ? "Viaje"
+        : "Hoy";
 }
 export async function start() {
   const bootstrap = await api<Session>("/api/session", {});
@@ -228,8 +290,15 @@ export function refreshCachedToday() {
     return;
   }
   clock.dataset.todayClock = stamp;
+  const localClock = app.querySelector<HTMLElement>("[data-trip-clock]");
+  if (localClock) localClock.textContent = stamp.slice(11);
   clock.textContent = todayStatus(stamp);
   if (count) count.textContent = countdown(stamp, count.dataset.countdown!, instant, now);
+  const progress = app.querySelector<HTMLProgressElement>("progress[data-start][data-end]");
+  if (progress && !currentTrip().demo) {
+    const start = Number(progress.dataset.start);
+    progress.value = Math.min(1, Math.max(0, (now - start) / (Number(progress.dataset.end) - start)));
+  }
   const mark = app.querySelector<HTMLElement>("[data-now]");
   if (mark) mark.textContent = stamp.slice(11);
 }
@@ -238,7 +307,7 @@ export function currentViewControl() {
 }
 export async function refreshDecision(id: string) {
   await refresh();
-  if (document.activeElement !== document.body || workspace.tab !== "Cambios") return;
+  if (workspace.tab !== "Cambios" || dialog.open) return;
   const source = document.getElementById("change-source-" + id);
   (source?.getClientRects().length ? source : currentViewControl())?.focus();
 }
@@ -293,7 +362,7 @@ export function renderKeepingFocus(active = document.activeElement) {
 }
 // Discard the dialog and its entire back stack. Keep an empty host for
 // session cleanup and the next dialog, without retaining the previous step.
-function forgetDialog() {
+export function forgetDialog() {
   if (dialog.open) dialog.close();
   const body = document.createElement("div");
   body.id = "dialog-body";
@@ -316,11 +385,14 @@ function leaveTrip(id: string) {
 // Keep the current form in place during a network failure. Only a confirmed
 // access change removes data, and an older response cannot close another trip.
 let checkingAccess = false;
+const viewingDocuments = () =>
+  dialog.open && !!dialog.querySelector('a[href*="/documents/"],.offline-form,.document-management');
 export async function syncAccess() {
   const trip = workspace.trip;
   if (checkingAccess || !trip || trip.documentVersion === undefined || document.hidden || !navigator.onLine)
     return;
-  if (trip.owner && trip.members.length === 1) return;
+  // The same person can approve a new schedule in another browser.
+  if (trip.owner && trip.members.length === 1 && !viewingDocuments()) return;
   const generation = workspace.loadGeneration;
   const active = () => workspace.trip === trip && generation === workspace.loadGeneration;
   checkingAccess = true;
@@ -329,9 +401,7 @@ export async function syncAccess() {
     if (!active()) return;
     if (check.me !== trip.me) return leaveTrip(trip.id);
     if (check.documentVersion !== undefined && check.documentVersion !== trip.documentVersion) {
-      const open =
-        dialog.open && dialog.querySelector('a[href*="/documents/"],.offline-form,.document-management');
-      if (open && !dialog.querySelector("form[data-form]")) {
+      if (viewingDocuments() && !dialog.querySelector("form[data-form]")) {
         forgetDialog();
         feedback(tr("Los documentos han cambiado. Vuelve a abrir la reserva."));
       }

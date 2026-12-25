@@ -2,6 +2,7 @@ assistant_requests
 assistant_keys
 assistant_credentials
 assistant_authorizations
+booking_bookers
 booking_places
 booking_submissions
 booking_wallets

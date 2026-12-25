@@ -134,6 +134,7 @@ async function check(base, directory) {
     await button("Guardar propuesta").click();
     const change = page.locator("article.change").filter({ hasText: "PR2680" });
     await change.getByRole("button", { name: "Aprobar cambio" }).click();
+    await page.locator('dialog [data-action="approve"]').click();
     await change.getByText("Confirmado", { exact: true }).waitFor();
     await button("Viaje").click();
     await button("Reservas y billetes").click();

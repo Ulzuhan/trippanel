@@ -32,12 +32,12 @@ async function check(base) {
       return new URL(await link.getAttribute("href")).searchParams.get("destination");
     }
     await button("Hoy").click();
-    await ticket.locator(".ticket-milestone").getByText("Recogida", { exact: true }).waitFor();
+    await ticket.locator(".tp-next-count").getByText("Recogida", { exact: true }).waitFor();
     await ticket.locator(".ticket-heading").getByText(/lun 8 feb/).waitFor();
     assert.equal(await destination(), "Terminal Norte");
     await page.clock.setFixedTime(new Date("2027-02-11T10:00:00+08:00"));
     await button("Hoy").click();
-    await ticket.locator(".ticket-milestone").getByText("Devolución", { exact: true }).waitFor();
+    await ticket.locator(".tp-next-count").getByText("Devolución", { exact: true }).waitFor();
     await ticket.locator(".ticket-heading").getByText(/jue 11 feb/).waitFor();
     assert.equal(await destination(), "Puerto Sur");
     await button("Viaje").click();
@@ -72,8 +72,10 @@ async function check(base) {
     await dialog.getByLabel("Motivo o fuente").fill("Prórroga confirmada");
     await button("Guardar propuesta").click();
     const change = page.locator("article.change").filter({ hasText: "Puerto Sur" });
+    await change.locator("summary").click();
     await change.getByText("Devolución 11:00 → 12:15").waitFor();
     await change.getByRole("button", { name: "Aprobar cambio" }).click();
+    await page.locator('dialog [data-action="approve"]').click();
     await change.getByText("Confirmado", { exact: true }).waitFor();
     console.log("Chromium móvil · alquiler, indicaciones de recogida y devolución, día intermedio y prórroga aprobada.");
   } finally {

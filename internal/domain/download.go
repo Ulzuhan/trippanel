@@ -108,7 +108,7 @@ func availableTickets(b M) []M {
 		if original == "" {
 			original = str(b["id"])
 		}
-		docs = append(docs, M{"id": b["id"], "original": original, "previous": truth(b["ticketChanged"]) || truth(b["revision"])})
+		docs = append(docs, M{"id": b["id"], "original": original, "previous": truth(b["ticketChanged"]) || !bookingHas(b, "ticketChanged") && truth(b["revision"])})
 	}
 	for _, x := range arr(p["documents"]) {
 		d := maps.Clone(obj(x))

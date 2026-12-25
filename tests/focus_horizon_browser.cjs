@@ -49,7 +49,7 @@ async function checkTrip(browser, width) {
 
   await post(page, api + "/replay/m03");
   await sync();
-  await button("Ver cambios por revisar").press("Enter");
+  await page.locator('.tp-review-link[data-id="m03"]').press("Enter");
   await focused(button("Cambios"));
   const source = page.locator("#change-source-m03");
   await source.press("Enter");
@@ -60,6 +60,7 @@ async function checkTrip(browser, width) {
   assert.ok(await source.evaluate(el => el.parentElement.open));
   await page.locator(".pending.change .impact").filter({ hasText: /Faltarían entre 20 y 35 min/ }).waitFor();
   await button("Aprobar cambio").press("Enter");
+  await page.locator('dialog [data-action="approve"]').press("Enter");
   await page.locator(".pending.change").waitFor({ state: "detached" });
   await focused(source);
 
@@ -70,6 +71,7 @@ async function checkTrip(browser, width) {
   const decline = button("Rechazar propuesta");
   const proposalId = await decline.getAttribute("data-id");
   await decline.press("Enter");
+  await page.locator('dialog [data-action="decline"]').press("Enter");
   await page.locator(".pending.change").waitFor({ state: "detached" });
   await focused(page.locator("#change-source-" + proposalId));
 
@@ -80,6 +82,7 @@ async function checkTrip(browser, width) {
   });
   await sync();
   await button("Aprobar cambio").press("Enter");
+  await page.locator('dialog [data-action="approve"]').press("Enter");
   const previous = page.locator(".past-changes");
   await previous.locator(":scope > summary").press("Enter");
   const nested = previous.locator("article.change summary");

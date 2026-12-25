@@ -43,12 +43,14 @@ async function check(base) {
     await page.reload();
     const ticket = await position(".today-ticket [data-boarding]");
     const risk = await position(".today-next .notice.alert");
+    const cover = page.locator(".tp-hero img");
+    await cover.evaluate(el => el.decode());
+    assert.ok(await cover.evaluate(el => el.naturalWidth > 0 && el.clientHeight > 0), "Se carga la portada de Hoy");
     await inspect("hoy");
     assert.ok(ticket > 0 && ticket < 770 && risk > 0 && risk < 770);
     await button("Viaje").press("Enter");
     await page.locator(".plan .row").first().waitFor();
-    assert.ok(await page.locator(".trip-cover canvas").evaluate(el =>
-      el.getContext("2d").getImageData(0, 0, 1, 1).data[3] > 0), "La portada se pinta al abrir la agenda");
+    await page.locator(".tp-day-header").first().waitFor();
     await inspect("viaje");
     const first = await position(".plan .row");
     console.log(engine.name(), { ticket, risk, first });

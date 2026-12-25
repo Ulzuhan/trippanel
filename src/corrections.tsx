@@ -27,7 +27,8 @@ export function reservationfields(b: Booking) {
   if (b.kind === "flight")
     points.push(
       ["flightNumber", tr("Número de vuelo comercial")],
-      ["departureTimezone", tr("Zona horaria del aeropuerto de salida (opcional)")]
+      ["departureTimezone", tr("Zona horaria del aeropuerto de salida (opcional)")],
+      ["arrivalTimezone", tr("Zona horaria del aeropuerto de llegada (opcional)")]
     );
   if (b.kind === "train") points.push(["trainNumber", tr("Número de tren")], ["platform", tr("Andén de salida")]);
   if (b.kind === "cruise") points.push(["ship", tr("Barco")]);

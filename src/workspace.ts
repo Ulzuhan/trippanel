@@ -15,6 +15,7 @@ class Workspace {
   syncFailed = false;
   loadGeneration = 0;
   dialogOrigin: HTMLElement | null = null;
+  nativeDialogOrigin: Element | null = null;
   planDay = "";
   planMode: Mode = "bookings";
   mapOpen = false;

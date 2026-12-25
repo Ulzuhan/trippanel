@@ -63,7 +63,7 @@ func (q *Request) schedulePatch(b, d M) M {
 	if kind == "stay" {
 		start = "checkIn"
 	}
-	updated := M{start: timeField(d, "time", kind != "transfer" && kind != "stay")}
+	updated := M{start: timeField(d, "time", kind != "transfer" && kind != "stay" && !bookingVisit(kind))}
 	if !bookingHas(d, "time") {
 		fail(400, "Indica el horario de inicio.")
 	}
@@ -209,6 +209,7 @@ func (q *Request) Approve(id, confirm string) M {
 		}
 		data = jsonText(storedBooking(b))
 	}
+	q.notifyTicketRevision(str(r["id"]), b)
 	q.Exec("UPDATE booking_records SET data=?,revision=revision+1,updated=?,cancelled=? WHERE trip=? AND id=?", data, now(), cancelled, q.Trip, r["id"])
 	q.Exec("UPDATE changes SET status='applied',actor=? WHERE trip=? AND id=?", q.Member["id"], q.Trip, id)
 	q.Exec("UPDATE changes SET status='closed' WHERE trip=? AND booking=? AND status='pending' AND base<=?", q.Trip, r["id"], r["revision"])

@@ -1,5 +1,5 @@
 export type Fields = Record<string, string>;
-export type Tab = "Hoy" | "Viaje" | "Cambios";
+export type Tab = "Hoy" | "Viaje" | "Cambios" | "Billetes";
 export type Mode = "bookings" | "planned" | "ideas" | "checklist";
 export interface Position {
   lat: number;
@@ -47,6 +47,8 @@ export interface Attachment {
   name: string;
   travelers: string[];
   previous?: boolean;
+  issuedRevision?: number;
+  mediaType?: string;
   canReplace?: boolean;
   version: number;
 }
@@ -78,6 +80,10 @@ export interface Booking {
   ticketChanged?: boolean;
   canPropose?: boolean;
   cancelled?: boolean;
+  booker?: { member: string; version: number };
+  arrivalTimezone?: string;
+  departurePier?: string;
+  arrivalPier?: string;
   departureTimezone: string;
   departureTerminal: string;
   arrivalTerminal: string;
@@ -115,6 +121,7 @@ export interface Change {
   status: string;
   kind: string;
   base: number;
+  revisit?: "undo" | "reopen";
   patch: Fields;
   previous: Fields;
   source: string;

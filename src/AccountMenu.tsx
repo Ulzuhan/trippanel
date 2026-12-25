@@ -1,3 +1,4 @@
+import { currentTrip, workspace, me } from "./workspace";
 import { useNavigation } from "./suite/ToolHeader";
 import { Action } from "./ui";
 
@@ -69,7 +70,23 @@ export function AccountMenu({
             }
           }}
         >
-          <summary id="trip-menu-trigger" aria-label={text("navigation")}><svg className="kn-icon" aria-hidden="true"><use href="/kc/icons-v1.svg#user"/></svg></summary>
+          <summary id="trip-menu-trigger" aria-label={text("navigation")}>
+            {selected && workspace.trip && currentTrip().id === selected && me()?.name ? (
+              <span className="tp-avatar" aria-hidden="true">
+                {me()
+                  .name.trim()
+                  .split(/\s+/)
+                  .slice(0, 2)
+                  .map((s) => Array.from(s)[0])
+                  .join("")
+                  .toLocaleUpperCase()}
+              </span>
+            ) : (
+              <svg className="kn-icon" aria-hidden="true">
+                <use href="/kc/icons-v1.svg#user" />
+              </svg>
+            )}
+          </summary>
           <div className="trip-menu-items kn-pop">{actions}</div>
         </details>
       ) : (

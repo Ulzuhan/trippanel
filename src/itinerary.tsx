@@ -1,11 +1,16 @@
 import { Fragment } from "react";
 import { currentTrip, workspace, nameOf, me } from "./workspace";
 import * as TripAtlas from "./atlas";
-import { tr, trn } from "./i18n";
+import { tr, trn, locale } from "./i18n";
 import { resetMap, stopShortcut } from "./map";
 import { type AgendaRow, type Booking } from "./model";
 import { longDate, bookingActionName, titleOf, shortDate, hourOf, types } from "./format";
-import { connectionGap } from "./connections";
+import { connectionInfo, dayLabel, dayDistance } from "./timing";
+import { connectionTitle } from "./ConnectionPanel";
+import { TicketShortcut, serviceNumber, point } from "./Travel";
+import { localStamp } from "./departures";
+import { activateAction } from "./actions";
+import { Icon } from "./ui";
 import { button } from "./ui";
 import { changeDiff } from "./review";
 import { inProgress } from "./agenda";
@@ -83,99 +88,154 @@ export function planFilter() {
     preparations: preparations.filter((i) => !workspace.planDay || i.day === workspace.planDay),
   };
 }
-// Agenda de Viaje. En «Todo el grupo» cada persona es una columna, como en un horario;
-// el margen de tu conexión se dibuja entre los dos tramos.
+// Keep the booking ID even for parallel reservations on the same service.
+// An authorized shortcut always points at the file for this exact booking.
 export function planRows(rows: AgendaRow[]) {
-  // Conservamos el id de la reserva. Dos billetes para una misma ciudad no
-  // comparten acceso ni ficha, aunque coincidan en el mismo punto del mapa.
+  const trip = currentTrip(),
+    today = localStamp().slice(0, 10);
   const byBooking = new Map();
   for (const stop of workspace.visibleStops) {
-    if (stop.number !== null && (!byBooking.has(stop.booking) || stop.key === workspace.selectedStop)) {
+    if (stop.number !== null && (!byBooking.has(stop.booking) || stop.key === workspace.selectedStop))
       byBooking.set(stop.booking, stop);
-    }
   }
-  const people =
-    !workspace.mine && currentTrip().members.length > 1 && currentTrip().members.length <= 6
-      ? currentTrip().members
-      : [];
   const waiting = new Map(
-    currentTrip()
-      .changes.filter((c) => c.kind === "proposal" && c.status === "pending")
-      .map((c) => [c.booking, c])
+    trip.changes.filter((c) => c.kind === "proposal" && c.status === "pending").map((c) => [c.booking, c]),
   );
-  const head = people.length ? (
-    <div className="who-head" aria-hidden="true">
-      {people.map((p) => (
-        <span key={p.id} title={p.name} className={p.id === currentTrip().me ? "me" : undefined}>
-          {p.name}
-        </span>
-      ))}
-    </div>
-  ) : (
-    ""
-  );
-  let last = "";
+  const links = new Map(trip.connections.map((c) => [c.departing, c]));
+  const pendingDays = new Set<string>();
   return (
-    <div className={`plan${people.length ? " matrix" : ""}`}>
-      {head}
-      {rows.map((r) => {
-        const day = last !== r.day ? <p className="days">{longDate(r.day)}</p> : "";
-        last = r.day;
-        const link =
-          !r.arrival &&
-          !r.ongoing &&
-          currentTrip().connections.find((c) => c.departing === r.b.id && (!workspace.planDay || c.day === r.day));
-        const gap = link ? (
-          <div className="plan-gap">
-            <span>{tr("Tu conexión en {place}", { place: r.b.from })}</span>
-            {connectionGap(link)}
-          </div>
-        ) : (
-          ""
-        );
-        const change = waiting.get(r.b.id);
-        const flag = change ? (
-          <span className="pill amber">
-            {change.patch.depart
-              ? tr("Cambio por revisar: {label} a las {time}", {
-                  label: TripAtlas.timeLabels(r.b.kind).depart.toLowerCase(),
-                  time: change.patch.depart,
-                })
-              : tr("Cambio por revisar")}
-          </span>
-        ) : (
-          ""
-        );
-        const who = people.length ? (
-          <span className="who" aria-hidden="true">
-            {people.map((p) => (
-              <i key={p.id} className={r.b.travelers.includes(p.id) ? "on" : undefined}></i>
-            ))}
-          </span>
-        ) : (
-          ""
-        );
-        const facts = [...r.before, r.arriveNote].filter(Boolean).join(" · ");
+    <div className="plan tp-plan">
+      {rows.map((r, index) => {
+        const { b } = r;
+        const fresh = !index || rows[index - 1].day !== r.day;
+        const c = links.get(b.id);
+        const info =
+          c && !r.arrival && !r.ongoing && (!workspace.planDay || c.day === r.day)
+            ? connectionInfo(trip, c)
+            : null;
+        const change = waiting.get(b.id);
+        const cutoff = b.bagDropDate === r.day && b.date !== r.day;
+        const untimed = !r.time && !r.ongoing;
+        const divider = untimed && !pendingDays.has(r.day);
+        if (divider) pendingDays.add(r.day);
+        const overnight = b.arriveDate && b.arriveDate !== b.date ? dayDistance(b.date, b.arriveDate) : 0;
+        const full =
+          r.ongoing || cutoff || r.arrival || b.kind === "car" || b.kind === "cruise" || b.multiLeg;
+        const summary = full
+          ? [...r.before, r.arriveNote].filter(Boolean).join(" · ")
+          : [
+              serviceNumber(b) ||
+                (b.kind === "stay" && b.provider ? b.location : b.provider) ||
+                types[b.kind],
+              point(b),
+              b.kind === "stay" &&
+                b.checkOutDate &&
+                tr("Hasta el {date}", { date: shortDate(b.checkOutDate) }),
+              !cutoff &&
+                b.bagDropDate &&
+                tr("Cierre de equipaje el {date} a las {time}.", {
+                  date: shortDate(b.bagDropDate),
+                  time: b.bagDropCloses,
+                }),
+            ]
+              .filter(Boolean)
+              .join(" · ");
         return (
-          <Fragment key={r.b.id}>
-            {day}
-            {gap}
-            <div className="row" data-agenda-key={r.b.id}>
-              {stopShortcut(byBooking.get(r.b.id))}
-              <time>{r.time || "—"}</time>
-              <div className="row-body">
-                <h3>{r.title}</h3>
-                <small>
-                  {facts}
-                  <span className="names">
-                    {facts && r.travelers ? " · " : ""}
-                    {r.travelers}
-                  </span>
-                </small>
-                {flag}
+          <Fragment key={b.id}>
+            {fresh && (
+              <div className="tp-day-header">
+                <h3>{dayLabel(r.day)}</h3>
+                {today === r.day && <span>{tr("Hoy")}</span>}
               </div>
-              {who}
-              {button("detail", tr("Ver"), "text-btn", r.b.id, { name: bookingActionName(r.title, r.day) })}
+            )}
+            {divider && <div className="tp-loose">{tr("Hora pendiente")}</div>}
+            {info && (
+              <div className="plan-gap tp-plan-connection">
+                <button type="button" data-id={b.id} data-action="connection" onClick={activateAction}>
+                  <Icon name="car" />
+                  <span>
+                    <strong>{connectionTitle(info)}</strong>
+                    <small className={"tp-" + info.tone}>{info.text}</small>
+                    {!!c?.impact && c.gross < 0 && <small className="tp-late">{c.impact}</small>}
+                  </span>
+                  <Icon name="chevron" />
+                </button>
+              </div>
+            )}
+            <div className="row tp-booking" data-agenda-key={b.id}>
+              <div className="tp-at">
+                <time>{r.time || "—"}</time>
+                {b.arrive && !r.arrival && !r.ongoing && !cutoff && (
+                  <small>
+                    {b.arrive}
+                    {overnight > 0 && <sup>+{overnight}</sup>}
+                  </small>
+                )}
+              </div>
+              <span className="tp-mark" data-kind={b.kind}>
+                <Icon name={b.kind} />
+                {stopShortcut(byBooking.get(b.id))}
+              </span>
+              <div className="row-body">
+                <h3 aria-label={b.kind === "stay" && b.provider ? b.provider : r.title}>
+                  <button
+                    type="button"
+                    className="tp-row-title"
+                    data-action="detail"
+                    data-id={b.id}
+                    onClick={activateAction}
+                    aria-label={bookingActionName(
+                      b.kind === "stay" && b.provider ? b.provider : r.title,
+                      r.day,
+                    )}
+                    dir="auto"
+                  >
+                    {b.kind === "stay" && b.provider ? b.provider : r.title}
+                  </button>
+                </h3>
+                <small>
+                  {summary}
+                  {untimed && b.kind === "stay" && " · " + tr("Hora pendiente")}
+                </small>
+                {!workspace.mine && (
+                  <small className="tp-group-names">
+                    <Icon name="users" />
+                    {r.travelers}
+                  </small>
+                )}
+                {change && (
+                  <button
+                    type="button"
+                    data-action="review-schedule"
+                    data-id={change.id}
+                    onClick={activateAction}
+                    className="tp-flag"
+                  >
+                    <Icon name="info" />
+                    {change.patch.depart
+                      ? tr("Cambio por revisar: {label} a las {time}", {
+                          label:
+                            locale() === "de-DE"
+                              ? TripAtlas.timeLabels(b.kind).depart
+                              : TripAtlas.timeLabels(b.kind).depart.toLowerCase(),
+                          time: change.patch.depart,
+                        })
+                      : tr("Cambio por revisar")}
+                  </button>
+                )}
+              </div>
+              {untimed &&
+              !change &&
+              b.canPropose &&
+              (b.kind === "activity" || b.kind === "restaurant") &&
+              !b.arrive ? (
+                button("quick-time", tr("Añadir hora"), "tp-shortcut tp-untimed", b.id, {
+                  symbol: "calendar",
+                  name: tr("Añadir hora") + " · " + r.title,
+                })
+              ) : (
+                <TicketShortcut booking={b} />
+              )}
             </div>
           </Fragment>
         );
@@ -183,6 +243,7 @@ export function planRows(rows: AgendaRow[]) {
     </div>
   );
 }
+
 export function unresolved() {
   const onDay = (b: Booking) =>
     !workspace.planDay ||

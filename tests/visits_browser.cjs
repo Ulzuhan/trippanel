@@ -17,7 +17,7 @@ async function check(base) {
       await dialog.getByLabel("Tipo de reserva").selectOption(kind);
       await dialog.getByText("Detalles del trayecto", { exact: true }).click();
       for (const [field, value] of [[label, name], ["Fecha", "2027-02-08"],
-        ["Hora de inicio", "23:15"], ["Hora de fin", "01:00"], ["Fecha de fin (si cambia el día)", "2027-02-09"],
+        ["Hora de inicio (opcional)", "23:15"], ["Hora de fin", "01:00"], ["Fecha de fin (si cambia el día)", "2027-02-09"],
         ["Dirección o punto de encuentro privado", "Puerta violeta"], ["Plazas reservadas (privado)", "4"]]) {
         await dialog.getByLabel(field, { exact: true }).fill(value);
       }
@@ -39,8 +39,10 @@ async function check(base) {
     await dialog.getByLabel("Motivo o fuente").fill("Regreso confirmado");
     await button("Guardar propuesta").click();
     const proposal = page.locator("article.change").filter({ hasText: "Observatorio" });
+    await proposal.locator("summary").click();
     await proposal.getByText("Fin 01:00 → 01:30").waitFor();
     await proposal.getByRole("button", { name: "Aprobar cambio" }).click();
+    await page.locator('dialog [data-action="approve"]').click();
     await proposal.getByText("Confirmado", { exact: true }).waitFor();
     console.log("Chromium móvil · restaurante, actividad nocturna, búsqueda privada y cambio de fin aprobado.");
   } finally {

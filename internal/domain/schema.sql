@@ -96,6 +96,15 @@ CREATE TABLE IF NOT EXISTS documents (
             trip TEXT, booking TEXT, name TEXT NOT NULL, content BLOB NOT NULL,
             PRIMARY KEY(trip,booking), FOREIGN KEY(trip,booking) REFERENCES booking_records);
 
+-- A private annotation belongs to a person, never to the shared itinerary.
+-- Keep the version after clearing to protect against an older editor.
+CREATE TABLE IF NOT EXISTS booking_bookers (
+            trip TEXT NOT NULL, booking TEXT NOT NULL, member TEXT NOT NULL, booker TEXT,
+            version INTEGER NOT NULL, PRIMARY KEY(trip,member,booking),
+            FOREIGN KEY(trip,member) REFERENCES members ON DELETE CASCADE,
+            FOREIGN KEY(trip,booker) REFERENCES members ON DELETE CASCADE,
+            FOREIGN KEY(trip,booking) REFERENCES booking_records ON DELETE CASCADE);
+
 CREATE TABLE IF NOT EXISTS booking_documents (
             trip TEXT NOT NULL, booking TEXT NOT NULL, id TEXT NOT NULL, owner TEXT NOT NULL,
             name TEXT NOT NULL, content BLOB NOT NULL, readers TEXT NOT NULL,

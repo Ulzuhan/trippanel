@@ -85,7 +85,8 @@ async function check(base) {
     await button("Ir a la agenda").press("Enter");
     assert.ok(await page.locator(".change .map-shortcut").evaluate(el => el === document.activeElement));
     assert.equal(await page.locator("#plan-day").inputValue(), "2028-01-07");
-    await button("Ocultar mapa").click();
+    await button("Mostrar mapa").waitFor();
+    assert.equal(await map.count(), 0);
     await button("Confirmado").click();
     await page.locator("#plan-day").selectOption("2028-01-03");
     await page.locator(".plan .map-shortcut").press("Enter");
@@ -103,9 +104,9 @@ async function check(base) {
     await page.locator("#plan-day").selectOption("2028-01-08");
     await page.locator(".plan .map-shortcut").press("Enter");
     await map.locator("#trip-map[data-status=ready]").waitFor();
+    assert.doesNotMatch(await map.locator(".map-preview").innerText(), /20:00/);
     await button("Go to itinerary").press("Enter");
     assert.match(await page.locator(".plan .row.on-map").innerText(), /Donostia/);
-    assert.doesNotMatch(await map.locator(".map-preview").innerText(), /20:00/);
     assert.deepEqual(errors, []);
     console.log(engine.name() + " · mapa y agenda sincronizados con teclado, sin red externa, con cambio de día y ancho.");
   } finally {

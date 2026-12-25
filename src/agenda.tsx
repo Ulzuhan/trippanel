@@ -1,6 +1,6 @@
 import { activateAction } from "./actions";
 import { Fragment } from "react";
-import { type AgendaRow, type Booking, type Connection } from "./model";
+import { type AgendaRow, type Booking } from "./model";
 import * as TripAtlas from "./atlas";
 import { type ReactNode } from "react";
 import {
@@ -16,14 +16,11 @@ import {
 import { tr } from "./i18n";
 import { legLabel } from "./legs";
 import { nameOf, currentTrip } from "./workspace";
-import { button, icon } from "./ui";
-import { connectionGap } from "./connections";
-type RailItem = { time: string; rank: number; opens?: boolean | string; closes?: boolean } & (
-  | { type: "booking"; r: AgendaRow; b: Booking }
-  | { type: "event"; b: Booking; title: string; place: string }
-  | { type: "now"; b?: undefined }
-  | { type: "gap"; c: Connection; b?: undefined }
-);
+import { button, Icon } from "./ui";
+
+import { atZone, connectionInfo } from "./timing";
+import { estimateTime } from "./ConnectionPanel";
+import { point, serviceName, serviceNumber } from "./Travel";
 function inPort(b: Booking, day: string, visibleIds: Set<string>) {
   return (
     b.portCall &&
@@ -66,7 +63,9 @@ export function agenda(
     return <p className="empty">{tr("Aún no hay reservas en esta vista.")}</p>;
   }
   const sorted = schedule.sort(
-    (a, b) => dayOf(a).localeCompare(dayOf(b)) || (timeOf(a) || "99").localeCompare(timeOf(b) || "99")
+    (a, b) =>
+      dayOf(a).localeCompare(dayOf(b)) ||
+      (timeOf(a) || (ongoing(a) ? "" : "99")).localeCompare(timeOf(b) || (ongoing(b) ? "" : "99")),
   );
   const rows = sorted.map((b) => {
     const point = boardingPoints[b.kind]?.[isArrival(b) ? 1 : 0];
@@ -140,139 +139,143 @@ export function agenda(
   });
 }
 export function dayRail(rows: AgendaRow[], day: string, stamp: string) {
-  // Una línea por hora del día: gruesa mientras se viaja, punteada mientras se espera.
-  const isToday = stamp.slice(0, 10) === day,
-    now = stamp.slice(11);
-  const timed: RailItem[] = [],
-    untimed: { r: AgendaRow }[] = [],
-    moving = new Set<string>();
+  const now = stamp.slice(11);
+  type Item = {
+    id: string;
+    key: string;
+    time: string;
+    kind: string;
+    title: string;
+    subtitle: string;
+    ongoing?: boolean;
+    pending?: boolean;
+    rank: number;
+    action: string;
+    warning?: string;
+  };
+  const items: Item[] = [];
+  const trip = currentTrip();
   for (const r of rows) {
-    const { b } = r;
-    if (!r.time) {
-      untimed.push({ r });
-      continue;
-    }
-    const arrivesToday =
-      !r.arrival && b.kind !== "stay" && b.arrive && b.arrive !== r.time && (b.arriveDate || b.date) === day;
-    timed.push({ type: "booking", rank: 3, time: r.time, r, b, opens: arrivesToday, closes: r.arrival });
-    if (r.arrival) moving.add(b.id);
-    if (!r.arrival && !b.bagDropDate && b.date === day && b.bagDropCloses && b.bagDropCloses !== r.time) {
-      timed.push({
-        type: "event",
-        rank: 2,
+    const { b } = r,
+      arrival = b.arriveDate || b.date;
+    const moving =
+      !b.location && !!b.arrive && (b.date < day || b.depart <= now) && (arrival > day || b.arrive >= now);
+    const cutoff = b.bagDropDate === day && day !== b.date;
+    const title = cutoff
+      ? tr("Cierre de equipaje")
+      : r.arrival
+        ? [TripAtlas.timeLabels(b.kind).arrive, b.to || b.location].join(" · ")
+        : b.kind === "stay" && b.provider
+          ? b.provider
+          : r.title;
+    const subtitle = cutoff
+      ? [serviceNumber(b), shortDate(b.date), b.depart].filter(Boolean).join(" · ")
+      : r.arrival
+        ? point(b, true) || serviceName(b)
+        : b.kind === "stay" && b.provider
+          ? b.location + " · " + types.stay
+          : [
+              serviceName(b),
+              r.arriveNote && arrival !== day ? r.arriveNote : "",
+              r.ongoing && r.before.join(" · "),
+            ]
+              .filter(Boolean)
+              .join(" · ");
+    items.push({
+      id: b.id,
+      key: b.id,
+      kind: cutoff ? "bag" : r.arrival ? "pin" : b.kind,
+      time: r.time,
+      title,
+      subtitle,
+      ongoing: moving || r.ongoing,
+      pending: !r.time && !r.ongoing,
+      rank: 3,
+      action: "detail",
+    });
+    if (b.date === day && !b.bagDropDate && b.bagDropCloses && b.bagDropCloses !== r.time)
+      items.push({
+        id: b.id,
+        key: b.id + "-bag",
         time: b.bagDropCloses,
-        b,
+        kind: "bag",
         title: tr("Cierre de equipaje"),
-        place: b.from,
+        subtitle: serviceNumber(b) || b.from,
+        rank: 2,
+        action: "milestone",
       });
-    }
-    if (arrivesToday) {
-      timed.push({
-        type: "event",
-        rank: 1,
+    if (!r.arrival && b.date === day && b.arrive && b.arrive !== r.time && arrival === day)
+      items.push({
+        id: b.id,
+        key: b.id + "-end",
         time: b.arrive,
-        b,
-        closes: true,
-        title: TripAtlas.timeLabels(b.kind).arrive,
-        place: b.to || b.location,
+        kind: "pin",
+        title: [TripAtlas.timeLabels(b.kind).arrive, b.to || b.location].join(" · "),
+        subtitle: point(b, true) || serviceNumber(b),
+        rank: 1,
+        action: "milestone",
       });
-    }
   }
-  // El reloj ya está junto al billete. Ponemos la marca en la agenda cuando
-  // separa las actividades pasadas de las próximas o hay un tramo en curso.
-  if (isToday && (moving.size || timed.some((item) => item.time <= now))) {
-    timed.push({ type: "now", rank: 0, time: now });
+  for (const c of trip.connections) {
+    if (c.day !== day) continue;
+    const info = connectionInfo(trip, c);
+    if (!info) continue;
+    const range = estimateTime(info);
+    // Sort estimated milestones on the trip clock, even if the connection
+    // itself is in another time zone.
+    const t = trip.bookingInstants[c.arriving]?.arrive;
+    const first = t != null && c.minimum != null ? atZone(t + c.minimum * 60, trip.timezone) : null;
+    items.push({
+      id: c.departing,
+      key: c.departing + "-link",
+      time: first?.day === day ? first.clock : "",
+      kind: "car",
+      title: point(info.b) || info.b.from,
+      subtitle: range
+        ? tr("Llegada estimada") +
+          " · " +
+          range +
+          (info.zone !== trip.timezone ? " · " + info.early?.offset : "")
+        : info.text,
+      rank: 1.5,
+      action: "connection",
+      warning: c.impact || "",
+    });
   }
-  timed.sort((a, b) => a.time.localeCompare(b.time) || a.rank - b.rank);
-  for (const c of currentTrip().connections.filter((item) => item.day === day)) {
-    const index = timed.findIndex((item) => item.b?.id === c.departing);
-    if (index >= 0) timed.splice(index, 0, { type: "gap", c, time: "", rank: 0 });
-  }
-  const last = timed.length - 1;
-  const lines = timed.map((item, index) => {
-    if (item.b && item.closes) moving.delete(item.b.id);
-    if (item.b && item.opens) moving.add(item.b.id);
-    const css = [
-      index === last ? "end" : moving.size ? "move" : "wait",
-      isToday && item.time && item.type !== "now" && item.time < now ? "past" : "",
-    ].join(" ");
-    const mark = <i aria-hidden="true"></i>;
-    if (item.type === "now") {
-      return (
-        <div className={`rail-item now ${css}`}>
-          <time data-now="">{item.time}</time>
-          {mark}
-          <div className="row-body">
-            <strong>{tr("Ahora")}</strong>
-          </div>
-        </div>
-      );
-    }
-    if (item.type === "gap") {
-      return (
-        <div className={`rail-item gap ${css}`}>
-          <span></span>
-          {mark}
-          <div className={`row-body rail-gap${item.c.impact ? " at-risk" : ""}`}>{connectionGap(item.c)}</div>
-        </div>
-      );
-    }
-    if (item.type === "event") {
-      return (
-        <div className={`rail-item minor ${css}`}>
-          <time>{item.time}</time>
-          {mark}
-          <div className="row-body">
-            <strong>{item.title}</strong>
-            <small>{item.place || ""}</small>
-          </div>
-        </div>
-      );
-    }
-    const { r } = item;
-    return (
-      <div key={index} className={`row rail-item ${css}`}>
-        <time>{r.time}</time>
-        {mark}
-        <div className="row-body">
-          <h3>{r.title}</h3>
-          <small>
-            {[...r.before, item.opens || r.arrival ? "" : r.arriveNote, r.travelers].filter(Boolean).join(" · ")}
-          </small>
-        </div>
-        {dayDetail(r)}
-      </div>
-    );
-  });
-  const loose = untimed.map(({ r }) => (
-    <div key={r.b.id} className="row">
-      <time>—</time>
-      <div className="row-body">
-        <h3>{r.title}</h3>
-        <small>{[...r.before, r.arriveNote, r.travelers].filter(Boolean).join(" · ")}</small>
-      </div>
-      {dayDetail(r)}
-    </div>
-  ));
-  return (
-    <>
-      {lines.length ? <div className="rail">{lines}</div> : ""}
-      {loose}
-    </>
+  items.sort(
+    (a, b) =>
+      (a.time || (a.ongoing ? "" : "99")).localeCompare(b.time || (b.ongoing ? "" : "99")) || a.rank - b.rank,
   );
-}
-function dayDetail(row: AgendaRow) {
   return (
-    <button
-      type="button"
-      className="text-btn day-detail"
-      id={`day-detail-${row.b.id}`}
-      data-action="detail"
-      onClick={activateAction}
-      data-id={row.b.id}
-      aria-label={bookingActionName(row.title, row.day)}
-    >
-      {icon("chevron")}
-    </button>
+    <div className="tp-rail">
+      {items.map((item) => (
+        <button
+          type="button"
+          key={item.key}
+          data-id={item.id}
+          id={"day-detail-" + item.key}
+          className={
+            "tp-event" +
+            (item.ongoing ? " tp-active" : "") +
+            (item.action === "detail" ? " row" : "") +
+            (item.action === "connection" ? " rail-gap" : "")
+          }
+          data-action={item.action}
+          onClick={activateAction}
+        >
+          <time>{item.time || "—"}</time>
+          <span className="tp-mark" data-kind={item.kind}>
+            <Icon name={item.kind} />
+          </span>
+          <span className="tp-event-copy">
+            <strong dir="auto">{item.title}</strong>
+            <small>{item.subtitle}</small>
+            {item.pending && <small className="tp-warning">{tr("Hora pendiente")}</small>}
+            {item.warning && <small className="tp-warning">{item.warning}</small>}
+          </span>
+          <Icon name="chevron" />
+        </button>
+      ))}
+    </div>
   );
 }

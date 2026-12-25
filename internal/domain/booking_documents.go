@@ -61,7 +61,7 @@ func documentReaders(row M) []string {
 	check(json.Unmarshal([]byte(str(row["readers"])), &readers))
 	return readers
 }
-func (q *Request) addVisibleDocuments(visible map[string]M) {
+func (q *Request) addVisibleDocuments(visible map[string]M, undo reversals) {
 	person := str(q.Member["id"])
 	for _, r := range q.Rows("SELECT booking,id,owner,name,readers,version,revision,length(content) AS bytes FROM booking_documents WHERE trip=? ORDER BY rowid", q.Trip) {
 		b := visible[str(r["booking"])]
@@ -74,7 +74,8 @@ func (q *Request) addVisibleDocuments(visible map[string]M) {
 		}
 		info := bookingSubset(r, "id", "name", "bytes", "version")
 		info["mediaType"] = documentTypes[strings.TrimPrefix(path.Ext(str(r["name"])), ".")]
-		info["previous"] = num(b["revision"]) != num(r["revision"])
+		info["previous"] = !undo.matches(str(b["id"]), num(b["revision"]), num(r["revision"]))
+		info["issuedRevision"] = num(r["revision"])
 		info["canReplace"] = person == r["owner"] && q.Member["role"] != "viewer"
 		if info["canReplace"] == true {
 			assigned := []string{}
@@ -277,4 +278,27 @@ func (q *Request) saveDocument(d M, accessOnly bool) M {
 	}
 	q.notifyDocumentAccess(previous, readers)
 	return remember()
+}
+
+// A ticket can stop matching the itinerary while another traveler has it
+// open. Reuse the document cache counter. Neither grants nor file versions
+// change, and readers without access don't receive the file's identity.
+func (q *Request) notifyTicketRevision(id string, booking M) {
+	var readers []string
+	private := obj(booking["private"])
+	if truth(private["attachment"]) || truth(obj(private["sharedTicket"])["id"]) {
+		for _, member := range arr(private["allowedMembers"]) {
+			readers = append(readers, str(member))
+		}
+	}
+	for _, document := range q.Rows("SELECT owner,readers FROM booking_documents WHERE trip=? AND booking=?", q.Trip, id) {
+		for _, member := range append(documentReaders(document), str(document["owner"])) {
+			if canRead(booking, member) {
+				readers = append(readers, member)
+			}
+		}
+	}
+	if len(readers) > 0 {
+		q.notifyDocumentAccess(readers, nil)
+	}
 }

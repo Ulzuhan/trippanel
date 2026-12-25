@@ -40,9 +40,38 @@ import { notificationDialog } from "./notifications";
 import { assistantsCenter, updateConnections, type Center } from "./assistants";
 import { shareDialog, copyDialogLink, inviteDialog, accessDialog, confirmAccess } from "./sharing";
 import { offlineDialog } from "./downloads";
+import { connectionDialog, quickTimeDialog } from "./ConnectionPanel";
+import { ticketDialog, bookerDialog } from "./Tickets";
+import { decisionDialog } from "./Proposals";
 export async function runAction(action: string, id = "", trigger: HTMLButtonElement) {
   const back = dialog.open && dialogState().returnToFile;
   switch (action) {
+    case "ticket":
+      return dialogStep(() => ticketDialog(id), tr("Volver a la reserva"), trigger);
+    case "booker":
+      return dialogStep(() => bookerDialog(id), tr("Volver a la reserva"), trigger);
+    case "ticket-detail":
+      return dialogStep(() => detail(id), tr("Volver al billete"), trigger);
+    case "link-detail":
+      return dialogStep(() => detail(id), tr("Volver a la conexión"), trigger);
+    case "quick-time":
+      return dialogStep(() => quickTimeDialog(id), tr("Volver"), trigger);
+    case "connection":
+      return dialogStep(() => connectionDialog(id), tr("Volver"), trigger);
+    case "review-schedule": {
+      if (dialog.open) dialog.close();
+      workspace.dialogOrigin = null;
+      if (workspace.tab !== "Cambios") history.pushState(null, "", tripUrl(currentTrip().id, "Cambios"));
+      workspace.tab = "Cambios";
+      render();
+      const card = document.getElementById("proposal-" + id);
+      const active = document.querySelector<HTMLButtonElement>('.tabs [aria-current="page"]');
+      active?.focus({ preventScroll: true });
+      if (card && card.getBoundingClientRect().top + window.scrollY > window.innerHeight / 2)
+        card.scrollIntoView({ block: "start" });
+      else window.scrollTo(0, 0);
+      break;
+    }
     case "document-access":
     case "booking-document":
       return documentDialog(id, trigger, action === "document-access");
@@ -211,6 +240,12 @@ export async function runAction(action: string, id = "", trigger: HTMLButtonElem
       app.querySelector<HTMLButtonElement>('[data-action="airport"]')?.focus({ preventScroll: true });
       window.scrollTo(0, 0);
       break;
+    case "trip-day":
+      workspace.planDay = id;
+      workspace.planMode = "bookings";
+      workspace.mine = true;
+      resetMap();
+      return runAction("tab", "Viaje", trigger);
     case "tab":
       if (workspace.tab !== id) history.pushState(null, "", tripUrl(currentTrip().id, id));
       workspace.tab = id as Tab;
@@ -257,8 +292,7 @@ export async function runAction(action: string, id = "", trigger: HTMLButtonElem
       await drawMap();
       break;
     case "estimate":
-      estimateDialog(id);
-      break;
+      return dialogStep(() => estimateDialog(id), tr("Volver"), trigger);
     case "driving-preview":
       await previewDriving();
       break;
@@ -378,6 +412,7 @@ export async function runAction(action: string, id = "", trigger: HTMLButtonElem
       break;
     case "duplicate-detail":
       return dialogStep(() => detail(id), tr("Volver a la comparación"), trigger);
+    case "milestone":
     case "detail":
       detail(id);
       break;
@@ -529,8 +564,26 @@ export async function runAction(action: string, id = "", trigger: HTMLButtonElem
       await refreshDecision(id);
       feedback(tr("Discrepancia cerrada. Se conserva la reserva."));
       break;
+    case "consider-undo":
+    case "consider-reopen":
+    case "consider-approve":
+    case "consider-decline":
+      return decisionDialog(id, action.slice("consider-".length));
+    case "undo":
+    case "reopen": {
+      const change = ensure(currentTrip().changes.find((c) => c.id === id && c.revisit === action));
+      const booking = ensure(currentTrip().bookings.find((b) => b.id === change.booking));
+      const result = await api<{ id: string }>(route("/changes/" + encodeURIComponent(id) + "/" + action), {
+        version: booking.revision,
+      });
+      if (dialog.open && trigger.isConnected) dialog.close();
+      await refreshDecision(result.id);
+      feedback(tr("Propuesta reabierta"));
+      break;
+    }
     case "decline":
       await api(route(`/changes/${id}/decline`), {});
+      if (dialog.open && trigger.isConnected) dialog.close();
       await refreshDecision(id);
       feedback(tr("Propuesta rechazada. Se conserva la reserva."));
       break;
@@ -548,6 +601,7 @@ export async function runAction(action: string, id = "", trigger: HTMLButtonElem
       );
     case "approve": {
       const result = await api<{ status: string }>(route(`/changes/${id}/approve`), {});
+      if (dialog.open && trigger.isConnected) dialog.close();
       await refreshDecision(id);
       feedback(
         result.status === "review"

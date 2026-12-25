@@ -92,6 +92,13 @@ func departureZone(data M) string {
 	}
 	return zone
 }
+func arrivalZone(data M) string {
+	zone := field(data, "arrivalTimezone", 160, false)
+	if zone != "" && bookingZone(zone) == nil {
+		fail(400, "Comprueba la zona horaria del aeropuerto de llegada.")
+	}
+	return zone
+}
 func (q *Request) tripZone() string {
 	return str(q.One("SELECT zone FROM trips WHERE id=?", q.Trip)["zone"])
 }
@@ -130,6 +137,9 @@ func (q *Request) validateArrival(b M) {
 	}
 	if k == "cruise" && str(b["arrive"]) == "" {
 		fail(400, "Indica la hora de llegada al puerto.")
+	}
+	if bookingVisit(k) && str(b["arrive"]) != "" && str(b["depart"]) == "" {
+		fail(400, "Indica el horario de inicio.")
 	}
 	strict := k == "car" || k == "cruise" || bookingVisit(k)
 	if strict {
@@ -201,13 +211,14 @@ func (q *Request) ticketTimes(data M) M {
 	origin := field(data, "departureTimezone", 160, true)
 	departure := toTripTime(day, timeField(data, "depart", true), origin, "salida")
 	localDay := departure.Format(time.DateOnly)
-	out := M{"date": localDay, "depart": departure.Format("15:04"), "arrive": "", "arriveDate": "", "bagDropCloses": "", "departureTimezone": origin}
+	out := M{"date": localDay, "depart": departure.Format("15:04"), "arrive": "", "arriveDate": "", "bagDropCloses": "", "departureTimezone": origin, "arrivalTimezone": ""}
 	if clock := timeField(data, "arrive", false); clock != "" {
 		arrival := toTripTime(field(data, "arriveDate", 160, true), clock, field(data, "arrivalTimezone", 160, true), "llegada")
 		if arrival.Before(departure) {
 			fail(400, "La llegada es anterior a la salida. Comprueba la fecha y las zonas del billete.")
 		}
 		out["arrive"] = arrival.Format("15:04")
+		out["arrivalTimezone"] = data["arrivalTimezone"]
 		if arrival.Format(time.DateOnly) != localDay {
 			out["arriveDate"] = arrival.Format(time.DateOnly)
 		}

@@ -19,6 +19,7 @@ import {
   restoreAgenda,
   refreshCachedToday,
   currentViewControl,
+  forgetDialog,
   start,
 } from "./navigation";
 import { copyKey, refreshCopySummary } from "./downloads";
@@ -115,14 +116,52 @@ window.addEventListener("offline", () => {
   connectionWarning(tr("Sin conexión. El estado de los asistentes puede haber cambiado."));
   refreshCachedToday();
 });
+dialog.addEventListener("cancel", (event) => {
+  const back = dialog.querySelector<HTMLButtonElement>("[data-dialog-back]");
+  if (
+    back &&
+    dialog.querySelector(
+      ".tp-ticket-view,.tp-booking-top,.tp-link-sheet,[data-form=booker],[data-form=quick-time],[data-form=estimate]",
+    )
+  ) {
+    event.preventDefault();
+    back.click();
+  }
+});
 dialog.addEventListener("close", () => {
   if (dialog.open) return;
   workspace.notesDay = "";
   keepReviewForm();
+  // Do not retain a private itinerary or a document preview in a closed dialog.
+  if (
+    dialog.querySelector(
+      ".tp-ticket-view,.tp-booking-top,.tp-link-sheet,.tp-decision,[data-form=booker],[data-form=quick-time]",
+    )
+  )
+    forgetDialog();
   refreshCachedToday();
   const target = workspace.dialogOrigin?.isConnected ? workspace.dialogOrigin : currentViewControl();
+  const nativeOrigin = workspace.nativeDialogOrigin;
   workspace.dialogOrigin = null;
-  target?.focus({ preventScroll: true });
+  workspace.nativeDialogOrigin = null;
+  // Prefer the actual trigger over a stale native return point, but respect
+  // any other control focused deliberately after the dialog closed.
+  const active = document.activeElement;
+  if (active === nativeOrigin || active === document.body || !app.contains(active))
+    target?.focus({ preventScroll: true });
+  // Keep the exact scroll position unless editing the time reordered the
+  // row or the native keyboard left it behind the fixed navigation.
+  if (target && document.activeElement === target && app.contains(target)) {
+    const bounds = target.getBoundingClientRect();
+    const bottom = narrowMap.matches
+      ? document.querySelector("nav.tabs")?.getBoundingClientRect().top
+      : undefined;
+    const top = document.querySelector("#suite .kn-bar")?.getBoundingClientRect().bottom || 0;
+    const center = (bounds.top + bounds.bottom) / 2;
+    if (center < Math.max(0, top) || center > (bottom || window.innerHeight)) {
+      target.scrollIntoView({ block: "center", inline: "nearest" });
+    }
+  }
 });
 document.addEventListener("visibilitychange", () => syncVisibleTrip(true));
 window.addEventListener("pageshow", (event) => {
