@@ -17,6 +17,9 @@ const symbols: Record<string, string> = {
   sun: "M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0",
   route:
     "M7 5h9a3.5 3.5 0 1 1 0 7H8a3.5 3.5 0 1 0 0 7h9M7 5a2 2 0 1 1-4 0 2 2 0 1 1 4 0M21 19a2 2 0 1 1-4 0 2 2 0 1 1 4 0",
+  bell: "M4 17h16l-2-3V9a6 6 0 0 0-12 0v5zM10 20q2 3 4 0M12 2v1",
+  envelope: "M3 5h18v14H3zM3 6l9 7 9-7",
+  copy: "M9 9h12v12H9zM5 15H3V3h12v2",
   inbox: "M3 13l3-9h12l3 9v7H3zM3 13h5l2 3h4l2-3h5",
   plus: "M5 12h14M12 5v14",
   share: "M12 3v12m-5-7 5-5 5 5M4 12v9h16v-9",

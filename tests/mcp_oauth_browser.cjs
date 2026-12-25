@@ -113,7 +113,8 @@ async function run(base) {
     const disconnected = route => route.abort("internetdisconnected");
     await page.route(endpoint, disconnected);
     await dialog.getByRole("button", {name:"Revocar"}).click();
-    await dialog.getByText("Conexión eliminada.").waitFor();
+    await dialog.getByRole("button", {name:"Confirmar revocación"}).click();
+    await dialog.getByText(account ? "Acceso revocado en TripPanel. Account confirmó el cierre de esta sesión." : "Conexión eliminada.", {exact:true}).waitFor();
     const stale = page.waitForResponse(endpoint);
     finish();
     await (await stale).finished();

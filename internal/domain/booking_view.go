@@ -119,7 +119,7 @@ func (q *Request) BookingView(view M) {
 	}
 	originals := map[string]any{}
 	if q.R != nil && q.R.URL != nil && q.R.URL.Query().Get("drafts") == "first" && q.Member["role"] != "viewer" {
-		for _, r := range q.Rows("SELECT id,change_id FROM mail_receipts WHERE trip=? AND member=? AND change_id IS NOT NULL", q.Trip, person) {
+		for _, r := range q.Rows("SELECT id,change_id FROM mail_receipts WHERE trip=? AND member=? AND change_id IS NOT NULL ORDER BY rowid", q.Trip, person) {
 			originals[str(r["change_id"])] = r["id"]
 		}
 	}

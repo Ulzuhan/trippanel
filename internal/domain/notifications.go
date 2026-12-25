@@ -347,7 +347,18 @@ func (q *Request) nextNotice(push bool, prior M, stamp int64) (M, string) {
 		q.Exec("UPDATE email_outbox SET available=? WHERE id=?", stamp+60, row["id"])
 		return row, ""
 	}
+	// Keep the whole trail in notices but only deliver the last committed
+	// revision. Check again at handoff: a traveler can undo a decision while
+	// SMTP or the push transport is still connecting.
 	text := pendingNotice(row, stamp)
+	if row["kind"] == "change" && text != "" && q.One(`SELECT 1
+		FROM `+channel+`_subscriptions s JOIN notices n ON n.trip=s.trip AND n.member=s.member
+		JOIN changes c ON c.trip=n.trip AND c.id=n.change_id
+		JOIN booking_records b ON b.trip=c.trip AND b.id=c.booking
+		WHERE s.id=? AND c.id=? AND c.booking=? AND c.status='applied'
+		  AND b.revision=c.base+1`, row["subscription"], row["ref"], row["booking"]) == nil {
+		text = ""
+	}
 	if text == "" {
 		q.Exec("DELETE FROM "+channel+"_outbox WHERE id=?", row["id"])
 	} else if prior != nil {

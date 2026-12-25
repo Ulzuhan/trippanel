@@ -197,15 +197,24 @@ export interface Gap {
   to: string;
   travelers: string[];
 }
-export interface Mail {
+export interface MailHeader {
   id: string;
   state: string;
   received: string;
-  body: string;
   subject: string;
-  sender: string;
   verified: boolean;
   booking: string;
+  change_id?: string;
+  origin?: string;
+  repeats?: number;
+  lastReceived?: string;
+  lastOrigin?: string;
+  historical?: boolean;
+  related?: number;
+}
+export interface Mail extends MailHeader {
+  body: string;
+  sender: string;
 }
 export interface Summary {
   id: string;
@@ -293,6 +302,7 @@ export interface Credential {
   label: string;
   scopes: string[];
   effectiveScopes?: string[];
+  checked?: number;
   status: string;
   recovery: string;
   expires: number;

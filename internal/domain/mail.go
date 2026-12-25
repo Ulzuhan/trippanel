@@ -94,7 +94,7 @@ func automaticMail(m incomingMail, b, patch M) bool {
 }
 
 func (q *Request) receipt(id string) M {
-	row := q.One("SELECT * FROM mail_receipts WHERE trip=? AND member=? AND id=?", q.Trip, q.Member["id"], id)
+	row := q.One("SELECT m.*,"+receiptStatus+relatedSourceCount+receiptJoins+" AND m.id=?", q.Trip, q.Member["id"], id)
 	if row == nil {
 		fail(404, "Correo no disponible.")
 	}
@@ -103,17 +103,11 @@ func (q *Request) receipt(id string) M {
 
 func (q *Request) receiptView(row M) M {
 	v := M{}
-	for _, k := range []string{"id", "sender", "subject", "body", "received", "state", "booking", "change_id", "verified"} {
+	for _, k := range []string{"id", "sender", "subject", "body", "received", "state", "booking", "change_id", "verified", "origin", "repeats", "lastReceived", "lastOrigin", "historical", "related"} {
 		v[k] = row[k]
 	}
-	if row["booking"] != nil && q.One("SELECT 1 FROM bookings WHERE trip=? AND id=?", q.Trip, row["booking"]) == nil {
-		v["state"] = "cancelled"
-	} else if row["state"] == "proposal" {
-		state := q.One("SELECT status FROM changes WHERE trip=? AND id=?", q.Trip, row["change_id"])["status"]
-		if state == "closed" || state == "applied" {
-			v["state"] = state
-		}
-	}
+	v["state"] = row["stage"]
+	v["historical"] = truth(row["historical"])
 	v["files"] = q.Rows("SELECT idx,ext,name FROM mail_files WHERE receipt=? ORDER BY idx", row["id"])
 	return v
 }
@@ -134,6 +128,14 @@ func (q *Request) classifyMail(m incomingMail, row M, sha, received string, veri
 	if conflict {
 		kind = "conflict"
 		patch = M{}
+	}
+	// Independent private sources may support the same review. Never
+	// combine distinct patches, an offer, or a conflicting message. A copy
+	// also cannot upgrade the trust level of an earlier proposal.
+	if kind == "proposal" {
+		if pending := q.sameMailProposal(row, booking, patch); pending != "" {
+			return kind, pending
+		}
 	}
 	titles := map[string]string{"proposal": "Reprogramación recibida", "duplicate": "Copia del billete recibida", "offer": "Oferta de cambio recibida", "conflict": "Horario por contrastar"}
 	hours := []string{}
@@ -241,6 +243,14 @@ func (q *Request) reconcileMail(m incomingMail, sha, received string, verified b
 }
 
 func (q *Request) receiveMail(raw []byte, verifiedSender string, alert any) M {
+	origin := "eml"
+	if q.MCP {
+		origin = "mcp"
+	}
+	return q.receiveDelivery(raw, verifiedSender, alert, origin)
+}
+
+func (q *Request) receiveDelivery(raw []byte, verifiedSender string, alert any, origin string) M {
 	q.Writer()
 	if alert != nil && alert != "price-alert" && alert != "seat-alert" {
 		fail(400, "Elige una alerta de precio o de asiento.")
@@ -251,15 +261,24 @@ func (q *Request) receiveMail(raw []byte, verifiedSender string, alert any) M {
 	if alert != nil {
 		state = str(alert)
 	}
-	old := q.One("SELECT * FROM mail_receipts WHERE trip=? AND member=? AND sha=?", q.Trip, q.Member["id"], sha)
+	lf, crlf := m, m
+	lf.fullHash, crlf.fullHash = m.lfHash, m.crlfHash
+	old := q.One(`SELECT id,state FROM mail_receipts
+		WHERE trip=? AND member=? AND sha IN (?,?,?)
+		ORDER BY sha=? DESC,rowid LIMIT 1`, q.Trip, q.Member["id"], sha, lf.fingerprint(), crlf.fingerprint(), sha)
 	if old != nil {
 		if state != "" && (old["state"] == "review" || old["state"] == "ambiguous") {
 			q.Exec("UPDATE mail_receipts SET state=? WHERE id=?", state, old["id"])
-			old["state"] = state
 		} else if alert != nil && old["state"] != alert && old["state"] != "discarded" {
 			fail(409, "El correo ya se guardó con otra clasificación.")
 		}
-		return q.receiptView(old)
+		if old["state"] != "discarded" {
+			q.Exec(`INSERT INTO mail_activity(receipt,repeats,last_received,last_origin) VALUES(?,1,?,?)
+				ON CONFLICT(receipt) DO UPDATE SET repeats=repeats+1,last_received=excluded.last_received,last_origin=excluded.last_origin`, old["id"], now(), origin)
+		}
+		view := q.receiptView(q.receipt(str(old["id"])))
+		view["repeated"] = true
+		return view
 	}
 	id, received := key(), now()
 	verified := verifiedSender != "" && !m.forwarded && strings.EqualFold(verifiedSender, m.sender)
@@ -268,6 +287,7 @@ func (q *Request) receiveMail(raw []byte, verifiedSender string, alert any) M {
 		state, booking, change = q.reconcileMail(m, sha, received, verified)
 	}
 	q.Exec("INSERT INTO mail_receipts VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)", id, q.Trip, q.Member["id"], sha, m.messageID, m.sender, m.subject, m.body, verified, received, state, booking, change)
+	q.Exec("INSERT INTO mail_activity(receipt,origin) VALUES(?,?)", id, origin)
 	for i, f := range m.files {
 		q.Exec("INSERT INTO mail_files VALUES(?,?,?,?,?,?)", id, i, f.ext, f.name, f.sha, f.content)
 	}
@@ -308,10 +328,7 @@ func (q *Request) MailRoute() any {
 	}
 	if len(a) == 1 && !q.Write {
 		result := q.mailbox()
-		result["receipts"] = q.Rows(`SELECT m.id,m.subject,m.received,CASE WHEN m.booking IS NOT NULL AND b.id IS NULL THEN 'cancelled'
-		WHEN m.state='proposal' AND c.status IN ('applied','closed') THEN c.status ELSE m.state END AS state
-		FROM mail_receipts m LEFT JOIN changes c ON c.trip=m.trip AND c.id=m.change_id LEFT JOIN bookings b ON b.trip=m.trip AND b.id=m.booking
-		WHERE m.trip=? AND m.member=? ORDER BY m.rowid DESC`, q.Trip, q.Member["id"])
+		result["receipts"] = q.mailHeaders()
 		result["imap"] = q.imapSettings()
 		return result
 	}
@@ -385,6 +402,7 @@ func (q *Request) MailRoute() any {
 			if !pending && row["state"] != "price-alert" && row["state"] != "seat-alert" {
 				fail(409, classifiedMail)
 			}
+			q.Exec("DELETE FROM mail_activity WHERE receipt=?", row["id"])
 			q.Exec("DELETE FROM mail_files WHERE receipt=?", row["id"])
 			q.Exec("UPDATE mail_receipts SET state='discarded',body='',subject='',sender='',message_id='' WHERE id=?", row["id"])
 			return M{}
@@ -483,7 +501,7 @@ func DeliverMail(path, recipient, verifiedSender string, input io.Reader, diagno
 		if !q.activePrincipal(q.Session) {
 			fail(503, "Entrega aplazada hasta renovar el acceso a TripPanel.")
 		}
-		q.receiveMail(raw, verifiedSender, nil)
+		q.receiveDelivery(raw, verifiedSender, nil, "forward")
 	})
 	return 0
 }

@@ -140,7 +140,9 @@ async function run(base) {
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     assert.equal(await comparison.getByRole("status").innerText(), "");
     await other.selectOption(pickup);
-    await comparison.getByText(/Personas en este correo · 2. En el otro · 3. Revisa a quién cubre/).waitFor();
+    await comparison.getByText(/Revisa a quién cubre/).waitFor();
+    assert.deepEqual(await comparison.locator(".tp-count strong").allTextContents(), ["2","3"]);
+    assert.deepEqual(await comparison.locator(".tp-count span").allTextContents(), ["Alojamiento","Recogida"]);
     assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
     await other.selectOption("");
     assert.equal(await comparison.getByRole("status").innerText(), "");

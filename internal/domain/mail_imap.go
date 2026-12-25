@@ -247,7 +247,7 @@ func (q *Request) receiveIMAP(raw []byte) (issue string) {
 		}
 		q.Exec("RELEASE imap_message")
 	}()
-	q.receiveMail(raw, "", nil)
+	q.receiveDelivery(raw, "", nil, "imap")
 	return ""
 }
 

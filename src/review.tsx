@@ -241,6 +241,7 @@ export function changeCard(c: Change, allowApproval = true, contextual = false) 
   const closed = c.status === "declined" || c.status === "closed";
   const applied = c.status === "applied";
   const stale = booking && c.base !== booking.revision && !applied;
+  const historical = applied && booking && c.base + 1 < booking.revision;
   const open = booking && c.kind === "proposal" && c.status === "pending" && !stale;
   if (contextual && open && booking && simpleSchedule(c)) {
     return <ProposalCard key={c.id} b={booking} c={c} />;
@@ -249,7 +250,7 @@ export function changeCard(c: Change, allowApproval = true, contextual = false) 
   const conflict =
     allowApproval && c.kind === "conflict" && c.status === "recorded" && booking && !stale && !booking.cancelled;
   const heads = applied
-    ? [tr("Antes"), tr("Ahora")]
+    ? [tr("Antes"), historical ? tr("Confirmado entonces") : tr("Ahora")]
     : [stale ? tr("Al proponerlo") : tr("Vigente"), tr("Propuesto")];
   // En la ficha de la reserva el cambio va en una línea: la ficha ya enseña los valores
   // vigentes y los viajeros.
@@ -307,7 +308,9 @@ export function changeCard(c: Change, allowApproval = true, contextual = false) 
               : applied
                 ? c.patch.cancelled
                   ? tr("Cancelada en TripPanel")
-                  : tr("Confirmado")
+                  : historical
+                    ? tr("Versión anterior")
+                    : tr("Confirmado")
                 : stale && c.kind === "proposal"
                   ? tr("Requiere nueva revisión")
                   : labels[c.kind]}
@@ -354,7 +357,7 @@ export function changeCard(c: Change, allowApproval = true, contextual = false) 
           {c.automatic
             ? tr("Aplicado por la regla de {name}", { name: nameOf(c.actor) })
             : tr("Aprobado por {name}", { name: nameOf(c.actor) })}
-          {currentTrip().notices.includes(c.id) ? " · " + tr("Aviso para ti") : ""}
+          {!historical && currentTrip().notices.includes(c.id) ? " · " + tr("Aviso para ti") : ""}
         </small>
       ) : (
         ""

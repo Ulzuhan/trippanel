@@ -561,12 +561,13 @@ func (a *Auth) renew(sub, refresh string) (verdict, rotated, access string) {
 	return "ok", rotated, access
 }
 
-func (a *Auth) logout(access string) {
+func (a *Auth) logout(access string) bool {
 	if access == "" || a.logoutUnsupported.Load() {
-		return
+		return false
 	}
 	status, _ := a.accountRequest(a.internal+a.path+"/logout?scope=local", url.Values{}, access)
 	if status == 403 {
 		a.logoutUnsupported.Store(true)
 	}
+	return status >= 200 && status < 300
 }

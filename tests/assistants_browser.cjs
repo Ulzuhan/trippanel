@@ -98,6 +98,9 @@ async function run(base) {
     await page.locator(".trip-menu summary").click();
     await button("Asistentes").click();
     await button("Revocar en todos los viajes", rows.filter({ hasText: "Agenda" })).click();
+    await dialog.getByText(/Esta clave dejará de funcionar en todos tus viajes/).waitFor();
+    assert.equal((await mcp(token, "list_trips", {})).status, 200);
+    await button("Confirmar revocación", dialog).click();
     await rows.filter({ hasText: "Agenda" }).waitFor({ state: "detached" });
     assert.equal((await mcp(token, "list_trips", {})).status, 401);
     assert.ok(await rows.filter({hasText:"Solo Oporto"}).isVisible());

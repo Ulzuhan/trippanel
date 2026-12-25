@@ -247,6 +247,12 @@ Abre **Mis vuelos** en las herramientas de **Viaje** o en **Mis viajes**. Verás
 
 El año de salida delimita las estadísticas. Solo tus tramos marcados como volados suman viajes, destinos y kilómetros en línea recta. La cobertura indica cuántos tienen coordenadas tanto en origen como en destino. El filtro de estado acota la lista, paginada en grupos de 25. Un cambio aprobado en la reserva deja su marca pendiente de revisión. Un billete reenviado que TripPanel identifica como duplicado mantiene su única reserva. [Prueba del historial](docs/prueba-de-aceptacion.md#historial-personal-de-vuelos)
 
+## Revisar los avisos de cambios
+
+En **Cambios → Mis avisos de cambios**, comprueba qué reservas tuyas tienen un cambio confirmado. El panel distingue el horario vigente de las propuestas pendientes e indica si están activos el correo y los avisos del dispositivo. Abrir el panel no solicita permisos ni te suscribe.
+
+Usa **Ver en Cambios** para revisar los horarios, las personas afectadas y el margen de una conexión antes de decidir. Mientras la propuesta siga pendiente se conservan el horario y el calendario. Al confirmarla en TripPanel, cada viajero afectado recibe un aviso en la aplicación. El envío externo depende de sus preferencias. Si se deshace el cambio antes del envío, se descarta el aviso obsoleto de la cola. Un correo o una notificación que ya se entregaron no se pueden retirar.
+
 ## Recibir avisos por correo
 
 Abre **Viaje → Preferencias e integraciones → Mis avisos por correo**, elige qué tipos de reserva seguir y con cuánta antelación y verifica tu dirección con el código recibido. La suscripción es personal y específica del viaje. Puedes cambiarla o desactivarla desde el mismo sitio. Los cambios aprobados tienen su propia casilla. Una oferta o discrepancia permanece en la bandeja de la aplicación.
@@ -400,7 +406,9 @@ El borrador es privado para quien lo subió. Durante 24 horas se puede recuperar
 
 En **Cambios → Abrir bandeja**, importa un archivo EML de hasta 4 MiB. La bandeja personal muestra remitente, asunto, fecha de recepción, estado, texto y hasta diez adjuntos PDF, PNG o JPEG. Al comparar el correo con una reserva, si el texto indica una cantidad como `Ocupantes: 2` o `Guests: 2` en una línea propia y hay tres viajeros asignados, aparecen ambas cifras. Revisa a quién cubre cada servicio. La asignación se conserva. Si el correo se refiere a una reserva nueva, elige el texto o un adjunto, corrige los datos y confirma los viajeros. También puedes vincularlo a una reserva a la que tengas acceso. El texto original y los adjuntos siguen en tu bandeja. La reserva comparte con sus viajeros las horas en discusión y el billete que elegiste al crearla.
 
-Una coincidencia de localizador o de contenido del billete permite identificar una reserva. Las ofertas mantienen el horario vigente. Las reprogramaciones pasan por revisión. Repetir la entrega o recibir la misma evidencia en las bandejas de dos viajeros asignados conserva un único cambio en el historial.
+Busca por asunto, trayecto o número de vuelo. Los filtros **Por revisar**, **Repetidos**, **Alertas** y **Revisados** se pueden combinar con la búsqueda. Un aviso repetido puede seguir pendiente de revisión. **Volver a la bandeja** recupera el filtro y la posición. En **Comparar viajeros con otro correo** puedes contrastar dos cantidades explícitas sin modificar la reserva.
+
+Una coincidencia de localizador o de contenido del billete permite identificar una reserva. Las ofertas mantienen el horario vigente. La bandeja registra el canal y las repeticiones desde que está disponible esa información. La entrega del mismo mensaje varias veces conserva una sola copia por viajero en el viaje. Los correos distintos que proponen el mismo horario completo para la misma versión de una reserva pueden compartir una decisión pendiente. Cada original permanece en su bandeja privada y conserva su propia verificación. Las discrepancias se revisan por separado.
 
 ### Leer una carpeta personal por IMAP
 
@@ -440,6 +448,12 @@ Desde **Cambios → Abrir bandeja**, importa el aviso del operador. TripPanel re
 Usa la zona horaria del viaje. Las fechas pueden escribirse como `2027-02-07`, `7 de febrero de 2027` o `February 7, 2027`. Cuando cambia el día de salida y la reserva ya tiene una llegada o un cierre de equipaje, el aviso debe confirmar también esos datos. Una fecha ambigua, dos horas contradictorias o una cancelación dejan el horario vigente para que una persona lo contraste. Las ofertas quedan en su propia categoría. [Dos avisos equivalentes para probar](fixtures/reprogramaciones-es-en.json)
 
 ## Conectar un asistente
+
+### Revisar y limitar permisos
+
+Abre **Asistentes** dentro del viaje para ver los permisos efectivos de cada conexión y su último uso. En una conexión específica con varios permisos, pulsa **Reducir permisos**, deja marcados los que conservará y guarda. El cambio se aplica a esa clave u OAuth del viaje. Recuperar permisos requiere una autorización nueva. Si quieres retirar el acceso completo, elige **Revocar** y comprueba el alcance antes de confirmar.
+
+TripPanel invalida la credencial local y muestra si Account pudo confirmar el cierre individual de la sesión delegada. Una respuesta sin confirmar no permite volver a usar la credencial en TripPanel. Si decides retirar en Account la autorización completa de la aplicación, puedes afectar a otras sesiones. Las claves de cuenta se distinguen de las conexiones de un viaje y su revocación se aplica a todos los viajes.
 
 ### Acceso por OAuth a un viaje
 

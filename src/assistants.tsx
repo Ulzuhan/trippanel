@@ -1,5 +1,4 @@
 import { type Credential, type Fields } from "./model";
-import { type ReactNode } from "react";
 import { TripI18n, tr } from "./i18n";
 import { button, form, control } from "./ui";
 import { ensure, api, asError, feedback } from "./client";
@@ -7,8 +6,10 @@ import { copyLinkField } from "./sharing";
 import { workspace, dialog, me, currentTrip, route } from "./workspace";
 import { modal } from "./dialog";
 import { renderInto } from "./dom";
+import { GrantControls } from "./GrantControls";
 import { AssistantSetup, type PersonalClient } from "./AssistantSetup";
 interface AssistantSettings {
+  recheckMinutes?: number;
   credentials: Credential[];
   accountCredentials?: Credential[];
   oauth: boolean;
@@ -22,16 +23,15 @@ export interface Center extends HTMLElement {
   connectionVersion: number;
   tripTitle: string;
   setup: Pick<AssistantSettings, "oauth" | "clients" | "personalClients">;
-  connectionRows: ReactNode;
 }
 function assistantList(credentials: Credential[], single: boolean, tripTitle: string) {
   if (!credentials.length) return <p className="metadata">{tr("Aún no hay conexiones.")}</p>;
   const day = (stamp: number) =>
     new Date(stamp * 1000).toLocaleString(TripI18n.locale(), { dateStyle: "short", timeStyle: "short" });
   const permission: Fields = {
-    read: tr("Lectura"),
+    read: tr("Lectura de datos"),
     contribute: tr("Aportación"),
-    review: tr("Revisión"),
+    review: tr("Aprobación de cambios"),
     manage: tr("Crear viajes y editar los tuyos"),
     delete: tr("Borrar en dos pasos los viajes que has creado"),
   };
@@ -85,7 +85,7 @@ function assistantList(credentials: Credential[], single: boolean, tripTitle: st
         : global && single
           ? tr("Revocar en todos los viajes")
           : tr("Revocar");
-    const action = single && !global ? "revoke-assistant" : "revoke-account-assistant";
+
     return (
       <div key={k.id} className="row connection">
         <div className="row-body" id={`access-${k.id}`}>
@@ -100,6 +100,9 @@ function assistantList(credentials: Credential[], single: boolean, tripTitle: st
           <small>
             {expiry} · {used}
           </small>
+          {k.checked && !inactive && (
+            <small>{tr("Última validación en Account · {date}", { date: day(k.checked) })}</small>
+          )}
           {status === "limited" ? (
             <small>{tr("Tu papel en el viaje limita los permisos concedidos.")}</small>
           ) : (
@@ -112,12 +115,19 @@ function assistantList(credentials: Credential[], single: boolean, tripTitle: st
             ""
           )}
         </div>
-        <div className="actions">
-          {oauth && inactive && !k.recovery
-            ? button("reconnect-oauth", tr("Reconectar"), "", k.id, { description: "access-" + k.id })
-            : ""}
-          {button(action, remove, "", k.id, { description: "access-" + k.id })}
-        </div>
+        {oauth && inactive && !k.recovery
+          ? button("reconnect-oauth", tr("Reconectar"), "", k.id, { description: "access-" + k.id })
+          : null}
+        <GrantControls
+          key={JSON.stringify([k.id, k.scopes, k.effectiveScopes, k.status])}
+          grant={k}
+          single={single}
+          global={global}
+          remove={remove}
+          onReduce={(el, scopes) =>
+            reduceConnection(ensure(el.closest<Center>(".assistant-center")), k, scopes)
+          }
+        />
       </div>
     );
   });
@@ -133,7 +143,7 @@ function credentialForm(single: boolean) {
     [
       "contribute",
       tr(
-        "Añadir reservas, importar correos, proponer cambios o cancelaciones y añadir o sustituir tus documentos eligiendo con qué viajeros compartirlos"
+        "Añadir reservas, importar correos, proponer cambios o cancelaciones y añadir o sustituir tus documentos eligiendo con qué viajeros compartirlos",
       ),
     ],
     ["review", tr("Aprobar cambios y cancelaciones en TripPanel")],
@@ -141,7 +151,7 @@ function credentialForm(single: boolean) {
   if (!single)
     choices.push(
       ["manage", tr("Crear viajes y editar los tuyos")],
-      ["delete", tr("Borrar en dos pasos los viajes que has creado")]
+      ["delete", tr("Borrar en dos pasos los viajes que has creado")],
     );
   return form(
     single ? "credential" : "account-credential",
@@ -160,21 +170,21 @@ function credentialForm(single: boolean) {
         ) : (
           <p className="metadata">
             {tr(
-              "Si permites borrar, el asistente puede completar ambos pasos sin otra confirmación en la web."
+              "Si permites borrar, el asistente puede completar ambos pasos sin otra confirmación en la web.",
             )}
           </p>
         )}
         <p role="alert" data-permissions-error=""></p>
       </fieldset>
     </>,
-    tr("Crear credencial")
+    tr("Crear credencial"),
   );
 }
 function updateManualPermissions(center: Center, role: string, title: string) {
   center.tripTitle = title;
   ensure(center.querySelector<HTMLElement>("[data-manual-scope]")).textContent = tr(
     "Solo para {title} · 30 días",
-    { title }
+    { title },
   );
   for (const input of center.querySelectorAll<HTMLInputElement>('input[name="scopes"]')) {
     const allowed =
@@ -197,14 +207,14 @@ function oauthNotice(enabled: boolean, clients: string[]) {
         <h3>{tr("OAuth sin configurar")}</h3>
         <p>
           {tr(
-            "El administrador debe registrar tu asistente y su dirección de retorno. Mientras tanto, puedes usar una clave manual."
+            "El administrador debe registrar tu asistente y su dirección de retorno. Mientras tanto, puedes usar una clave manual.",
           )}
         </p>
         <details>
           <summary>{tr("Información para el administrador")}</summary>
           <p>
             {tr(
-              "Configura TRIPPANEL_MCP_CLIENTS en el servidor con el identificador del cliente y su URL de retorno exacta."
+              "Configura TRIPPANEL_MCP_CLIENTS en el servidor con el identificador del cliente y su URL de retorno exacta.",
             )}
           </p>
           <code>{location.origin + "/mcp"}</code>
@@ -226,7 +236,7 @@ function oauthNotice(enabled: boolean, clients: string[]) {
       <p role="status" data-copy-status=""></p>
       <p>
         {tr(
-          "Elige un viaje y revisa los permisos en TripPanel. El acceso dura una hora. Para renovarlo, vuelve a conectar desde el asistente."
+          "Elige un viaje y revisa los permisos en TripPanel. El acceso dura una hora. Para renovarlo, vuelve a conectar desde el asistente.",
         )}
       </p>
       {!workspace.trips.length ? (
@@ -269,7 +279,7 @@ function renderSetup(center: Center) {
       />
     ) : (
       oauthNotice(oauth, clients)
-    )
+    ),
   );
   if (focused && !host.contains(document.activeElement))
     host.querySelector<HTMLElement>("summary, [data-link], button")?.focus({ preventScroll: true });
@@ -281,19 +291,56 @@ export function connectionWarning(message: string) {
   center.dataset.stale = "true";
   ensure(center.querySelector<HTMLElement>("[data-connections-warning]")).textContent = message;
 }
+async function reduceConnection(center: Center, k: Credential, scopes: string[]) {
+  const path = ensure(center.dataset.path);
+  if (path === "/api/credentials" || k.accountWide || !dialog.open || !center.isConnected) return;
+  const result = await api<{ scopes: string[] }>(path + "/" + k.id + "/reduce", {
+    previous: k.scopes,
+    scopes,
+    confirmed: true,
+  });
+  if (!dialog.open || !center.isConnected) return;
+  ++center.connectionVersion;
+  // A slower pre-edit response must not restore rights on screen. Never
+  // overwrite a concurrent reduction or suspension with a broader snapshot.
+  center.credentials = center.credentials.map((c) => {
+    if (c.id !== k.id) return c;
+    const remaining = c.scopes.filter((s) => result.scopes.includes(s));
+    return {
+      ...c,
+      scopes: remaining,
+      effectiveScopes: (c.effectiveScopes || c.scopes).filter((s) => remaining.includes(s)),
+    };
+  });
+  const status = ensure(center.querySelector<HTMLElement>("[data-connections-status]"));
+  status.textContent = tr("Permisos reducidos en este viaje.");
+  status.focus();
+  renderConnections(center);
+  await updateConnections(center);
+}
 export async function updateConnections(center: Center, removeId?: string | undefined) {
   const path = ensure(center.dataset.path);
   const single = path !== "/api/credentials";
   const status = ensure(center.querySelector<HTMLElement>("[data-connections-status]"));
   if (removeId) {
     const account = center.credentials.find((k) => k.id === removeId)?.accountWide;
-    await api((account ? "/api/credentials" : path) + "/" + removeId + "/revoke", {});
+    const result = await api<{ provider?: string }>(
+      (account ? "/api/credentials" : path) + "/" + removeId + "/revoke",
+      {},
+    );
     if (!dialog.open || !center.isConnected) return;
     // El POST ya confirmó la baja. Descartar lecturas en vuelo y no depender
     // de una segunda petición para retirar la conexión de la pantalla.
     ++center.connectionVersion;
     center.credentials = center.credentials.filter((k) => k.id !== removeId);
-    status.textContent = tr("Conexión eliminada.");
+    status.textContent =
+      result.provider === "closed"
+        ? tr("Acceso revocado en TripPanel. Account confirmó el cierre de esta sesión.")
+        : result.provider === "unconfirmed"
+          ? tr(
+              "Acceso revocado en TripPanel. Account no ha confirmado el cierre de la sesión delegada. Retirar la autorización completa en Account afectaría a tus otras sesiones.",
+            )
+          : tr("Conexión eliminada.");
   } else {
     const version = ++center.connectionVersion;
     let response;
@@ -322,7 +369,11 @@ export async function updateConnections(center: Center, removeId?: string | unde
     ensure(center.querySelector<HTMLElement>("[data-connections-warning]")).textContent = "";
     delete center.dataset.stale;
     center.credentials = credentials.concat(accountCredentials);
-    if (single) updateManualPermissions(center, role ?? me().role, tripTitle ?? currentTrip().title);
+    if (single) {
+      updateManualPermissions(center, role ?? me().role, tripTitle ?? currentTrip().title);
+      const hint = center.querySelector<HTMLElement>("[data-grant-context]");
+      if (hint) hint.textContent = tr("Permisos en este viaje") + " · " + center.tripTitle;
+    }
     center.setup = { oauth, clients, personalClients };
   }
   renderSetup(center);
@@ -333,29 +384,32 @@ function renderConnections(center: Center, removeId?: string) {
   const list = ensure(center.querySelector<HTMLElement>("[data-connections]"));
   const status = ensure(center.querySelector<HTMLElement>("[data-connections-status]"));
   const single = center.dataset.path !== "/api/credentials";
-  const focus =
-    document.activeElement instanceof HTMLElement &&
-    list.contains(document.activeElement) &&
-    document.activeElement.dataset.id;
-  const rows = assistantList(center.credentials, single, center.tripTitle);
-  if (rows !== center.connectionRows) {
-    center.connectionRows = rows;
-    renderInto(list, rows);
-    if (focus || removeId) {
-      const next = [...list.querySelectorAll<HTMLButtonElement>("button")].find(
-        (el) => el.dataset.id === focus
+  const focused =
+    document.activeElement instanceof HTMLElement && list.contains(document.activeElement)
+      ? document.activeElement
+      : null;
+  // Reconcile in the same React tree, including the first refresh. Editing
+  // survives focus changes unless the server changes the grant itself.
+  renderInto(list, assistantList(center.credentials, single, center.tripTitle));
+  if (removeId || (focused && !focused.isConnected)) {
+    const next =
+      focused?.dataset.id &&
+      [...list.querySelectorAll<HTMLButtonElement>("button")].find(
+        (el) => el.dataset.id === focused.dataset.id,
       );
-      (next || status).focus({ preventScroll: true });
-    }
+    if (next) next.focus({ preventScroll: true });
+    else status.focus();
   }
 }
 export async function assistantsCenter(single: boolean) {
   const generation = workspace.loadGeneration,
     context = workspace.trip?.id;
-  const previous = dialog.open ? dialog.querySelector<HTMLElement>("#dialog-title") : null;
+  const previous = dialog.firstElementChild,
+    opened = dialog.open;
   const path = single ? route("/credentials") : "/api/credentials";
   const {
     credentials: local,
+    recheckMinutes,
     accountCredentials = [],
     oauth,
     clients,
@@ -367,16 +421,29 @@ export async function assistantsCenter(single: boolean) {
   if (
     workspace.trip?.id !== context ||
     workspace.loadGeneration !== generation ||
-    previous !== (dialog.open ? dialog.querySelector<HTMLElement>("#dialog-title") : null)
+    opened !== dialog.open ||
+    previous !== dialog.firstElementChild
   )
     return;
   const title = tripTitle ?? workspace.trip?.title;
-  const rows = assistantList(credentials, single, title);
   const existing = (
     <section>
       <h3>{tr("Tus conexiones")}</h3>
+      {single && (
+        <p className="tp-grant-context" data-grant-context="">
+          {tr("Permisos en este viaje")} · {title}
+        </p>
+      )}
+      {workspace.accountMode && recheckMinutes && (
+        <p className="tp-grant-hint">
+          {tr(
+            "La revocación en TripPanel es inmediata. Al usar el asistente se vuelve a validar el acceso con Account cada {n} minutos.",
+            { n: recheckMinutes },
+          )}
+        </p>
+      )}
       <p role="status" tabIndex={-1} data-connections-status=""></p>
-      <div data-connections="">{rows}</div>
+      <div data-connections="" />
     </section>
   );
   const setup = <div data-setup-host="" />;
@@ -406,7 +473,7 @@ export async function assistantsCenter(single: boolean) {
         {workspace.accountMode ? (
           <p>
             {tr(
-              "Account te pedirá confirmación. Si se cierra esa sesión o pierdes acceso al grupo, tendrás que crear otra clave."
+              "Account te pedirá confirmación. Si se cierra esa sesión o pierdes acceso al grupo, tendrás que crear otra clave.",
             )}
           </p>
         ) : (
@@ -415,21 +482,22 @@ export async function assistantsCenter(single: boolean) {
         {credentialForm(single)}
       </details>
       {single ? button("assistants", tr("Asistentes de todos tus viajes"), "text-btn") : ""}
-    </div>
+    </div>,
   );
   const center = ensure(dialog.querySelector<Center>(".assistant-center"));
   Object.assign(center, {
     credentials,
     setup: { oauth, clients, personalClients },
-    connectionRows: rows,
+    tripTitle: title,
     connectionVersion: 0,
   });
+  renderConnections(center);
   renderSetup(center);
   if (single) updateManualPermissions(center, role ?? me().role, title);
   const manual = ensure(center.querySelector<HTMLDetailsElement>(".manual-setup"));
   manual.addEventListener(
     "change",
-    () => (ensure(manual.querySelector<HTMLElement>("[data-permissions-error]")).textContent = "")
+    () => (ensure(manual.querySelector<HTMLElement>("[data-permissions-error]")).textContent = ""),
   );
 }
 export function connectDialog(token: string) {
@@ -438,7 +506,7 @@ export function connectDialog(token: string) {
     <>
       <p>
         {tr(
-          "En tu cliente MCP selecciona Streamable HTTP y usa estos datos. La credencial solo se muestra al crearla."
+          "En tu cliente MCP selecciona Streamable HTTP y usa estos datos. La credencial solo se muestra al crearla.",
         )}
       </p>
       <label className="tall">
@@ -447,9 +515,9 @@ export function connectDialog(token: string) {
       </label>
       <label className="tall">
         {tr("Cabecera Authorization")}
-        <input defaultValue={`Bearer ${token}`} readOnly />
+        <input data-assistant-secret="" defaultValue={`Bearer ${token}`} readOnly />
       </label>
-    </>
+    </>,
   );
 }
 export async function collectAssistant(path: string) {

@@ -10,6 +10,7 @@ import {
   route,
   dialog,
 } from "./workspace";
+import { dialogState } from "./dialog";
 import { type Session, type Navigation, type Tab, type Trip } from "./model";
 import { api, showError, ensure, asError, feedback } from "./client";
 import { resetPlanner, drawMap } from "./map";
@@ -445,18 +446,26 @@ export async function syncVisibleTrip(checkSession = false) {
   if (center) {
     return updateConnections(center);
   }
-  if (!workspace.trip || dialog.open) return;
-  const id = currentTrip().id,
+  const sheet = dialog.open ? dialogState().onSync : undefined;
+  if (!workspace.trip || (dialog.open && !sheet)) return;
+  const trip = workspace.trip,
+    id = trip.id,
     generation = workspace.loadGeneration;
   try {
     const current = await api<Trip>(`/api/trips/${id}?drafts=first`);
-    if (generation !== workspace.loadGeneration || workspace.trip?.id !== id || dialog.open) return;
+    if (
+      generation !== workspace.loadGeneration ||
+      workspace.trip !== trip ||
+      (sheet ? !dialog.open || dialogState().onSync !== sheet : dialog.open)
+    )
+      return;
     const changed = JSON.stringify(current) !== JSON.stringify(workspace.trip);
     workspace.trip = current;
     workspace.lastSync = new Date();
     workspace.syncFailed = false;
     if (changed) renderKeepingFocus();
     else refreshCachedToday();
+    if (sheet) await sheet();
   } catch (cause) {
     if (generation === workspace.loadGeneration && workspace.trip?.id === id) {
       if (asError(cause).status === 404) return leaveTrip(id);

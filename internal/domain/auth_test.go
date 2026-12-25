@@ -185,6 +185,17 @@ func TestOAuthRotationPKCEAndConcurrentRedemption(t *testing.T) {
 	if list()["status"] != "limited" {
 		t.Fatal("lost limited status")
 	}
+	// Narrow the OAuth grant to the remaining role. A later promotion may
+	// not give review rights back to an already restricted assistant.
+	item := list()
+	lab.call(t, "/api/trips/"+id+"/credentials/"+str(item["id"])+"/reduce", M{"previous": item["scopes"], "scopes": []string{"read"}, "confirmed": true}, 200)
+	if _, err := db.Exec("UPDATE members SET role='reviewer' WHERE trip=? AND id='alex'", id); err != nil {
+		t.Fatal(err)
+	}
+	limited, r = lab.request("/mcp", tools, token)
+	if r.Code != 200 || strings.Contains(jsonText(limited), "approve_change") || list()["status"] != "active" {
+		t.Fatal("role increase broadened the OAuth grant")
+	}
 	delete(lab.app.Auth.clients, "demo")
 	_, r = lab.request("/mcp", tools, token)
 	if r.Code != 401 || list()["recovery"] != "registration" {
