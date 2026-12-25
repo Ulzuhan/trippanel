@@ -253,6 +253,13 @@ CREATE TABLE IF NOT EXISTS mail_receipts (
 
 CREATE INDEX IF NOT EXISTS receipt_by_change ON mail_receipts(trip,change_id) WHERE change_id IS NOT NULL;
 
+-- Private transport history is optional. Receipts from earlier releases keep
+-- their IDs and original evidence even when their delivery channel is unknown.
+CREATE TABLE IF NOT EXISTS mail_activity (
+            receipt TEXT PRIMARY KEY REFERENCES mail_receipts(id) ON DELETE CASCADE,
+            origin TEXT, repeats INTEGER NOT NULL DEFAULT 0,
+            last_received TEXT, last_origin TEXT);
+
 CREATE TABLE IF NOT EXISTS mail_files (
             receipt TEXT REFERENCES mail_receipts ON DELETE CASCADE, idx INTEGER NOT NULL,
             ext TEXT NOT NULL, name TEXT NOT NULL, sha TEXT NOT NULL, content BLOB NOT NULL,

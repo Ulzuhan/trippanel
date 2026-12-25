@@ -184,7 +184,7 @@ func (q *Request) Approve(id, confirm string) M {
 		fail(409, "Confirma qué reserva quieres cancelar solo en TripPanel.")
 	}
 	if strings.HasPrefix(id, "mail-") {
-		receipt := q.One("SELECT subject,body FROM mail_receipts WHERE trip=? AND change_id=? LIMIT 1", q.Trip, id)
+		receipt := q.One("SELECT subject,body FROM mail_receipts WHERE trip=? AND change_id=? ORDER BY rowid LIMIT 1", q.Trip, id)
 		if receipt != nil {
 			kind, current := q.ClassifyNotice(b, str(receipt["subject"]), str(receipt["body"]), false)
 			if kind != "proposal" || jsonText(bookingMerged(b, current)) != jsonText(bookingMerged(b, patch)) {

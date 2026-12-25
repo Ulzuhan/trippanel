@@ -100,36 +100,41 @@ function History({ conflicts, hasQueue }: { conflicts: Change[]; hasQueue: boole
 function ChangeTools() {
   const writable = me().role !== "viewer";
   const demo = currentTrip().demo && currentTrip().owner;
-  if (!writable && !demo) return null;
   const noForwarding = currentTrip().channels?.forwarding === false;
   return (
-    <aside className="stack">
+    <aside className="stack tp-sources">
       {writable && (
-        <>
-          <section className="panel stack">
-            <h2>{tr("Archivos del viaje")}</h2>
-            <Action action="booking-import" label={tr("Importar reservas")} />
-            <Action
-              action="import-schedule"
-              className="text-btn"
-              label={tr("Aplicar horario de una copia sin conexión")}
-            />
-          </section>
-          <section className="panel">
-            <h2>{tr("Correo del viaje")}</h2>
-            <p className="tall">
-              {noForwarding
-                ? tr("Importa un archivo EML para revisar el correo. El reenvío directo no está configurado.")
-                : tr("Revisa los billetes y cambios que has recibido.")}
-            </p>
-            <Action
-              action="mail"
-              label={
-                noForwarding && !currentTrip().channels?.imap ? tr("Importar correo EML") : tr("Abrir bandeja")
-              }
-            />
-          </section>
-        </>
+        <section className="panel tp-source-card">
+          <h2>
+            <Icon name="lock" />
+            {tr("Correo del viaje")}
+          </h2>
+          <p>
+            {noForwarding
+              ? tr("Importa un archivo EML para revisar el correo. El reenvío directo no está configurado.")
+              : tr("Revisa los billetes y cambios que has recibido.")}
+          </p>
+          <Action action="mail" symbol="inbox" label={tr("Abrir bandeja")} />
+        </section>
+      )}
+      <section className="panel tp-source-card">
+        <h2>
+          <Icon name="bell" />
+          {tr("Avisos de cambios")}
+        </h2>
+        <p>{tr("Solo se avisa a los viajeros afectados cuando se confirma el cambio.")}</p>
+        <Action action="change-alerts" label={tr("Mis avisos de cambios")} />
+      </section>
+      {writable && (
+        <section className="panel stack">
+          <h2>{tr("Archivos del viaje")}</h2>
+          <Action action="booking-import" label={tr("Importar reservas")} />
+          <Action
+            action="import-schedule"
+            className="text-btn"
+            label={tr("Aplicar horario de una copia sin conexión")}
+          />
+        </section>
       )}
       {demo && (
         <section className="panel subtle">
@@ -191,6 +196,9 @@ export function Changes() {
             <Icon name="inbox" />
             {title}
           </h2>
+          {me().role !== "viewer" && (
+            <Action action="mail" label={tr("Mi bandeja")} symbol="envelope" className="tp-mail-quick" />
+          )}
         </div>
         {groups.map((group) => (
           <Group key={group.title} title={groups.length > 1 ? group.title : undefined}>

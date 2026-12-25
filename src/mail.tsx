@@ -1,26 +1,18 @@
-import { type Mail, type Booking, type Imap, type Fields } from "./model";
-import { sources, shortDate, hourOf, titleOf, listText, receivedStamp, mailStates } from "./format";
+import { useState, useRef } from "react";
+import { type Mail, type MailHeader, type Booking, type Imap, type Fields } from "./model";
+import { sources, shortDate, hourOf, titleOf, listText, receivedStamp } from "./format";
 import { nameOf, currentTrip, dialog, workspace, route } from "./workspace";
 import { legLabel } from "./legs";
-import { tr, TripI18n } from "./i18n";
+import { tr, trn, TripI18n } from "./i18n";
 import { ensure, api, asError } from "./client";
-import { button, form, control } from "./ui";
-import { modal } from "./dialog";
+import { button, form, control, Icon, Action } from "./ui";
+import { modal, dialogState, useDialogData } from "./dialog";
+import { Inbox, deliveryLabel, MailState, stageLabel, latestHeaders } from "./Inbox";
+import { isAlert, mailHeadcounts } from "./mailFilters";
+import { changeFields, changeMargins, changeReach } from "./review";
 import { refresh } from "./navigation";
 import { type Editor } from "./forms";
 import { renderInto } from "./dom";
-function mailHeadcounts(receipt: Mail) {
-  // Compara solo cantidades explícitas de esta fuente privada. No deduce quién viaja.
-  const text = receipt.subject + "\n" + receipt.body;
-  const counts = new Set<number>();
-  const headcount =
-    /^(?:(?:número de|n[º°.] de|number of|total de|total)\s+)?(?:viajeros|pasajeros|ocupantes|huéspedes|personas|passengers|guests|travell?ers)\s*[:=]\s*([1-9]\d{0,2})$/iu;
-  for (const line of text.split(/\r?\n/)) {
-    const match = line.trim().match(headcount);
-    if (match) counts.add(Number(match[1]));
-  }
-  return [...counts].sort((a, b) => a - b).map(String);
-}
 function mailComparison(receipt: Mail, booking: Booking | undefined) {
   if (!booking?.private) return "";
   const reference = [
@@ -33,7 +25,7 @@ function mailComparison(receipt: Mail, booking: Booking | undefined) {
   ];
   const counts = mailHeadcounts(receipt);
   const people = booking.travelers.length;
-  const seats = booking.private.partySize;
+  const seats = Number(booking.private.partySize) || 0;
   const discrepancy = counts.some((n) => Number(n) !== (seats || people));
   return (
     <section className={`notice${discrepancy ? " alert" : ""}`}>
@@ -61,126 +53,204 @@ function mailComparison(receipt: Mail, booking: Booking | undefined) {
     </section>
   );
 }
-function comparePrivateMail(panel: HTMLDetailsElement, receipt: Mail, counts: ReturnType<typeof mailHeadcounts>) {
+function PrivateComparison({ receipt, counts }: { receipt: Mail; counts: string[] }) {
+  const [headers, setHeaders] = useState<MailHeader[]>([]);
+  const [other, setOther] = useState<MailHeader>();
+  const [status, setStatus] = useState("");
+  const [compared, setCompared] = useState<string[]>([]);
+  const version = useRef(0);
   const tripId = currentTrip().id;
-  const current = () => dialog.open && panel.isConnected && panel.open && workspace.trip?.id === tripId;
-  const output = ensure(panel.querySelector<HTMLElement>('[role="status"]'));
-  const select = ensure(panel.querySelector<HTMLSelectElement>("select"));
-  // La bandeja solo contiene cabeceras. Se lee un segundo mensaje únicamente a petición del titular.
-  let version = 0;
-  panel.addEventListener("toggle", async () => {
-    const request = ++version;
-    select.parentElement!.hidden = true;
-    select.replaceChildren();
-    output.textContent = "";
-    if (!current()) return;
-    output.textContent = tr("Cargando correos…");
+  const valid = (panel: HTMLDetailsElement, request: number) =>
+    version.current === request &&
+    panel.isConnected &&
+    panel.open &&
+    dialog.open &&
+    workspace.trip?.id === tripId;
+  const reset = () => {
+    setOther(undefined);
+    setCompared([]);
+    setStatus("");
+    return ++version.current;
+  };
+  async function toggle(panel: HTMLDetailsElement) {
+    const request = reset();
+    setHeaders([]);
+    if (!valid(panel, request)) return;
+    setStatus(tr("Cargando correos…"));
     try {
-      const { receipts } = await api<{ receipts: Mail[] }>(route("/mail"));
-      if (!current() || request !== version) return;
-      const others = receipts.filter(
-        (r: Mail) => r.id !== receipt.id && !["discarded", "price-alert", "seat-alert"].includes(r.state)
+      const { receipts } = await api<{ receipts: MailHeader[] }>(route("/mail"));
+      if (!valid(panel, request)) return;
+      const candidates = receipts.filter(
+        (mail) => mail.id !== receipt.id && mail.state !== "discarded" && !isAlert(mail),
       );
-      output.textContent = others.length ? "" : tr("No hay otro correo de reserva en tu bandeja de este viaje.");
-      if (!others.length) return;
-      select.add(new Option(tr("Elige un correo"), ""));
-      for (const mail of others) {
-        select.add(
-          new Option(
-            [mail.subject || tr("Correo sin asunto"), receivedStamp(mail.received), mailStates[mail.state]].join(
-              " · "
-            ),
-            mail.id
-          )
-        );
-      }
-      select.parentElement!.hidden = false;
+      setHeaders(candidates);
+      setStatus(candidates.length ? "" : tr("No hay otro correo de reserva en tu bandeja de este viaje."));
     } catch (cause) {
-      const error = asError(cause);
-      if (current() && request === version) output.textContent = error.message;
+      if (valid(panel, request)) setStatus(asError(cause).message);
     }
-  });
-  select.addEventListener("change", async () => {
-    const request = ++version;
-    output.textContent = "";
-    if (!select.value || !current()) return;
-    output.textContent = tr("Cargando correos…");
+  }
+  async function select(input: HTMLSelectElement) {
+    const panel = ensure(input.closest("details"));
+    const request = reset();
+    const next = headers.find((mail) => mail.id === input.value);
+    if (!next || !valid(panel, request)) return;
+    setOther(next);
+    setStatus(tr("Cargando correos…"));
     try {
-      const other = await api<Mail>(route("/mail/" + select.value));
-      if (!current() || request !== version) return;
-      const compared = mailHeadcounts(other);
-      output.textContent = compared.length
-        ? tr("Personas en este correo · {first}. En el otro · {second}.", {
-            first: listText(counts),
-            second: listText(compared),
-          })
-        : tr("El otro correo no indica una cantidad que podamos comparar.");
-      if (compared.length && counts.join() !== compared.join()) {
-        output.textContent += " " + tr("Revisa a quién cubre cada servicio. Se conservan ambas fuentes.");
-      }
+      // Only open a second original on request. Retain just the comparison.
+      const message = await api<Mail>(route("/mail/" + next.id));
+      if (!valid(panel, request)) return;
+      const numbers = mailHeadcounts(message);
+      setCompared(numbers);
+      setStatus(
+        numbers.length
+          ? counts.join() === numbers.join()
+            ? tr("Ambos correos indican la misma cantidad.")
+            : tr("Revisa a quién cubre cada servicio. Se conservan ambas fuentes.")
+          : tr("El otro correo no indica una cantidad que podamos comparar."),
+      );
     } catch (cause) {
-      const error = asError(cause);
-      if (current() && request === version) output.textContent = error.message;
+      if (valid(panel, request)) setStatus(asError(cause).message);
     }
-  });
-}
-export async function mailDialog() {
-  const tripId = currentTrip().id;
-  const inbox = await api<{ receipts: Mail[]; imap: Imap; available: boolean; address: string }>(route("/mail"));
-  if (workspace.trip?.id !== tripId) return;
-  const address = inbox.address ? (
-    <>
-      <label>
-        {tr("Dirección personal de este viaje")}
-        <input defaultValue={inbox.address} readOnly />
-      </label>
-      {button("mail-revoke", tr("Revocar dirección"))}
-    </>
-  ) : inbox.available ? (
-    button("mail-enable", tr("Crear dirección de reenvío"))
-  ) : (
-    <p>{tr("El reenvío directo requiere un dominio de recepción. Puedes importar un archivo de correo.")}</p>
-  );
-  const items = inbox.receipts.map((r: Mail) => (
-    <div key={r.id} className="row">
-      <div>
-        <strong>{r.subject || tr("Correo sin asunto")}</strong>
-        <small>
-          {" "}
-          · {mailStates[r.state]} · {receivedStamp(r.received)}
-        </small>
-      </div>
-      {button("mail-receipt", tr("Ver correo"), "", r.id, {
-        name: [tr("Ver correo"), r.subject || tr("Correo sin asunto"), receivedStamp(r.received)].join(" · "),
-      })}
+  }
+  const source = (item: MailHeader, numbers: string[]) => (
+    <div className="tp-count">
+      <span dir="auto">{item.subject || tr("Correo sin asunto")}</span>
+      <strong>{listText(numbers)}</strong>
+      <small>{numbers.length === 1 && numbers[0] === "1" ? tr("Persona") : tr("Personas")}</small>
     </div>
-  ));
+  );
+  return (
+    <details data-private-counts="" onToggle={(e) => void toggle(e.currentTarget)}>
+      <summary>{tr("Comparar viajeros con otro correo")}</summary>
+      {headers.length > 0 && (
+        <label>
+          {tr("Otro correo de este viaje")}
+          <select value={other?.id || ""} onChange={(e) => void select(e.currentTarget)}>
+            <option value="">{tr("Elige un correo")}</option>
+            {headers.map((mail) => (
+              <option value={mail.id} key={mail.id}>
+                {[
+                  mail.subject || tr("Correo sin asunto"),
+                  receivedStamp(mail.received),
+                  stageLabel(mail),
+                ].join(" · ")}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <div role="status" aria-atomic="true">
+        {other && compared.length > 0 && (
+          <div className="tp-counts">
+            {source(receipt, counts)}
+            {source(other, compared)}
+          </div>
+        )}
+        {status && <p>{status}</p>}
+      </div>
+    </details>
+  );
+}
+// A delayed request must never reopen private mail after leaving a trip,
+// closing the dialog or opening a different source.
+function activeMailView() {
+  const trip = currentTrip().id,
+    generation = workspace.loadGeneration;
+  const before = dialog.firstElementChild,
+    opened = dialog.open;
+  return () =>
+    workspace.trip?.id === trip &&
+    generation === workspace.loadGeneration &&
+    dialog.open === opened &&
+    before === dialog.firstElementChild;
+}
+
+export async function mailDialog() {
+  const active = activeMailView();
+  const initial = dialog.open ? dialogState().inbox : undefined;
+  const inbox = await api<{ receipts: MailHeader[]; imap: Imap; available: boolean; address: string }>(
+    route("/mail"),
+  );
+  if (!active()) return;
+  const hasImap = inbox.imap?.host || inbox.imap?.source;
   modal(
     tr("Bandeja de correo"),
-    <>
-      {address}
-      {inbox.imap?.host || inbox.imap?.source ? button("imap", tr("Carpeta de correo")) : ""}
-      {form(
-        "mail-upload",
-        <>
-          <label className="full">
-            {tr("Correo en formato EML (hasta 4 MiB)")}
-            <input type="file" name="file" accept=".eml,message/rfc822" required />
-          </label>
-          <label>
-            {tr("Guardar como")}
-            <select name="alert">
-              <option value="">{tr("Correo de reserva")}</option>
-              <option value="price-alert">{tr("Alerta personal de precio")}</option>
-              <option value="seat-alert">{tr("Alerta personal de asiento")}</option>
-            </select>
-          </label>
-        </>,
-        tr("Importar correo")
-      )}
-      {items}
-    </>
+    <div className="tp-inbox">
+      <div className="tp-mail-actions">
+        <details className="tp-add-mail" open={!inbox.receipts.length}>
+          <summary>
+            <Icon name="plus" />
+            {tr("Importar correo EML")}
+          </summary>
+          {form(
+            "mail-upload",
+            <>
+              <label>
+                {tr("Correo en formato EML (hasta 4 MiB)")}
+                <input
+                  type="file"
+                  name="file"
+                  accept=".eml,message/rfc822"
+                  required
+                  onChange={(e) => {
+                    const d = e.currentTarget.closest("details");
+                    if (d) d.open = true;
+                  }}
+                />
+              </label>
+              <label>
+                {tr("Guardar como")}
+                <select name="alert">
+                  <option value="">{tr("Correo de reserva")}</option>
+                  <option value="price-alert">{tr("Alerta personal de precio")}</option>
+                  <option value="seat-alert">{tr("Alerta personal de asiento")}</option>
+                </select>
+              </label>
+            </>,
+            tr("Importar correo"),
+          )}
+        </details>
+        {hasImap && button("imap", tr("Carpeta de correo"))}
+        {inbox.available && (
+          <details className="tp-forward-mail">
+            <summary>
+              <Icon name="settings" />
+              {tr("Reenvío")}
+            </summary>
+            {inbox.address ? (
+              <>
+                <label>
+                  {tr("Dirección personal de este viaje")}
+                  <input defaultValue={inbox.address} readOnly />
+                </label>
+                {button("mail-revoke", tr("Revocar dirección"))}
+              </>
+            ) : (
+              button("mail-enable", tr("Crear dirección de reenvío"))
+            )}
+          </details>
+        )}
+      </div>
+      <Inbox
+        items={inbox.receipts}
+        initial={initial}
+        remember={(p) => {
+          dialogState().inbox = p;
+        }}
+      />
+    </div>,
   );
+  if (initial?.focus) {
+    const row = [...dialog.querySelectorAll<HTMLButtonElement>(".tp-mail-open")].find(
+      (el) => el.dataset.id === initial.focus,
+    );
+    dialog.scrollTop = initial.scroll || 0;
+    if (row) {
+      row.focus({ preventScroll: true });
+      row.scrollIntoView({ block: "nearest" });
+    } else dialog.querySelector<HTMLInputElement>('input[type="search"]')?.focus();
+  }
 }
 function renderImap(settings: Imap) {
   const source = settings.source;
@@ -192,7 +262,7 @@ function renderImap(settings: Imap) {
         <p>
           {tr(
             "Proveedor de esta instalación: {host}. TripPanel leerá los mensajes existentes y los nuevos de la carpeta que elijas. Puedes crear una carpeta para este viaje y mover allí tus confirmaciones.",
-            { host: settings.host }
+            { host: settings.host },
           )}
         </p>
         {form(
@@ -211,13 +281,15 @@ function renderImap(settings: Imap) {
               <input type="checkbox" name="automatic" /> {tr("Leer automáticamente cada 15 minutos")}
             </label>
             <p className="full muted">
-              {tr("La contraseña se guarda cifrada. La lectura conserva los mensajes y sus marcas en tu buzón.")}
+              {tr(
+                "La contraseña se guarda cifrada. La lectura conserva los mensajes y sus marcas en tu buzón.",
+              )}
             </p>
           </>,
-          tr("Conectar carpeta")
+          tr("Conectar carpeta"),
         )}
         {back}
-      </>
+      </>,
     );
     return;
   }
@@ -251,7 +323,9 @@ function renderImap(settings: Imap) {
       )}
       {source.issue ? <p>{tr("Último correo omitido: {issue}", { issue: source.issue })}</p> : ""}
       <p>
-        {source.automatic ? tr("Lectura automática: cada 15 minutos.") : tr("Lectura automática: desactivada.")}
+        {source.automatic
+          ? tr("Lectura automática: cada 15 minutos.")
+          : tr("Lectura automática: desactivada.")}
       </p>
       <div className="actions">
         {source.available ? (
@@ -260,13 +334,13 @@ function renderImap(settings: Imap) {
               "imap-sync",
               source.status === "more" ? tr("Continuar lectura") : tr("Leer ahora"),
               "primary",
-              source.id
+              source.id,
             )}
             {button(
               source.automatic ? "imap-stop" : "imap-start",
               source.automatic ? tr("Desactivar lectura automática") : tr("Activar lectura automática"),
               "",
-              source.id
+              source.id,
             )}
           </>
         ) : (
@@ -275,7 +349,7 @@ function renderImap(settings: Imap) {
         {button("imap-disconnect", tr("Desconectar carpeta"), "", source.id)}
       </div>
       {back}
-    </>
+    </>,
   );
 }
 export async function changeImap(data?: Record<string, unknown>) {
@@ -287,10 +361,125 @@ export async function changeImap(data?: Record<string, unknown>) {
     renderImap(settings);
   }
 }
-export async function mailReceiptDialog(id: string, isCurrent = () => true) {
-  const tripId = currentTrip().id;
+function MailImpact({ r: initial, repeated }: { r: Mail; repeated: boolean }) {
+  const r = useDialogData<MailHeader>(initial, async (active) => {
+    const fresh = (await latestHeaders()).find((mail) => mail.id === initial.id);
+    if (!fresh || !active()) return initial;
+    // A second tab can finish or discard a draft. Remove the stale form
+    // and, in particular, any original that is no longer retained.
+    if (
+      fresh.state !== initial.state &&
+      (["review", "ambiguous"].includes(initial.state) || fresh.state === "discarded")
+    )
+      await mailReceiptDialog(fresh.id, active);
+    return fresh;
+  });
+  const trip = currentTrip();
+  const change = trip.changes.find((c) => c.id === r.change_id);
+  const booking = trip.bookings.find((b) => b.id === r.booking && b.private);
+  const pending = !!(
+    r.state === "proposal" &&
+    !r.historical &&
+    change &&
+    booking &&
+    change.status === "pending" &&
+    change.base === booking.revision
+  );
+  const beforeAfter = pending ? changeFields(change!, booking, true) : [];
+  const margins = pending ? changeMargins(change!, booking) : [];
+  const bridge =
+    change && !r.historical && (pending || (r.state === "conflict" && change.status === "recorded"));
+  return (
+    <>
+      <div className="tp-receipt-top">
+        <div className="tp-mail-facts">
+          <MailState item={r} />
+          <span>
+            {deliveryLabel(r.origin)} · {receivedStamp(r.received)}
+          </span>
+        </div>
+        {r.state === "discarded" && repeated && (
+          <p role="status">{tr("Este correo ya se había descartado. El contenido sigue eliminado.")}</p>
+        )}
+        {r.state !== "discarded" && !!(r.repeats || repeated) && (
+          <div className="tp-mail-copy" role="status">
+            <Icon name="copy" />
+            <span>
+              <strong>
+                {repeated
+                  ? tr("Este correo ya estaba en tu bandeja.")
+                  : trn(r.repeats || 0, "1 repetición", "{n} repeticiones")}
+              </strong>
+              {r.lastReceived && (
+                <small>
+                  {tr("Última recepción · {source} · {date}", {
+                    source: deliveryLabel(r.lastOrigin),
+                    date: receivedStamp(r.lastReceived),
+                  })}
+                </small>
+              )}
+              <small>{tr("Se conserva una sola copia. No se ha creado otra propuesta.")}</small>
+            </span>
+          </div>
+        )}
+        {!!r.related && (
+          <p>
+            {trn(
+              r.related,
+              "Otro correo tuyo coincide con este cambio. Se conservan los dos originales.",
+              "Otros {n} correos tuyos coinciden con este cambio. Se conservan los originales.",
+            )}
+          </p>
+        )}
+        {pending && (
+          <div className="tp-receipt-plan">
+            <strong>{tr("Propuesta pendiente")}</strong>
+            {beforeAfter.map((f) => (
+              <p key={f.key}>
+                <span>{f.label}</span> <b>{f.before}</b> → <b>{f.after}</b>
+              </p>
+            ))}
+            <p>{changeReach(change!, booking, false, true)}</p>
+            {margins.map((m) => (
+              <p key={m.text} className={m.worse ? "tp-mail-warn" : ""}>
+                {m.text}
+              </p>
+            ))}
+            <p>{tr("El horario y el calendario siguen igual. Solo se avisa al confirmar.")}</p>
+          </div>
+        )}
+        {bridge && (
+          <Action
+            action="review-schedule"
+            id={change.id}
+            className="primary"
+            label={tr("Ver en Cambios")}
+            symbol="arrow"
+          />
+        )}
+        {r.historical ? (
+          <p>{tr("La reserva ya tiene otra versión. Consulta el horario vigente antes de viajar.")}</p>
+        ) : null}
+        {isAlert(r) && <p>{tr("Esta alerta es personal. No modifica la reserva.")}</p>}
+        {r.state === "ambiguous" && (
+          <p>
+            {tr("No hemos podido identificar una única reserva. Comprueba el original antes de vincularlo.")}
+          </p>
+        )}
+      </div>
+      {booking && (
+        <div className="full" role="status" aria-atomic="true" data-mail-comparison="">
+          {mailComparison(initial, booking)}
+        </div>
+      )}
+    </>
+  );
+}
+export async function mailReceiptDialog(id: string, isCurrent = () => true, repeated = false) {
+  const active = activeMailView();
+  const position = dialog.open ? dialogState().inbox : undefined;
   const r = await api<Mail & { files: { idx: number; name: string }[] }>(route("/mail/" + id));
-  if (workspace.trip?.id !== tripId || !isCurrent()) return false;
+  if (!active() || !isCurrent()) return false;
   const open = ["review", "ambiguous"].includes(r.state);
   const hidden = <input type="hidden" name="id" defaultValue={id} />;
   const files = r.files.map((f: { idx: number; name: string }) => (
@@ -322,25 +511,11 @@ export async function mailReceiptDialog(id: string, isCurrent = () => true) {
   ) : (
     ""
   );
-  const comparison = (
-    <div className="full" role="status" aria-atomic="true" data-mail-comparison="">
-      {mailComparison(
-        r,
-        currentTrip().bookings.find((b) => b.id === r.booking)
-      )}
-    </div>
-  );
+  const comparison = <div className="full" role="status" aria-atomic="true" data-mail-comparison="" />;
   const counts = mailHeadcounts(r);
   const compare =
     counts.length && !["price-alert", "seat-alert"].includes(r.state) ? (
-      <details data-private-counts="">
-        <summary>{tr("Comparar viajeros con otro correo")}</summary>
-        <label hidden>
-          {tr("Otro correo de este viaje")}
-          <select></select>
-        </label>
-        <p role="status" aria-atomic="true"></p>
-      </details>
+      <PrivateComparison receipt={r} counts={counts} />
     ) : (
       ""
     );
@@ -352,9 +527,9 @@ export async function mailReceiptDialog(id: string, isCurrent = () => true) {
           {hidden}
           {select}
         </>,
-        tr("Preparar reserva nueva")
+        tr("Preparar reserva nueva"),
       )}
-      {choices
+      {choices.length
         ? form(
             "mail-link",
             <>
@@ -368,7 +543,7 @@ export async function mailReceiptDialog(id: string, isCurrent = () => true) {
               </label>
               {comparison}
             </>,
-            tr("Vincular a esta reserva")
+            tr("Vincular a esta reserva"),
           )
         : ""}
     </>
@@ -378,42 +553,44 @@ export async function mailReceiptDialog(id: string, isCurrent = () => true) {
   modal(
     r.subject || tr("Correo sin asunto"),
     <>
-      <p>
-        <strong>{mailStates[r.state]}</strong> · {receivedStamp(r.received)}
-      </p>
-      {open ? "" : comparison}
+      <MailImpact r={r} repeated={repeated} />
       {r.sender ? (
         <p>
-          {r.sender} · {r.verified ? tr("Verificado por el servidor de correo") : tr("Remitente sin verificar")}
+          {r.sender} ·{" "}
+          {r.verified ? tr("Verificado por el servidor de correo") : tr("Remitente sin verificar")}
         </p>
       ) : (
         ""
       )}
-      <section className="evidence">
-        <pre>{r.body}</pre>
-        {files}
-      </section>
+      {r.body && (
+        <details className="tp-mail-evidence" open={r.body.length < 550}>
+          <summary>{tr("Mensaje original")}</summary>
+          <section className="evidence">
+            <pre dir="auto">{r.body}</pre>
+          </section>
+        </details>
+      )}
+      {files.length > 0 && <div className="tp-mail-files">{files}</div>}
       {compare}
       {review}
       {open || ["price-alert", "seat-alert"].includes(r.state)
         ? button("mail-discard", tr("Descartar correo"), "text-btn", id)
         : ""}
-      {r.booking
+      {[...currentTrip().bookings, ...(currentTrip().cancelled || [])].some((b) => b.id === r.booking)
         ? button("detail", r.state === "cancelled" ? tr("Ver historial") : tr("Ver reserva"), "", r.booking)
         : ""}
       {button("mail", tr("Volver a la bandeja"))}
-    </>
+    </>,
   );
-  if (compare)
-    comparePrivateMail(ensure(dialog.querySelector<HTMLDetailsElement>("[data-private-counts]")), r, counts);
+  if (position) dialogState().inbox = position;
   const link = dialog.querySelector<Editor>('[data-form="mail-link"] select');
   link?.addEventListener("change", () => {
     renderInto(
       ensure(dialog.querySelector<HTMLElement>("[data-mail-comparison]")),
       mailComparison(
         r,
-        currentTrip().bookings.find((b) => b.id === link.value)
-      )
+        currentTrip().bookings.find((b) => b.id === link.value),
+      ),
     );
   });
   return true;
@@ -425,7 +602,7 @@ export async function mailRuleDialog(id: string) {
     <>
       <p>
         {tr(
-          "Esta regla permite aplicar una reprogramación cuando el servidor de correo verifica al proveedor y coinciden el localizador, la fecha, el vuelo y la hora anterior. Deja el remitente vacío para desactivarla."
+          "Esta regla permite aplicar una reprogramación cuando el servidor de correo verifica al proveedor y coinciden el localizador, la fecha, el vuelo y la hora anterior. Deja el remitente vacío para desactivarla.",
         )}
       </p>
       {form(
@@ -434,8 +611,8 @@ export async function mailRuleDialog(id: string) {
           <input type="hidden" name="id" defaultValue={id} />
           {control("sender", tr("Remitente autorizado"), "email", sender)}
         </>,
-        tr("Guardar regla")
+        tr("Guardar regla"),
       )}
-    </>
+    </>,
   );
 }

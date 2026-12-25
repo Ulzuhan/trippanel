@@ -78,6 +78,9 @@ func (q *Request) credentialDescription(row M) M {
 		effective = intersectScopes(scopes, allowed)
 	}
 	item := M{"id": row["id"], "label": row["label"], "expires": row["expires"], "used": row["used"], "scopes": scopes, "kind": "manual"}
+	if row["renewed"] != nil && a.Origin != "" {
+		item["checked"] = row["renewed"]
+	}
 	if row["client"] != nil {
 		item["kind"] = "oauth"
 		item["clientId"] = row["client"]
@@ -108,7 +111,7 @@ func (q *Request) credentialList() M {
 	if q.Trip != "" {
 		trip = q.Trip
 	}
-	rows := q.Rows(`SELECT c.id,c.label,c.scopes,c.trip,c.used,c.expires,c.binding,c.suspended,
+	rows := q.Rows(`SELECT c.id,c.label,c.scopes,c.trip,c.used,c.expires,c.binding,c.suspended,c.renewed,
 		c.expires<=unixepoch() AS expired, m.role,t.title,m.id=t.owner AS owner,g.client,g.redirect,g.resource
 		FROM assistant_credentials c LEFT JOIN mcp_grants g ON g.credential=c.id
 		LEFT JOIN members m ON m.trip=coalesce(c.trip,?) AND m.session=c.principal
@@ -130,6 +133,9 @@ func (q *Request) credentialList() M {
 		items = append(items, item)
 	}
 	out := M{"credentials": items}
+	if q.App.Auth.Origin != "" {
+		out["recheckMinutes"] = renewalPeriod / 60
+	}
 	if q.App.Auth.selfService {
 		out["personalClients"] = q.personalClients()
 	}
@@ -231,36 +237,71 @@ func (q *Request) Credentials() any {
 				fail(404, "La credencial ya se ha entregado o ha caducado. Crea otra.")
 			}
 			return M{"id": id, "token": token}
+		case "reduce":
+			return q.reduceCredential(id)
 		case "revoke":
 			row := q.One("DELETE FROM assistant_credentials WHERE id=? AND principal=? AND (? IS NULL OR trip=?) RETURNING *", id, q.Session, trip, trip)
-			if row != nil {
-				q.Reopen(func() { a.CloseGrants([]M{row}) })
+			result := M{}
+			if row != nil && a.Origin != "" {
+				result["provider"] = "unconfirmed"
+				q.Reopen(func() {
+					if a.closeGrant(row) {
+						result["provider"] = "closed"
+					}
+				})
 			}
-			return M{}
+			return result
 		}
 	}
 	fail(404, "Ruta desconocida.")
 	return nil
 }
 
+// Reduce a collected grant in place, never mint a broader grant. Keep the
+// original id, expiry and revision history. Older releases also enforce the
+// narrower scope set, without relying on a separate table or a UI filter.
+func (q *Request) reduceCredential(id string) M {
+	if q.Trip == "" || q.Data["confirmed"] != true {
+		fail(400, "Confirma la operación para continuar.")
+	}
+	row := q.One(`SELECT c.*,g.client,g.redirect,g.resource FROM assistant_credentials c
+		LEFT JOIN mcp_grants g ON g.credential=c.id
+		WHERE c.id=? AND c.trip=? AND c.principal=? AND c.binding=? AND c.suspended IS NULL
+		  AND c.secret IS NOT NULL AND c.expires>unixepoch() AND g.code IS NULL`, id, q.Trip, q.Session, q.App.Auth.Binding)
+	if row == nil || row["client"] != nil && !q.activeRegistration(row, q.Session) {
+		fail(404, "Asistente no disponible.")
+	}
+	prior := credentialScopes(row)
+	allowed := intersectScopes(prior, roleScopes[str(q.Member["role"])])
+	_, scopes := requestedScopes(M{"label": row["label"], "scopes": q.Data["scopes"]}, allowed)
+	if !slices.Equal(prior, scopes) {
+		if jsonText(q.Data["previous"]) != jsonText(prior) {
+			fail(409, "Los permisos han cambiado. Vuelve a abrir la lista de asistentes.")
+		}
+		q.Exec("UPDATE assistant_credentials SET scopes=? WHERE id=? AND principal=? AND trip=?", jsonText(scopes), id, q.Session, q.Trip)
+	}
+	return M{"scopes": scopes}
+}
+
 // CloseGrants is best effort and runs after the local revocation has committed.
 func (a *Auth) CloseGrants(rows []M) {
-	if a.Origin == "" || a.logoutUnsupported.Load() {
-		return
-	}
 	for _, row := range rows {
-		if row["binding"] != a.Binding {
-			continue
-		}
-		sealed, _ := row["sealed"].([]byte)
-		if refresh := a.unseal(str(row["id"]), sealed); refresh != "" {
-			_, _, access := a.renew(str(row["subject"]), refresh)
-			a.logout(access)
-			if a.logoutUnsupported.Load() {
-				return
-			}
-		}
+		a.closeGrant(row)
 	}
+}
+
+// Never revoke the whole application's grant for a single assistant. Some
+// providers do not support signing out an individual delegated session.
+func (a *Auth) closeGrant(row M) bool {
+	if a.Origin == "" || a.logoutUnsupported.Load() || row["binding"] != a.Binding {
+		return false
+	}
+	sealed, _ := row["sealed"].([]byte)
+	if refresh := a.unseal(str(row["id"]), sealed); refresh != "" {
+		_, _, access := a.renew(str(row["subject"]), refresh)
+		return a.logout(access)
+	}
+	return false
 }
 
 // A single-use refresh must not be exchanged twice when several MCP calls

@@ -120,7 +120,14 @@ export function ProposalCard({ b, c }: { b: Booking; c: Change }) {
           <h3>{titleOf(b)}</h3>
         </div>
       </header>
-      <p>{tr("La reserva conserva el horario confirmado hasta que se apruebe el cambio.")}</p>
+      <div className="tp-pending-notice">
+        <span>
+          <Icon name="clock" />
+          {tr("Propuesta pendiente")}
+        </span>
+        <p>{tr("La reserva conserva el horario confirmado hasta que se apruebe el cambio.")}</p>
+        <small>{tr("Aún no se ha enviado ningún aviso al grupo.")}</small>
+      </div>
       <Compare b={b} c={c} />
       {links.map(({ before, after }) => (
         <div key={before.b.id}>
@@ -259,6 +266,14 @@ export function decisionDialog(id: string, action: string) {
               ? tr("La aprobación actualiza TripPanel. La reserva con el proveedor sigue igual.")
               : tr("Se conservará el horario actual. La decisión quedará en el historial.")}
       </p>
+      {(approve || undo) && (
+        <p className="tp-confirm-alert">
+          <Icon name="users" />
+          {tr(
+            "Las personas afectadas verán el cambio en TripPanel. Los avisos externos dependen de sus preferencias.",
+          )}
+        </p>
+      )}
       <div className="actions-end">
         <Action action="close" label={tr("Volver")} />
         <Action

@@ -34,6 +34,7 @@ type mailFile struct {
 
 type incomingMail struct {
 	sender, subject, body, alert, messageID, fullHash string
+	lfHash, crlfHash                                  string
 	complete, plainOnly, forwarded                    bool
 	files                                             []mailFile
 }
@@ -186,6 +187,11 @@ func parseMail(raw []byte) incomingMail {
 	m := incomingMail{subject: cleanMail(b.subject, 240), body: cleanMail(full, maxMailText), files: b.files, fullHash: digest(full),
 		messageID: cleanMail(b.messageID, 300), complete: utf8.RuneCountInString(full) <= maxMailText && utf8.RuneCountInString(b.subject) <= 240,
 		plainOnly: b.single && count == 1, forwarded: len(bodies) > 1 || mailReply.MatchString(strings.TrimSpace(b.subject))}
+	// Some mail clients convert CRLF to LF when saving the same EML.
+	// Compare the full content, including text beyond the display limit.
+	lf := strings.ReplaceAll(full, "\r\n", "\n")
+	m.lfHash = digest(lf)
+	m.crlfHash = digest(strings.ReplaceAll(lf, "\n", "\r\n"))
 	if addresses, err := mail.ParseAddressList(b.from); err == nil && len(addresses) == 1 {
 		sender := strings.ToLower(addresses[0].Address)
 		if mailAddress.MatchString(sender) && !mailAlias.MatchString(sender) {

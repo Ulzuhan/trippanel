@@ -1,7 +1,7 @@
 import { dialog, reviewForms, workspace } from "./workspace";
 import { type Editor, type Trail } from "./forms";
 import { ensure } from "./client";
-import { type ReactNode } from "react";
+import { type ReactNode, useLayoutEffect, useState } from "react";
 import { renderInto } from "./dom";
 import { button } from "./ui";
 import { tr } from "./i18n";
@@ -26,7 +26,7 @@ export function modal(title: string, content: ReactNode) {
     host,
     <>
       <header>
-        <h2 id="dialog-title" tabIndex={-1}>
+        <h2 id="dialog-title" tabIndex={-1} data-long-title={title.length > 64 ? "" : undefined}>
           {title}
         </h2>
         {button("close", tr("Cerrar"), "modal-close", "", { symbol: "close", name: tr("Cerrar") })}
@@ -36,7 +36,7 @@ export function modal(title: string, content: ReactNode) {
       <div className="error" role="alert" tabIndex={-1}></div>
       {content}
       <div data-dialog-extra="" style={{ display: "contents" }} />
-    </>
+    </>,
   );
   if (opened) {
     dialog.scrollTop = 0;
@@ -62,6 +62,8 @@ export function dialogStep(open: () => void, label: string, trigger: HTMLElement
 }
 // A nested review keeps its own return path, scroll position and unsaved input.
 interface DialogState {
+  onSync?: () => Promise<void>;
+  inbox?: import("./Inbox").InboxPosition;
   directory?: Trail;
   returnToFile?: () => Promise<void>;
 }
@@ -75,6 +77,36 @@ export function dialogState() {
   }
   return state;
 }
+// The trip poll can also refresh a read-only part of the open sheet. Keep
+// React state, draft inputs and focus. Never reuse a late response in another
+// dialog, even when the user returns to this trip in the meantime.
+export function useDialogData<T>(initial: T, read: (active: () => boolean) => Promise<T>) {
+  const [value, setValue] = useState(initial);
+  useLayoutEffect(() => {
+    const state = dialogState(),
+      body = dialog.firstElementChild,
+      trip = workspace.trip?.id;
+    const sync = async () => {
+      const generation = workspace.loadGeneration,
+        run = ++serial;
+      const active = () =>
+        dialog.open &&
+        dialog.firstElementChild === body &&
+        workspace.trip?.id === trip &&
+        generation === workspace.loadGeneration &&
+        run === serial;
+      const next = await read(active);
+      if (active()) setValue(next);
+    };
+    let serial = 0;
+    state.onSync = sync;
+    return () => {
+      serial++;
+      if (state.onSync === sync) delete state.onSync;
+    };
+  }, []);
+  return value;
+}
 export function setDialogBack(label: string, onBack: () => void, focus = false) {
   const nav = ensure(dialog.querySelector<HTMLElement>("[data-dialog-nav]"));
   renderInto(
@@ -86,7 +118,7 @@ export function setDialogBack(label: string, onBack: () => void, focus = false) 
       onClick={onBack}
     >
       {label}
-    </button>
+    </button>,
   );
   if (focus) nav.querySelector("button")?.focus();
 }

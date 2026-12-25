@@ -169,8 +169,12 @@ func (l *lab) testAuth() {
 		name, prefix string
 		issue        func() object
 	}{{"OAuth MCP con PKCE", "/api", oauth}, {"clave manual", path, delegate}} {
-		revoke := func(key object) {
-			member.call(scenario.prefix+"/credentials/"+text(key["id"])+"/revoke", object{}, 200)
+		revoke := func(key object) object {
+			result := member.call(scenario.prefix+"/credentials/"+text(key["id"])+"/revoke", object{}, 200)
+			if l.revokeInAccount {
+				must(result["provider"] == "unconfirmed", "No se debe anunciar el cierre en Account sin confirmación")
+			}
+			return result
 		}
 		key := scenario.issue()
 		tools(key, 200)
@@ -178,7 +182,10 @@ func (l *lab) testAuth() {
 		tools(key, 200)
 		current := stale(key)
 		must(first != "" && current != "" && first != current, "Account no rotó la concesión")
-		revoke(key)
+		result := revoke(key)
+		if !l.revokeInAccount {
+			must(result["provider"] == "closed", "Falta la confirmación de cierre individual en Account")
+		}
 		tools(key, 401)
 		checkRevoked(key, current, false)
 		key = scenario.issue()

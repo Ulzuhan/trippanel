@@ -193,26 +193,35 @@ export async function submitForm(formElement: Editor) {
         formElement.elements.password.value = "";
       }
     case "mail-upload": {
-      const r = await api<{ id: string }>(route("/mail/import"), {
-        file: await asBase64(attachment()),
+      const trip = currentTrip().id;
+      const current = () => workspace.trip?.id === trip && formElement.isConnected && dialog.open;
+      const file = await asBase64(attachment());
+      if (!current()) return;
+      const r = await api<{ id: string; repeated?: boolean }>(route("/mail/import"), {
+        file,
         alert: data.alert || null,
       });
+      if (workspace.trip?.id !== trip) return;
       await refresh();
-      return mailReceiptDialog(r.id);
+      if (current()) return mailReceiptDialog(r.id, current, r.repeated);
+      return;
     }
     case "mail-draft":
       addBooking(
         await api(route(`/mail/${data.id}/draft?file=${encodeURIComponent(data.fileIndex || "")}`)),
-        back ? { travelers: [] } : {}
+        back ? { travelers: [] } : {},
       );
       if (back) batchBack(back);
       return;
-    case "mail-link":
+    case "mail-link": {
+      const trip = currentTrip().id;
       await api(route("/mail/" + data.id + "/link"), { booking: data.booking });
+      if (workspace.trip?.id !== trip) return;
       await refresh();
-      await mailReceiptDialog(data.id);
-      if (back) batchBack(back);
+      if (formElement.isConnected && dialog.open && (await mailReceiptDialog(data.id)) && back)
+        batchBack(back);
       return;
+    }
     case "mail-rule":
       await api(route("/mail-rule/" + data.id), { sender: data.sender });
       detail(data.id);
@@ -222,7 +231,7 @@ export async function submitForm(formElement: Editor) {
     case "account-credential": {
       if (!fields.has("scopes")) {
         ensure(formElement.querySelector<HTMLElement>("[data-permissions-error]")).textContent = tr(
-          "Selecciona al menos un permiso."
+          "Selecciona al menos un permiso.",
         );
         ensure(formElement.querySelector<HTMLInputElement>('input[name="scopes"]:enabled')).focus();
         return;
@@ -232,7 +241,7 @@ export async function submitForm(formElement: Editor) {
         {
           label: data.label,
           scopes: fields.getAll("scopes"),
-        }
+        },
       );
       // With Account the credential is created on return, after confirming the access there.
       if (issued.url) location.assign(issued.url);
@@ -345,10 +354,10 @@ export async function submitForm(formElement: Editor) {
                   </li>
                 );
               })}
-            </ul>
+            </ul>,
           ),
         tr("Volver a la importación"),
-        ensure(formElement.querySelector<HTMLButtonElement>("button.primary"))
+        ensure(formElement.querySelector<HTMLButtonElement>("button.primary")),
       );
       return;
     }
@@ -370,8 +379,9 @@ export async function submitForm(formElement: Editor) {
       const firstLeg = { fields: data, travelers: fields.getAll("travelers").map(String) };
       const legs = additionalLegs(formElement);
       if (!data.planned && !data.mail && !data.paste && !data.draft) {
-        formElement.dataset.bookingRequest ||= Array.from(crypto.getRandomValues(new Uint8Array(16)), (value) =>
-          value.toString(16).padStart(2, "0")
+        formElement.dataset.bookingRequest ||= Array.from(
+          crypto.getRandomValues(new Uint8Array(16)),
+          (value) => value.toString(16).padStart(2, "0"),
         ).join("");
         data.requestId = formElement.dataset.bookingRequest;
       }
@@ -460,7 +470,7 @@ export async function submitForm(formElement: Editor) {
           ? tr("Propuesta pendiente de aprobación.")
           : result.status === "applied"
             ? tr("Esta propuesta ya está aprobada.")
-            : tr("Se conserva el horario del viaje.")
+            : tr("Se conserva el horario del viaje."),
       );
       break;
     }
@@ -495,11 +505,11 @@ export async function submitForm(formElement: Editor) {
             tr("Invitación"),
             tr("Copiar invitación"),
             "invite",
-            location.origin + "/#invite=" + token
+            location.origin + "/#invite=" + token,
           )}
           <p className="metadata" role="status" data-copy-status=""></p>
           {button("share", tr("Volver a compartir"), "text-btn")}
-        </>
+        </>,
       );
       return;
     }

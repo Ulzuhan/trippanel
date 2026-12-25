@@ -36,6 +36,7 @@ import { bookingImport } from "./capture";
 import { replaceView } from "./dom";
 import { reservationedit, reservationconfirm } from "./corrections";
 import { pushDialog, deviceSettings, disablePush } from "./push";
+import { changeAlerts } from "./ChangeAlerts";
 import { notificationDialog } from "./notifications";
 import { assistantsCenter, updateConnections, type Center } from "./assistants";
 import { shareDialog, copyDialogLink, inviteDialog, accessDialog, confirmAccess } from "./sharing";
@@ -90,13 +91,15 @@ export async function runAction(action: string, id = "", trigger: HTMLButtonElem
           <>
             {boardingDetails(data)}
             {button("wallet", tr("Volver a mi cartera"), "", id)}
-          </>
+          </>,
         );
       break;
     }
     case "wallet-google": {
       const previous = dialog.querySelector<HTMLElement>("header");
-      const { url } = await api<{ url: string }>(route("/bookings/" + encodeURIComponent(id) + "/wallet/google"));
+      const { url } = await api<{ url: string }>(
+        route("/bookings/" + encodeURIComponent(id) + "/wallet/google"),
+      );
       if (previous?.isConnected && dialog.open) location.assign(url);
       break;
     }
@@ -117,10 +120,10 @@ export async function runAction(action: string, id = "", trigger: HTMLButtonElem
                   : tr("Se quitará de tu cartera de TripPanel el enlace de Google de esta reserva.")}
               </p>
             </>,
-            tr("Confirmar retirada")
+            tr("Confirmar retirada"),
           )}
           {button("wallet", tr("Volver a mi cartera"), "", id)}
-        </>
+        </>,
       );
       break;
     }
@@ -163,7 +166,7 @@ export async function runAction(action: string, id = "", trigger: HTMLButtonElem
                   tr("Nombre del nuevo viaje"),
                   "text",
                   currentTrip().title.slice(0, 149) + " · " + tr("copia"),
-                  true
+                  true,
                 )}
                 {control("date", tr("Fecha de inicio"), "date", currentTrip().date, true)}
                 <fieldset className="full">
@@ -187,15 +190,15 @@ export async function runAction(action: string, id = "", trigger: HTMLButtonElem
                 </fieldset>
                 <p className="full">
                   {tr(
-                    "Las fechas se ajustan al nuevo inicio. Empezarás como único viajero. Los billetes, localizadores y costes pertenecen al viaje original."
+                    "Las fechas se ajustan al nuevo inicio. Empezarás como único viajero. Los billetes, localizadores y costes pertenecen al viaje original.",
                   )}
                 </p>
               </>,
-              tr("Crear copia")
-            )
+              tr("Crear copia"),
+            ),
           ),
         tr("Volver a los datos del viaje"),
-        trigger
+        trigger,
       );
     case "confirm-planned":
       addBooking(null, ensure(currentTrip().planned.find((p) => p.id === id)), id);
@@ -209,8 +212,8 @@ export async function runAction(action: string, id = "", trigger: HTMLButtonElem
             <input type="hidden" name="id" defaultValue={id} />
             <p>{titleOf(ensure(currentTrip().planned.find((p) => p.id === id)))}</p>
           </>,
-          tr("Quitar tramo previsto")
-        )
+          tr("Quitar tramo previsto"),
+        ),
       );
       break;
     case "templates":
@@ -228,8 +231,8 @@ export async function runAction(action: string, id = "", trigger: HTMLButtonElem
             <input type="hidden" name="id" defaultValue={id} />
             <p>{tr("Las tareas que ya añadiste a un viaje seguirán allí.")}</p>
           </>,
-          tr("Eliminar plantilla")
-        )
+          tr("Eliminar plantilla"),
+        ),
       );
       break;
     case "airport":
@@ -345,8 +348,8 @@ export async function runAction(action: string, id = "", trigger: HTMLButtonElem
             {tr("Archivo de la nota editada sin conexión")}
             <input type="file" name="file" accept=".json,application/json" required />
           </label>,
-          tr("Revisar texto")
-        )
+          tr("Revisar texto"),
+        ),
       );
     case "import-idea":
       return modal(
@@ -357,8 +360,8 @@ export async function runAction(action: string, id = "", trigger: HTMLButtonElem
             {tr("Archivo de la idea sin conexión")}
             <input type="file" name="file" accept=".json,application/json" required />
           </label>,
-          tr("Revisar idea")
-        )
+          tr("Revisar idea"),
+        ),
       );
     case "costs":
       await refresh();
@@ -393,7 +396,7 @@ export async function runAction(action: string, id = "", trigger: HTMLButtonElem
     case "apply-checks":
       return applyChecklist();
     case "idea-map":
-      ideaDialog("",undefined,true);
+      ideaDialog("", undefined, true);
       break;
     case "edit-idea":
       ideaDialog(id);
@@ -447,12 +450,12 @@ export async function runAction(action: string, id = "", trigger: HTMLButtonElem
         <>
           <p>
             {tr(
-              "Se eliminará la contraseña guardada. Los correos ya importados seguirán en tu bandeja de TripPanel."
+              "Se eliminará la contraseña guardada. Los correos ya importados seguirán en tu bandeja de TripPanel.",
             )}
           </p>
           {button("imap-confirm-disconnect", tr("Confirmar desconexión"), "", id)}
           {button("imap", tr("Volver a la carpeta"))}
-        </>
+        </>,
       );
       return;
     case "imap-confirm-disconnect":
@@ -460,17 +463,20 @@ export async function runAction(action: string, id = "", trigger: HTMLButtonElem
     case "mail-rule":
       return mailRuleDialog(id);
     case "mail-receipt":
-      await mailReceiptDialog(id);
-      if (back) batchBack(back);
+      if ((await mailReceiptDialog(id)) && back && dialog.open) batchBack(back);
       break;
     case "mail-enable":
     case "mail-revoke":
       await api(route("/mail/address"), { enabled: action === "mail-enable" });
       return mailDialog();
-    case "mail-discard":
+    case "mail-discard": {
+      const trip = currentTrip().id;
       await api(route("/mail/" + id + "/discard"), {});
+      if (workspace.trip?.id !== trip) return;
       await refresh();
-      return back ? back() : mailDialog();
+      if (trigger.isConnected && dialog.open) return back ? back() : mailDialog();
+      return;
+    }
     case "bulk-import":
       return openBatchImports();
     case "booking-import":
@@ -492,15 +498,15 @@ export async function runAction(action: string, id = "", trigger: HTMLButtonElem
                 {control("url", tr("Enlace de la reserva"), "url", "", false, { maxLength: 2048 })}
                 <p className="muted full">
                   {tr(
-                    "Pega una confirmación, un enlace o ambos. Si solo tienes el enlace, podrás completar los horarios al revisar."
+                    "Pega una confirmación, un enlace o ambos. Si solo tienes el enlace, podrás completar los horarios al revisar.",
                   )}
                 </p>
               </>,
-              tr("Preparar borrador")
-            )
+              tr("Preparar borrador"),
+            ),
           ),
         trigger.closest(".entry-methods") ? tr("Volver al alta manual") : tr("Volver a la importación"),
-        trigger
+        trigger,
       );
     case "pasted-source": {
       const trigger = dialog.querySelector<HTMLButtonElement>('[data-action="pasted-source"]');
@@ -512,7 +518,7 @@ export async function runAction(action: string, id = "", trigger: HTMLButtonElem
             <h3>{tr("Aportación original")}</h3>
             {source.text ? <pre>{source.text}</pre> : ""}
             {reservationLink(source.url, tr("Consultar enlace original"))}
-          </section>
+          </section>,
         );
       break;
     }
@@ -596,8 +602,8 @@ export async function runAction(action: string, id = "", trigger: HTMLButtonElem
             {tr("Archivo del horario sin conexión")}
             <input name="file" type="file" accept=".json,application/json" required />
           </label>,
-          tr("Comparar horarios")
-        )
+          tr("Comparar horarios"),
+        ),
       );
     case "approve": {
       const result = await api<{ status: string }>(route(`/changes/${id}/approve`), {});
@@ -606,7 +612,7 @@ export async function runAction(action: string, id = "", trigger: HTMLButtonElem
       feedback(
         result.status === "review"
           ? tr("Revisa el aviso actualizado en Cambios. La reserva conserva su horario.")
-          : tr("Cambio confirmado.")
+          : tr("Cambio confirmado."),
       );
       break;
     }
@@ -621,6 +627,8 @@ export async function runAction(action: string, id = "", trigger: HTMLButtonElem
       return pushDialog();
     case "disable-push":
       return disablePush();
+    case "change-alerts":
+      return changeAlerts();
     case "emails":
       return notificationDialog();
     case "disable-emails":
@@ -651,7 +659,7 @@ export async function runAction(action: string, id = "", trigger: HTMLButtonElem
         .querySelector<Center>(".assistant-center")
         ?.credentials.find((c) => c.id === id)?.clientId;
       const choice = Array.from(setup.querySelectorAll<HTMLButtonElement>("[data-client]")).find(
-        (b) => b.dataset.client === client
+        (b) => b.dataset.client === client,
       );
       if (choice) {
         choice.click();
@@ -686,7 +694,7 @@ export async function runAction(action: string, id = "", trigger: HTMLButtonElem
             <>
               <p>
                 {tr(
-                  "Se borra para todas las personas del viaje, con sus reservas, documentos, ideas, notas, costes y avisos. No se puede deshacer."
+                  "Se borra para todas las personas del viaje, con sus reservas, documentos, ideas, notas, costes y avisos. No se puede deshacer.",
                 )}
               </p>
               {form(
@@ -697,14 +705,14 @@ export async function runAction(action: string, id = "", trigger: HTMLButtonElem
                   "text",
                   "",
                   true,
-                  { autoComplete: "off" }
+                  { autoComplete: "off" },
                 ),
-                tr("Borrar viaje")
+                tr("Borrar viaje"),
               )}
-            </>
+            </>,
           ),
         tr("Volver a los datos del viaje"),
-        trigger
+        trigger,
       );
     case "share-create":
     case "share-revoke":
