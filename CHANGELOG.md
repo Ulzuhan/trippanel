@@ -4,6 +4,13 @@ Qué trae cada versión publicada de TripPanel, con la más reciente arriba. La 
 en curso está en [`VERSION`](VERSION): el tag `vX.Y.Z` que publica una release debe
 nombrarla, y su entrada va aquí.
 
+## 0.15.0 — 2026-12-25
+
+- Hoy reúne la próxima salida, los plazos y el margen de las conexiones. Viaje permite recorrer la agenda y el mapa por días, incluso cuando un trayecto cruza la medianoche o cambia de zona horaria.
+- Cambios muestra el efecto de cada propuesta antes de confirmarla. Se puede deshacer una decisión o reabrir una propuesta sin borrar el historial.
+- Mis billetes reúne los documentos a los que tiene acceso cada viajero y distingue los de una reserva anterior. La anotación «Reservado por» se guarda de forma privada.
+- La actualización conserva las tablas existentes y añade una tabla vacía para las anotaciones. Amplía las pruebas de permisos, calendarios y navegación entre dispositivos en los cuatro idiomas.
+
 ## 0.14.0 — 2026-12-24
 
 - Quien organiza el viaje puede ver quién ha entrado, cancelar invitaciones y retirar o devolver el acceso a la misma cuenta sin perder reservas ni historial.
