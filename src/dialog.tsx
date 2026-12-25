@@ -42,6 +42,9 @@ export function modal(title: string, content: ReactNode) {
     dialog.scrollTop = 0;
     ensure(dialog.querySelector<HTMLElement>("h2")).focus({ preventScroll: true });
   } else {
+    // WebKit can keep focus on the preceding tab when a button is tapped.
+    // Remember that element separately from the action that opened the dialog.
+    workspace.nativeDialogOrigin = document.activeElement;
     dialog.showModal();
   }
 }
@@ -54,7 +57,7 @@ export function dialogStep(open: () => void, label: string, trigger: HTMLElement
     keepReviewForm();
     dialog.replaceChildren(body);
     dialog.scrollTop = position;
-    trigger.focus();
+    trigger.focus({ preventScroll: true });
   });
 }
 // A nested review keeps its own return path, scroll position and unsaved input.

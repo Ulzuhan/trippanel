@@ -92,6 +92,12 @@ func transferGaps(bookings []M) []M {
 			rentals = append(rentals, bookingInterval{str(b["date"]) + str(b["depart"]), arrival + str(b["arrive"])})
 			stops = append(stops, M{"kind": "car", "date": b["date"], "depart": b["depart"], "location": b["from"], "id": b["id"]},
 				M{"kind": "car", "date": arrival, "depart": b["arrive"], "location": b["to"], "id": b["id"]})
+		case "activity", "restaurant":
+			// A visit with no appointment has no position on the timeline.
+			// It must not create a transfer before every timed departure.
+			if truth(b["depart"]) {
+				stops = append(stops, b)
+			}
 		case "transfer":
 			transfers = append(transfers, b)
 		default:

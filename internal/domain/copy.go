@@ -114,7 +114,7 @@ func (q *Request) copySchedule(dest string, offset int) {
 	for _, r := range q.Rows(`SELECT data FROM bookings WHERE trip=? UNION ALL SELECT fields FROM planned_bookings WHERE trip=? AND booking IS NULL AND discarded=0`, q.Trip, q.Trip) {
 		b := readBooking(r["data"])
 		f := M{}
-		for _, k := range []string{"kind", "from", "to", "location", "date", "depart", "arrive", "arriveDate", "checkIn", "checkOutDate", "flightNumber", "departureTimezone", "trainNumber", "ship"} {
+		for _, k := range []string{"kind", "from", "to", "location", "date", "depart", "arrive", "arriveDate", "checkIn", "checkOutDate", "flightNumber", "departureTimezone", "arrivalTimezone", "trainNumber", "ship"} {
 			if truth(b[k]) {
 				f[k] = b[k]
 			}

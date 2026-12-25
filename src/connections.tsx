@@ -4,6 +4,7 @@ import { ensure, api, asError } from "./client";
 import { currentTrip, me, nameOf, dialog, route } from "./workspace";
 import { spanText, shortDate, listText } from "./format";
 import { button, form, control } from "./ui";
+import { connectionInfo } from "./timing";
 import { modal } from "./dialog";
 import { type Editor } from "./forms";
 import { renderInto } from "./dom";
@@ -13,7 +14,7 @@ const estimateSources: Fields = {
   map: tr("Consulta de un mapa"),
   personal: tr("Estimación de un viajero"),
 };
-function connectionDetail(c: Connection) {
+export function connectionDetail(c: Connection) {
   return c.minimum === null
     ? tr("Duración del traslado pendiente.")
     : tr("Traslado de {range} min · {source}.", {
@@ -23,26 +24,34 @@ function connectionDetail(c: Connection) {
 }
 export function connectionGap(c: Connection) {
   const b = ensure(currentTrip().bookings.find((item) => item.id === c.departing));
+  const info = connectionInfo(currentTrip(), c);
   const time = spanText(c.gross < 0 ? -c.gross : c.gross);
   const duration =
-    c.impact && c.gross <= 0
-      ? ""
-      : c.gross < 0
-        ? b.bagDropCloses
-          ? tr("Llegas {time} después del cierre de equipaje", { time })
-          : tr("Llegas {time} después de la salida", { time })
-        : b.bagDropCloses
-          ? tr("{time} de margen hasta el cierre de equipaje", { time })
-          : tr("{time} de margen hasta la salida", { time });
+    b.kind === "flight" && !b.bagDropCloses
+      ? tr("Cierre de equipaje pendiente")
+      : c.impact && c.gross <= 0
+        ? ""
+        : c.gross < 0
+          ? b.bagDropCloses
+            ? tr("Llegas {time} después del cierre de equipaje", { time })
+            : tr("Llegas {time} después de la salida", { time })
+          : b.bagDropCloses
+            ? tr("{time} de margen hasta el cierre de equipaje", { time })
+            : tr("{time} de margen hasta la salida", { time });
   const impact = c.impact ? <strong className="impact worse">{c.impact}</strong> : "";
   return (
     <>
-      {impact}
-      {duration ? <strong>{duration}</strong> : ""}
+      {info && !(c.gross <= 0 && c.impact) ? (
+        <strong className={"tp-" + info.tone}>{info.text}</strong>
+      ) : (
+        impact
+      )}
+      {duration && !info ? <strong>{duration}</strong> : ""}
       <small>
         {connectionDetail(c)}
-        {c.margin ? " " + c.margin + "." : ""}
+        {!info && c.margin && !(b.kind === "flight" && !b.bagDropCloses) ? " " + c.margin + "." : ""}
       </small>
+      {info && button("connection", tr("Ver cálculo"), "text-btn", b.id)}
       {me().role === "viewer" || (c.gross <= 0 && c.minimum === null)
         ? ""
         : button("estimate", c.minimum === null ? tr("Estimar traslado") : tr("Editar estimación"), "text-btn", b.id)}

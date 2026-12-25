@@ -90,6 +90,10 @@ async function checkCalendarMail({ owner, second, reader, trip, api }) {
   assert.equal(await publicFlight("20270206T074000Z", "TP204"), uid);
   await second.goto(new URL("/?viaje=" + trip + "&vista=cambios", second.url()).href);
   await button(second, "Aprobar cambio").click();
+  const confirmation = second.getByRole("dialog");
+  await confirmation.waitFor();
+  assert.equal(await publicFlight("20270206T074000Z", "TP204"), uid);
+  await confirmation.locator('[data-action="approve"]').click();
   await second.getByText("Cambio confirmado.", { exact: true }).waitFor();
   assert.equal(await importEmail(), receipt);
   assert.equal((await api(owner, path + "/mail")).body.receipts.length, 1);

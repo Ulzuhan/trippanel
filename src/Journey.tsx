@@ -3,14 +3,14 @@ import { workspace, currentTrip, me, narrowMap } from "./workspace";
 import { supportsPush } from "./push";
 import { localStamp, peopleCard } from "./departures";
 import { shortDate, longDate } from "./format";
-import { renderKeepingFocus } from "./navigation";
-import { canOrderStops, resetMap } from "./map";
+import { render, renderKeepingFocus } from "./navigation";
+import { canOrderStops, resetMap, centerMapStop } from "./map";
 import { checklistPanel } from "./checklist";
 import { ideaList, mapClick } from "./ideas";
 import { pointAt } from "./atlas";
 import { agenda } from "./agenda";
-import { tr, trn } from "./i18n";
-import { useEffect, useRef } from "react";
+import { tr, trn, locale } from "./i18n";
+import { useEffect, useRef, useLayoutEffect } from "react";
 import { Action, Icon } from "./ui";
 import type { Mode } from "./model";
 
@@ -53,19 +53,26 @@ function JourneyNavigation() {
       pressed={workspace.planMode === id}
     />
   );
+  const directory = (
+    <Action action="directory" label={tr("Reservas")} name={tr("Reservas y billetes")} symbol="ticket" />
+  );
+  const offline = (
+    <Action action="offline" label={tr("Guardar copia")} name={tr("Guardar copia")} symbol="download" />
+  );
   return (
     <nav className="journey-nav" aria-label={tr("Contenido de la agenda")}>
       <div className="journey-modes">
         {mode("bookings", tr("Confirmado"), "route")}
         {mode("ideas", tr("Ideas"), "ideas")}
-        <Action action="directory" label={tr("Reservas")} name={tr("Reservas y billetes")} symbol="ticket" />
+        {!narrowMap.matches && directory}
         {currentTrip().checklist && mode("checklist", tr("Preparativos"), "checklist")}
         {currentTrip().planned?.length
           ? mode("planned", tr("Por confirmar ({n})", { n: currentTrip().planned.length }), "clock")
           : null}
       </div>
       <div className="journey-extras">
-        <Action action="offline" label={tr("Guardar copia")} name={tr("Guardar copia")} symbol="download" />
+        {narrowMap.matches && directory}
+        {offline}
         <details
           className="journey-more"
           ref={menu}
@@ -140,11 +147,21 @@ function chooseDay(day: string, control: HTMLElement) {
 function DayControls({ days, intervalCalendar }: Pick<AgendaSelection, "days" | "intervalCalendar">) {
   const target = workspace.planDay || localStamp().slice(0, 10);
   const current = days.findIndex((d) => d >= target);
-  const start = Math.max(0, Math.min(days.length - 3, current < 0 ? days.length - 3 : current - 1));
+  const start = Math.max(0, Math.min(days.length - 14, current < 0 ? days.length - 14 : current - 6));
+  const scroll = useRef<HTMLDivElement>(null);
+  const dates = new Intl.DateTimeFormat(locale(), { weekday: "short", timeZone: "UTC" });
+  useLayoutEffect(() => {
+    const node = scroll.current;
+    const active = node?.querySelector<HTMLElement>('button[aria-pressed="true"]');
+    if (node && active && node.scrollWidth > node.clientWidth) {
+      node.scrollLeft = active.offsetLeft - (node.clientWidth - active.offsetWidth) / 2;
+    }
+  }, [target]);
   return (
     <div className="day-controls">
       <label>
         <span>{tr("Día del viaje")}</span>
+        {!intervalCalendar && <Icon name="calendar" />}
         {intervalCalendar ? (
           <input
             key={workspace.planDay}
@@ -171,30 +188,54 @@ function DayControls({ days, intervalCalendar }: Pick<AgendaSelection, "days" | 
           </select>
         )}
       </label>
-      {intervalCalendar && workspace.planDay && (
-        <Action action="all-days" className="text-btn" label={tr("Todos los días")} />
-      )}
-      {days.length > 1 &&
-        days.slice(start, start + 3).map((day) => (
-          <button
-            type="button"
-            key={day}
-            id={"jump-" + day}
-            data-plan-date={day}
-            onClick={(event) => chooseDay(day, event.currentTarget)}
-            aria-label={shortDate(day, true)}
-            aria-pressed={day === workspace.planDay}
-          >
-            {shortDate(day)}
-          </button>
-        ))}
+      <div className="tp-dates" ref={scroll}>
+        <button
+          type="button"
+          id="jump-all"
+          aria-label={tr("Todos los días")}
+          aria-pressed={!workspace.planDay}
+          onClick={(e) => chooseDay("", e.currentTarget)}
+        >
+          <Icon name="list" />
+          {tr("Todos")}
+        </button>
+        {days.length > 0 &&
+          days.slice(start, start + 14).map((day) => (
+            <button
+              type="button"
+              key={day}
+              id={"jump-" + day}
+              data-plan-date={day}
+              onClick={(event) => chooseDay(day, event.currentTarget)}
+              aria-label={shortDate(day, true)}
+              aria-pressed={day === workspace.planDay}
+            >
+              <span>{dates.format(new Date(day + "T12:00Z")).replace(".", "")}</span>{" "}
+              <b>{Number(day.slice(-2))}</b>
+            </button>
+          ))}
+      </div>
     </div>
   );
 }
 
 function MapPreview() {
+  function step(n: number) {
+    const visible = workspace.visibleStops.filter((s) => s.number != null);
+    const i = visible.findIndex((s) => s.key === workspace.selectedStop);
+    if (visible.length) void centerMapStop(visible[(i + n + visible.length) % visible.length].key, false);
+  }
   function returnToAgenda() {
-    const row = document.querySelector<HTMLElement>("[data-agenda-key].on-map");
+    if (narrowMap.matches && workspace.mapOpen) {
+      workspace.mapOpen = false;
+      render();
+    }
+    const active = workspace.visibleStops.find((s) => s.key === workspace.selectedStop);
+    const row =
+      document.querySelector<HTMLElement>("[data-agenda-key].on-map") ||
+      [...document.querySelectorAll<HTMLElement>("[data-agenda-key]")].find(
+        (el) => el.dataset.agendaKey === (active?.booking || active?.key),
+      );
     const action =
       row?.querySelector<HTMLButtonElement>('[data-action="detail"]') ||
       row?.querySelector<HTMLButtonElement>(".map-shortcut");
@@ -204,6 +245,17 @@ function MapPreview() {
   return (
     <div className="map-preview">
       <div role="status" />
+      {workspace.visibleStops.filter((s) => s.number != null).length > 1 && (
+        <div className="tp-map-steps">
+          <button type="button" aria-label={tr("Parada anterior")} onClick={() => step(-1)}>
+            <Icon name="chevron" />
+          </button>
+          <span className="tp-step-index" aria-hidden="true" />
+          <button type="button" aria-label={tr("Parada siguiente")} onClick={() => step(1)}>
+            <Icon name="chevron" />
+          </button>
+        </div>
+      )}
       <button type="button" id="back-to-stop" onClick={returnToAgenda}>
         {tr("Ir a la agenda")}
       </button>
@@ -388,12 +440,12 @@ export function Journey() {
   const lists = workspace.planMode === "checklist",
     proposed = workspace.planMode === "planned",
     ideas = workspace.planMode === "ideas";
-  const personalLabel = lists ? tr("Mis tareas y equipaje") : ideas ? tr("Mis ideas") : tr("Mis reservas");
+  const personalLabel = lists ? tr("Mis tareas y equipaje") : ideas ? tr("Mis ideas") : tr("Mi agenda");
   const groupLabel = lists
     ? tr("Preparativos del grupo")
     : ideas
       ? tr("Todas las ideas visibles")
-      : tr("Todo el grupo");
+      : tr("Grupo");
   const title = proposed
     ? tr("Itinerario por confirmar")
     : lists
@@ -403,7 +455,7 @@ export function Journey() {
         : tr("Agenda de reservas");
   const showMap = !lists && !proposed;
   return (
-    <div className="journey">
+    <div className={"journey tp-journey" + (workspace.mapOpen && showMap ? " tp-map-open" : "")}>
       <JourneyNavigation />
       <div className="agenda-toolbar">
         {!proposed && (
@@ -418,6 +470,7 @@ export function Journey() {
             <Action
               action="filter"
               label={groupLabel}
+              name={lists || ideas ? groupLabel : tr("Todo el grupo")}
               id="all"
               className={workspace.mine ? "" : "active"}
               pressed={!workspace.mine}
@@ -429,9 +482,10 @@ export function Journey() {
           {narrowMap.matches && showMap && (
             <Action
               action="toggle-map"
-              symbol="map"
+              symbol={workspace.mapOpen ? "list" : "map"}
               pressed={workspace.mapOpen}
-              label={workspace.mapOpen ? tr("Ocultar mapa") : tr("Mostrar mapa")}
+              label={workspace.mapOpen ? tr("Lista") : tr("Mapa")}
+              name={workspace.mapOpen ? tr("Volver a la lista") : tr("Mostrar mapa")}
             />
           )}
         </div>
@@ -439,9 +493,20 @@ export function Journey() {
       <div className="journey-columns">
         <section className="panel itinerary">
           <div className="section-head">
-            <h2>{title}</h2>
+            {workspace.planMode === "bookings" ? (
+              <h2 className="tp-vh" aria-label={title} />
+            ) : (
+              <h2>{title}</h2>
+            )}
             {workspace.planDay && !proposed && (
-              <Action action="notes-day" label={tr("Notas de este día")} className="text-btn" id={workspace.planDay} />
+              <Action
+                action="notes-day"
+                label={tr("Notas de este día")}
+                name={tr("Notas de este día")}
+                symbol="notes"
+                className="text-btn tp-notes-day"
+                id={workspace.planDay}
+              />
             )}
           </div>
           <AgendaContent selection={selection} />

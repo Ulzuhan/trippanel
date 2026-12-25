@@ -21,7 +21,7 @@ import { changeFields, changeReach } from "./review";
 import { ensure } from "./client";
 import { lastCopy, offlineCard } from "./downloads";
 import { directions } from "./map";
-type DisplayDoc = Pick<Attachment, "id" | "previous"> & Partial<Attachment>;
+export type DisplayDoc = Pick<Attachment, "id" | "previous"> & Partial<Attachment>;
 export function localStamp() {
   // The replay advances on its own clock so the same trip can be tried on any date.
   let current;
@@ -173,7 +173,7 @@ export function todayNotices(bookings: Booking[]) {
 export function boardingDocuments(b: Booking) {
   const docs = b.private?.documents || [];
   const original: DisplayDoc[] = b.private?.attachment
-    ? [{ id: b.id, previous: Boolean(b.ticketChanged || b.revision) }]
+    ? [{ id: b.id, previous: Boolean(b.ticketChanged ?? b.revision), issuedRevision: 0 }]
     : [];
   // Misma prioridad que en la copia. Los permisos describen acceso, no titularidad.
   const rank = (doc: DisplayDoc) => (doc.id === b.id ? 2 : !doc.travelers ? 1 : doc.travelers.length ? 3 : 0);

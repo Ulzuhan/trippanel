@@ -297,7 +297,10 @@ async function run() {
     assert.equal((await api(second, "/api/session", {})).body.trips[0].id, other.body.id);
     const reminder = await profile();
     await enter(reminder, "owner", config.app + "/?viaje=" + id + "&vista=cambios", { consent: false });
-    await reminder.getByRole("heading", { name: "Filipinas compartidas" }).waitFor();
+    step = "comprobar el viaje y la pestaña del aviso";
+    await reminder.getByRole("heading", { name: "Cambios", exact: true, level: 1 }).waitFor();
+    assert.equal((await reminder.locator(".tp-heading .meta").innerText()).trim(), "Filipinas compartidas");
+    assert.equal(await reminder.getByRole("combobox", { name: "Mis viajes", exact: true }).inputValue(), id);
     assert.equal(await button(reminder, "Cambios").getAttribute("aria-current"), "page");
     assert.equal(new URL(reminder.url()).searchParams.get("viaje"), id);
     step = "conectar un asistente personal con Account y retirar su acceso";

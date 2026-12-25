@@ -52,7 +52,9 @@ async function run(base) {
     await button(english["Abrir viaje de ejemplo"]).click();
     const tabs = page.getByRole("navigation", { name: english["Vistas del viaje"] });
     await tabs.waitFor();
-    const title = await page.locator(".intro h1").textContent();
+    const demoId = new URL(page.url()).searchParams.get("viaje");
+    const { title } = await (await page.request.get(base + "/api/trips/" + demoId)).json();
+    assert.equal(await page.locator(".intro h1").textContent(), english["Hoy en {trip}"].replace("{trip}", title));
     await page.reload();
     await tabs.waitFor();
     assert.equal(await page.locator("html").getAttribute("lang"), "en");
@@ -68,7 +70,7 @@ async function run(base) {
       await dialog.waitFor({ state: "hidden" });
     };
 
-    for (const tab of ["Hoy", "Viaje", "Cambios"]) {
+    for (const tab of ["Hoy", "Viaje", "Cambios", "Billetes"]) {
       await tabs.getByRole("button", { name: english[tab], exact: true }).click();
       await tabs.locator('[aria-current="page"]').filter({ hasText: english[tab] }).waitFor();
       await page.waitForTimeout(300);
@@ -89,7 +91,7 @@ async function run(base) {
     assert.equal(await page.locator(".intro h1").textContent(), title);
     assert.equal(new URL(page.url()).searchParams.get("lang"), null);
     assert.deepEqual(errors, []);
-    console.log("Chrome móvil en inglés · selector, Hoy, Viaje, Cambios y diálogos sin desbordes ni textos en español.");
+    console.log("Chrome móvil en inglés · selector, Hoy, Viaje, Cambios, Billetes y diálogos sin desbordes ni textos en español.");
   } finally {
     await browser.close();
   }

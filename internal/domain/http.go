@@ -316,7 +316,9 @@ func (q *Request) TripRoute() any {
 		if q.R.URL.RawQuery == "check=access" {
 			return M{"me": q.Member["id"], "documentVersion": q.documentVersion()}
 		}
-		return q.TripView()
+		v := q.TripView()
+		q.addWorkspaceDetails(v)
+		return v
 	}
 	path := strings.Join(a, "/")
 	if !q.Write {

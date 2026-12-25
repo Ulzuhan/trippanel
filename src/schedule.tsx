@@ -68,7 +68,7 @@ export function Controls({ kind, schedule }: { kind: string; schedule: Schedule 
   return (
     <>
       {input("date", caption.date, "date", schedule.start[0], true)}
-      {input("time", caption.time, "time", schedule.start[1], !["transfer", "stay"].includes(kind))}
+      {input("time", caption.time, "time", schedule.start[1], !["transfer", "stay", "restaurant", "activity"].includes(kind))}
       {schedule.end && (
         <>
           {input("arrive", caption.arrive, "time", schedule.end[1], kind === "car" || kind === "cruise")}

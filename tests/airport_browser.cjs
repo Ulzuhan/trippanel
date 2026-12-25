@@ -37,9 +37,23 @@ async function checkAudience(browser, lang) {
     await links.first().waitFor();
     const file = doc => api + "/documents/" + doc.id + "?open=1";
     assert.equal(await links.first().getAttribute("href"), file(own));
-    assert.equal(await links.first().innerText(), "QR.png · " + tr("Solo tú"));
-    assert.equal(await links.nth(1).getAttribute("href"), file(incoming));
-    assert.equal(await links.nth(1).innerText(), "QR.png · " + tr("Compartido contigo"));
+    assert.equal(await links.count(), 1);
+    const ticket = page.locator(".tp-ticket-view");
+    const select = ticket.locator("select");
+    const original = ticket.locator("a.tp-original");
+    await page.locator('.tp-fast [data-action="ticket"]').tap();
+    assert.equal(await select.inputValue(), own.id);
+    assert.deepEqual(await select.locator("option").allInnerTexts(), [
+      "QR.png · " + tr("Solo tú"), "QR.png · " + tr("Compartido contigo"),
+      "billete-ferry.pdf · " + tr("Según la reserva"),
+    ]);
+    assert.equal(await original.getAttribute("href"), file(own));
+    assert.ok((await ticket.locator(".tp-paper-access").innerText()).includes(tr("Solo tú")));
+    await select.selectOption(incoming.id);
+    assert.equal(await original.getAttribute("href"), file(incoming));
+    assert.equal(await original.locator("img").getAttribute("src"), file(incoming));
+    assert.ok((await ticket.locator(".tp-paper-access").innerText()).includes(tr("Compartido contigo")));
+    await page.keyboard.press("Escape");
     await button("Modo aeropuerto").tap();
     const other = page.locator(".boarding-row").filter({hasText:"TPF204"});
     assert.equal(await other.locator("a[data-boarding]").first().getAttribute("href"), file(flight));
@@ -56,8 +70,17 @@ async function checkAudience(browser, lang) {
     const current = await upload(sam, "ferry-a", "replacement", ["alex"]);
     await page.reload();
     assert.equal(await links.first().getAttribute("href"), file(current));
-    assert.equal(await links.nth(1).getAttribute("href"), file(own));
-    assert.equal(await page.locator(".today-ticket a[data-boarding].primary").getAttribute("href"), file(current));
+    await button("Volver a Hoy").tap();
+    assert.equal(await page.locator(".tp-fast a[data-boarding]").getAttribute("href"), file(current));
+    await page.locator('.tp-fast [data-action="ticket"]').tap();
+    assert.equal(await select.inputValue(), current.id);
+    assert.deepEqual(await select.locator("option").evaluateAll(opts => opts.map(o => o.value)), [current.id, own.id, incoming.id, "ferry-a"]);
+    assert.equal(await ticket.locator(".tp-caution").count(), 0);
+    await select.selectOption(own.id);
+    assert.equal(await original.getAttribute("href"), file(own));
+    await ticket.locator(".tp-caution").waitFor();
+    assert.equal(await ticket.locator(".tp-hour").first().innerText(), "09:50");
+    await page.keyboard.press("Escape");
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
   } finally {
     await page.close();

@@ -58,13 +58,14 @@ type Props = {
   brandHref?: string;
   brandLabel?: string;
   logo?: ReactNode;
+  center?: ReactNode;
   onChoose?: (code:string)=>void;
   languageNote?: string;
   showSwitcher: boolean;
   signedIn: boolean;
   children: ReactNode;
 };
-export function ToolHeader({ current, brandHref="/", brandLabel, logo, languageNote, onChoose=choose, showSwitcher, signedIn, children }: Props) {
+export function ToolHeader({ current, brandHref="/", brandLabel, logo, center, languageNote, onChoose=choose, showSwitcher, signedIn, children }: Props) {
   const { lang, text } = useNavigation();
   const base = "https://kaicorplabs.com";
   const links = {
@@ -85,7 +86,7 @@ export function ToolHeader({ current, brandHref="/", brandLabel, logo, languageN
     return { code, name, href: url.pathname + url.search };
   });
   return <Header current={current} name={catalog.services.find(s => s.slug === current)!.name}
-    brandHref={brandHref} brandLabel={brandLabel} logo={logo} sprite={sprite} text={key => text(key as Key)} links={links}
+    brandHref={brandHref} brandLabel={brandLabel} logo={logo} center={center} sprite={sprite} text={key => text(key as Key)} links={links}
     languageNote={languageNote ?? (lang === "en" || (current==="tabup" && lang==="es") ? undefined : text("fallback"))}
     language={lang} languages={languages} onLanguage={onChoose} entries={entries} actions={children} />;
 }

@@ -67,6 +67,16 @@ Al crear un viaje, pulsa **Importar mi primera reserva** para revisar el archivo
 
 **Guardar copia** prepara un archivo personal. Antes de viajar, comprueba la fecha y los documentos seleccionados. Después de un cambio, descarga una copia nueva. [Qué se ha probado en TripPanel 0.10.0](docs/aceptacion-v0.10.0.md)
 
+## Consultar el viaje y los billetes
+
+**Hoy** reúne el siguiente tramo, el acceso al billete y la agenda del día. En **Ver cálculo** puedes contrastar la llegada, el traslado y el cierre de equipaje. Cuando falta la estimación o la hora de cierre, comprueba ese dato con el operador antes de dar por viable la conexión. Cada terminal y aeropuerto puede tener un horario local distinto al del viaje.
+
+En **Viaje**, elige un día y alterna entre tus reservas, el grupo y el mapa. Al abrir una reserva a la que tienes acceso privado, si eres titular del viaje puedes anotar **Reservado por**. Solo tú puedes consultar esa anotación en la aplicación. La autoría original, los viajeros y los permisos del archivo se mantienen.
+
+En **Cambios**, compara lo confirmado con la propuesta y revisa la fuente antes de decidir. El cambio afecta a la reserva indicada, incluso cuando otra persona tiene el mismo número de vuelo en una reserva aparte. La confirmación actualiza TripPanel. Para modificar la reserva con el operador, contacta con él. Si la versión sigue vigente y no hay otra propuesta pendiente, un revisor puede deshacer un cambio de horario compatible o reabrir una propuesta descartada. El historial conserva las decisiones.
+
+En **Billetes**, busca por trayecto, número de servicio o nombre de archivo. Cada persona ve los documentos que puede abrir y los tramos en los que aún le falta un billete. Al aprobar un cambio, el documento anterior conserva su horario y queda marcado como anterior. Si TripPanel no puede reconstruir el horario de emisión, muestra una advertencia. El archivo original no se modifica.
+
 ## Cambiar el idioma de TripPanel
 
 La interfaz se abre en español. Puedes elegir español, inglés, francés o alemán en la cabecera. TripPanel conserva el viaje, el día y la vista al cambiar de idioma. Puedes abrir la portada o la demo pública con `?lang=es`, `?lang=en`, `?lang=fr` o `?lang=de`. La elección se guarda un año en este navegador con la cookie `tp_lang`. TripPanel no consulta el idioma del navegador.
@@ -283,7 +293,7 @@ Las estaciones pueden situarse en el mapa y las conexiones tienen en cuenta la l
 
 ## Reservar un restaurante o una actividad
 
-En **Añadir reserva**, elige **Restaurante** o **Actividad**. Introduce el nombre que verá el grupo, la fecha, la hora de inicio y los viajeros. Puedes añadir la hora de fin y, si termina otro día, su fecha. El punto de encuentro, las plazas reservadas, el localizador y el billete quedan disponibles para quien aporta la reserva y los viajeros seleccionados.
+En **Añadir reserva**, elige **Restaurante** o **Actividad**. Introduce el nombre que verá el grupo, la fecha y los viajeros. Si aún no sabes la hora, déjala en blanco. En la agenda aparecerá **Hora pendiente**. Introduce **00:00** solo para medianoche. Una vez que sepas la hora de inicio puedes añadir el fin y, si termina otro día, la fecha correspondiente. El punto de encuentro, las plazas reservadas, el localizador y el billete quedan disponibles para quien aporta la reserva y los viajeros seleccionados.
 
 La agenda y el calendario compartido muestran el nombre y el horario vigente. Desde el detalle puedes proponer un cambio de inicio o de fin. Para recibir un aviso antes del inicio, selecciona la categoría en **Mis avisos por correo**. La importación CSV admite `lugar`, `inicio`, `fin`, `fecha de fin`, `dirección` y `plazas`. En un evento ICS de categoría `RESTAURANT` o `ACTIVITY`, el título identifica la reserva y una ubicación distinta se propone como dirección privada. [Prueba de aceptación](docs/prueba-de-aceptacion.md#cena-y-actividad-nocturna)
 

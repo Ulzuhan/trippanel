@@ -385,7 +385,7 @@
   "Llegas {minutes} min después de la salida. Revisa tus alternativas.": "You arrive {minutes} min after departure. Check your alternatives.",
   "Sin margen para el traslado. Revisa tus alternativas.": "No time for the transfer. Check your alternatives.",
   "Ni el traslado más rápido de la estimación llega a tiempo. Revisa tus alternativas.": "Even the shortest estimated transfer is too late. Check your alternatives.",
-  "El traslado podría dejarte sin margen. Comprueba la ruta.": "The transfer could leave you with no time to spare. Check the route.",
+  "El traslado podría dejarte sin margen. Comprueba la ruta.": "You may have no time left after the transfer. Check the route.",
   "Mis conexiones": "My connections",
   "Muelle de llegada": "Arrival pier",
   "Muelle de salida": "Departure pier",
@@ -540,7 +540,7 @@
   "Verifica tu correo en TripPanel": "Verify your email in TripPanel",
   "Versión de protocolo no admitida.": "Unsupported protocol version.",
   "Viaje ficticio de Filipinas": "Example trip to the Philippines",
-  "Viaje no disponible.": "Trip not available.",
+  "Viaje no disponible.": "Trip unavailable.",
   "viaje-sin-conexion.zip": "offline-trip.zip",
   "viaje.html": "trip.html",
   "viaje.zip": "trip.zip",
@@ -567,5 +567,14 @@
   "Volver al inicio del ejemplo": "Restart demo",
   "Pasos del ejemplo": "Demo steps",
   "Itinerario del grupo": "Group itinerary",
-  "Filipinas": "Philippines"
+  "Filipinas": "Philippines",
+  "Almacén no disponible. Reintentar la entrega.": "Storage unavailable. Please retry delivery.",
+  "Base de datos no disponible.": "Database unavailable.",
+  "Comprueba la zona horaria del aeropuerto de llegada.": "Check the arrival airport time zone.",
+  "Herramienta desconocida.": "Unknown tool.",
+  "Horario restaurado": "Previous schedule restored",
+  "La zona horaria ha cambiado. Vuelve a importar el archivo.": "The time zone has changed. Import the file again.",
+  "Método no permitido.": "Method not allowed.",
+  "No se pudo generar el PDF.": "Couldn’t generate the PDF.",
+  "Propuesta reabierta": "Proposal reopened"
 }

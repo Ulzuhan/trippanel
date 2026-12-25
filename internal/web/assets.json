@@ -1,5 +1,6 @@
 {
   "/places.tsv": ["places.tsv", "text/tab-separated-values"],
+  "/itinerary-ui.css": ["itinerary-ui.css", "text/css"],
   "/workspace.css": ["workspace.css", "text/css"],
   "/coron.webp": ["coron.webp", "image/webp"],
   "/demo-header.js": ["demo-header.js", "text/javascript"],

@@ -359,7 +359,7 @@ func (q *Request) bookingFields(people map[string]bool, d M, source string, atta
 				p["partySize"] = size
 			}
 		}
-		b["depart"], b["arrive"] = timeField(d, "depart", kind != "transfer"), timeField(d, "arrive", false)
+		b["depart"], b["arrive"] = timeField(d, "depart", kind != "transfer" && !bookingVisit(kind)), timeField(d, "arrive", false)
 		if arrival := field(d, "arriveDate", 160, false); arrival != "" {
 			b["arriveDate"] = bookingDay(arrival, "Fecha de llegada no válida.")
 			if b["arrive"] == "" {
@@ -391,6 +391,9 @@ func (q *Request) bookingFields(people map[string]bool, d M, source string, atta
 		}
 		if zone := departureZone(d); zone != "" {
 			b["departureTimezone"] = zone
+		}
+		if zone := arrivalZone(d); zone != "" {
+			b["arrivalTimezone"] = zone
 		}
 	case "cruise":
 		b["ship"], p["cabin"] = field(d, "ship", 160, false), field(d, "cabin", 160, false)

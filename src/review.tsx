@@ -1,4 +1,5 @@
 import { Fragment } from "react";
+import { simpleSchedule, ProposalCard } from "./Proposals";
 import { type Change, type Booking, type Fields, type ImportEntry } from "./model";
 import { tr, trn, TripI18n } from "./i18n";
 import * as TripAtlas from "./atlas";
@@ -58,7 +59,7 @@ export function changeFields(c: Change, booking: Booking | undefined, localDates
       const display = (fields: Fields) =>
         k === "bagDropDate" && !fields[k] && fields.bagDropCloses
           ? tr("Día de salida")
-          : k === "checkIn" && !fields[k]
+          : (k === "checkIn" || k === "depart") && !fields[k]
             ? tr("Hora pendiente")
             : show(fields[k]);
       return { key: k, label: fieldLabels[k] || "", before: display(c.previous), after: display(c.patch) };
@@ -70,7 +71,7 @@ export function changeDiff(c: Change, booking: Booking | undefined) {
     .join(" · ");
 }
 // Cada fila se lee de corrido («Salida 15:40 → 23:30»): las columnas se alinean con anchos fijos.
-function changeTable(c: Change, booking: Booking | undefined, heads: string[], done: boolean) {
+export function changeTable(c: Change, booking: Booking | undefined, heads: string[], done: boolean) {
   const fields = changeFields(c, booking);
   if (!fields.length) return "";
   const tight = (value: string) => (/^\d\d:\d\d$/.test(value) ? " tight" : "");
@@ -163,6 +164,9 @@ export function changeMargins(c: Change, booking: Booking | undefined): { worse?
     if ("date" in c.patch || "arriveDate" in c.patch) {
       return [{ text: tr("Cambia de día: tu conexión en {place} se recalcula al aprobar.", { place }) }];
     }
+    const outbound = leaves ? after : departing;
+    if (outbound.kind === "flight" && !outbound.bagDropCloses)
+      return [{ text: tr("Cierre de equipaje pendiente") }];
     const milestone = (b: Booking) => (leaves ? (b.bagDropCloses ? "bagDropCloses" : "depart") : "arrive");
     const was = currentTrip().bookingInstants?.[booking.id]?.[milestone(booking)];
     const now = currentTrip().proposalInstants?.[c.id]?.[milestone(after)];
@@ -238,6 +242,9 @@ export function changeCard(c: Change, allowApproval = true, contextual = false) 
   const applied = c.status === "applied";
   const stale = booking && c.base !== booking.revision && !applied;
   const open = booking && c.kind === "proposal" && c.status === "pending" && !stale;
+  if (contextual && open && booking && simpleSchedule(c)) {
+    return <ProposalCard key={c.id} b={booking} c={c} />;
+  }
   const canApprove = allowApproval && open && me().role === "reviewer";
   const conflict =
     allowApproval && c.kind === "conflict" && c.status === "recorded" && booking && !stale && !booking.cancelled;
@@ -271,7 +278,12 @@ export function changeCard(c: Change, allowApproval = true, contextual = false) 
           ? tr("La aprobación actualiza TripPanel. La reserva con el proveedor sigue igual.")
           : "";
   return (
-    <article className={`change${open ? " pending" : ""}`}>
+    <article
+      key={c.id}
+      id={contextual ? "proposal-" + c.id : undefined}
+      tabIndex={contextual ? -1 : undefined}
+      className={`change${open ? " pending" : ""}`}
+    >
       <div className="card-top">
         <span
           className={`pill ${
@@ -347,6 +359,16 @@ export function changeCard(c: Change, allowApproval = true, contextual = false) 
       ) : (
         ""
       )}
+      {contextual &&
+        c.revisit &&
+        me().role === "reviewer" &&
+        button(
+          "consider-" + c.revisit,
+          c.revisit === "undo" ? tr("Deshacer cambio") : tr("Reabrir propuesta"),
+          "text-btn",
+          c.id,
+          { symbol: "undo" },
+        )}
       {canApprove ? (
         <div className="actions decision-actions">
           {c.patch.cancelled

@@ -101,7 +101,7 @@ async function verifyConnectionTickets(context, base) {
     ["en", "View booking", /under the same ticket/, /as separate bookings/, /Ask the operator/],
   ]) {
     await page.goto(base + "/?lang=" + lang + "&viaje=" + id);
-    await page.locator("article.ticket").getByRole("button", { name: action, exact: true }).click();
+    await page.locator("article.ticket").getByRole("button", { name: action }).click();
     const dialog = page.getByRole("dialog");
     const connections = dialog.locator("section.notice").filter({ hasText: guidance });
     await connections.first().locator("summary").click();
@@ -218,7 +218,7 @@ async function verifyClockTransitions(context, base) {
       kind: "transfer", date: day, from: "Centro", to: "Aeropuerto", travelers: [me],
     });
     await page.clock.runFor(60000);
-    await page.getByRole("heading", { name: "Centro → Aeropuerto" }).waitFor();
+    await page.locator('.tp-day button[data-action="detail"]').getByText("Centro → Aeropuerto", { exact: true }).waitFor();
     assert.equal(await details.evaluate(el => el === document.activeElement), true);
     await details.press("Enter");
     await page.getByRole("dialog").waitFor();
@@ -226,7 +226,7 @@ async function verifyClockTransitions(context, base) {
     await page.getByRole("dialog").waitFor({ state: "hidden" });
     await details.and(page.locator(":focus")).waitFor();
     await page.getByRole("button", { name: "Viaje", exact: true }).click();
-    await page.locator(".intro .meta").getByText(/Inicio del viaje.*1 ene/).waitFor();
+    assert.match(await page.locator(".intro .meta").innerText(), /\b1 ene.*2027/);
     await page.close();
   }
 }

@@ -144,7 +144,7 @@ func (q *Request) correction(b, edits M) M {
 	case "cruise":
 		shared = append(shared, "ship")
 	case "flight":
-		shared = append(shared, "departureTimezone")
+		shared = append(shared, "departureTimezone", "arrivalTimezone")
 		schedule = append(schedule, "flightNumber", "bagDropCloses", "bagDropDate")
 		if bookingHas(edits, "flightNumber") {
 			field(edits, "flightNumber", 160, true)
@@ -172,6 +172,8 @@ func (q *Request) correction(b, edits M) M {
 		value := field(edits, k, 160, slices.Contains(place, k))
 		if k == "departureTimezone" {
 			value = departureZone(edits)
+		} else if k == "arrivalTimezone" {
+			value = arrivalZone(edits)
 		}
 		if value != str(b[k]) {
 			patch[k] = value

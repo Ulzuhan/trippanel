@@ -1,5 +1,6 @@
 import { type Booking, type Fields } from "./model";
 import { tr, TripI18n } from "./i18n";
+import { minuteText } from "./timing";
 import * as TripAtlas from "./atlas";
 import { currentTrip, nameOf } from "./workspace";
 
@@ -15,7 +16,7 @@ export function sharedWith(readers: string[], compact = false) {
     return tr("Asignado a ti y a {people}", { people: listText(people) });
   }
   if (compact && other.length > 2) return tr("Lo veis tú y {n} personas más", { n: other.length });
-  return tr("Lo veis tú y {people}", { people: listText(other.map(nameOf)) });
+  return tr("Compartido con {people}", { people: listText(other.map(nameOf)) });
 }
 
 export function bookingText(booking: Booking, key: string) {
@@ -83,7 +84,7 @@ export const mailStates: Fields = {
   cancelled: tr("Cancelada en TripPanel"),
 };
 // Los nombres en español identifican la pestaña (estado y dirección); esto es solo lo que se ve.
-export const tabLabels = { Hoy: tr("Hoy"), Viaje: tr("Viaje"), Cambios: tr("Cambios") };
+export const tabLabels = { Hoy: tr("Hoy"), Viaje: tr("Viaje"), Cambios: tr("Cambios"), Billetes: tr("Billetes") };
 // Textos fijos que el servidor guarda con cada cambio: se traducen al mostrarlos.
 // Los asuntos, remitentes y cuerpos de correos reales se muestran tal cual.
 const systemSubjects: Fields = {
@@ -95,6 +96,8 @@ const systemSubjects: Fields = {
   "Reprogramación por revisar": tr("Reprogramación por revisar"),
   "Aviso de horario revisado": tr("Aviso de horario revisado"),
   "Reprogramación recibida": tr("Reprogramación recibida"),
+  "Horario restaurado": tr("Horario restaurado"),
+  "Propuesta reabierta": tr("Propuesta reabierta"),
   "Copia del billete recibida": tr("Copia del billete recibida"),
   "Oferta de cambio recibida": tr("Oferta de cambio recibida"),
   "Horario por contrastar": tr("Horario por contrastar"),
@@ -145,8 +148,7 @@ export const shortDate = (day: string, year = false) => {
   );
   return `${parts.weekday} ${parts.day} ${parts.month}${year ? " " + parts.year : ""}`;
 };
-export const spanText = (minutes: number) =>
-  minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")}`;
+export const spanText = (minutes: number) => minuteText(minutes, true);
 const minutesBetween = (from: string, to: string) =>
   Math.round((Date.parse(to + ":00Z") - Date.parse(from + ":00Z")) / 60000);
 export const zoneCity = (zone: string) =>

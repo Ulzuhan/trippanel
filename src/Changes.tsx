@@ -184,7 +184,7 @@ export function Changes() {
   const title =
     groups.length === 1 ? groups[0].title : total ? tr("Pendientes del viaje") : tr("Historial de cambios");
   return (
-    <div className="layout changes-layout">
+    <div className="layout changes-layout tp-changes">
       <section className="panel change-list">
         <div className="section-head">
           <h2>

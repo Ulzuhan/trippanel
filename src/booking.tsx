@@ -9,7 +9,9 @@ import { reservationarchive } from "./corrections";
 import { shortDate, zoneCity, boardingPoints, bookingText, types, sources, titleOf } from "./format";
 import * as TripAtlas from "./atlas";
 import { additionalTicketLinks, documentActions } from "./documents";
-import { button } from "./ui";
+import { button, Icon } from "./ui";
+import { flightTimes, serviceName, mark } from "./Travel";
+import { activateAction } from "./actions";
 import { modal } from "./dialog";
 import { connectionCards } from "./connections";
 import * as TripFlightStatus from "./flight-status";
@@ -49,7 +51,7 @@ export function ticketLink(b: Booking, css = "button") {
   if (!b.private?.attachment) return "";
   const ext = ensure(b.private.attachment.split(".").at(-1)).toUpperCase();
   const label =
-    b.ticketChanged || b.revision
+    (b.ticketChanged ?? b.revision)
       ? b.kind === "car"
         ? tr("Descargar bono anterior al cambio")
         : tr("Descargar billete anterior al cambio")
@@ -148,8 +150,48 @@ export function detail(id: string, fromDirectory = false) {
   modal(
     titleOf(b),
     <>
+      <div className="tp-booking-top">
+        {mark(b)}
+        <div>
+          <strong>{serviceName(b)}</strong>
+          <span>
+            {tr("Viajeros")} · {b.travelers.map(nameOf).join(" · ")}
+          </span>
+        </div>
+      </div>
       <div className="booking-summary">{list(schedule)}</div>
-      <div className="actions booking-actions">{bookingActions}</div>
+      {flightTimes(b)}
+      {b.canPropose &&
+        ["activity", "restaurant"].includes(b.kind) &&
+        !b.arrive &&
+        !history.some((h) => h.status === "pending") &&
+        button("quick-time", b.depart ? tr("Editar hora") : tr("Añadir hora"), "tp-adjust", id, {
+          symbol: "clock",
+        })}
+      {currentTrip().owner && b.canPropose && (
+        <div className="tp-booker">
+          <span>
+            {tr("Añadido por")} <strong>{nameOf(b.contributor) || "—"}</strong>
+          </span>
+          <button type="button" onClick={activateAction} data-action="booker" data-id={id}>
+            <Icon name="lock" />
+            <span>{tr("Reservado por")}</span>
+            <strong>{nameOf(b.booker?.member || "") || tr("Sin indicar")}</strong>
+            <Icon name="edit" />
+          </button>
+        </div>
+      )}
+      {b.private?.attachment || b.private?.documents?.length ? (
+        <>
+          {button("ticket", tr("Billete"), "primary tp-adjust", id, { symbol: "ticket" })}
+          <details className="tp-booking-files" open={fromDirectory}>
+            <summary>{tr("Archivos, enlaces y cartera")}</summary>
+            <div className="actions booking-actions">{bookingActions}</div>
+          </details>
+        </>
+      ) : (
+        <div className="actions booking-actions">{bookingActions}</div>
+      )}
       {connectionCards(id)}
       {TripTerminalMaps.render(b, currentTrip().places?.[id])}
       {b.kind === "flight"

@@ -4,6 +4,14 @@ const { chromium, webkit } = require("playwright");
 const [origin] = process.argv.slice(2);
 const button = (page, name) => page.getByRole("button", { name, exact: true });
 
+async function signedInOnTrip(page) {
+  const trigger = page.locator("#trip-menu-trigger");
+  await trigger.click();
+  await button(page, "Cerrar sesión").waitFor();
+  await trigger.press("Escape");
+  assert.ok(await trigger.evaluate(el => el === document.activeElement && !el.parentElement.open));
+}
+
 async function run() {
   const engine = process.env.TRIPPANEL_ACCOUNT_BROWSER === "webkit" ? webkit : chromium;
   const browser = await engine.launch();
@@ -30,7 +38,7 @@ async function run() {
     await second.clock.install();
     await second.goto(trip);
     await button(second, "Entrar con Account").click();
-    await button(second, "Cerrar sesión").waitFor();
+    await signedInOnTrip(second);
 
     const ticket = await device.newPage();
     await ticket.goto(trip);
@@ -41,6 +49,7 @@ async function run() {
     await dialog.getByRole("button", { name: /^Ver reserva/ }).click();
     await dialog.getByText("FICT-A7", { exact: true }).waitFor();
 
+    await owner.locator("#trip-menu-trigger").click();
     await button(owner, "Cerrar sesión").click();
     await button(owner, "Entrar con Account").waitFor();
     assert.ok((await jumps()).every(href => !href.includes("sso")));
@@ -48,7 +57,7 @@ async function run() {
     assert.equal(await ticket.locator("#dialog-body").textContent(), "");
     assert.equal(new URL(ticket.url()).search, "");
     await second.reload();
-    await button(second, "Cerrar sesión").waitFor();
+    await signedInOnTrip(second);
     assert.equal(new URL(second.url()).searchParams.get("viaje"), new URL(trip).searchParams.get("viaje"));
 
     await second.bringToFront();
@@ -90,12 +99,12 @@ async function run() {
     const replacement = await otherDevice.newPage();
     await replacement.goto(origin);
     await button(replacement, "Entrar con Account").click();
-    await button(replacement, "Cerrar sesión").waitFor();
+    await signedInOnTrip(replacement);
     await second.bringToFront();
     await second.clock.fastForward(60001);
     await second.locator('[aria-current="page"][data-id="Hoy"]').waitFor();
     assert.equal(await second.locator("#dialog-body").textContent(), "");
-    await button(second, "Cerrar sesión").waitFor();
+    await signedInOnTrip(second);
     console.log("Cierre entre pestañas, independencia del segundo dispositivo y recuperación de Viaje y Cambios verificados.");
   } finally {
     await browser.close();

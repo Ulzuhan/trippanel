@@ -256,6 +256,12 @@ func (q *Request) BookingRoute() any {
 		}
 		if len(a) == 3 {
 			switch {
+			case a[0] == "bookings" && a[2] == "time":
+				return q.updateTime(a[1], d)
+			case a[0] == "bookings" && a[2] == "booker":
+				return q.saveBooker(a[1], d)
+			case a[0] == "changes" && (a[2] == "undo" || a[2] == "reopen"):
+				return q.revisitSchedule(a[1], a[2], d)
 			case a[0] == "bookings" && a[2] == "place":
 				return q.savePlace(a[1], d)
 			case a[0] == "bookings" && a[2] == "flight-outcome":

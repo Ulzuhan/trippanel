@@ -4,6 +4,20 @@ import (
 	"strings"
 )
 
+// Historical receipts can include the sender alongside the verification
+// marker. Only the marker can be repeated on a reopened proposal.
+func visibleChangeSource(id, source string) string {
+	if !strings.HasPrefix(id, "mail-") {
+		return source
+	}
+	for _, suffix := range []string{" · verificado", " · sin verificar"} {
+		if strings.HasSuffix(source, suffix) {
+			return "Correo" + suffix
+		}
+	}
+	return "Correo"
+}
+
 func addPortCalls(bookings []M) {
 	type index struct {
 		group    string
@@ -32,12 +46,13 @@ func (q *Request) BookingView(view M) {
 	bookings, cancelled := []M{}, []M{}
 	visible := map[string]M{}
 	changedTickets := map[string]bool{}
+	undo := q.scheduleReversals()
 	for _, row := range q.Rows("SELECT * FROM booking_records WHERE trip=? ORDER BY rowid", q.Trip) {
 		b := readBooking(row["data"])
 		id, p := str(b["id"]), obj(b["private"])
 		shared := obj(p["sharedTicket"])
 		b["revision"], b["updated"] = row["revision"], row["updated"]
-		if q.Member != nil && num(row["revision"]) > 0 {
+		if q.Member != nil && !undo.matches(id, num(row["revision"]), 0) {
 			if len(shared) > 0 {
 				changedTickets[str(shared["id"])] = true
 			} else if str(p["attachment"]) != "" {
@@ -90,7 +105,7 @@ func (q *Request) BookingView(view M) {
 		return
 	}
 	if len(visible) > 0 {
-		q.addVisibleDocuments(visible)
+		q.addVisibleDocuments(visible, undo)
 	}
 	for _, b := range bookings {
 		p := obj(b["private"])
@@ -98,8 +113,8 @@ func (q *Request) BookingView(view M) {
 		if id == "" {
 			id = str(b["id"])
 		}
-		if str(p["attachment"]) != "" && changedTickets[id] {
-			b["ticketChanged"] = true
+		if str(p["attachment"]) != "" && (changedTickets[id] || num(b["revision"]) > 0) {
+			b["ticketChanged"] = changedTickets[id]
 		}
 	}
 	originals := map[string]any{}
@@ -119,14 +134,7 @@ func (q *Request) BookingView(view M) {
 			c["kind"] = "proposal"
 		}
 		id := str(c["id"])
-		if strings.HasPrefix(id, "mail-") {
-			c["source"] = "Correo"
-			for _, suffix := range []string{" · verificado", " · sin verificar"} {
-				if strings.HasSuffix(str(r["source"]), suffix) {
-					c["source"] = "Correo" + suffix
-				}
-			}
-		}
+		c["source"] = visibleChangeSource(id, str(r["source"]))
 		if original := originals[id]; original != nil {
 			c["receipt"] = original
 		}

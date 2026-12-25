@@ -71,11 +71,13 @@ async function run(base, directory) {
     await button("Guardar propuesta revisada").click();
     await dialog.waitFor({ state: "hidden" });
     const row = page.locator("article.change").filter({ hasText: "Propuesta de horario sin conexión" });
+    await row.locator("summary").click();
     await row.getByText(/Llegada 11:50 → 08:10/).waitFor();
     await review();
     await dialog.getByText("Esta propuesta ya está pendiente de aprobación.").waitFor();
     await button("Cerrar").click();
     await row.getByRole("button", { name: "Aprobar cambio" }).click();
+    await page.locator('dialog [data-action="approve"]').click();
     await row.getByText("Confirmado", { exact: true }).waitFor();
     await review();
     await dialog.getByText("Esta propuesta ya está aprobada.").waitFor();
@@ -90,6 +92,7 @@ async function run(base, directory) {
     await dialog.getByLabel("Elegir valor de Salida").selectOption("file");
     await button("Guardar propuesta revisada").click();
     await row.getByRole("button", { name: "Rechazar propuesta" }).click();
+    await page.locator('dialog [data-action="decline"]').click();
     await row.getByText("Cerrada", { exact: true }).waitFor();
     await review(alternative);
     await dialog.getByText("Propuesta cerrada.", { exact: true }).waitFor();

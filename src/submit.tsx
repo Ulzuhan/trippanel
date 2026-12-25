@@ -117,6 +117,33 @@ export async function submitForm(formElement: Editor) {
         code: data.code,
       });
       return notificationDialog();
+    case "booker":
+      await api(route("/bookings/" + encodeURIComponent(data.id) + "/booker"), {
+        member: data.member,
+        version: Number(data.version),
+      });
+      if (!formElement.isConnected || !dialog.open) return;
+      await refresh();
+      if (formElement.isConnected && dialog.open) detail(data.id);
+      feedback(tr("Dato privado actualizado."));
+      return;
+    case "quick-time": {
+      const result = await api<{ status: string }>(
+        route("/bookings/" + encodeURIComponent(data.id) + "/time"),
+        {
+          version: Number(data.version),
+          confirm: data.confirm === "yes",
+          ...(data.date ? { date: data.date, bagDropCloses: data.bagDropCloses } : { time: data.time }),
+        },
+      );
+      if (!formElement.isConnected || !dialog.open) return;
+      await refresh();
+      feedback(
+        result.status === "applied" ? tr("Horario actualizado.") : tr("Propuesta pendiente de aprobación."),
+      );
+      if (!formElement.isConnected || !dialog.open) return;
+      break;
+    }
     case "estimate":
       await api(route("/connection-estimate"), {
         arriving: data.arriving,
@@ -217,7 +244,9 @@ export async function submitForm(formElement: Editor) {
       break;
     case "trip-settings": {
       const saved = await api<{ title: string }>(route("/settings"), data);
-      workspace.trips = workspace.trips.map((t) => (t.id === currentTrip().id ? { ...t, title: saved.title } : t));
+      workspace.trips = workspace.trips.map((t) =>
+        t.id === currentTrip().id ? { ...t, title: saved.title } : t,
+      );
       await refresh();
       break;
     }

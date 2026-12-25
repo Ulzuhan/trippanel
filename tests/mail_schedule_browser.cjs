@@ -75,6 +75,7 @@ async function run(base) {
     const change = page.locator("article.change.pending").filter({ hasText: "Reprogramación recibida" });
     assert.equal(await button("Cambios").locator(".count").innerText(), "6");
     await change.getByRole("button", { name: "Rechazar propuesta" }).click();
+    await page.locator('dialog [data-action="decline"]').click();
     await page.getByText("Propuesta rechazada. Se conserva la reserva.", { exact: true }).waitFor();
     const history = page.locator("article.change").filter({ hasText: "Reprogramación recibida" });
     await history.getByText("Cerrada", { exact: true }).waitFor();
@@ -90,8 +91,10 @@ async function run(base) {
         has: page.locator(".diff").getByText(cutoff, { exact: true }),
       });
       assert.equal(await proposed.count(), 1, cutoff);
-      assert.ok((await proposed.locator(".impact").innerText()).includes(message), message);
+      await proposed.locator("summary").first().click();
+      assert.ok((await proposed.locator(".impact").allInnerTexts()).some(text => text.includes(message)), message);
     }
+    if (!(await change.locator(".diff").isVisible())) await change.locator("summary").first().click();
     const diff = (await change.locator(".diff").innerText()).replace(/\s+/g, " ");
     for (const expected of ["Fecha 2027-02-06 → 2027-02-07", "Fecha de llegada — → 2027-02-08",
                              "Salida 15:40 → 23:30", "Llegada — → 01:10", "Vuelo TPF204 → Q7202"]) {
@@ -101,6 +104,7 @@ async function run(base) {
     assert.equal(before.bookings.find(b => b.id === "flight-a").revision, 0);
     assert.deepEqual(before.notices, []);
     await change.getByRole("button", { name: "Aprobar cambio" }).click();
+    await page.locator('dialog [data-action="approve"]').click();
     await page.getByText("Cambio confirmado.", { exact: true }).waitFor();
     const view = await (await page.request.get(api)).json();
     assert.equal(view.notices.length, 1);

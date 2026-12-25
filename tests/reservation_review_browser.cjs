@@ -25,7 +25,7 @@ async function exercise(browser, base, lang) {
   await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
   await page.evaluate(() => document.fonts.ready);
   assert.ok(await page.evaluate(() => {
-    const labels = [...document.querySelectorAll(".panel .row .row-body")];
+    const labels = [...document.querySelectorAll(".tp-day .tp-event-copy")];
     return document.documentElement.scrollWidth <= 321 && labels.length > 0
       && labels.every(el => el.clientWidth >= 100 && el.scrollWidth <= el.clientWidth + 1);
   }), "Itinerario legible con texto ampliado");
@@ -35,12 +35,15 @@ async function exercise(browser, base, lang) {
   await summary.waitFor();
   assert.ok(await summary.evaluate(el => el.getBoundingClientRect().top >=
     el.closest("dialog").querySelector("header").getBoundingClientRect().bottom), "Errores visibles bajo la cabecera");
+  // The native close event restores keyboard focus on the next rendering cycle.
+  await dialog.evaluate(el => el.addEventListener("close", () => el.setAttribute("data-restored", ""), {once:true}));
   await page.keyboard.press("Escape");
+  await page.locator("dialog[data-restored]").waitFor({state:"attached"});
   await page.evaluate(() => document.documentElement.style.removeProperty("font-size"));
   // Un cambio de pestaña desde el pie debe mostrar el comienzo de la vista elegida.
   for (const tab of ["Viaje", "Hoy", "Cambios", "Viaje"]) {
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-    assert.ok(await page.evaluate(() => scrollY > 0));
+    assert.ok(await page.evaluate(() => scrollY > 0), lang + " · Antes de cambiar a " + tab);
     await button(tab).click();
     assert.equal(await page.evaluate(() => scrollY), 0, tab);
   }
