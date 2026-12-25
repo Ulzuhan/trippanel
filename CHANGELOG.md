@@ -4,6 +4,14 @@ Qué trae cada versión publicada de TripPanel, con la más reciente arriba. La 
 en curso está en [`VERSION`](VERSION): el tag `vX.Y.Z` que publica una release debe
 nombrarla, y su entrada va aquí.
 
+## 0.16.0 — 2026-12-25
+
+- La bandeja privada permite buscar por vuelo, trayecto y asunto, filtrar por estado y contrastar el número de viajeros de dos correos.
+- Recibir varias veces el mismo correo conserva una copia por viajero. Los avisos equivalentes de una reserva pueden compartir una decisión sin compartir el original.
+- Mis avisos muestra los cambios confirmados que te afectan y las propuestas que siguen pendientes. Se revisa la vigencia de cada aviso antes de enviarlo.
+- Los permisos de un asistente se pueden reducir por viaje. Al revocar una conexión, TripPanel indica si Account confirmó el cierre de la sesión delegada.
+- Se añade una tabla para registrar el canal de entrada y las repeticiones. Se conservan los datos existentes y los permisos de acceso.
+
 ## 0.15.0 — 2026-12-25
 
 - Hoy reúne la próxima salida, los plazos y el margen de las conexiones. Viaje permite recorrer la agenda y el mapa por días, incluso cuando un trayecto cruza la medianoche o cambia de zona horaria.
