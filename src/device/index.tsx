@@ -610,8 +610,10 @@ function Viewer() {
         const current = await inspect(trip.pack, trip.record, signal);
         if (signal.aborted) return;
         const next = await reconcile(trip, current, signal);
-        if (signal.aborted) return;
+        // A cancellation can arrive after the database commit. The latest
+        // envelope must still reach this view if it belongs to this trip.
         if (next !== trip) list((now) => now.map((s) => (s.record.serial === trip.record.serial ? next : s)));
+        if (signal.aborted) return;
         connect(true);
         status(current.offlineCopy?.version === trip.record.version ? "current" : "stale");
       } catch (e) {

@@ -207,6 +207,17 @@ async function run(browser) {
     version: upload.version,
     travelers: [],
   });
+  // Reconnect can overlap a visibility or focus check immediately after the
+  // copy has been reconciled. Keep the current view in sync with that commit.
+  await page.evaluate(() => {
+    let updates = 0;
+    const focusAfterCommit = () => {
+      if (++updates !== 2) return;
+      window.removeEventListener("trippanel:device", focusAfterCommit);
+      window.dispatchEvent(new Event("focus"));
+    };
+    window.addEventListener("trippanel:device", focusAfterCommit);
+  });
   await context.setOffline(false);
   await page.locator(".dv-status .caution").waitFor();
   await page.waitForFunction(() => document.querySelector("[data-view=tickets] b")?.innerText === "2");
