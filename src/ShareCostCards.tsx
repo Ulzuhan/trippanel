@@ -105,6 +105,7 @@ export function Hero({
           </span>
           <span
             className="ct-cast"
+            role="group"
             aria-label={people.map((m) => m.name).join(", ")}
           >
             {people.slice(0, 5).map((p, i) => (
