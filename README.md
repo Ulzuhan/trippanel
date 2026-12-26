@@ -103,6 +103,8 @@ Al guardar una reserva, TripPanel compara cada tramo con los que puedes consulta
 
 ## Agenda, mapa e ideas
 
+Si la instalación tiene habilitada la [integración con TabUp](docs/tabup.md), puedes revisar y repartir tus costes de grupo sin compartir el billete.
+
 En **Viaje → Más** encontrarás costes, notas y grupo. Al añadir una reserva puedes escribir los datos, importar archivos o pegar la confirmación. Al abrir una reserva verás el horario, los billetes y el margen de conexión. Despliega la información de la reserva para consultar los datos de origen y las notas privadas.
 
 La búsqueda de ubicaciones usa un catálogo estático local. Las coincidencias inequívocas por nombre, código IATA o nombre y país (por ejemplo, Madrid, ES) se muestran como referencias aproximadas. No identifican la puerta, el muelle exacto ni la entrada del hotel. Un punto guardado o retirado manualmente tiene prioridad. El buscador funciona sin enviar las consultas a terceros. La capa de calles sigue siendo opcional.

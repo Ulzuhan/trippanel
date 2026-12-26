@@ -390,7 +390,7 @@ export async function runAction(action: string, id = "", trigger: HTMLButtonElem
         ),
       );
     case "costs":
-      await refresh();
+      if (navigator.onLine || !workspace.trip?.tabUpOrigin) await refresh();
       return costList(id);
     case "new-cost":
       return costEditor(null, id === "shared");

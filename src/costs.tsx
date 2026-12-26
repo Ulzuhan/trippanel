@@ -3,6 +3,7 @@ import { currentTrip, nameOf, me, workspace, dialog, route } from "./workspace";
 import { longDate, titleOf, hourOf } from "./format";
 import { button, form, control } from "./ui";
 import { modal } from "./dialog";
+import { ShareCost } from "./ShareCost";
 import { type Cost, type Fields } from "./model";
 import { api, ensure } from "./client";
 import { type Editor } from "./forms";
@@ -11,6 +12,10 @@ let costCurrencies: Record<string, number>;
 // Los importes llegan con punto decimal; en español se muestran con coma.
 const costAmountText = (amount: string) => (TripI18n.lang === "en" ? amount : amount.replace(".", ","));
 export function costList(scope: string) {
+  const trip = currentTrip();
+  if (trip.tabUpOrigin && workspace.accountMode && workspace.signedIn && !trip.demo && me().role !== "viewer") {
+    return modal(tr("Costes del viaje"), <ShareCost initial={trip} scope={scope} />);
+  }
   const shared = scope === "shared";
   const entries = currentTrip().costs.entries.filter((item) => item.shared === shared);
   const totals = Object.entries(currentTrip().costs.totals[scope]);

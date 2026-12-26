@@ -172,7 +172,7 @@ dialog.addEventListener("close", () => {
   // Do not retain a private itinerary or a document preview in a closed dialog.
   if (
     dialog.querySelector(
-      ".tp-ticket-view,.tp-booking-top,.tp-link-sheet,.tp-decision,[data-form=booker],[data-form=quick-time],.tp-inbox,.tp-receipt-top,.assistant-center,.tp-notice-center,[data-form=imap-connect],[data-form=mail-rule],[data-assistant-secret],.tp-save,.tp-device-offer",
+      ".tp-transfer,.tp-ticket-view,.tp-booking-top,.tp-link-sheet,.tp-decision,[data-form=booker],[data-form=quick-time],.tp-inbox,.tp-receipt-top,.assistant-center,.tp-notice-center,[data-form=imap-connect],[data-form=mail-rule],[data-assistant-secret],.tp-save,.tp-device-offer",
     )
   )
     forgetDialog();

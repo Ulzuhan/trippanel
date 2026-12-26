@@ -8,6 +8,8 @@
   "/device-pdf-worker.mjs": ["device-pdf-worker.mjs", "text/javascript"],
   "/places.tsv": ["places.tsv", "text/tab-separated-values"],
   "/itinerary-ui.css": ["itinerary-ui.css", "text/css"],
+  "/cost-mark.svg": ["cost-mark.svg", "image/svg+xml"],
+  "/trip-costs.css": ["trip-costs.css", "text/css"],
   "/workspace.css": ["workspace.css", "text/css"],
   "/coron.webp": ["coron.webp", "image/webp"],
   "/demo-header.js": ["demo-header.js", "text/javascript"],

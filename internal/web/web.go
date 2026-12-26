@@ -23,6 +23,7 @@ type Config struct {
 	Handler http.Handler
 	Origin  string
 	Tiles   string
+	TabUp   string
 	Pages   map[string]string
 	Assets  map[string][2]string
 }
@@ -37,6 +38,7 @@ type site struct {
 	host   string
 	secure bool
 	tiles  string
+	tabUp  string
 	pages  map[string]asset
 	assets map[string]asset
 	domain http.Handler
@@ -50,7 +52,7 @@ func New(cfg Config, dir string) (http.Handler, error) {
 	}
 	s := &site{
 		pages: make(map[string]asset), assets: make(map[string]asset),
-		domain: cfg.Handler,
+		domain: cfg.Handler, tabUp: cfg.TabUp,
 	}
 	if cfg.Origin != "" {
 		u, err := url.Parse(cfg.Origin)
@@ -169,6 +171,10 @@ func (s *site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	setSecurity(w.Header(), imageOrigins)
+	if path == "/" && s.tabUp != "" {
+		h := w.Header()
+		h.Set("Content-Security-Policy", strings.Replace(h.Get("Content-Security-Policy"), "connect-src 'self';", "connect-src 'self' "+s.tabUp+"/api/trippanel;", 1))
+	}
 	w.Header().Set("Content-Type", a.mime)
 	if a.compressed != nil {
 		w.Header().Add("Vary", "Accept-Encoding")

@@ -225,6 +225,7 @@ export interface Summary {
   role: string;
 }
 export interface Trip extends Summary {
+  tabUpOrigin?: string;
   documentVersion?: number;
   me: string;
   members: Member[];

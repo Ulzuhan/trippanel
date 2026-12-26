@@ -14,6 +14,7 @@ import { offlineDialog } from "./downloads";
 import { bindProfile } from "./device/vault";
 import { verify } from "./device/pack";
 import { dialogState } from "./dialog";
+import { forgetDrafts } from "./share-cost-draft";
 import { type Session, type Navigation, type Tab, type Trip } from "./model";
 import { api, showError, ensure, asError, feedback } from "./client";
 import { resetPlanner, drawMap } from "./map";
@@ -217,6 +218,7 @@ export async function start() {
   workspace.accountMode = bootstrap.mode === "account";
   workspace.signedIn = bootstrap.authenticated;
   workspace.viewSession = bootstrap.viewSession || null;
+  forgetDrafts(workspace.viewSession);
   workspace.accountUrl = bootstrap.accountUrl;
   workspace.deviceProfile = bootstrap.deviceProfile || "";
   await bindProfile(workspace.deviceProfile, undefined, false, bootstrap.deviceTrips).catch(() => {});
