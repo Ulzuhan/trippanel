@@ -60,9 +60,15 @@ func (q *Request) memberPlaces(visible map[string]M, isDemo bool) M {
 }
 func (q *Request) savePlace(id string, d M) M {
 	q.Writer()
-	b := readBooking(q.bookingRow(id)["data"])
+	booking := q.bookingRow(id)
+	b := readBooking(booking["data"])
 	if !canRead(b, str(q.Member["id"])) {
 		fail(404, "Parada no disponible.")
+	}
+	// A stale pin must not be applied to a renamed or rescheduled leg.
+	// Older clients still use the per-point version.
+	if bookingHas(d, "revision") && (!bookingInteger(d["revision"]) || num(d["revision"]) != num(booking["revision"])) {
+		fail(409, "Otra persona ha editado la parada. Vuelve a abrir el mapa.")
 	}
 	slot := field(d, "slot", 160, true)
 	if bookingHas(b, "location") && slot != "location" || !bookingHas(b, "location") && slot != "from" && slot != "to" {

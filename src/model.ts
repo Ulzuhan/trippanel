@@ -391,6 +391,8 @@ export interface AppError extends Error {
 }
 
 export interface Session {
+  deviceProfile?: string;
+  deviceTrips?: Record<string, number>;
   trips: Summary[];
   mode: string;
   authenticated: boolean;

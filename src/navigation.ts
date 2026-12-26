@@ -10,6 +10,9 @@ import {
   route,
   dialog,
 } from "./workspace";
+import { offlineDialog } from "./downloads";
+import { bindProfile } from "./device/vault";
+import { verify } from "./device/pack";
 import { dialogState } from "./dialog";
 import { type Session, type Navigation, type Tab, type Trip } from "./model";
 import { api, showError, ensure, asError, feedback } from "./client";
@@ -215,6 +218,8 @@ export async function start() {
   workspace.signedIn = bootstrap.authenticated;
   workspace.viewSession = bootstrap.viewSession || null;
   workspace.accountUrl = bootstrap.accountUrl;
+  workspace.deviceProfile = bootstrap.deviceProfile || "";
+  await bindProfile(workspace.deviceProfile, undefined, false, bootstrap.deviceTrips).catch(() => {});
   const landing = new URL(location.href);
   const create = landing.searchParams.get("crear") === "1";
   const sso = landing.searchParams.get("sso") === "1";
@@ -265,6 +270,15 @@ export async function start() {
       const view = invite ? null : requested.get("vista");
       const state = view === "aeropuerto" ? { ...history.state, trip: id, airport: true } : history.state;
       await loadTrip(id, tabFromUrl(view), invite ? null : state);
+      if (
+        !invite &&
+        !assistant &&
+        view === "billetes" &&
+        landing.hash === "#update-copy" &&
+        workspace.trip?.id === id
+      ) {
+        offlineDialog();
+      }
       if (assistant && /^[\w-]+$/.test(assistant)) {
         await collectAssistant(route("/credentials/" + assistant + "/token"));
       }
@@ -371,6 +385,7 @@ export function forgetDialog() {
 }
 function leaveTrip(id: string) {
   if (workspace.trip?.id !== id) return;
+  if (workspace.deviceProfile) void verify(workspace.deviceProfile).catch(() => {});
   workspace.loadGeneration++;
   workspace.trip = null;
   workspace.trips = workspace.trips.filter((t) => t.id !== id);
@@ -387,7 +402,7 @@ function leaveTrip(id: string) {
 // access change removes data, and an older response cannot close another trip.
 let checkingAccess = false;
 const viewingDocuments = () =>
-  dialog.open && !!dialog.querySelector('a[href*="/documents/"],.offline-form,.document-management');
+  dialog.open && !!dialog.querySelector('a[href*="/documents/"],.offline-form,.document-management,.tp-save');
 export async function syncAccess() {
   const trip = workspace.trip;
   if (checkingAccess || !trip || trip.documentVersion === undefined || document.hidden || !navigator.onLine)
@@ -406,6 +421,7 @@ export async function syncAccess() {
         forgetDialog();
         feedback(tr("Los documentos han cambiado. Vuelve a abrir la reserva."));
       }
+      if (workspace.deviceProfile) void verify(workspace.deviceProfile).catch(() => {});
       await refresh();
     }
   } catch (error) {
@@ -426,6 +442,14 @@ export async function syncVisibleTrip(checkSession = false) {
     const generation = workspace.loadGeneration;
     try {
       const session = await api<Session>("/api/session");
+      if (generation !== workspace.loadGeneration) return;
+      if (workspace.deviceProfile)
+        void bindProfile(
+          session.deviceProfile || "",
+          workspace.deviceProfile,
+          false,
+          session.deviceTrips,
+        ).catch(() => {});
       if (session.viewSession !== workspace.viewSession) {
         leaveAccount();
         location.replace("/");

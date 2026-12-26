@@ -1,12 +1,12 @@
 import { dialogState } from "./dialog";
 import { type Editor } from "./forms";
-import { type Wallet, type Draft, type Fields } from "./model";
+import { type Wallet, type Draft, type Fields, type Trip } from "./model";
 import { dialog, route, workspace, currentTrip } from "./workspace";
 import { submitDocument } from "./documents";
 import { asBase64, api, asError, feedback, ensure } from "./client";
 import { renderWallet } from "./wallet";
 import { viewNote, notesDialog, reviewNoteFile, reviewNoteText } from "./notes";
-import { importIdeaFile, reviewIdeaChanges, parseCoordinates } from "./ideas";
+import { importIdeaFile, reviewIdeaChanges, parseCoordinates, reviewPoint } from "./ideas";
 import { refresh, loadTrip, render } from "./navigation";
 import { saveCost } from "./costs";
 import { saveChecklist, reviewChecklist, templatesDialog } from "./checklist";
@@ -157,11 +157,21 @@ export async function submitForm(formElement: Editor) {
       break;
     case "place": {
       const [id, slot] = data.key.split("/");
-      await api(route("/bookings/" + id + "/place"), {
-        slot,
-        version: Number(data.version),
-        ...parseCoordinates(data),
-      });
+      if (data.decision !== "trip") {
+        try {
+          await api(route("/bookings/" + id + "/place"), {
+            slot,
+            version: Number(data.version),
+            revision: Number(data.revision),
+            ...parseCoordinates(data),
+          });
+        } catch (error) {
+          if (asError(error).status !== 409) throw error;
+          const latest = await api<Trip>(route("?drafts=first"));
+          if (formElement.isConnected && dialog.open) reviewPoint(latest, data);
+          return;
+        }
+      }
       workspace.selectedStop = data.key;
       workspace.focusStop = "";
       workspace.mapZoom = 1;

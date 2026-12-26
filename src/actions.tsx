@@ -40,6 +40,7 @@ import { changeAlerts } from "./ChangeAlerts";
 import { notificationDialog } from "./notifications";
 import { assistantsCenter, updateConnections, type Center } from "./assistants";
 import { shareDialog, copyDialogLink, inviteDialog, accessDialog, confirmAccess } from "./sharing";
+import { bindProfile, readLocker, supported } from "./device/vault";
 import { offlineDialog } from "./downloads";
 import { connectionDialog, quickTimeDialog } from "./ConnectionPanel";
 import { ticketDialog, bookerDialog } from "./Tickets";
@@ -134,10 +135,35 @@ export async function runAction(action: string, id = "", trigger: HTMLButtonElem
       await enterAccount();
       break;
     case "logout":
+    case "logout-discard": {
+      const scope = workspace.deviceProfile;
+      if (action === "logout" && scope && supported()) {
+        const locker = await readLocker().catch(() => undefined);
+        if (workspace.deviceProfile !== scope) return;
+        if (locker?.profile?.scope === scope && locker.records.some((r) => r.drafts)) {
+          return modal(
+            tr("Hay cambios sin enviar."),
+            <>
+              <p>
+                {tr(
+                  "Si cierras sesión, se eliminarán las copias y los borradores de este navegador. Puedes volver para revisar los cambios antes de salir.",
+                )}
+              </p>
+              <div className="actions">
+                {button("close", tr("Volver"))}
+                {button("logout-discard", tr("Cerrar sesión y borrar copias"), "danger")}
+              </div>
+            </>,
+          );
+        }
+      }
       await api("/api/auth/logout", {});
+      if (scope) await bindProfile("", scope, true).catch(() => {});
+      if (workspace.deviceProfile !== scope) return;
       if (workspace.viewSession) accountChannel?.postMessage({ logout: workspace.viewSession });
       leaveAccount();
       break;
+    }
     case "demo":
       if (workspace.accountMode && !workspace.signedIn) {
         location.assign("/demo");
@@ -283,7 +309,7 @@ export async function runAction(action: string, id = "", trigger: HTMLButtonElem
       } else app.querySelector<HTMLButtonElement>('[data-action="toggle-map"]')?.focus();
       break;
     case "street-toggle":
-      workspace.streetMode = !workspace.streetMode;
+      workspace.streetMode = navigator.onLine && !workspace.streetMode;
       render();
       break;
     case "focus-stop":

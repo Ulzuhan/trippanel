@@ -66,7 +66,7 @@ func Frontend(app *domain.App, dir string) (http.Handler, error) {
 	app.House = house
 	for _, lang := range []string{"es", "en", "fr", "de"} {
 		page := strings.Replace(string(html), `<html lang="es"`, `<html lang="`+lang+`"`, 1)
-		for _, word := range []string{"TripPanel · Agenda de viaje", "Cargando el viaje…", "Hecho por"} {
+		for _, word := range []string{"TripPanel · Agenda de viaje", "Cargando el viaje…", "Viajes sin conexión", "Hecho por"} {
 			page = strings.Replace(page, word, domain.Translate(lang, word), 1)
 		}
 		if house {

@@ -10,7 +10,7 @@ KaiCorp Labs distribuye el código propio de TripPanel bajo la licencia MIT. La 
 
 La distribución incluye el [aviso de licencia de React, React DOM y Scheduler](web/vendor/react/LICENSE) y la licencia de Go en `/app/GO-LICENSE`.
 
-TripPanel usa React con TypeScript y un servidor Go que gestiona también reservas, cuentas, asistentes y SQLite. Para compilar necesitas Node.js 22.12 o posterior, npm y Go 1.27.4 o posterior. Ejecuta el binario desde la raíz del repositorio para que encuentre los recursos web y los ejemplos.
+TripPanel usa React con TypeScript y un servidor Go que gestiona también reservas, cuentas, asistentes y SQLite. Para compilar necesitas Node.js 22.13 o posterior, npm y Go 1.27.4 o posterior. Ejecuta el binario desde la raíz del repositorio para que encuentre los recursos web y los ejemplos.
 
 La imagen ya incluye las utilidades de documentos, las fuentes y los datos de zonas horarias. En Debian o Ubuntu, para ejecutar la aplicación completa desde el código fuente instala `tzdata ca-certificates openssl poppler-utils pango1.0-tools fonts-dejavu-core fonts-noto-cjk tesseract-ocr tesseract-ocr-eng tesseract-ocr-spa`.
 
@@ -20,7 +20,7 @@ npm run build
 npm start
 ```
 
-`npm run dev` recompila la interfaz y arranca el servidor Go desde el código fuente. Vite genera la aplicación, el consentimiento, la guía, la copia sin conexión y el worker de avisos. Los archivos compilados en `web/` son locales. Ejecuta `npm run build:web` cuando cambies un componente. El servidor Go carga los recursos al arrancar, así que reinícialo para ver la nueva compilación.
+`npm run dev` recompila la interfaz y arranca el servidor Go desde el código fuente. Vite genera la aplicación, el consentimiento, la guía, la exportación HTML, el visor de viajes sin conexión y el service worker que comparte con los avisos. Los archivos compilados en `web/` son locales. Ejecuta `npm run build:web` cuando cambies un componente. El servidor Go carga los recursos al arrancar, así que reinícialo para ver la nueva compilación.
 
 Abre [TripPanel en tu equipo](http://127.0.0.1:8765). Puedes elegir otro puerto o archivo de datos con `--port` y `--db`. Por defecto la base está en `.data/trippanel.sqlite3`. El servidor de desarrollo escucha en loopback. La sesión se identifica por una cookie de este navegador. Para probar invitaciones usa otro perfil en el mismo equipo.
 
@@ -145,7 +145,9 @@ Para añadir tiempos de conducción configura el [motor de rutas opcional](docs/
 
 **Hoy** muestra el próximo tramo y la hora en la zona del viaje, y debajo una línea de tiempo del día con el margen entre tramos. En el móvil, **Hoy**, **Viaje** y **Cambios** quedan al pie de la pantalla. El contador de **Cambios** incluye propuestas, discrepancias vigentes, borradores y tus correos pendientes de identificar. El signo + indica que hay más elementos en la bandeja o en la página siguiente. Si pierdes cobertura con la pestaña abierta, el reloj y la agenda siguen avanzando, incluso al pasar la medianoche. La fecha y la hora de la última sincronización te dicen hasta cuándo están actualizadas las reservas. Cuando vuelve la conexión, aparecen los cambios que el grupo haya aprobado. [Ensayo con un ferry nocturno](docs/prueba-de-aceptacion.md#ferry-de-medianoche-sin-cobertura)
 
-**Cómo llegar** abre Google Maps con el destino cuando pulsas el enlace. Para reabrir un viaje sin red, usa antes **Guardar copia** y marca **Incluir mapa**. El HTML lleva el fondo y los puntos autorizados dentro del archivo. [Formato del enlace de indicaciones](https://developers.google.com/maps/documentation/urls/get-started#directions_action)
+Cuando un nombre coincide con varios aeropuertos, puertos o ciudades, **Añadir ubicaciones** muestra las alternativas. Puedes elegir por código o pulsar el mapa. Si se corta la conexión mientras ajustas un punto, el editor vuelve al fondo local y conserva tu selección. Si alguien ha editado la parada o la reserva, compara las dos posiciones antes de guardar. Volver a mostrar calles requiere una acción expresa.
+
+**Cómo llegar** abre Google Maps con el destino cuando pulsas el enlace. Para reabrir un viaje sin red, prepara la [copia en el dispositivo](docs/copia-sin-conexion.md) o descarga el HTML con **Incluir mapa**. Ambos llevan el fondo y los puntos autorizados. [Formato del enlace de indicaciones](https://developers.google.com/maps/documentation/urls/get-started#directions_action)
 
 El fondo regional se distribuye con TripPanel. Usa los polígonos terrestres de Natural Earth a escala 1:50 millones. Las calles, los tiempos de conducción y los cambios de tráfico requieren otro nivel de detalle. Para reproducir el archivo, descarga la fuente versionada y ejecuta `go run ./cmd/land ne_50m_land.geojson web/land.json`. El script comprueba el SHA-256 de entrada. [Datos originales](https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_50m_land.geojson) · [Condiciones de Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/)
 
@@ -166,6 +168,8 @@ Si el motor deja de responder durante el cálculo, pulsa **Calcular por distanci
 Para usarlo en modo avión, descarga la copia HTML con **Incluir coordenadas y el mapa de la copia HTML** y selecciona las ideas que quieras llevar. En el archivo, abre **Ordenar paradas** para hacer el cálculo por distancia. [Ensayo con el ferry y el vuelo de Cebú](docs/prueba-de-aceptacion.md#recorrido-entre-el-ferry-y-el-vuelo-de-cebú)
 
 ### Proponer cambios de horario sin cobertura
+
+En la copia de este dispositivo, pulsa **Anotar un cambio** en una reserva de la agenda. En **Borradores**, revisa la propuesta cuando recuperes la conexión. **Comparar con el viaje** muestra la hora original, la actual y la propuesta. Elige qué hacer con cada conflicto. La reserva solo cambia cuando se aprueba la propuesta.
 
 En **Viaje → Guardar copia → Opciones de la copia y otros formatos**, marca **Preparar cambios de horario en la copia HTML**. Abre el archivo en el móvil y pulsa **Preparar cambio de horario** en la reserva. Puedes cambiar la salida y la llegada de un trayecto, las fechas de una estancia o el cierre de equipaje de un vuelo. Si el trayecto termina después de medianoche, indica la fecha de llegada. Añade el motivo y pulsa **Guardar archivo del horario**.
 
@@ -221,9 +225,13 @@ Compartir un coste lo hace visible en el viaje. El reparto de gastos y la liquid
 
 ### Llevar la agenda y los billetes en el móvil
 
+Para consultar el viaje desde el icono, abre TripPanel desde ese icono con conexión. En **Hoy** o **Billetes**, elige **Guardar copia → Preparar copia**. Selecciona los documentos y elige una frase de al menos 12 caracteres. Vuelve a abrir la copia en ese mismo navegador o aplicación y prueba a leer un billete antes de salir. Puedes llevar varios viajes con la misma frase.
+
+La copia del dispositivo incluye tu agenda confirmada y el mapa de referencia. Abrir calles y pedir indicaciones requieren red. Cambiar de cuenta o cerrar sesión elimina las copias y sus borradores. Un cierre por caducidad las bloquea hasta volver a entrar con la misma cuenta. [Opciones, recuperación y límites de la copia](docs/copia-sin-conexion.md).
+
 Para llevar el viaje en **Archivos de iPhone**, abre **Guardar copia**, marca los billetes y pulsa **Guardar agenda y billetes (ZIP)**. Antes de salir, toca el ZIP en Archivos para descomprimirlo. Abre `viaje.html` para leer la agenda y la hora de actualización. Cada reserva indica su archivo, por ejemplo `adjuntos/0001.pdf`. Puedes abrirlo directamente en la carpeta `adjuntos` sin conexión. En Android, extrae el ZIP en el almacenamiento local y conserva juntos el HTML y la carpeta de adjuntos. Si el visor admite JavaScript verás el siguiente hito y la cuenta atrás. Si bloquea los enlaces locales o los scripts, la agenda sigue indicando la ruta de cada archivo. En las opciones puedes incluir las instrucciones privadas de recogida y devolución.
 
-**Hoy** muestra cuándo se generó la última copia en este navegador y ofrece **Actualizar copia** si ha cambiado la agenda o un billete. Comprueba que has guardado los archivos en el dispositivo. [Cómo funciona el aviso](docs/copia-sin-conexion.md)
+**Hoy** distingue la copia guardada en el dispositivo del último archivo generado. La copia puede quedar desactualizada si cambian las reservas, sus ubicaciones o los billetes. Comprueba que has guardado los archivos en el dispositivo. [Cómo funciona el aviso](docs/copia-sin-conexion.md)
 
 La copia es una instantánea. Los cambios de hora, sustituciones y revocaciones posteriores no actualizan los archivos que ya guardaste. Elimina las copias antiguas y usa un dispositivo de confianza. [Comprobación en modo avión](docs/aceptacion-v0.9.0.md#pruebas-externas-pendientes)
 

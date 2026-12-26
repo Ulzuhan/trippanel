@@ -78,6 +78,14 @@ func (q *Request) AuthSession(bootstrap bool) string {
 func (q *Request) SessionInfo() M {
 	a := q.App.Auth
 	result := M{}
+	// Stable within one trip account across session renewals. This identifier
+	// neither grants access nor identifies the upstream Account subject.
+	if q.Session != "" {
+		result["deviceProfile"] = digest("device-profile-v1:" + q.Session)
+		if q.Write || q.R.URL.Query().Get("device") == "1" {
+			result["deviceTrips"] = q.deviceTrips()
+		}
+	}
 	mode := "local"
 	if a.Origin != "" {
 		mode = "account"

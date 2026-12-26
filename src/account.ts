@@ -2,7 +2,10 @@ import { workspace, reviewForms, dialog } from "./workspace";
 import { resetPlanner } from "./map";
 import { render } from "./navigation";
 import { api } from "./client";
+import { bindProfile } from "./device/vault";
 export function forgetAccount() {
+  if (workspace.deviceProfile) void bindProfile("", workspace.deviceProfile).catch(() => {});
+  workspace.deviceProfile = "";
   ++workspace.loadGeneration;
   workspace.viewSession = null;
   workspace.trip = null;

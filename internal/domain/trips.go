@@ -7,6 +7,22 @@ import (
 	"strings"
 )
 
+func copyOwner(trip, member any) string {
+	return digest(fmt.Sprintf("[%s, %s]", jsonText(trip), jsonText(member)))
+}
+
+// The viewer can forget revoked trips and tickets before the user unlocks
+// the agenda. Do not expose member identifiers or ticket names here.
+func (q *Request) deviceTrips() M {
+	versions := M{}
+	for _, r := range q.Rows(`SELECT m.trip, m.id, coalesce(a.documents, 0) AS epoch
+		FROM members m LEFT JOIN member_access a ON a.trip=m.trip AND a.member=m.id
+		WHERE m.session=?`, q.Session) {
+		versions[copyOwner(r["trip"], r["id"])] = num(r["epoch"])
+	}
+	return versions
+}
+
 func (q *Request) Trips() []M {
 	trips := q.Rows(`SELECT t.id,t.title,t.day AS date,t.zone AS timezone,t.owner=m.id AS owner,m.role FROM trips t JOIN members m ON m.trip=t.id WHERE m.session=? ORDER BY t.rowid DESC`, q.Session)
 	for _, r := range trips {
@@ -225,8 +241,8 @@ func (q *Request) TripView() M {
 	}
 	addPortCalls(planned)
 	v["planned"], v["checklist"] = planned, q.checklist()
-	owner := digest(fmt.Sprintf("[%s, %s]", jsonText(q.Trip), jsonText(me)))
-	snapshot := []any{owner, v["title"], v["date"], v["timezone"], v["bookings"], v["planned"], v["checklist"], v["connections"]}
+	owner := copyOwner(q.Trip, me)
+	snapshot := []any{owner, v["title"], v["date"], v["timezone"], v["bookings"], v["planned"], v["checklist"], v["connections"], v["places"]}
 	v["offlineCopy"] = M{"owner": owner, "version": digest(jsonText(snapshot))}
 	v["ideas"], v["costs"], v["streetMap"], v["routingAvailable"], v["channels"] = q.ideas(), q.costs("all"), q.App.Tiles, routingAvailable(), q.Channels()
 	return v

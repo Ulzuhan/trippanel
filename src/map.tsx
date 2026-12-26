@@ -31,6 +31,7 @@ export async function landData() {
 }
 export function resetMap() {
   workspace.selectedStop = "";
+  workspace.chosenStop = "";
   workspace.focusStop = "";
   workspace.mapZoom = 1;
 }
@@ -129,6 +130,12 @@ export function stopShortcut(stop: Marker) {
       <span>{stop.number}</span>
     </button>
   );
+}
+// The first pin is previewed automatically. Only an explicit selection
+// should take precedence over a missing point when placing a stop.
+function chooseMapStop(key:string){
+  workspace.chosenStop=key;
+  selectMapStop(key);
 }
 function selectMapStop(key: string) {
   const stop = workspace.visibleStops.find((s) => s.key === key && s.number !== null);
@@ -302,7 +309,7 @@ function renderPins(canvas: HTMLCanvasElement, labels: Pin[], stops: Marker[]) {
             title={title}
             aria-label={title}
             style={{ left: cx, top: cy }}
-            onClick={() => selectMapStop(key)}
+            onClick={() => chooseMapStop(key)}
           >
             <span>{number}</span>
           </button>
@@ -322,6 +329,7 @@ function renderPins(canvas: HTMLCanvasElement, labels: Pin[], stops: Marker[]) {
 export async function centerMapStop(key: string, zoom = true) {
   if (!workspace.visibleStops.some((stop) => stop.key === key && stop.number !== null)) return;
   workspace.focusStop = zoom ? key : "";
+  workspace.chosenStop = key;
   workspace.selectedStop = key;
   if (!workspace.streetMode) workspace.mapZoom = zoom ? 3 : 1;
   if (narrowMap.matches && !workspace.mapOpen) {
@@ -348,9 +356,9 @@ export function fitMapStops() {
 }
 export async function drawMap() {
   const holder = document.querySelector<HTMLElement>("#street-holder");
-  if (holder && workspace.streetMode && workspace.trip?.streetMap) {
+  if (holder && navigator.onLine && workspace.streetMode && workspace.trip?.streetMap) {
     selectMapStop(workspace.selectedStop);
-    await TripStreets.draw(holder, workspace.visibleStops, currentTrip().streetMap, selectMapStop, mapClick);
+    await TripStreets.draw(holder, workspace.visibleStops, currentTrip().streetMap, chooseMapStop, mapClick);
     return;
   }
   TripStreets.close();

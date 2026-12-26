@@ -6,7 +6,7 @@ import { landData } from "./map";
 import { paintLand, type Land } from "./atlas";
 import { providerCredit } from "./street-map";
 import { Icon } from "./ui";
-import { CatalogCredits, PlaceSearch, places, type LocalPlace } from "./places";
+import { CatalogCredits, PlaceSearch, PlaceChoices, exactPlaces, places, type LocalPlace } from "./places";
 import type { Position } from "./model";
 
 const wrap = (lon: number) => ((((lon + 180) % 360) + 360) % 360) - 180;
@@ -83,15 +83,19 @@ function localLabels(map: L.Map, list: LocalPlace[], onPick: (point: LocalPlace)
 interface PointProps {
   initial?: Partial<Position> & { suggested?: string };
   idea?: boolean;
+  lookup?: { name: string; kind: string };
   showMap?: boolean;
   onValidity?: (valid: boolean) => void;
 }
-export function LocationPicker({ initial, idea = false, showMap = false, onValidity }: PointProps) {
+export function LocationPicker({ initial, idea = false, showMap = false, onValidity, lookup }: PointProps) {
   const [lat, setLat] = useState(initial?.lat == null ? "" : round(initial.lat));
   const [lon, setLon] = useState(initial?.lon == null ? "" : round(initial.lon));
-  const [label, setLabel] = useState(initial?.suggested ? tr("Referencia aproximada") + " · " + initial.suggested : "");
+  const [label, setLabel] = useState(
+    initial?.suggested ? tr("Referencia aproximada") + " · " + initial.suggested : "",
+  );
   const provider = currentTrip().streetMap;
-  const [street, setStreet] = useState(!!provider && workspace.streetMode);
+  const [online, network] = useState(navigator.onLine);
+  const [street, setStreet] = useState(navigator.onLine && !!provider && workspace.streetMode);
   const [status, setStatus] = useState("");
   const [enabled, setEnabled] = useState(showMap || !idea || initial?.lat != null);
   const host = useRef<HTMLDivElement>(null);
@@ -204,7 +208,15 @@ export function LocationPicker({ initial, idea = false, showMap = false, onValid
         });
       places()
         .then((list) => {
-          if (!disposed) localLabels(map, list, choosePlace);
+          if (disposed) return;
+          // Frame ambiguous local matches without marking any of them as
+          // selected. A pin, drag or other deliberate movement always wins.
+          if (lookup && !start && !current.current && !center.current) {
+            const choices = exactPlaces(list, lookup);
+            if (choices.length > 1)
+              map.fitBounds(choices.map(at), { padding: [32, 32], maxZoom: 9, animate: false });
+          }
+          localLabels(map, list, choosePlace);
         })
         .catch(() => {});
     }
@@ -213,6 +225,16 @@ export function LocationPicker({ initial, idea = false, showMap = false, onValid
       if (!disposed && el.clientWidth) map.invalidateSize({ pan: false });
     });
     size.observe(el);
+    function connection() {
+      network(navigator.onLine);
+      if (!navigator.onLine && street) {
+        zoom.current = current.current ? 9 : Math.min(map.getZoom(), 8);
+        setStreet(false);
+      }
+    }
+    connection();
+    window.addEventListener("online", connection);
+    window.addEventListener("offline", connection);
     // TripPanel can replace the whole dialog body without an intermediate React render.
     const replaced = new MutationObserver(() => {
       if (!el.isConnected) dispose();
@@ -221,6 +243,8 @@ export function LocationPicker({ initial, idea = false, showMap = false, onValid
     function dispose() {
       if (disposed) return;
       disposed = true;
+      window.removeEventListener("online", connection);
+      window.removeEventListener("offline", connection);
       size.disconnect();
       replaced.disconnect();
       dialog.removeEventListener("close", dispose);
@@ -237,6 +261,7 @@ export function LocationPicker({ initial, idea = false, showMap = false, onValid
       {enabled && (
         <>
           <PlaceSearch label={tr("Buscar lugar")} onPick={choosePlace} />
+          {lookup && !lat && !lon && <PlaceChoices {...lookup} pick={choosePlace} />}
           <div className="pick-area">
             <div
               className="pick-map"
@@ -282,14 +307,17 @@ export function LocationPicker({ initial, idea = false, showMap = false, onValid
             )}
           </div>
           {status && <small role="status">{status}</small>}
-          {provider && (
+          {provider && !online && (
+            <small role="status">{tr("Sin conexión. Se muestra el mapa de referencia.")}</small>
+          )}
+          {provider && online && (
             <div className="street-opt">
               <button
                 className="text-btn"
                 type="button"
                 onClick={() => {
                   if (current.current) zoom.current = street ? 9 : 15;
-                  setStreet(!street);
+                  setStreet(navigator.onLine && !street);
                 }}
               >
                 {street ? tr("Volver al mapa sin conexión") : tr("Mostrar calles")}

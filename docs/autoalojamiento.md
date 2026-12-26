@@ -38,6 +38,12 @@ Copia solo las plantillas de `deploy/` que necesites y sustituye los valores de 
 
 Las versiones con Web Push requieren una clave privada P-256 en `TRIPPANEL_PUSH_PRIVATE_KEY` y un contacto `mailto:` en `TRIPPANEL_PUSH_CONTACT`. Verifica la suscripción y la baja con el navegador que vaya a recibir los avisos.
 
+## Copias protegidas en el dispositivo
+
+Esta función se ofrece en un contexto seguro con acceso a IndexedDB, Cache Storage, Web Crypto y service workers. Usa HTTPS para los teléfonos que se conectan al servidor. En el equipo que lo ejecuta puedes usar `http://127.0.0.1`. Mantén la aplicación en la raíz del origen y sirve `/push-worker.js` como JavaScript sin redirección. Las notificaciones se activan por separado.
+
+Entrega juntos el servidor y la carpeta `web/` generada por `npm run build:web`. El proceso de compilación copia PDF.js, su licencia y el worker de PDF y calcula el resumen de los recursos del visor. Si un proxy modifica los bytes o mezcla dos compilaciones, la preparación se detiene. El proxy debe conservar los tipos de contenido y las cabeceras de privacidad del servidor. [Comprobaciones y recuperación](copia-sin-conexion.md).
+
 ## Mapa y rutas
 
 El fondo local funciona sin proveedor de calles. Antes de habilitar `TRIPPANEL_STREET_TILES`, revisa las condiciones del proveedor elegido. Al pedir el mapa el navegador le comunica la dirección IP y la zona consultada.

@@ -237,7 +237,7 @@ export function Today() {
             )}
           </div>
         )}
-        {copy?.stale && offlineCard(copy)}
+        {copy?.stale && offlineCard()}
       </div>
       {!empty && <DayPlan personal={personal} day={day} stamp={stamp} />}
       <div className="tp-today-tools">
@@ -251,7 +251,7 @@ export function Today() {
       </div>
       <aside className="tp-today-support">
         {todayNotices(relevant)}
-        {!empty && !copy?.stale && offlineCard(copy)}
+        {!empty && !copy?.stale && offlineCard()}
         {peopleCard()}
       </aside>
     </div>

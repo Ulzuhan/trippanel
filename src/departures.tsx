@@ -255,7 +255,7 @@ function airportView(events: Milestone[], stamp: string, now: number) {
       </div>
       {todayTicket(next, stamp, now)}
       {clockLine(stamp)}
-      {copy?.stale ? offlineCard(copy) : ""}
+      {copy?.stale ? offlineCard() : ""}
       {others.length ? (
         <section className="panel">
           <h2>{tr("Otros billetes")}</h2>
@@ -273,7 +273,7 @@ function airportView(events: Milestone[], stamp: string, now: number) {
       ) : (
         ""
       )}
-      {copy?.stale ? "" : offlineCard(copy)}
+      {copy?.stale ? "" : offlineCard()}
     </section>
   );
 }

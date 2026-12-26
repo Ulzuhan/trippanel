@@ -1,4 +1,4 @@
-import { useState, useRef, useId } from "react";
+import { useState, useRef, useId, useEffect } from "react";
 import { tr, locale } from "./i18n";
 import { control, Icon } from "./ui";
 import type { Position } from "./model";
@@ -47,10 +47,13 @@ export function places() {
     }));
 }
 
-function matches(list: LocalPlace[], text: string, kind?: LocalPlace["kind"]) {
+export function matches(list: LocalPlace[], text: string, kind?: LocalPlace["kind"], exact = false) {
   // A typed prefix disambiguates a place without changing the booking field's free text.
-  const raw = fold(text);
-  const airport = /^(?:aeropuerto(?: de)?|aeroport(?: de)?|airport|flughafen) (.+)$|^(.+) (?:airport|flughafen)$/;
+  const qualifier = /^(.+),\s*([a-z]{2})\s*$/i.exec(text);
+  const raw = fold(qualifier?.[1] || text);
+  const country = qualifier?.[2]?.toUpperCase();
+  const airport =
+    /^(?:aeropuerto(?: de)?|aeroport(?: de)?|airport|flughafen) (.+)$|^(.+) (?:airport|flughafen)$/;
   const port = /^(?:puerto de|muelle de|port of|port de|hafen) (.+)$|^(.+) (?:port|pier|harbour)$/;
   const scope =
     (!kind || kind === "airport") && airport.test(raw)
@@ -63,7 +66,7 @@ function matches(list: LocalPlace[], text: string, kind?: LocalPlace["kind"]) {
   if (q.length < 2) return [];
   const results: LocalPlace[][] = [[], [], [], [], []];
   for (const p of list) {
-    if (scope && p.kind !== scope) continue;
+    if ((scope && p.kind !== scope) || (country && p.country !== country)) continue;
     const rank =
       p.code && p.code.toLowerCase() === q
         ? 0
@@ -76,9 +79,57 @@ function matches(list: LocalPlace[], text: string, kind?: LocalPlace["kind"]) {
               : q.length > 2 && p.words.some((w) => w.includes(q))
                 ? 4
                 : -1;
-    if (rank >= 0 && results[rank].length < 6) results[rank].push(p);
+    if (rank >= 0 && (!exact || rank <= 2) && results[rank].length < 6) results[rank].push(p);
   }
   return results.flat().slice(0, 5);
+}
+
+const placeDescription = (p: LocalPlace) =>
+  kindNames[p.kind] + " · " + (/^[A-Z]{2}$/.test(p.country) ? region.of(p.country) : p.country);
+export function exactPlaces(list: LocalPlace[], { name, kind }: { name: string; kind: string }) {
+  const type = kind === "flight" ? "airport" : ["ferry", "cruise"].includes(kind) ? "port" : "city";
+  return matches(list, name, type, true);
+}
+export function PlaceChoices({
+  name,
+  kind,
+  pick,
+}: {
+  name: string;
+  kind: string;
+  pick: (p: LocalPlace) => void;
+}) {
+  const [items, set] = useState<LocalPlace[]>([]);
+  useEffect(() => {
+    let active = true;
+    void places()
+      .then((list) => {
+        if (active) set(exactPlaces(list, { name, kind }));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [name, kind]);
+  if (items.length < 2) return null;
+  return (
+    <div className="tp-place-choices">
+      <p>{tr("Hay varios lugares con este nombre. Elige uno o marca el punto en el mapa.")}</p>
+      {items.map((item) => (
+        <button
+          type="button"
+          key={[item.kind, item.name, item.lat, item.lon].join("/")}
+          onClick={() => pick(item)}
+        >
+          <span>
+            <b>{item.name}</b>
+            <small>{placeDescription(item)}</small>
+          </span>
+          {item.code && <strong>{item.code}</strong>}
+        </button>
+      ))}
+    </div>
+  );
 }
 
 export function PlaceSearch({
@@ -166,10 +217,12 @@ export function PlaceSearch({
             if (active >= 0) select(items[active]);
             else if (
               items.length === 1 ||
-              (items[0]?.code && items[0].code.toLowerCase() === fold(e.currentTarget.value))
+              (items[0]?.code &&
+                items[0].code.toLowerCase() === fold(e.currentTarget.value) &&
+                items.filter((p) => p.code === items[0].code).length === 1)
             )
               select(items[0]);
-            else if (expanded) setActive(0);
+            else if (expanded) setInfo(tr("Selecciona un resultado para confirmar el lugar."));
           }
         },
       })}
@@ -186,9 +239,7 @@ export function PlaceSearch({
             <Icon name={p.kind === "airport" ? "flight" : p.kind === "port" ? "ferry" : "pin"} />
             <span>
               <strong>{p.name}</strong>
-              <small>
-                {kindNames[p.kind]} · {/^[A-Z]{2}$/.test(p.country) ? region.of(p.country) : p.country}
-              </small>
+              <small>{placeDescription(p)}</small>
             </span>
             {p.code && <b>{p.code}</b>}
           </div>
