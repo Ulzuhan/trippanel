@@ -479,14 +479,14 @@ function Viewer() {
     warn("");
     status("unknown");
   }, []);
-  const refresh = useCallback(async (check = true) => {
+  const refresh = useCallback(async () => {
     if (document.hidden) return;
     const turn = ++round.current;
     wait(true);
     try {
       if (!supported()) throw unavailable();
       let data = await readLocker();
-      if (check && data.profile && navigator.onLine) {
+      if (data.profile && navigator.onLine) {
         try {
           await verify(data.profile.scope);
           if (turn === round.current) connect(true);
@@ -504,7 +504,10 @@ function Viewer() {
   }, []);
   const relock = useCallback(() => {
     lock();
-    void refresh(false);
+    // The session may have changed between the identity check and the
+    // trip response. Lock immediately, then recheck before offering a
+    // saved profile. Expiry alone still preserves its encrypted drafts.
+    void refresh();
   }, [lock, refresh]);
   useEffect(() => {
     const hide = () => flushSync(lock);
