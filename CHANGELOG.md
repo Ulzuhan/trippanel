@@ -4,6 +4,15 @@ Qué trae cada versión publicada de TripPanel, con la más reciente arriba. La 
 en curso está en [`VERSION`](VERSION): el tag `vX.Y.Z` que publica una release debe
 nombrarla, y su entrada va aquí.
 
+## 0.17.0 — 2026-12-26
+
+- Al añadir una ubicación, TripPanel distingue los aeropuertos de una misma ciudad. Si otra persona mueve la parada mientras la editas, puedes comparar las dos posiciones antes de guardar.
+- Guarda una copia cifrada de tu agenda, el mapa de referencia y los billetes que elijas. Puedes abrirla desde el icono de TripPanel sin conexión, ampliar el PDF o consultar su texto.
+- Anota cambios de hora sin cobertura. Al volver a conectarte, compara el horario original, el vigente y tu borrador antes de enviar una propuesta.
+- Las actualizaciones interrumpidas conservan la última copia completa. Al reconectar se comprueban los permisos y la vigencia de los billetes. Cerrar sesión elimina las copias y los borradores de este navegador.
+- Si cambia el foco de la pestaña durante la reconexión, la vista refleja los permisos que ya se guardaron en el dispositivo.
+- Los avisos de actualización también tienen en cuenta los puntos del mapa. Puede aparecer un aviso al consultar una descarga de la versión anterior. Los ficheros ya descargados se conservan.
+
 ## 0.16.0 — 2026-12-25
 
 - La bandeja privada permite buscar por vuelo, trayecto y asunto, filtrar por estado y contrastar el número de viajeros de dos correos.
