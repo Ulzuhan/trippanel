@@ -1106,3 +1106,45 @@ details[data-private-counts] [role="status"] p {margin:.45rem 0;line-height:1.42
  .tp-count {padding:.61rem}
  .tp-counts {gap:.45rem}
 }
+
+/* Optional device copy. The file export below it keeps its own selection. */
+/* If the main bundle is interrupted, keep a plain, reachable fallback. */
+[data-copy-launch] {display:inline-flex;align-items:center;min-height:44px;animation:tp-show-launch 0s 1.5s backwards}
+@keyframes tp-show-launch {from{visibility:hidden}to{visibility:visible}}
+
+.tp-device-offer, .tp-device-splash, .tp-available, .tp-open-local, .tp-saved-row {
+  display:flex; align-items:center; gap:.85rem; text-decoration:none; min-width:0; overflow-wrap:anywhere;
+}
+.tp-device-offer, .tp-device-splash {
+  background:var(--muted); border:1px solid var(--edge); border-radius:1rem; padding:1rem;
+}
+.tp-device-offer {margin-bottom:1.1rem;display:grid;grid-template-columns:auto 1fr auto;}
+.tp-device-offer > svg, .tp-device-splash > span:first-child {
+  color:#12233f; background:#ffda45; border-radius:.8rem; width:2.65rem; height:2.65rem;
+  display:grid;place-items:center;padding:.55rem;flex-shrink:0;
+}
+.tp-device-splash > span svg {width:1.5rem;height:1.5rem}
+.tp-device-offer :is(h3,p),.tp-save :is(h3,h4,p) {margin:0}
+.tp-device-offer p, .tp-save small, .tp-save p:not(.copy-stale) {color:var(--sub);line-height:1.4}
+.tp-device-offer > p {grid-column:1/-1}
+.tp-save, .tp-save form, .tp-save form fieldset {display:grid;gap:1rem;min-width:0}
+.tp-save form fieldset {border:none;padding:0;margin:0}
+.tp-save input:not([type=checkbox]) {font-size:1rem;width:100%;min-width:0}
+.tp-save .tp-choose {border:1px solid var(--edge);border-radius:.9rem;padding:.85rem;min-width:0;display:grid;gap:.5rem}
+.tp-choose h4, .tp-saved-row {justify-content:space-between;display:flex;align-items:center;gap:.4rem;flex-wrap:wrap}
+.tp-choose h4 span {font-variant-numeric:tabular-nums;font-size:.95rem;color:var(--link)}
+.tp-save .tp-choice-list {max-height:min(32dvh,19rem);overflow:auto;margin:0 -.3rem}
+.tp-save .tp-choice-list label {display:flex;align-items:center;gap:.8rem;margin:0;border-block-start:1px solid var(--edge);padding:.7rem .35rem;cursor:pointer}
+.tp-save .tp-choice-list label:has(:checked) {background:var(--mint)}
+.tp-save .tp-choice-list input {width:1.15rem;height:1.15rem;flex:none}
+.tp-save small, .tp-available small {display:block;font-size:.9rem;font-weight:500;overflow-wrap:anywhere}
+.tp-available {color:var(--link);font-weight:750;min-height:2.75rem;padding:.55rem .8rem;border-radius:.7rem;background:var(--muted)}
+.tp-available svg:last-child {margin-inline-start:auto}
+.tp-available small {color:var(--sub)}
+.tp-open-local.primary {min-height:2.85rem;justify-content:center;border-radius:.85rem;color:#12233f;background:#ffd536;font-weight:760;padding:.6rem 1rem}
+.tp-available:hover,.tp-open-local:hover {text-decoration:underline}
+@media(max-width:610px){
+  .tp-device-offer {grid-template-columns:auto minmax(0,1fr);padding:.8rem}
+  .tp-device-offer button {grid-column:1/-1}
+  .tp-saved-row .tp-open-local {width:100%}
+}

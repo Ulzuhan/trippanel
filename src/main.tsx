@@ -22,6 +22,8 @@ import {
   forgetDialog,
   start,
 } from "./navigation";
+import { deviceChannel, deviceURL, supported } from "./device/vault";
+import { matchingLocker } from "./device/pack";
 import { copyKey, refreshCopySummary } from "./downloads";
 import { tr } from "./i18n";
 import { showError, ensure } from "./client";
@@ -35,7 +37,28 @@ import * as TripUI from "./App";
 accountChannel?.addEventListener("message", ({ data }) => {
   if (workspace.viewSession && data?.logout === workspace.viewSession) leaveAccount();
 });
+function devicePreferences() {
+  try {
+    localStorage.setItem("trippanel.device.lang", document.documentElement.lang);
+    localStorage.setItem("trippanel.device.theme", document.documentElement.dataset.theme || "");
+  } catch {
+    /* Optional preferences only. */
+  }
+}
+try {
+  // Relay an explicit offline toggle to the shared header when coming back
+  // to a private trip. It normally ignores theme hints on private links.
+  const mode = sessionStorage.getItem("trippanel.device.choice");
+  sessionStorage.removeItem("trippanel.device.choice");
+  if ((mode === "light" || mode === "dark") && mode === new URLSearchParams(location.search).get("kc_theme"))
+    document.dispatchEvent(new CustomEvent("kc:set-theme", { detail: mode }));
+} catch {
+  /* Optional preferences only. */
+}
+devicePreferences();
+deviceChannel?.addEventListener("message", () => window.dispatchEvent(new Event("trippanel:device")));
 document.addEventListener("kc:appearance", () => {
+  devicePreferences();
   if (workspace.tab === "Viaje" && !workspace.streetMode) void drawMap();
 });
 darkMap.addEventListener("change", () => {
@@ -47,7 +70,7 @@ narrowMap.addEventListener("change", () => {
 let resizeTimer: number;
 window.addEventListener("resize", () => {
   clearTimeout(resizeTimer);
-  resizeTimer = setTimeout(drawMap, 100);
+  resizeTimer = window.setTimeout(drawMap, 100);
 });
 window.addEventListener("storage", (event) => {
   if (
@@ -60,7 +83,16 @@ document.addEventListener("click", (event) => {
   if (!(event.target instanceof Element)) return;
   if (!navigator.onLine && event.target.closest<HTMLAnchorElement>('a[href*="/documents/"]')) {
     event.preventDefault();
-    showError(new Error(tr("Sin conexión. Abre el billete de tu copia descargada en Archivos.")));
+    const hint = () =>
+      showError(new Error(tr("Sin conexión. Abre el billete de tu copia descargada en Archivos.")));
+    const owner = workspace.trip?.offlineCopy?.owner;
+    if (supported() && owner)
+      void matchingLocker(workspace.deviceProfile).then(({ records }) => {
+        if (records.some((r) => r.owner === owner && r.files && r.needsReview == null))
+          location.assign(deviceURL(owner, true));
+        else hint();
+      }, hint);
+    else hint();
     return;
   }
 });
@@ -111,8 +143,13 @@ window.setInterval(syncVisibleTrip, 60000);
 window.setInterval(syncAccess, 15000);
 window.addEventListener("focus", syncAccess);
 compactHeader.addEventListener("change", () => renderKeepingFocus());
-window.addEventListener("online", () => syncVisibleTrip());
+window.addEventListener("online", () => {
+  if (workspace.trip && workspace.tab === "Viaje") renderKeepingFocus();
+  void syncVisibleTrip(true);
+});
 window.addEventListener("offline", () => {
+  workspace.streetMode = false;
+  if (workspace.trip && workspace.tab === "Viaje") renderKeepingFocus();
   connectionWarning(tr("Sin conexión. El estado de los asistentes puede haber cambiado."));
   refreshCachedToday();
 });
@@ -135,7 +172,7 @@ dialog.addEventListener("close", () => {
   // Do not retain a private itinerary or a document preview in a closed dialog.
   if (
     dialog.querySelector(
-      ".tp-ticket-view,.tp-booking-top,.tp-link-sheet,.tp-decision,[data-form=booker],[data-form=quick-time],.tp-inbox,.tp-receipt-top,.assistant-center,.tp-notice-center,[data-form=imap-connect],[data-form=mail-rule],[data-assistant-secret]",
+      ".tp-ticket-view,.tp-booking-top,.tp-link-sheet,.tp-decision,[data-form=booker],[data-form=quick-time],.tp-inbox,.tp-receipt-top,.assistant-center,.tp-notice-center,[data-form=imap-connect],[data-form=mail-rule],[data-assistant-secret],.tp-save,.tp-device-offer",
     )
   )
     forgetDialog();
@@ -167,13 +204,15 @@ document.addEventListener("visibilitychange", () => syncVisibleTrip(true));
 window.addEventListener("pageshow", (event) => {
   if (event.persisted) syncVisibleTrip(true);
 });
+document.documentElement.dataset.tripStarted = "";
 start().catch((error) => {
   TripUI.unmount();
   renderInto(
     app,
     <>
       <p role="alert">{error.message}</p>
+      {supported() && <a href={deviceURL()}>{tr("Viajes sin conexión")}</a>}
       <button onClick={() => location.reload()}>{tr("Volver a intentar")}</button>
-    </>
+    </>,
   );
 });

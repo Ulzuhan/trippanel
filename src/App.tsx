@@ -1,3 +1,4 @@
+import { DeviceLink } from "./device/editor";
 import { activateAction } from "./actions";
 import { tripUrl } from "./navigation";
 import { shortDate, zoneCity, roles, tabLabels } from "./format";
@@ -69,6 +70,7 @@ function MyTrips({ items }: { items: Summary[] }) {
           {!!items.length && <Action action="flight-history" label={tr("Mis vuelos")} />}
         </div>
       </div>
+      <DeviceLink />
       {items.length ? (
         <ul className="my-trip-list">
           {items.map((item) => {

@@ -334,3 +334,9 @@ button.map-shortcut {
 .map-unlocated {
   border-top: 1px solid var(--edge);
 }
+
+.tp-place-choices {display:grid;gap:.42rem;max-height:14.5rem;overflow:auto;background:var(--paper);padding:.75rem;border:1px solid var(--edge);border-radius:.85rem}
+.tp-place-choices p {margin:0;font-size:.95rem;color:var(--sub)}
+.tp-place-choices button {display:flex;justify-content:space-between;text-align:start;gap:.6rem;min-height:48px;align-items:center;padding:.6rem .8rem}
+.tp-place-choices small {display:block;color:var(--sub);font-weight:500}
+.tp-place-choices strong {color:var(--link);white-space:nowrap;flex:none}

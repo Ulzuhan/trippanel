@@ -11,6 +11,7 @@ class Workspace {
   signedIn = false;
   accountUrl = "";
   viewSession: string | null = null;
+  deviceProfile = "";
   lastSync: Date = new Date();
   syncFailed = false;
   loadGeneration = 0;
@@ -22,6 +23,7 @@ class Workspace {
   mapLocationsOpen = false;
   streetMode = false;
   selectedStop = "";
+  chosenStop = "";
   focusStop = "";
   mapZoom = 1;
   visibleStops: Marker[] = [];

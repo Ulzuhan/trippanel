@@ -1,3 +1,5 @@
+import "./device/worker";
+
 interface Notice {
   kind?: string;
   lang?: string;

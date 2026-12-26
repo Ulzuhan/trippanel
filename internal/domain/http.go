@@ -272,7 +272,7 @@ func (q *Request) route(path string) any {
 		fail(404, "Página no disponible.")
 	}
 	q.Session = q.AuthSession(q.Write && path == "/api/session")
-	if path == "/api/session" && (q.Write || q.App.Auth.Origin != "") {
+	if path == "/api/session" && (q.Write || q.App.Auth.Origin != "" || q.R.URL.Query().Get("device") == "1") {
 		v := q.SessionInfo()
 		if q.Write {
 			v["trips"] = q.Trips()

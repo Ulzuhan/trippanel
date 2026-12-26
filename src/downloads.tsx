@@ -1,10 +1,12 @@
+import { useEffect, useState } from "react";
+import { DeviceLink, DeviceOffer } from "./device/editor";
 import { tr, TripI18n } from "./i18n";
-import { currentTrip, workspace, app, dialog, route } from "./workspace";
+import { currentTrip, workspace, dialog, route } from "./workspace";
 import { boardingDocuments, documentAudience } from "./departures";
 import { titleOf, shortDate, hourOf } from "./format";
 import { type CopyState } from "./model";
 import { button } from "./ui";
-import { replaceView, renderInto } from "./dom";
+import { renderInto } from "./dom";
 import { ensure } from "./client";
 import { type Editor } from "./forms";
 import { modal } from "./dialog";
@@ -103,30 +105,35 @@ function copySummary(copy: CopyState | null) {
     </div>
   );
 }
-export function offlineCard(copy = lastCopy()) {
+// Registration, selection and focus live in the same React tree. Replacing
+// the card node behind React's back would strand an active device listener.
+export function offlineCard() {
+  return <CopyCard key={currentTrip().offlineCopy?.owner} />;
+}
+function CopyCard() {
+  const [, redraw] = useState(0);
+  useEffect(() => {
+    const refresh = () => redraw((n) => n + 1);
+    window.addEventListener("trippanel:receipt", refresh);
+    return () => window.removeEventListener("trippanel:receipt", refresh);
+  }, []);
+  const copy = lastCopy();
   const hint = workspace.airportMode
     ? tr(
-        "Antes de salir, descarga y abre la copia con tus billetes. Si pierdes cobertura, abre los archivos guardados en tu dispositivo."
+        "Antes de salir, descarga y abre la copia con tus billetes. Si pierdes cobertura, abre los archivos guardados en tu dispositivo.",
       )
     : tr("Lleva una copia de la agenda y los billetes que elijas.");
   return (
     <section className="panel stack" data-copy-card="">
       <h2>{tr("Copia sin conexión")}</h2>
       {copySummary(copy) || <p className="muted">{hint}</p>}
+      <DeviceLink trip={currentTrip()} />
       <div>{button("offline", copy?.stale ? tr("Actualizar copia") : tr("Guardar copia"))}</div>
     </section>
   );
 }
 export function refreshCopySummary() {
-  const card = app.querySelector<HTMLElement>("[data-copy-card]");
-  if (card) {
-    const focused = card.contains(document.activeElement);
-    const returnHere = card.contains(workspace.dialogOrigin);
-    replaceView(card, offlineCard());
-    const button = ensure(app.querySelector<HTMLButtonElement>("[data-copy-card] button"));
-    if (returnHere) workspace.dialogOrigin = button;
-    if (focused) button.focus({ preventScroll: true });
-  }
+  window.dispatchEvent(new Event("trippanel:receipt"));
   const summary = dialog.querySelector<HTMLElement>("[data-copy-summary]");
   if (summary) renderInto(summary, copySummary(lastCopy()));
 }
@@ -176,9 +183,12 @@ export function offlineDialog() {
     modal(
       tr("Sin conexión"),
       <>
+        <DeviceLink trip={currentTrip()} listen={false} />
         {summary}
-        <p>{tr("Abre la copia que descargaste en Archivos. Para guardar una copia nueva necesitas conexión.")}</p>
-      </>
+        <p>
+          {tr("Abre la copia que descargaste en Archivos. Para guardar una copia nueva necesitas conexión.")}
+        </p>
+      </>,
     );
     return;
   }
@@ -186,15 +196,17 @@ export function offlineDialog() {
   modal(
     tr("Guardar copia del viaje"),
     <>
+      <DeviceOffer trip={currentTrip()} back={offlineDialog} />
       {summary}
       <form className="offline-form" method="get" action={route("/offline.zip")}>
         <input type="hidden" name="receipt" />
         <section className="stack">
           <div>
-            <h3>{tr("Agenda y billetes")}</h3>
+            <h3>{tr("Agenda y billetes")} · ZIP</h3>
+            <p className="metadata">{tr("Los archivos descargados no se pueden revocar a distancia.")}</p>
             <p>
               {tr(
-                "Incluye los horarios, conexiones y preparativos que puedes consultar, además de los billetes que selecciones."
+                "Incluye los horarios, conexiones y preparativos que puedes consultar, además de los billetes que selecciones.",
               )}
             </p>
           </div>

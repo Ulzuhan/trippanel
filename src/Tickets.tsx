@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { DeviceLink } from "./device/editor";
 import { activateAction } from "./actions";
 import { currentTrip, route } from "./workspace";
 import type { Booking, Trip } from "./model";
@@ -224,6 +225,7 @@ export function Tickets() {
         </div>
       )}
       <div className="tp-pass-end">
+        <DeviceLink trip={currentTrip()} tickets />
         <Action action="directory" label={tr("Reservas y billetes")} symbol="list" />
         <Action action="offline" label={tr("Guardar copia")} symbol="download" />
       </div>

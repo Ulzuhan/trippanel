@@ -20,5 +20,23 @@ export function create(language: string, dictionary?: Words | null) {
   const locale = (spanish = "es") => (lang === "es" ? spanish : locales[lang]);
   return { lang, tr, trn, locale };
 }
-export const TripI18n = create(typeof document === "undefined" ? "es" : document.documentElement.lang);
+function language() {
+  if (typeof document === "undefined") return "es";
+  const root = document.documentElement;
+  if (!root.hasAttribute("data-device")) return root.lang;
+  const query = new URLSearchParams(location.search);
+  let lang = query.get("lang"),
+    theme = query.get("kc_theme");
+  try {
+    lang ||= localStorage.getItem("trippanel.device.lang");
+    theme ||= localStorage.getItem("trippanel.device.theme");
+  } catch {
+    /* preferences are optional */
+  }
+  root.dataset.theme =
+    theme === "dark" || (!theme && matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light";
+  root.lang = create(lang || navigator.language.slice(0, 2)).lang;
+  return root.lang;
+}
+export const TripI18n = create(language());
 export const { lang, tr, trn, locale } = TripI18n;

@@ -1,5 +1,5 @@
 import { refresh, syncVisibleTrip } from "./navigation";
-import { type Position, type Fields, type Idea } from "./model";
+import { type Position, type Fields, type Idea, type Trip } from "./model";
 import { control, form, button } from "./ui";
 import { tr } from "./i18n";
 import { ensure, api, feedback, showError } from "./client";
@@ -24,6 +24,7 @@ function BookingPoint({ initialKey, point }: { initialKey: string; point?: Posit
   const [key, setKey] = useState(initialKey);
   const [id, slot] = key.split("/");
   const p = currentTrip().places[id]?.[slot];
+  const booking = ensure(currentTrip().bookings.find((b) => b.id === id));
   const [canSave, setCanSave] = useState(Boolean(point || p?.lat != null));
   const stops = workspace.visibleStops.filter((s) => s.editable && s.booking && !s.editKey);
   return form(
@@ -45,7 +46,14 @@ function BookingPoint({ initialKey, point }: { initialKey: string; point?: Posit
         <input type="hidden" name="key" value={key} />
       )}
       <input type="hidden" name="version" value={p?.version ?? 0} />
-      <LocationPicker initial={point || p} onValidity={setCanSave} />
+      <input type="hidden" name="revision" value={booking.revision} />
+      <LocationPicker
+        initial={point || p}
+        onValidity={setCanSave}
+        lookup={
+          !point && p?.lat == null ? { name: bookingText(booking, slot), kind: booking.kind } : undefined
+        }
+      />
       <small className="full">{tr("Solo verán el punto quienes tengan acceso a la reserva.")}</small>
     </>,
     tr("Guardar ubicación"),
@@ -63,11 +71,58 @@ export function placeDialog(key: string, point?: Position) {
   );
 }
 
+export function reviewPoint(trip: Trip, data: Fields) {
+  const [id, slot] = data.key.split("/");
+  const booking = trip.bookings.find((b) => b.id === id);
+  if (!booking || !Object.hasOwn(trip.places, id) || trip.me !== currentTrip().me || trip.role === "viewer")
+    throw new Error(tr("Parada no disponible."));
+  const p = trip.places[id][slot];
+  const value = (lat?: number | null, lon?: number | null) =>
+    lat == null || lon == null ? tr("Sin ubicación") : lat.toFixed(6) + ", " + lon.toFixed(6);
+  const mine = parseCoordinates(data);
+  modal(
+    tr("La parada ha cambiado"),
+    form(
+      "place",
+      <>
+        <div className="full stack">
+          <h3>
+            {bookingText(booking, slot)} · {shortDate(booking.date)}
+          </h3>
+          <p>{tr("Otra persona ha editado la parada. Revisa las dos posiciones antes de guardar.")}</p>
+          <label className="check">
+            <input type="radio" name="decision" value="trip" required />
+            <span>
+              {tr("Viaje actual")} · {value(p?.lat, p?.lon)}
+            </span>
+          </label>
+          <label className="check">
+            <input type="radio" name="decision" value="mine" required />
+            <span>
+              {tr("Mi punto")} · {value(mine.lat, mine.lon)}
+            </span>
+          </label>
+        </div>
+        <input type="hidden" name="key" value={data.key} />
+        <input type="hidden" name="version" value={p?.version ?? 0} />
+        <input type="hidden" name="revision" value={booking.revision} />
+        <input type="hidden" name="lat" value={data.lat} />
+        <input type="hidden" name="lon" value={data.lon} />
+      </>,
+      tr("Confirmar ubicación"),
+    ),
+  );
+}
+
 export function mapClick(point: Position) {
   if (me().role === "viewer") return;
   if (workspace.planMode === "ideas") return ideaDialog("", point);
   const stops = workspace.visibleStops.filter((s) => s.editable && s.booking && !s.editKey);
-  const stop = stops.find((s) => s.number === null) || stops.find((s) => s.key === workspace.selectedStop) || stops[0];
+  const stop =
+    stops.find((s) => s.key === workspace.chosenStop && s.key === workspace.selectedStop) ||
+    stops.find((s) => s.number === null) ||
+    stops.find((s) => s.key === workspace.selectedStop) ||
+    stops[0];
   if (stop) placeDialog(stop.key, point);
 }
 

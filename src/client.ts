@@ -44,7 +44,7 @@ export function feedback(message: string) {
   const box = document.getElementById("feedback")!;
   box.textContent = message;
   clearTimeout(feedbackTimer);
-  feedbackTimer = setTimeout(() => (box.textContent = ""), 5000);
+  feedbackTimer = window.setTimeout(() => (box.textContent = ""), 5000);
 }
 export function showError(reason: unknown) {
   const error = reason instanceof Error ? reason : new Error(String(reason));

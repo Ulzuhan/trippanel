@@ -2,7 +2,9 @@
 
 **Un solo itinerario para el grupo, aunque cada persona reserve por su cuenta.** Vuelos, trenes, ferries, alojamientos, traslados, restaurantes y actividades aparecen en la misma agenda. Los viajeros de una cena o excursión pueden consultar el localizador, el punto de encuentro y el número de plazas. El grupo ve el nombre y el horario confirmado. La aplicación propia ya se puede ejecutar en local. La versión alojada está en preparación. En **Viaje** se pueden revisar noches y traslados por completar. Una instalación con SMTP puede enviar a cada viajero sus cambios y recordatorios por correo. [Configuración de los avisos](../README.md#recibir-avisos-por-correo)
 
-La interfaz está en español y en inglés, y cada persona elige el suyo. El resumen compartido, la copia sin conexión, el PDF y los avisos salen en el idioma de quien los abre o los activa. [Usar TripPanel en inglés](../README.md#usar-trippanel-en-inglés)
+Cada persona puede usar la interfaz en español, inglés, francés o alemán. El resumen compartido, la copia sin conexión, el PDF y los avisos salen en el idioma de quien los abre o los activa. [Usar TripPanel en inglés](../README.md#usar-trippanel-en-inglés)
+
+Antes de salir, cada viajero puede [guardar su agenda](copia-sin-conexion.md), el mapa y sus billetes elegidos en el dispositivo. Los cambios anotados sin conexión se conservan como borradores hasta que la persona pueda cotejarlos con el viaje.
 
 Los coches de alquiler tienen dos citas en el mapa y un solo bono. La recogida y la devolución pueden hacerse en oficinas distintas. Durante el alquiler, TripPanel tiene en cuenta qué viajeros disponen del coche al señalar traslados pendientes. Las noches siguen sujetas a las estancias confirmadas. [Cómo añadir un alquiler](../README.md#añadir-un-coche-de-alquiler)
 

@@ -55,11 +55,13 @@ var placeIndex = sync.OnceValue(func() locationIndex {
 			key := "iata " + placeKey(cols[5])
 			index[key] = append(index[key], point)
 		}
+		names := map[string]bool{}
 		for _, alias := range append(strings.Split(cols[6], "|"), cols[1]) {
 			key := placeKey(alias)
-			if key == "" {
+			if key == "" || names[key] {
 				continue
 			}
+			names[key] = true
 			key = point.kind + " " + key
 			index[key] = append(index[key], point)
 		}

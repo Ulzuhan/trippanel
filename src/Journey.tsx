@@ -286,7 +286,10 @@ function OfflineMap() {
         <Action action="zoom-map" id="out" symbol="minus" label={tr("Alejar")} name={tr("Alejar")} />
         <Action action="fit-map" label={tr("Ver todos los puntos")} />
       </div>
-      {currentTrip().streetMap && (
+      {currentTrip().streetMap && !navigator.onLine && (
+        <small role="status">{tr("Sin conexión. Se muestra el mapa de referencia.")}</small>
+      )}
+      {currentTrip().streetMap && navigator.onLine && (
         <div className="streets-choice">
           <Action action="street-toggle" label={tr("Mostrar calles")} />
           <small>
@@ -388,7 +391,7 @@ function MapPanel() {
             <Action action="idea-map" symbol="pin" label={tr("Crear idea en el mapa")} />
           )}
         </div>
-      ) : workspace.streetMode && currentTrip().streetMap ? (
+      ) : navigator.onLine && workspace.streetMode && currentTrip().streetMap ? (
         <StreetMap />
       ) : (
         <OfflineMap />

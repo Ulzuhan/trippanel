@@ -1,4 +1,11 @@
 {
+  "/device.html": ["device.html", "text/html"],
+  "/device-start.js": ["device-start.js", "text/javascript"],
+  "/device.js": ["device.js", "text/javascript"],
+  "/device.css": ["device.css", "text/css"],
+  "/device-pdf-LICENSE.txt": ["device-pdf-LICENSE.txt", "text/plain"],
+  "/device-pdf.mjs": ["device-pdf.mjs", "text/javascript"],
+  "/device-pdf-worker.mjs": ["device-pdf-worker.mjs", "text/javascript"],
   "/places.tsv": ["places.tsv", "text/tab-separated-values"],
   "/itinerary-ui.css": ["itinerary-ui.css", "text/css"],
   "/workspace.css": ["workspace.css", "text/css"],

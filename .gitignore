@@ -12,3 +12,8 @@ node_modules/
 /web/passenger-guide.js
 /web/push-worker.js
 /web/offline.js
+/web/device.js
+/web/device-start.js
+/web/device-pdf-LICENSE.txt
+/web/device-pdf.mjs
+/web/device-pdf-worker.mjs
