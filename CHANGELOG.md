@@ -4,6 +4,14 @@ Qué trae cada versión publicada de TripPanel, con la más reciente arriba. La 
 en curso está en [`VERSION`](VERSION): el tag `vX.Y.Z` que publica una release debe
 nombrarla, y su entrada va aquí.
 
+## 0.18.0 — 2026-12-26
+
+- Envía a TabUp un coste compartido que hayas creado. Elige grupo, pagador y participantes, y comprueba la conversión, el reparto y tu saldo antes de confirmar.
+- Las dos aplicaciones comprueban la identidad de KaiCorp Account. Las notas, los billetes y los datos de la reserva se quedan en TripPanel.
+- Recupera el borrador al volver a conectarte. Si se interrumpe la confirmación, consulta el recibo antes de volver a enviar el gasto.
+- Abre el gasto en TabUp desde el viaje y comprueba si se ha modificado. La integración se activa al configurar ambos servicios.
+- Al volver a bloquear la copia sin conexión, TripPanel comprueba de nuevo a qué cuenta pertenece antes de ofrecerla en el dispositivo.
+
 ## 0.17.0 — 2026-12-26
 
 - Al añadir una ubicación, TripPanel distingue los aeropuertos de una misma ciudad. Si otra persona mueve la parada mientras la editas, puedes comparar las dos posiciones antes de guardar.
