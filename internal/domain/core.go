@@ -26,6 +26,7 @@ import (
 
 type M = map[string]any
 type App struct {
+	tabUp  tabUpConfig
 	Auth   *Auth
 	DB     *sql.DB
 	Path   string
@@ -373,6 +374,10 @@ func NewApp(path string) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
+	cfg, err := configureTabUp(auth)
+	if err != nil {
+		return nil, err
+	}
 	db, err := OpenDB(path)
 	if err != nil {
 		return nil, err
@@ -382,7 +387,7 @@ func NewApp(path string) (*App, error) {
 		db.Close()
 		return nil, err
 	}
-	return &App{DB: db, Auth: auth, Path: path, opened: opened}, nil
+	return &App{tabUp: cfg, DB: db, Auth: auth, Path: path, opened: opened}, nil
 }
 
 // encoding/json replaces unpaired UTF-16 escapes. Refuse them before a

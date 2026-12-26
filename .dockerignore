@@ -28,6 +28,7 @@ internal/**/*_test.go
 !web/*.html
 !web/app.webmanifest
 !web/app-icon.png
+!web/cost-mark.svg
 !web/coron.webp
 !web/kaicorp-mark.png
 !web/fonts/*.woff2

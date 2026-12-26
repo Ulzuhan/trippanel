@@ -101,7 +101,7 @@ function JourneyNavigation() {
                 label={tr("Costes")}
                 name={tr("Costes del viaje")}
                 symbol="costs"
-                id={me().role === "viewer" ? "shared" : "personal"}
+                id={me().role === "viewer" || currentTrip().tabUpOrigin ? "shared" : "personal"}
               />
             ) : null}
             <Action action="notes-page" label={tr("Notas")} name={tr("Notas del viaje")} symbol="notes" />

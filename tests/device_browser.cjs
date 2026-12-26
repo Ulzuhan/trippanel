@@ -275,11 +275,28 @@ async function run(browser) {
   // On an online launch the live trip is preferred to the viewer.
   await page.goto(base + "/?viaje=" + id + "&lang=es");
   await click(".tp-available");
+  await page.locator(".dv-gate input").waitFor();
+  // Switch identities between the session check and the trip response.
+  // Sam can see this trip but has a different device profile.
+  await page.evaluate(() => {
+    const original = window.fetch.bind(window);
+    window.fetch = async (url, init) => {
+      if (String(url).includes("?drafts=first")) {
+        window.fetch = original;
+        await new Promise((resolve) => {
+          window.resumeTripCheck = resolve;
+        });
+      }
+      return original(url, init);
+    };
+  });
   await gate();
+  await page.waitForFunction(() => !!window.resumeTripCheck);
   await context.clearCookies();
   await context.addCookies(await sam.cookies());
-  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await page.evaluate(() => window.resumeTripCheck());
   await page.locator(".dv-gate").waitFor();
+  await page.waitForFunction(() => document.body.innerText.includes("Todavía no hay copias"));
   const after = await storage(page);
   assert.equal(after.files + after.records + after.profiles, 0);
   assert.doesNotMatch(await page.locator("body").innerText(), /Filipinas|Tagbilaran|shared134/);

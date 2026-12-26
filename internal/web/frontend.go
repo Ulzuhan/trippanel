@@ -35,7 +35,7 @@ func streetMap(raw string) (domain.M, error) {
 }
 func Frontend(app *domain.App, dir string) (http.Handler, error) {
 	pages := map[string]string{}
-	cfg := Config{Handler: app, Origin: app.Auth.Origin, Pages: pages}
+	cfg := Config{Handler: app, Origin: app.Auth.Origin, TabUp: app.TabUpOrigin(), Pages: pages}
 	manifest, err := content.ReadFile("assets.json")
 	if err != nil {
 		return nil, err

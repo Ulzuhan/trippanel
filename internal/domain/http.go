@@ -361,6 +361,10 @@ func (q *Request) TripRoute() any {
 			return q.ImportRoute()
 		}
 		switch a[0] {
+		case "tabup":
+			if q.Write && len(a) == 2 {
+				return q.tabUpTransfer(a[1])
+			}
 		case "credentials":
 			return q.Credentials()
 		case "bookings", "documents", "connection-estimate", "ticket-times", "proposals", "booking-changes", "changes", "connections", "day-route":

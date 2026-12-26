@@ -8,6 +8,9 @@ import (
 // Browser-only annotations do not belong in TripView. That projection is also
 // used for assistants, calendar downloads, shared links and offline copies.
 func (q *Request) addWorkspaceDetails(v M) {
+	if !q.MCP && v["demo"] == false && q.Member["role"] != "viewer" && q.App.TabUpOrigin() != "" {
+		v["tabUpOrigin"] = q.App.TabUpOrigin()
+	}
 	bookings := map[string]M{}
 	for _, raw := range arr(v["bookings"]) {
 		b := obj(raw)

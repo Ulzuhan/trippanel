@@ -3,7 +3,9 @@ import { resetPlanner } from "./map";
 import { render } from "./navigation";
 import { api } from "./client";
 import { bindProfile } from "./device/vault";
+import { forgetDrafts } from "./share-cost-draft";
 export function forgetAccount() {
+  forgetDrafts();
   if (workspace.deviceProfile) void bindProfile("", workspace.deviceProfile).catch(() => {});
   workspace.deviceProfile = "";
   ++workspace.loadGeneration;
