@@ -4,6 +4,10 @@ Qué trae cada versión publicada de TripPanel, con la más reciente arriba. La 
 en curso está en [`VERSION`](VERSION): el tag `vX.Y.Z` que publica una release debe
 nombrarla, y su entrada va aquí.
 
+## 0.18.1 — 2026-12-27
+
+- La cabecera y la demo comparten el selector de aplicaciones. El menú conserva el idioma y el tema y se puede recorrer con el teclado sin interferir con los formularios del viaje.
+
 ## 0.18.0 — 2026-12-26
 
 - Envía a TabUp un coste compartido que hayas creado. Elige grupo, pagador y participantes, y comprueba la conversión, el reparto y tu saldo antes de confirmar.
