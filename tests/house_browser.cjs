@@ -34,7 +34,11 @@ async function run(base) {
       assert.equal(await here.locator(".kn-check").textContent(), current);
       assert.equal(await here.getAttribute("href"), "/");
       assert.ok((await rows.evaluateAll((links) => links.map((a) => a.href))).every((href) => !href.includes("sso")));
-      assert.equal(await panel.getByRole("link", { name: account, exact: true }).getAttribute("href"), "https://account.kaicorplabs.com/entrar?lang="+(account==="Mi cuenta"?"es":"en"));
+      const language = account === "Mi cuenta" ? "es" : "en";
+      const hints = "?lang=" + language + "&kc_theme=system";
+      assert.equal(await panel.getByRole("link", { name: account, exact: true }).getAttribute("href"), "https://account.kaicorplabs.com/entrar" + hints);
+      assert.equal(await rows.filter({ hasText: "StatusDrop" }).getAttribute("href"), "https://status.kaicorplabs.com/app" + hints);
+      assert.equal(await panel.locator('a[href^="https://status.kaicorplabs.com/"]:not(.kc-switcher-link)').getAttribute("href"), "https://status.kaicorplabs.com/" + hints);
       const [box, button, size] = [await panel.boundingBox(), await trigger.boundingBox(), page.viewportSize()];
       assert.ok(box.x >= 0 && box.x + box.width <= size.width && box.y + box.height <= size.height, "el panel se sale de la ventana");
       assert.ok(box.y >= button.y + button.height - 1, "el panel tapa su botón");
