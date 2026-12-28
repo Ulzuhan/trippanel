@@ -54,7 +54,7 @@ jobs:
           git diff --exit-code -- go.mod go.sum tests/mcpsdk/go.mod tests/mcpsdk/go.sum package-lock.json
       - name: Instalar navegadores y axe
         run: |
-          npm install --prefix "$RUNNER_TEMP/map-browser" --ignore-scripts --no-audit --no-fund playwright@1.66.0 axe-core@4.14.1
+          npm install --prefix "$RUNNER_TEMP/map-browser" --ignore-scripts --no-audit --no-fund playwright@1.66.1 axe-core@4.14.1
           browsers=(chromium)
           if [[ "$(uname -m)" == x86_64 ]]; then browsers+=(webkit); fi
           "$RUNNER_TEMP/map-browser/node_modules/.bin/playwright" install --with-deps "${browsers[@]}"
@@ -154,7 +154,7 @@ jobs:
           skopeo --override-os linux --override-arch arm64 copy "oci:$dir/oci" docker-daemon:trippanel:portal
           test "$(docker image inspect --format '{{.Id}}' trippanel:portal)" = "$image_id"
           (cd account-source && go build -trimpath -o "$RUNNER_TEMP/account-bin" ./cmd/account)
-          npm install --prefix "$RUNNER_TEMP/account-browser" --ignore-scripts --no-audit --no-fund playwright@1.66.0
+          npm install --prefix "$RUNNER_TEMP/account-browser" --ignore-scripts --no-audit --no-fund playwright@1.66.1
           "$RUNNER_TEMP/account-browser/node_modules/.bin/playwright" install --with-deps chromium
           export PATH="$(pg_config --bindir):$PATH"
           export NODE_PATH="$RUNNER_TEMP/account-browser/node_modules"
