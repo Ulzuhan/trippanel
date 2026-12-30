@@ -27,6 +27,7 @@
   "Account no ha acreditado el acceso solicitado.": "Account has not confirmed the requested access.",
   "Account no ha autorizado el acceso.": "Account has not authorised access.",
   "Account no ha entregado un acceso renovable. Inténtalo de nuevo.": "Account has not issued renewable access. Try again.",
+  "No se ha podido comprobar la sesión. Inténtalo de nuevo en un momento.": "We couldn’t verify your session. Try again in a moment.",
   "Account no pudo completar la verificación. Vuelve a iniciar sesión.": "Account could not complete the verification. Sign in again.",
   "Account no responde. Vuelve a intentarlo en unos minutos.": "Account is not responding. Try again in a few minutes.",
   "Actual": "Current",

@@ -36,6 +36,7 @@ type App struct {
 	Mail   *MailConfig
 }
 type Request struct {
+	verifiedBrowser                      string
 	temporary                            *os.File
 	App                                  *App
 	Tx                                   *sql.Tx

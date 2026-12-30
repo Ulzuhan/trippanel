@@ -550,3 +550,15 @@ En una máquina con una imagen local puedes ejecutar `go run ./cmd/imagecheck --
 ![Tres maneras de aportar reservas a un mismo itinerario](docs/visuals/flujo.svg)
 
 ![Maqueta de Hoy y Cambios con datos ficticios](docs/visuals/hoy-y-cambios.svg)
+
+## Comprobación de sesiones con KaiCorp Account
+
+La opción `TRIPPANEL_ACCOUNT_SESSION_SOCKET` acepta una ruta absoluta al
+`check.sock` privado de TripPanel. Requiere OIDC y un cliente UUID. Monta en
+lectura únicamente la carpeta del canal de TripPanel que sirve Account.
+Deja la opción sin definir en instalaciones independientes.
+
+El servidor comprueba la sesión del proveedor antes de acceder a un viaje
+privado. Conserva las sesiones válidas que ya tenían ese identificador.
+Si Account no responde, el fallo es temporal. Las descargas anteriores, el
+acceso sin conexión y las autorizaciones MCP tienen su propio ciclo de vida.
