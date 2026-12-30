@@ -2,6 +2,8 @@ package domain
 
 import (
 	"crypto/hmac"
+	"database/sql"
+	"errors"
 	"io"
 	"mime"
 	"net/http"
@@ -34,11 +36,47 @@ func (q *Request) setAccountCookie(name, token string, ttl int) {
 	http.SetCookie(q.W, &http.Cookie{Name: a.cookieName(name), Value: token, Path: "/", MaxAge: ttl, HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: strings.HasPrefix(a.Origin, "https://")})
 }
 
+const checkUnavailable = "No se ha podido comprobar la sesión. Inténtalo de nuevo en un momento."
+
+// checkBrowser reads the binding before opening the request's SQLite
+// transaction. Never wait for Account with a writer lock. currentPrincipal
+// then rechecks the local row inside the transaction, including after Reopen.
+func (q *Request) checkBrowser() {
+	a := q.App.Auth
+	if a == nil || a.checks == nil || a.Origin == "" {
+		return
+	}
+	token := q.authCookie(a.cookieName("account"))
+	if token == "" {
+		return
+	}
+	hash := digest(token)
+	var sub, sid string
+	err := q.App.DB.QueryRowContext(q.R.Context(), `SELECT i.subject, s.sid
+      FROM account_sessions s JOIN account_identities i ON i.principal=s.principal AND i.issuer=?
+      WHERE s.token=? AND s.binding=? AND s.expires>unixepoch()`, a.issuer, hash, a.Binding).Scan(&sub, &sid)
+	if errors.Is(err, sql.ErrNoRows) {
+		return
+	}
+	check(err)
+	ok, err := a.checks.Check(q.R.Context(), sub, sid)
+	if err != nil {
+		q.W.Header().Set("Retry-After", "2")
+		fail(503, checkUnavailable)
+	}
+	if ok {
+		q.verifiedBrowser = hash
+	}
+}
+
 func (q *Request) currentPrincipal() string {
 	a := q.App.Auth
 	if a.Origin != "" {
 		token := q.authCookie(a.cookieName("account"))
 		if token == "" {
+			return ""
+		}
+		if a.checks != nil && q.verifiedBrowser != digest(token) {
 			return ""
 		}
 		return str(q.One("SELECT principal FROM account_sessions WHERE token=? AND binding=? AND expires>unixepoch()", digest(token), a.Binding)["principal"])
@@ -155,6 +193,13 @@ func (q *Request) finishAccount() string {
 			fail(403, "Account no ha autorizado el acceso.")
 		}
 		identity = a.exchange(code, pending)
+		active, err := a.checks.NewSession(q.R.Context(), identity.sub, identity.sid)
+		if err != nil {
+			fail(503, checkUnavailable)
+		}
+		if !active {
+			fail(403, "Account ha cerrado esta sesión.")
+		}
 	})
 	assistant := q.One("SELECT * FROM assistant_authorizations WHERE state=?", pending["state"])
 	completed := q.One("DELETE FROM login_attempts WHERE state=? AND claimed=1 AND expires>unixepoch() RETURNING state", pending["state"])

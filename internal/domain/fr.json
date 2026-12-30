@@ -27,6 +27,7 @@
   "Account no ha acreditado el acceso solicitado.": "Compte n'a pas confirmé l'accès demandé.",
   "Account no ha autorizado el acceso.": "Compte n'a pas autorisé l'accès.",
   "Account no ha entregado un acceso renovable. Inténtalo de nuevo.": "Compte n'a pas émis d'accès renouvelable. Essayez encore.",
+  "No se ha podido comprobar la sesión. Inténtalo de nuevo en un momento.": "Impossible de vérifier votre session. Réessayez dans un instant.",
   "Account no pudo completar la verificación. Vuelve a iniciar sesión.": "Compte n'a pas pu terminer la vérification. Connectez-vous à nouveau.",
   "Account no responde. Vuelve a intentarlo en unos minutos.": "Compte ne répond pas. Essayez encore dans quelques minutes.",
   "Actual": "Actuellement",

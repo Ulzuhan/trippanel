@@ -193,6 +193,9 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if !auth && q.Write {
 		q.Data = q.ReadJSON()
 	}
+	if (!auth && strings.HasPrefix(path, "/api/")) || r.URL.Path == mcpAuthorize || r.URL.Path == accountCallback {
+		q.checkBrowser()
+	}
 	q.Reopen()
 	var out any
 	if auth {

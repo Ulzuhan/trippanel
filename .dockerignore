@@ -10,6 +10,7 @@
 !internal/domain/translations.json
 !internal/domain/fr.json
 !internal/domain/de.json
+!internal/sessioncheck/client.go
 !internal/web/*.go
 !internal/web/*.html
 !internal/web/assets.json

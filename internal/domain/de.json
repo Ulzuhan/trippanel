@@ -27,6 +27,7 @@
   "Account no ha acreditado el acceso solicitado.": "Das Konto hat den angeforderten Zugriff nicht bestätigt.",
   "Account no ha autorizado el acceso.": "Das Konto hat keinen autorisierten Zugang.",
   "Account no ha entregado un acceso renovable. Inténtalo de nuevo.": "Das Konto hat keinen erneuerbaren Zugang ausgestellt.",
+  "No se ha podido comprobar la sesión. Inténtalo de nuevo en un momento.": "Die Sitzung konnte nicht überprüft werden. Versuche es gleich noch einmal.",
   "Account no pudo completar la verificación. Vuelve a iniciar sesión.": "Das Konto konnte die Überprüfung nicht abschließen, melden Sie sich erneut an.",
   "Account no responde. Vuelve a intentarlo en unos minutos.": "Der Account reagiert nicht. Versuchen Sie es in wenigen Minuten noch einmal.",
   "Actual": "Aktuell",

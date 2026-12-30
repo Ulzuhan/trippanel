@@ -26,6 +26,8 @@ import (
 	"unicode/utf8"
 
 	jose "github.com/go-jose/go-jose/v4"
+
+	"github.com/Ulzuhan/trippanel/internal/sessioncheck"
 )
 
 const (
@@ -37,6 +39,7 @@ const (
 // Auth is immutable after startup, apart from the discovery cache and logout capability.
 // Origin is empty in local mode. Binding is also stored on sessions and grants.
 type Auth struct {
+	checks                                                          *sessioncheck.Client
 	selfService                                                     bool
 	httpClient                                                      *http.Client
 	Origin, Binding, AccountURL                                     string
@@ -69,7 +72,11 @@ func NewAuth() (*Auth, error) {
 	if err != nil {
 		return nil, err
 	}
-	a := &Auth{Binding: "local", clients: clients, cache: map[string]oidcDocument{}}
+	checks, err := sessioncheck.FromEnv("TRIPPANEL")
+	if err != nil {
+		return nil, err
+	}
+	a := &Auth{checks: checks, Binding: "local", clients: clients, cache: map[string]oidcDocument{}}
 	if err := a.configureSelfService(); err != nil {
 		return nil, err
 	}
