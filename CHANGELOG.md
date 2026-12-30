@@ -4,6 +4,11 @@ Qué trae cada versión publicada de TripPanel, con la más reciente arriba. La 
 en curso está en [`VERSION`](VERSION): el tag `vX.Y.Z` que publica una release debe
 nombrarla, y su entrada va aquí.
 
+## 0.19.0 — 2026-12-30
+
+- Comprueba con Account la sesión de cada solicitud privada cuando el canal local está configurado. Las sesiones vigentes que ya incluyen el identificador de sesión siguen funcionando.
+- Si la comprobación se interrumpe, vuelve a intentarlo cuando esté disponible. El acceso a viajes y documentos sigue respetando los permisos de cada viaje.
+
 ## 0.18.1 — 2026-12-27
 
 - La cabecera y la demo comparten el selector de aplicaciones. El menú conserva el idioma y el tema y se puede recorrer con el teclado sin interferir con los formularios del viaje.
