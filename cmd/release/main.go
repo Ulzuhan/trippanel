@@ -291,6 +291,12 @@ func released(tag, commit string) bool {
 	}
 	return false
 }
+
+// First release able to check a browser session with Account.
+func requireSessionReturn(previousTag string) {
+	require(previousTag != "" && version(previousTag) >= version("v0.19.0"), "El retorno requiere TripPanel v0.19.0 o posterior para validar sesiones con Account")
+}
+
 func gate(tag, commit string) {
 	current := version(tag)
 	require(shaRE.MatchString(commit) && git("rev-parse", tag+"^{commit}") == commit, "El tag y el commit no coinciden")
@@ -315,11 +321,12 @@ func gate(tag, commit string) {
 		if !released(t, c) {
 			continue
 		}
+		requireSessionReturn(t)
 		require(previous == image+"@"+remote(image+":"+t[1:]), "La pareja de retorno no coincide con la release anterior")
 		run(nil, "gh", "attestation", "verify", "oci://"+previous, "--repo", repo, "--signer-workflow", repo+"/"+publisher, "--source-digest", c, "--source-ref", "refs/tags/"+t, "--deny-self-hosted-runners")
 		return
 	}
-	require(manual && previous == "", "La primera release requiere alta manual")
+	requireSessionReturn("")
 }
 func main() {
 	log.SetFlags(0)
