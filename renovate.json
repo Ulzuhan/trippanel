@@ -31,6 +31,7 @@
     },
     {
       "matchPackageNames": ["actions/create-github-app-token"],
+      "groupName": "Token de la App de publicación",
       "automerge": false
     },
     {
@@ -41,7 +42,8 @@
       "automerge": false
     },
     {
-      "matchDepNames": ["node", "golang", "go"],
+      "description": "Los FROM de Node y Go usan nombres de Docker Hub completos. Mantener revisión para las versiones menores en ambos formatos.",
+      "matchDepNames": ["node", "golang", "go", "docker.io/library/node", "docker.io/library/golang"],
       "matchUpdateTypes": ["minor"],
       "groupName": "versión de lenguaje",
       "dependencyDashboardApproval": true,
