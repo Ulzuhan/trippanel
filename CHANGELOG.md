@@ -4,6 +4,11 @@ Qué trae cada versión publicada de TripPanel, con la más reciente arriba. La 
 en curso está en [`VERSION`](VERSION): el tag `vX.Y.Z` que publica una release debe
 nombrarla, y su entrada va aquí.
 
+## 0.19.1 — 2027-01-01
+
+- El control de publicación exige que la imagen de retorno conserve la comprobación de sesiones de Account (0.19.0 o posterior).
+- Se prueba la reconexión tras el reinicio de Account con un dispositivo revocado y otro vigente.
+
 ## 0.19.0 — 2026-12-30
 
 - Comprueba con Account la sesión de cada solicitud privada cuando el canal local está configurado. Las sesiones vigentes que ya incluyen el identificador de sesión siguen funcionando.
