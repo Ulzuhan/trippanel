@@ -124,3 +124,11 @@ func TestPatchRelease(t *testing.T) {
 		t.Fatal("release classification")
 	}
 }
+
+func TestReturnRequiresAccountSessions(t *testing.T) {
+	for _, tag := range []string{"", "v0.18.1", "v0.19.0-rc1"} {
+		rejected(t, func() { requireSessionReturn(tag) })
+	}
+	requireSessionReturn("v0.19.0")
+	requireSessionReturn("v0.19.1")
+}
