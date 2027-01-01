@@ -124,7 +124,12 @@ jobs:
         env:
           VERSION: ${{ matrix.version }}
         run: |
-          export PATH="$(pg_config --bindir):$PATH"
+          pg_bin=$(pg_config --bindir)
+          [[ "$pg_bin" == /* && -x "$pg_bin/initdb" && -x "$pg_bin/pg_ctl" ]] || {
+            echo 'PostgreSQL tools are unavailable in the configured directory' >&2
+            exit 1
+          }
+          export PATH="$pg_bin:$PATH"
           case "$VERSION" in
             v2.197.0) options=() ;;
             v2.199.0) options=(--revoke-in-account) ;;
@@ -156,7 +161,12 @@ jobs:
           (cd account-source && go build -trimpath -o "$RUNNER_TEMP/account-bin" ./cmd/account)
           npm install --prefix "$RUNNER_TEMP/account-browser" --ignore-scripts --no-audit --no-fund playwright@1.66.1
           "$RUNNER_TEMP/account-browser/node_modules/.bin/playwright" install --with-deps chromium
-          export PATH="$(pg_config --bindir):$PATH"
+          pg_bin=$(pg_config --bindir)
+          [[ "$pg_bin" == /* && -x "$pg_bin/initdb" && -x "$pg_bin/pg_ctl" ]] || {
+            echo 'PostgreSQL tools are unavailable in the configured directory' >&2
+            exit 1
+          }
+          export PATH="$pg_bin:$PATH"
           export NODE_PATH="$RUNNER_TEMP/account-browser/node_modules"
           site_args=()
           if [[ "${{ matrix.site }}" == "true" ]]; then
